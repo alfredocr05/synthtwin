@@ -58,6 +58,7 @@ twins and seed give the same keys on every computer. No I/O.
 
 import dataclasses
 import math
+import typing
 
 from synthtwin import chain_walk, inside_relations, parsing
 
@@ -613,8 +614,41 @@ def _taken(key: str, spellings: "dict[str, bool]", merged: "dict[str, bool]") ->
     return key in spellings or parsing.merged_key(key) in merged
 
 
+def _clears(key: str, bound: int, real: "dict[str, object] | None") -> bool:
+    """Whether a key can be no real key of a table: merged, at least as long as the table's bound; or, where the
+    table's record keeps the filter of its real keys (lane CAT-C, `inside_text.may_be_real`), none it may hold."""
+    if bound > 0 and len(parsing.merged_key(key)) >= bound:
+        return True
+    if real is None:
+        return False
+    from synthtwin import inside_text
+
+    try:
+        return not inside_text.may_be_real(real, key)
+    except inside_text.TextError:
+        return False
+
+
+def _guarded(key: str, guards: "typing.Sequence[dict[str, object]]") -> bool:
+    """Whether one of a table's filters of its real keys -- every record-number column's, laid or guarded (release
+    38's outside review, item 3, `inside_text.zone_filters`) -- may hold a key; a damaged filter is read as holding it."""
+    if not guards:
+        return False
+    from synthtwin import inside_text
+
+    for guard in guards:
+        try:
+            if inside_text.may_be_real(guard, key):
+                return True
+        except inside_text.TextError:
+            return True
+    return False
+
+
 def _own_key(key: str, bound: int, seed: int, block: int, spellings: "dict[str, bool]",
-             merged: "dict[str, bool]", other_bound: int = 0) -> str:
+             merged: "dict[str, bool]", other_bound: int = 0, real_here: "dict[str, object] | None" = None,
+             real_there: "dict[str, object] | None" = None,
+             guards: "typing.Sequence[dict[str, object]]" = ()) -> str:
     """A key of its own for an unlinked block: its own where no linked or other key holds it, else one of its width.
 
     The block's own key is this twin's made-up key, never a real one of
@@ -632,11 +666,19 @@ def _own_key(key: str, bound: int, seed: int, block: int, spellings: "dict[str, 
     found in `OWN_KEY_TRIES` tries, and at once where ``other_bound`` is
     0 (the linked table's real keys then bound no width a new key could
     clear).
+
+    WHERE A TABLE'S RECORD KEEPS THE FILTER OF ITS REAL KEYS (lane CAT-C:
+    ``real_here`` this table's, ``real_there`` the linked table's), a key
+    the filter cannot hold clears that table as a wide one does
+    (`_clears`), so keys written in their real layout, not wider, link.
+    ``guards``, every filter of both tables' record-number columns, clears a
+    key kept or written anew of every real key of either (`_guarded`).
     """
-    own_clear = other_bound <= 0 or len(parsing.merged_key(key)) >= other_bound
+    there = other_bound > 0 or real_there is not None
+    own_clear = (not there or _clears(key, other_bound, real_there)) and not _guarded(key, guards)
     if not _taken(key, spellings, merged) and own_clear:
         return key
-    if other_bound <= 0:
+    if not there:
         return ""
     end = len(key)
     while end > 0 and not ("0" <= key[end - 1] <= "9"):
@@ -656,14 +698,17 @@ def _own_key(key: str, bound: int, seed: int, block: int, spellings: "dict[str, 
             int(share * _TWO_53) * 10 ** width) >> 53
         figures = f"{drawn:0{width}d}"[-width:]
         candidate = key[:start] + figures + key[end:]
-        wide = len(parsing.merged_key(candidate))
-        if wide >= bound and wide >= other_bound and not _taken(candidate, spellings, merged):
+        if (_clears(candidate, bound, real_here) and _clears(candidate, other_bound, real_there)
+                and not _taken(candidate, spellings, merged) and not _guarded(candidate, guards)):
             return candidate
     return ""
 
 
 def link(zone: Zone, cells: "list[str]", linked: "dict[str, list[str]]", seed: int, bound: int,
-         table: str = "", other_bound: int = 0) -> Linked:
+         table: str = "", other_bound: int = 0, real_here: "dict[str, object] | None" = None,
+         real_there: "dict[str, object] | None" = None,
+         guards_here: "typing.Sequence[dict[str, object]]" = (),
+         guards_there: "typing.Sequence[dict[str, object]]" = ()) -> Linked:
     """This twin's key cells written over the linked twin's persons (the module's docstring, THE LINK).
 
     ``cells`` is this twin's key column, ``linked`` the linked twin's
@@ -682,6 +727,23 @@ def link(zone: Zone, cells: "list[str]", linked: "dict[str, list[str]]", seed: i
     the linked twin's columns alone, as two tables independent given those
     columns do. Deterministic in its arguments; raises LinksError where the
     linked twin lacks a column the fit reads; no I/O.
+
+    KEYS IN THEIR REAL LAYOUT (lane CAT-C). Where this table's record
+    keeps the filter of its key column's real keys (``real_here``,
+    `inside_text.key_filter_of`), a key of the linked twin no wider than
+    the bound is taken where the filter cannot hold it -- a linked person
+    whose key it may hold (a real key here, or the filter's rare false
+    alarm) is never taken -- and no bound is needed; ``real_there``, the
+    linked table's own filter, clears a key a block keeps or takes anew
+    as ``other_bound`` does (`_own_key`). Without them every rule above
+    stands as it was, byte for byte.
+
+    EVERY RECORD-NUMBER COLUMN OF BOTH TABLES (release 38's outside review,
+    item 3). ``guards_here`` and ``guards_there`` are every filter of each
+    table's record-number columns (`inside_text.zone_filters`): a linked
+    person whose key one of this table's may hold is never taken (a child's
+    encounter numbers in the range the cohort's twin drew its persons in),
+    and a key a block keeps or takes anew clears every one of both.
     """
     stream = inside_relations.mixed(
         (seed + int(inside_relations.digest_of(bytes(table, "utf-8", "surrogatepass")), 16)) & _MASK64)
@@ -690,15 +752,25 @@ def link(zone: Zone, cells: "list[str]", linked: "dict[str, list[str]]", seed: i
             if name == zone.key:
                 return Linked(list(cells), 0, 0, 0, REFUSED_NO_KEY)
             raise LinksError("The linked table's twin lacks a column the inside record's links zone reads.")
-    if bound <= 0:
+    if bound <= 0 and real_here is None:
         return Linked(list(cells), 0, 0, 0, REFUSED_NO_BOUND)
     parents = persons_in(linked[zone.key])
     mine = persons_in(cells)
     if not parents.keys or not mine.keys:
         return Linked(list(cells), len(mine.keys), 0, 0, REFUSED_NO_PERSONS)
-    for key in parents.keys:
-        if len(parsing.merged_key(key)) < bound:
+    blocked: "dict[int, bool]" = {}
+    for at in range(len(parents.keys)):
+        key = parents.keys[at]
+        if bound > 0 and len(parsing.merged_key(key)) >= bound:
+            continue
+        if real_here is None:
             return Linked(list(cells), len(mine.keys), 0, 0, REFUSED_NOT_WIDER)
+        if not _clears(key, 0, real_here):
+            blocked[at] = True
+    # ...and a linked person whose key may be a real key of another record-number column of this table.
+    for at in range(len(parents.keys)):
+        if at not in blocked and _guarded(parents.keys[at], guards_here):
+            blocked[at] = True
     total = len(parents.keys)
     # Each linked person's predictor from its first row's cells, its bin, and its drawn place.
     eta = [zone.beta[0] for _at in range(total)]
@@ -718,13 +790,14 @@ def link(zone: Zone, cells: "list[str]", linked: "dict[str, list[str]]", seed: i
     places = [_quantile(zone.bins[_bin_of(zone.cuts, eta[at])], _uniform(stream, 1, at)) for at in range(total)]
     # How many of this twin's persons are found there: the real share, at most every linked person.
     blocks = len(mine.keys)
-    wanted = min(total, (2 * blocks * zone.found + zone.persons) // (2 * max(1, zone.persons)))
+    # ...the linked persons a block may take: every one, but one whose key this table's filter may hold.
+    takers = sorted([(-places[at], _uniform(stream, 3, at), at) for at in range(total) if at not in blocked])
+    wanted = min(len(takers), (2 * blocks * zone.found + zone.persons) // (2 * max(1, zone.persons)))
     by_hash = sorted([(inside_relations.mixed((stream << 20) + at), at) for at in range(blocks)])
     left: "dict[int, bool]" = {}
     for _word_at, at in by_hash[: blocks - wanted]:
         left[at] = True
     found_blocks = sorted([(-mine.rows[at], _uniform(stream, 2, at), at) for at in range(blocks) if at not in left])
-    takers = sorted([(-places[at], _uniform(stream, 3, at), at) for at in range(total)])
     new_key: "dict[str, str]" = {}
     spellings: "dict[str, bool]" = {}
     merged: "dict[str, bool]" = {}
@@ -738,8 +811,9 @@ def link(zone: Zone, cells: "list[str]", linked: "dict[str, list[str]]", seed: i
     for at in range(blocks):
         if at not in left:
             continue
-        key = _own_key(mine.keys[at], bound, stream, at, spellings, merged, other_bound)
-        if not key and spare < total:
+        key = _own_key(mine.keys[at], bound, stream, at, spellings, merged, other_bound, real_here, real_there,
+                       tuple(guards_here) + tuple(guards_there))
+        if not key and spare < len(takers):
             # No key of its own was found: the block is linked to a person no block has taken, where one is left.
             new_key[mine.keys[at]] = parents.keys[takers[spare][2]]
             spare += 1

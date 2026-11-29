@@ -98,3 +98,30 @@ def test_the_twin_keeps_how_the_counts_grow_with_the_days_followed() -> None:
         found = _sizes(rates._twin(columns, seed))
         assert abs(found[0] - real[0]) < 0.08, (found, real)
         assert 0.85 < (found[4] - found[0]) / (real[4] - real[0]) < 1.15, (found, real)
+
+
+def test_a_few_valued_number_is_fitted_again_on_every_fit_row(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """Lane STATS-E: the latent fit reads every fit row up to the zone's `SAMPLE_CAP`, not 20,000 of them (a fit on a
+    part of the rows carries that part's error into every twin alike, larger than a large table's own standard errors;
+    mutant: `INTERVAL_ROWS` 20,000 again)."""
+    draw = random.Random(11)
+    rows = 120_000
+    predictor = [draw.gauss(0.0, 1.0) for _row in range(rows)]
+    count = [min(6, int(draw.expovariate(1.0) * math.exp(0.3 * value))) for value in predictor]
+    sample = R.sample_rows(rows)
+    encoded = [
+        R.encode(R.ColumnSpec("x", 0, R.NUMBER, 0, (), ""), [f"{value:.3f}" for value in predictor], sample, None),
+        R.encode(R.ColumnSpec("n", 1, R.NUMBER, 0, (), ""), [f"{value}" for value in count], sample, None),
+    ]
+    read: "list[int]" = []
+    original = R.interval_fit
+
+    def counted(columns, bands, start, spread):  # type: ignore[no-untyped-def]
+        read.append(len(bands))
+        return original(columns, bands, start, spread)
+
+    monkeypatch.setattr(R, "interval_fit", counted)
+    R.fit_zone([one for one in encoded if one is not None], len(sample), len(sample))
+    # every row holding a number other than the spike at nought (more than the 20,000 rows of the mutant)
+    present = sum(1 for value in count if value > 0)
+    assert present > 20_000 and read == [present], (read, present)

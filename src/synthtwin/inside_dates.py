@@ -116,6 +116,23 @@ PARENT_LEVELS = 10
 PARENT_LEAST_ROWS = 30
 PARENT_MOVE = 0.02
 CHAIN_LEAST_SHARE = 0.5
+# AN ORDERED COLUMN CHAINS WHATEVER ITS GAP'S SPREAD (lane STATS-F, on lane CAT-B's finding). A column whose gap to its
+# nearest earlier column spreads more than half its own spread stands alone, its calendar its own: two dates of one row
+# that merely share a calendar are not tied by a gap the twin would invent. But a column that follows its reference on
+# every row both hold -- an end and its start, a discharge and its admission -- is tied by that order, and drawn alone
+# it was only pushed up to its start where it fell before it: on the health data zoo's time-edge table (ends 1 to 900
+# days after their starts) 1,656 of 12,078 twin ends equalled their start and 1,653 lay more than 900 days after it,
+# where no real one does, so every duration an analysis reads was wrong on about a quarter of the rows. Such a column
+# now chains to its reference: its gap is drawn from the real gaps (by the reference's weekday, as every chain's).
+# Only where those gaps, added to another row's reference, stay inside the column's own range but for `ORDERED_SPILL`
+# of the rows (`_spilled`, on at most `ORDERED_PROBE` rows): an end written as a far-off stand-in on many rows (an
+# open end of 9999-12-31 read as a date) holds gaps no other row's start can take, and chained it would write those
+# rows' ends past it (into the year 9998 or beyond 9999 on that table), so it stands alone as before.
+ORDERED_CHAINS = True
+ORDERED_SPILL = 0.02
+# A TIMELINE'S PERSONS PLACED IN THEIR COLUMN'S WINDOW, NOT ONLY ITS MONTHS (lane STATS-F; `_timeline_moments`).
+TIMELINE_IN_ROOM = True
+ORDERED_PROBE = 20_000
 SAMPLE = 4000
 READ_PERCENT = 95
 DAY = 86400
@@ -1219,6 +1236,27 @@ def _kept(rows: int, total: int, least: int) -> bool:
     return rows >= least and rows >= CELL_SHARE * total
 
 
+def _spilled(rows: "list[int]", days: "list[int]", seconds: "list[int]", reference_days: "list[int]",
+             reference_seconds: "list[int]") -> float:
+    """The share of a column's gaps to its reference that, added to ANOTHER row's reference (each of at most
+    `ORDERED_PROBE` rows spread over `rows` paired with the one half of them later), fall outside the column's own range
+    on those rows: what a chain drawing the gap apart from the reference would put outside it (`ORDERED_CHAINS`)."""
+    probe = rows if len(rows) <= ORDERED_PROBE else [rows[(at * len(rows)) // ORDERED_PROBE] for at in range(ORDERED_PROBE)]
+    count = len(probe)
+    if count < 2:
+        return 1.0
+    own = [_instant(days[row], seconds[row]) for row in probe]
+    starts = [_instant(reference_days[row], reference_seconds[row]) for row in probe]
+    low, high = min(own), max(own)
+    half = count // 2
+    outside = 0
+    for at in range(count):
+        moved = starts[(at + half) % count] + own[at] - starts[at]
+        if moved < low or moved > high:
+            outside += 1
+    return outside / count
+
+
 def _chain(name: str, earlier: "list[str]", days_of: "dict[str, list[int]]", seconds_of: "dict[str, list[int]]",
            labels: "dict[str, list[str]]") -> "dict[str, object] | None":
     """The chain of a date column to its nearest earlier date column of the row, None where it stands alone."""
@@ -1243,13 +1281,18 @@ def _chain(name: str, earlier: "list[str]", days_of: "dict[str, list[int]]", sec
                        for row in both])
         if best < 0 or spread < TIGHTER * best:
             best, reference = spread, other
-    if not reference or best > own // 2:
+    if not reference:
         return None
     reference_days = days_of[reference]
     reference_seconds = seconds_of[reference]
     rows = [row for row in present if reference_days[row] != _ABSENT]
     clocked = all(seconds[row] >= 0 and reference_seconds[row] >= 0 for row in rows)
     gaps = [_instant(days[row], seconds[row]) - _instant(reference_days[row], reference_seconds[row]) for row in rows]
+    # ...a gap as wide as half the column's own spread stands alone, unless the column follows its reference on every
+    # row both hold and its gaps carry another row's reference inside the column's own range (`ORDERED_CHAINS`).
+    if best > own // 2 and not (ORDERED_CHAINS and gaps and min(gaps) >= 0
+                                and _spilled(rows, days, seconds, reference_days, reference_seconds) <= ORDERED_SPILL):
+        return None
     middle = sorted(abs(gap) for gap in gaps)[len(gaps) // 2] if gaps else 0
     entry: "dict[str, object]" = {"reference": reference, "ordered": bool(gaps) and min(gaps) >= 0}
     both_count = len(rows)
@@ -2673,7 +2716,8 @@ def _placed(line: _Line, calendar: _Calendar, last_day: int, dates: int, first_d
 
 def _timeline_moments(line: _Line, column: _Column, people: "list[str]", rows: int, given: "dict[str, list[str]]",
                       scores: "dict[str, list[float]]", seed: int,
-                      cache: "dict[tuple[int, ...], list[float]]") -> "tuple[list[int], list[int]]":
+                      cache: "dict[tuple[int, ...], list[float]]",
+                      room_days: "tuple[int, int] | None" = None) -> "tuple[list[int], list[int]]":
     """Each twin person's dates of the timeline column: a first date, then the person's gaps, kept in the calendar.
 
     A person whose dates would pass the calendar's last month is moved earlier by whole weeks (every weekday,
@@ -2685,7 +2729,16 @@ def _timeline_moments(line: _Line, column: _Column, people: "list[str]", rows: i
     dates its draws give); elsewhere a person whose dates would span longer than its room -- the
     calendar's span, or the longest span of its band's real persons where shorter (`_longest_spans`) -- is drawn
     within it.
+
+    THE ROOM (lane STATS-F): `room_days`, the column's days as `_rooms` narrows them to its description's window,
+    stands for the calendar's first and last day wherever a person is placed (None: the calendar's own). Placed in
+    the months and moved into the window only afterwards (`_kept_inside`, by the whole weeks nearest nought), every
+    person whose dates passed the window's end ended in its last week: the type battery's date table, its window
+    ending on the first day of its last month, wrote 62 to 86 twin dates on each of its last seven days against 12 to
+    19 real ones.
     """
+    room_first, room_last = room_days if room_days is not None else (column.calendar.first_day,
+                                                                     column.calendar.last_day)
     state = _stream(seed, column.name, "timeline")
     groups: "dict[str, list[int]]" = {}
     for row in range(rows):
@@ -2695,7 +2748,7 @@ def _timeline_moments(line: _Line, column: _Column, people: "list[str]", rows: i
         groups[key] += [row]
     days = [_ABSENT] * rows
     seconds = [-1] * rows
-    span = column.calendar.last_day - column.calendar.first_day
+    span = room_last - room_first
     firsts: "list[int]" = []
     first_keys: "list[str]" = []
     later: "list[int]" = []
@@ -2756,20 +2809,20 @@ def _timeline_moments(line: _Line, column: _Column, people: "list[str]", rows: i
                                     moments)
         first_day = moments[0][0]
         end = moments[len(moments) - 1][0]
-        shift = _placed(line, opening.calendar, column.calendar.last_day, len(members), first_day, end,
+        shift = _placed(line, opening.calendar, room_last, len(members), first_day, end,
                         _position(positions, members[0], state), state, cache)
-        if end - shift > column.calendar.last_day:
-            latest = column.calendar.last_day - (end - first_day)
+        if end - shift > room_last:
+            latest = room_last - (end - first_day)
             if latest >= opening.calendar.first_day:
                 wanted = made_up_day(opening.calendar, _uniform(state) * _position_of(opening.calendar, latest), cache)
                 wanted = min(wanted, latest)
                 shift = WEEK * ((first_day - wanted + WEEK - 1) // WEEK)
             else:
-                shift = max(0, WEEK * ((first_day - column.calendar.first_day) // WEEK))
+                shift = max(0, WEEK * ((first_day - room_first) // WEEK))
         # ...and every date of the person inside the column's real months: the whole weeks above round a first date
         # placed near the first month a few days before it (batch 4z: 6 dates on the cases table, 1 on the accounts
         # table), so the move nearest them that keeps the person inside is taken (`_move_within`).
-        inside_move = _move_within(column.calendar.first_day - first_day, column.calendar.last_day - end, -shift)
+        inside_move = _move_within(room_first - first_day, room_last - end, -shift)
         if inside_move is not None:
             shift = -inside_move
         for row, (day, second) in zip(members, moments):
@@ -2992,15 +3045,55 @@ _FAR = 1 << 40
 # on the cases table, 1 on the accounts table). Each move now stays inside the room its dates leave
 # (`_room_of`, `_move_within`), and a last pass (`_kept_inside`) brings any date still outside in with its person or
 # its row's chain, so every gap and order within them stands.
+#
+# AND INSIDE THE DESCRIPTION'S WINDOW (lane STATS-E). A real column whose dates end early in their last month (a table
+# drawn on the first of a month) or start late in their first leaves the twin a room past them: the type battery's
+# date table, whose real dates run from 1 January 2021 to 1 January 2024 (19 rows on that last day), held 149 to 211
+# twin dates in January 2024 on releases 36 and 37, past the high tail's boundary its description publishes (31
+# December 2023, 19 rows beyond it): validate's weekday census, counted between the two boundaries, then read every
+# weekday about 25 short of the description's on average, and on release 37's twin Saturday 149 short, past its
+# window. The generate step gives the writer each date column's window as its description publishes it
+# (`window_days`: the outermost value each tail publishes, on a column described by the day or finer), and a column's
+# room is its months narrowed to that window: what lands outside it moves in as a date outside the months does.
 
 
-def _rooms(entries: "dict[str, object]", names: "list[str]") -> "dict[str, tuple[int, int]]":
+def window_days(low: "str | None", high: "str | None") -> "tuple[int, int]":
+    """A column's window as days (`_rooms`): from `low` to `high`, each the canonical text of a date (its first ten
+    characters read as year, month and day) or None, which leaves that end open."""
+    ends: "list[int]" = [-_FAR, _FAR]
+    for at, text in ((0, low), (1, high)):
+        if text is None or len(text) < 10 or text[4:5] != "-" or text[7:8] != "-":
+            continue
+        digits = text[0:4] + text[5:7] + text[8:10]
+        if [ch for ch in digits if ch not in "0123456789"]:
+            continue
+        year, month, day = int(digits[0:4]), int(digits[4:6]), int(digits[6:8])
+        if 1 <= month <= 12 and 1 <= day <= _days_in(year, month):
+            ends[at] = parsing.days_from_civil(year, month, day)
+    return ends[0], ends[1]
+
+
+# A WINDOW NARROWS A COLUMN'S ROOM ONLY WHERE FOUR WEEKS ARE LEFT IN IT (release 38's outside review, item 4): a date
+# keeps its weekday and moves by whole weeks, so the day of the month is made up among the room's days of that weekday;
+# a window of one day (a table of one day's times, each written by eleven rows, publishes both tails) left that day
+# alone, and every twin cell took the real day and time. Under `WINDOW_LEAST_DAYS` days the room stays the months.
+WINDOW_LEAST_DAYS = 28
+
+
+def _rooms(entries: "dict[str, object]", names: "list[str]",
+           windows: "dict[str, tuple[int, int]] | None" = None) -> "dict[str, tuple[int, int]]":
     """Each column's real months as its first and last day (its calendar's first month's first day, its last month's
-    last day): the days a twin date of that column may take."""
+    last day), narrowed to its description's window where `windows` gives one inside them and the narrowed room keeps
+    at least `WINDOW_LEAST_DAYS` days: the days a twin date of that column may take."""
     out: "dict[str, tuple[int, int]]" = {}
     for name in names:
         calendar = _prepared_calendar(_object(entries[name])["calendar"])
-        out[name] = (calendar.first_day, calendar.last_day)
+        first, last = calendar.first_day, calendar.last_day
+        if windows is not None and name in windows:
+            low, high = windows[name]
+            if min(last, high) - max(first, low) + 1 >= WINDOW_LEAST_DAYS:
+                first, last = max(first, low), min(last, high)
+        out[name] = (first, last)
     return out
 
 
@@ -3057,7 +3150,8 @@ def _chains_of(entries: "dict[str, object]", order: "list[str]") -> "tuple[list[
 
 
 def _kept_inside(entries: "dict[str, object]", order: "list[str]", timeline_column: str,
-                 moments: "dict[str, tuple[list[int], list[int]]]", groups: "list[list[int]] | None") -> int:
+                 moments: "dict[str, tuple[list[int], list[int]]]", groups: "list[list[int]] | None",
+                 windows: "dict[str, tuple[int, int]] | None" = None) -> int:
     """Every twin date brought inside its column's real months, the dates that move together moved together.
 
     The dates that move together are a person's dates of the timeline
@@ -3071,7 +3165,7 @@ def _kept_inside(entries: "dict[str, object]", order: "list[str]", timeline_colu
     Returns how many dates were moved or put so; a fixed function of its
     inputs; no I/O.
     """
-    rooms = _rooms(entries, order)
+    rooms = _rooms(entries, order, windows)
     heads, children = _chains_of(entries, order)
     changed = 0
     for name in heads:
@@ -3395,16 +3489,27 @@ def _descendants(name: str, children: "dict[str, list[str]]") -> "list[str]":
 
 def _held_months(entries: "dict[str, object]", order: "list[str]", timeline_column: str,
                  moments: "dict[str, tuple[list[int], list[int]]]", months: "dict[str, list[str]]",
-                 cache: "dict[int, tuple[int, int, int]]", groups: "list[list[int]] | None" = None) -> None:
+                 cache: "dict[int, tuple[int, int, int]]", groups: "list[list[int]] | None" = None,
+                 held: "frozenset[str] | None" = None, windows: "dict[str, tuple[int, int]] | None" = None) -> None:
     """Every date column that heads its own chain moved by whole weeks so its months hold the months of the
     description's twin's cells (`months`): row by row, exactly (`_months_held`); a person's timeline (`groups`, each
     person's rows) person by person (`_persons_months_held`). Each column chained to it moves with it, row by row,
     so every gap stands (lane IN-2b). No move takes a date of the column, or of a column chained to it, outside
-    its own column's real months (`_room_of`; lane IN-5, batch 4zz)."""
+    its own column's real months (`_room_of`; lane IN-5, batch 4zz).
+
+    ONLY THE COLUMNS NAMED IN ``held`` (every column where it is None): the generate step names those whose
+    description publishes their months (lane STATS-E). Elsewhere the description's twin's months are not published
+    facts but the draw of a day-level ladder of eleven rungs, which cannot carry a month's rise: at 100,000 rows the
+    battery's cohort's admissions are described by the day, and holding that twin's months lost the rise of a quarter
+    at July 2021 (June to July 1,388 -> 1,382 and 1,388 -> 1,378 on two twins, where the real table reads 1,471 ->
+    1,827 and the zone's own calendar keeps it) and doubled the monthly growth. There the months are the zone's own
+    calendar's."""
     heads, children = _chains_of(entries, order)
-    rooms = _rooms(entries, order)
+    rooms = _rooms(entries, order, windows)
     for name in heads:
         if name not in months or name not in moments or (name == timeline_column and groups is None):
+            continue
+        if held is not None and name not in held:
             continue
         entry = _object(entries[name])
         reading_entry = _object(entry["reading"])
@@ -3443,7 +3548,10 @@ def _moved(moments: "dict[str, tuple[list[int], list[int]]]", names: "list[str]"
 def write_dates(zone: "dict[str, object]", rows: int, people: "list[str] | None" = None,
                 given: "dict[str, list[str]] | None" = None, scores: "dict[str, list[float]] | None" = None,
                 present: "dict[str, list[bool]] | None" = None, seed: int = 0,
-                months: "dict[str, list[str]] | None" = None) -> "dict[str, list[str]]":
+                months: "dict[str, list[str]] | None" = None,
+                months_held: "frozenset[str] | None" = None,
+                windows: "dict[str, tuple[int, int]] | None" = None,
+                holes: "dict[str, tuple[str, ...]] | None" = None) -> "dict[str, list[str]]":
     """The twin's cells of every date column of the zone (the hook the generate step calls).
 
     `rows` is the twin's number of rows; `people` its person column's cells
@@ -3457,40 +3565,108 @@ def write_dates(zone: "dict[str, object]", rows: int, people: "list[str] | None"
     its own chain then holds exactly (`_held_months`: whole weeks, so the
     weekday and the clock stand, and the columns chained to it move with
     it). Every ordering the real table never breaks between two date
-    columns of a row holds in the twin (`orders`). Same zone and seed, same
-    cells.
+    columns of a row holds in the twin (`orders`). `months_held` names the
+    columns whose months are held so (None: every column `months` gives;
+    lane STATS-E: the generate step names those whose description
+    publishes their months); every other column given in `months` takes
+    only its rows, blanks and spellings from it. `windows` gives a
+    column's window as its description publishes it (`window_days`; lane
+    STATS-E): its twin dates stay inside it as inside its months. `holes`
+    names each column's hole spellings (the description's absent-by-source
+    cells and the declared ones, `generation.holes_reserved`; lane CAT-B):
+    a `months` cell spelled so holds no date, and is written back
+    (`_holes_unread`). Same zone and seed, same cells.
     """
-    entries, order, moments = _date_moments(zone, rows, people, given, scores, present, seed, months)
+    seen = _holes_unread(months, holes)
+    entries, order, moments = _date_moments(zone, rows, people, given, scores, present, seed, seen, months_held,
+                                            windows)
     out: "dict[str, list[str]]" = {}
     for name in order:
         out[name] = _spelled_column(entries, name, moments[name], rows, seed,
-                                    months[name] if months is not None and name in months else None)
+                                    months[name] if months is not None and name in months else None,
+                                    seen[name] if seen is not None and name in seen else None)
     return out
 
 
 def write_dates_held(zone: "dict[str, object]", rows: int, people: "list[str] | None" = None,
                      given: "dict[str, list[str]] | None" = None, scores: "dict[str, list[float]] | None" = None,
                      present: "dict[str, list[bool]] | None" = None, seed: int = 0,
-                     months: "dict[str, list[str]] | None" = None) -> "dict[str, twinstore.HeldColumn]":
+                     months: "dict[str, list[str]] | None" = None,
+                     months_held: "frozenset[str] | None" = None,
+                     windows: "dict[str, tuple[int, int]] | None" = None,
+                     holes: "dict[str, tuple[str, ...]] | None" = None) -> "dict[str, twinstore.HeldColumn]":
     """`write_dates`' cells, each column held compactly as soon as it is spelled (lane IN-8, plan P4-D502).
 
     The same cells (`twinstore.column_cells` gives them back): what is held
     beside the columns' days and seconds is one column's text at a time,
-    never every date column's at once. `months` as `write_dates` reads it.
+    never every date column's at once. `months`, `months_held`, `windows`
+    and `holes` as `write_dates` reads them.
     """
-    entries, order, moments = _date_moments(zone, rows, people, given, scores, present, seed, months)
+    seen = _holes_unread(months, holes)
+    entries, order, moments = _date_moments(zone, rows, people, given, scores, present, seed, seen, months_held,
+                                            windows)
     out: "dict[str, twinstore.HeldColumn]" = {}
     for name in order:
         out[name] = twinstore.held_column(_spelled_column(entries, name, moments[name], rows, seed,
                                                           months[name] if months is not None and name in months
-                                                          else None))
+                                                          else None,
+                                                          seen[name] if seen is not None and name in seen else None))
     return out
+
+
+def _holes_unread(months: "dict[str, list[str]] | None",
+                  holes: "dict[str, tuple[str, ...]] | None") -> "dict[str, list[str]] | None":
+    """The description's twin's cells of each date column with its hole spellings read as no date (lane CAT-B).
+
+    A spelling the description counts absent by its source (an open end
+    `9999-12-31`, a placeholder `1900-01-01`) may read as a date, so the
+    rows it stood on were taken as dated and given a made-up date: the
+    health data zoo's open end, 7,922 of 20,000 rows, came back on 1,583. A
+    cell equal to one of its column's hole spellings (as written, or
+    trimmed) is read here as blank, so its row holds no date and the cell
+    is written back as that twin wrote it. The lists are new only where a
+    hole stands; ``holes`` None or empty returns ``months`` itself. Raises
+    nothing; no I/O.
+    """
+    if months is None or not holes:
+        return months
+    out: "dict[str, list[str]]" = {}
+    for name in months:
+        out[name] = holes_blanked(months[name], holes[name] if name in holes else ())
+    return out
+
+
+def holes_blanked(cells: "list[str]", spellings: "typing.Collection[str]") -> "list[str]":
+    """A column's cells with every cell equal to one of ``spellings`` (as written, or trimmed) read as blank (lane CAT-B).
+
+    The zone reads a column's hole spellings -- the cells its description
+    counts absent by their source, an open end `9999-12-31` -- as no date,
+    at its build (the caller of `take_column`, so no calendar holds a month
+    of them: the zoo's open end had put two in five of a column's dates in
+    December 9999) and wherever it reads a twin's cells again
+    (`_holes_unread`, `tied_again`). The same list where no cell is one; a
+    new list of the same length otherwise. Raises TypeError for a cell that
+    is not text; no I/O.
+    """
+    named = frozenset(spellings)
+    if not named:
+        return cells
+    found = False
+    for cell in cells:
+        if cell in named or _bare(cell) in named:
+            found = True
+            break
+    if not found:
+        return cells
+    return ["" if cell in named or _bare(cell) in named else cell for cell in cells]
 
 
 def _date_moments(zone: "dict[str, object]", rows: int, people: "list[str] | None",
                   given: "dict[str, list[str]] | None", scores: "dict[str, list[float]] | None",
                   present: "dict[str, list[bool]] | None", seed: int,
                   months: "dict[str, list[str]] | None" = None,
+                  months_held: "frozenset[str] | None" = None,
+                  windows: "dict[str, tuple[int, int]] | None" = None,
                   ) -> "tuple[dict[str, object], list[str], dict[str, tuple[list[int], list[int]]]]":
     """Every date column's days and seconds a row, the orderings held: `write_dates`' moments before they are spelled.
 
@@ -3525,7 +3701,8 @@ def _date_moments(zone: "dict[str, object]", rows: int, people: "list[str] | Non
     if isinstance(timeline, dict) and people is not None:
         name = _word(typing.cast("dict[str, object]", timeline)["column"])
         line = _prepared_line(typing.cast("dict[str, object]", timeline), columns[name])
-        days, seconds = _timeline_moments(line, columns[name], people, rows, held, tied, seed, cache)
+        days, seconds = _timeline_moments(line, columns[name], people, rows, held, tied, seed, cache,
+                                          _rooms(entries, [name], windows)[name] if TIMELINE_IN_ROOM else None)
         state = _stream(seed, name, "present")
         for row in range(rows):
             if not _is_present(columns[name], holds, row, state):
@@ -3596,23 +3773,26 @@ def _date_moments(zone: "dict[str, object]", rows: int, people: "list[str] | Non
         del members
     if months is not None:
         cache_days: "dict[int, tuple[int, int, int]]" = {}
-        _held_months(entries, order, line_column, moments, months, cache_days, groups)
+        _held_months(entries, order, line_column, moments, months, cache_days, groups, months_held, windows)
     _ordered(found, moments)
-    # Every date in its column's real months (lane IN-5, batch 4zz): what the draw or an ordering still leaves
-    # outside moves in with its person or its row's chain, and the orderings are held again over what moved.
-    if _kept_inside(entries, order, line_column, moments, groups):
+    # Every date in its column's real months (lane IN-5, batch 4zz), and in its description's window (lane STATS-E):
+    # what the draw or an ordering still leaves outside moves in with its person or its row's chain, and the
+    # orderings are held again over what moved.
+    if _kept_inside(entries, order, line_column, moments, groups, windows):
         _ordered(found, moments)
     return entries, order, moments
 
 
 def _spelled_column(entries: "dict[str, object]", name: str, moment: "tuple[list[int], list[int]]", rows: int,
-                    seed: int, given: "list[str] | None" = None) -> "list[str]":
+                    seed: int, given: "list[str] | None" = None, read: "list[str] | None" = None) -> "list[str]":
     """One date column's twin cells, spelled from its days and seconds by the zone's census of spellings.
 
     `given`, the description's twin's cells of the column (lane IN-2b): its
     dates' spellings are dealt by the rank of the instants (`_keys_dealt`),
     and a row that holds no date writes that twin's cell back (its blanks
-    and missing-value spellings).
+    and missing-value spellings). `read`, where given, is the same cells
+    with the column's hole spellings blank (`_holes_unread`): the dates
+    dealt are read from it, the cells written back from `given`.
     """
     entry = _object(entries[name])
     reading = _object(entry["reading"])
@@ -3630,8 +3810,9 @@ def _spelled_column(entries: "dict[str, object]", name: str, moment: "tuple[list
         spelled = typing.cast("list[list[object]]", spellings["text"])
         weights = _cumulative([int(typing.cast("int", item[6])) for item in spelled])
         fallback = _widths(spelled)
-        given_keys = (_keys_dealt(days, seconds, twin_cells, Reading(_word(reading["kind"]), member))
-                      if twin_cells is not None else {})
+        dealt_from = read if read is not None and twin_cells is not None and len(read) == rows else twin_cells
+        given_keys = (_keys_dealt(days, seconds, dealt_from, Reading(_word(reading["kind"]), member))
+                      if dealt_from is not None else {})
         # Each made-up date's fields at the widths the description's twin writes the same fields with, or, where no
         # twin cells are given, the zone's own census of spellings (`_width_written`), drawn from a stream of their own.
         pools = _width_pools([given_keys[row] for row in given_keys], False) if given_keys else _width_pools(spelled, True)
@@ -3917,7 +4098,14 @@ def rewrite_mixed(zone: "dict[str, object]", name: str, cells: "list[str]", seed
 # to a moved one moves with it (its own gap kept); a row where an ordering the real table never breaks would break
 # keeps every date it had. Nothing else of the twin moves.
 
-TIE_ROWS = 8000
+# The rows a tie is fitted on (lane STATS-E: every row up to the relations zone's own 200,000; it was 8,000). Fitted
+# on 8,000 rows, a tie's coefficients carried that sample's error into every twin alike, and at 100,000 rows the
+# analyses' standard errors are smaller than it: the battery's cases table's critical care read the risk class's
+# effect 0.47 and 0.43 against a real 0.61 (error 0.017) and the emergency's 1.00 and 1.03 against 0.81 on both twins,
+# its recovery time and its duration's terms off by as much. A wide table's candidates are first screened on at most
+# `TIE_SCREEN_ROWS` of them (the screen only ranks them); those kept are fitted on every one.
+TIE_ROWS = 200_000
+TIE_SCREEN_ROWS = 8000
 TIE_GATE_Z = 3.290527
 TIE_TERMS_MOST = 12
 TIE_LEVELS_MOST = 30
@@ -3942,6 +4130,19 @@ class TieSource:
     levels: "list[str]"
     # Its place in the table's order: a chain's dependents are the columns after its own.
     place: int = -1
+
+
+def tie_cells(cells: "list[str]", rows: "list[int]") -> "list[str]":
+    """A column's cells on a tie's rows, each spelling held once (one text for every cell that writes it), so a label's
+    or a coarse number's many rows cost a reference each (lane STATS-E: a tie read on 200,000 rows)."""
+    seen: "dict[str, str]" = {}
+    out: "list[str]" = []
+    for row in rows:
+        cell = cells[row]
+        if cell not in seen:
+            seen[cell] = cell
+        out += [seen[cell]]
+    return out
 
 
 def tie_rows(rows: int) -> "list[int]":
@@ -4018,6 +4219,21 @@ def _tie_value(term: "list[object]", cell: object) -> float:
         return 0.0
     grid = [float(typing.cast(float, point)) for point in typing.cast("list[object]", term[2])]
     return chain_walk.normal_score(_grid_share(grid, value))
+
+
+def _tie_values(term: "list[object]", cells: "list[str]") -> "list[float]":
+    """`_tie_value` of one term at each of `cells`, the term's quantile points read once rather than a cell at a time
+    (lane STATS-E: a tie fitted on every row of a large table read them 48 terms by 200,000 rows by 201 points); the
+    same numbers in the same order."""
+    kind = _word(term[1])
+    if kind != _TIE_SCORE:
+        return [_tie_value(term, cell) for cell in cells]
+    grid = [float(typing.cast(float, point)) for point in typing.cast("list[object]", term[2])]
+    out: "list[float]" = []
+    for cell in cells:
+        value = _plain_value(cell)
+        out += [0.0 if value is None else chain_walk.normal_score(_grid_share(grid, value))]
+    return out
 
 
 def _cell_scores(values: "list[int]", keys: "list[str]") -> "list[float]":
@@ -4303,7 +4519,7 @@ def _dependents_of(sources: "list[TieSource]", picked: "list[int]", gaps: "list[
         values = [[1.0 for _at in rows], [gap_values[at] for at in rows], [gap_scores[at] for at in rows]]
         for term in offered:
             column = [other for other in sources if other.name == _word(term[0])][0]
-            values += [[_tie_value(term, column.cells[picked[at]]) for at in rows]]
+            values += [_tie_values(term, [column.cells[picked[at]] for at in rows])]
         chosen = _selected(values, response, [1, 2])
         if chosen is None:
             continue
@@ -4377,24 +4593,34 @@ def tie_chains(zone: "dict[str, object]", gathered: Census, rows_used: "list[int
             continue
         # The candidates a wide table offers past `TIE_CANDIDATES_MOST` are screened first: the terms whose own
         # correlation with the gap's score is the largest stay (ties by the table's order).
-        mean_response = math.fsum(response) / len(response)
+        # ...screened on every picked row where they are few, else on at most `TIE_SCREEN_ROWS` spread over them (the
+        # screen only ranks the candidates; each one kept is read on every row below).
+        looked = list(range(len(picked)))
+        if len(offered) > TIE_CANDIDATES_MOST and len(picked) > TIE_SCREEN_ROWS:
+            looked = [(k * len(picked)) // TIE_SCREEN_ROWS for k in range(TIE_SCREEN_ROWS)]
+        looked_response = [response[at] for at in looked]
+        mean_response = math.fsum(looked_response) / len(looked_response)
         screened: "list[tuple[float, int, list[object], list[float]]]" = []
         for at_term in range(len(offered)):
             term = offered[at_term]
             column = [source for source in sources if source.name == _word(term[0])][0]
-            column_values = [_tie_value(term, column.cells[at]) for at in picked]
+            column_values = _tie_values(term, [column.cells[picked[at]] for at in looked])
             mean_value = math.fsum(column_values) / len(column_values)
             spread = math.fsum([(value - mean_value) * (value - mean_value) for value in column_values])
             if spread <= 0.0:
                 continue
             joint = math.fsum([(value - mean_value) * (other - mean_response)
-                               for value, other in zip(column_values, response)])
+                               for value, other in zip(column_values, looked_response)])
             screened += [(-abs(joint) / math.sqrt(spread), at_term, term, column_values)]
         strongest = sorted([(item[0], item[1]) for item in screened])[:TIE_CANDIDATES_MOST]
         kept_at = sorted([at_term for _strength, at_term in strongest])
         by_at: "dict[int, tuple[list[object], list[float]]]" = {}
         for item in screened:
-            by_at[item[1]] = (item[2], item[3])
+            if len(looked) != len(picked) and item[1] in kept_at:
+                column = [source for source in sources if source.name == _word(item[2][0])][0]
+                by_at[item[1]] = (item[2], _tie_values(item[2], [column.cells[at] for at in picked]))
+            else:
+                by_at[item[1]] = (item[2], item[3])
         terms = [by_at[at_term][0] for at_term in kept_at]
         if not terms:
             continue
@@ -4583,7 +4809,9 @@ def _dependents_dealt(dependents: "list[object]", gaps: "dict[int, int]", keys: 
 
 
 def tied_again(zone: "dict[str, object]", cells: "dict[str, list[str]]", rows: int, seed: int,
-               exclude: "typing.Collection[str]" = ()) -> "dict[str, list[str]]":
+               exclude: "typing.Collection[str]" = (),
+               windows: "dict[str, tuple[int, int]] | None" = None,
+               holes: "dict[str, tuple[str, ...]] | None" = None) -> "dict[str, list[str]]":
     """The twin's date columns a tie moves, written again: each tied chain's gaps dealt within its cells by the tie's
     score of the row (lane STATS-B), each column chained to a moved one moved with it; only the columns that move.
 
@@ -4592,8 +4820,12 @@ def tied_again(zone: "dict[str, object]", cells: "dict[str, list[str]]", rows: i
     column is missing. `exclude` names the columns another zone writes by its own rule: such a chained column is
     not tied again (it moves only with a moved reference) and such a column is never dealt as a dependent. Each cell's gap is one of its cell's own gaps on the twin, so every cell's quantile function
     stands; a moved date is spelled by `_spelled_column` with the column's own cells as given (their spellings dealt
-    by the rank of the instants). A row where an ordering of `orders` would break keeps all its dates. Same zone,
-    cells and seed, same cells. Raises DatesError on a damaged zone.
+    by the rank of the instants). A row where an ordering of `orders` would break keeps all its dates, and so does a
+    row whose moved date would leave its column's months or its description's window (`windows`, as `write_dates`
+    reads them). `holes`, as `write_dates` reads it: a cell of a column's hole spellings holds no date, so its gap
+    is never dealt to another row and the cell stays (lane CAT-B: an open end `9999-12-31` read as a date put a gap
+    of eight thousand years on other rows). Same zone, cells and seed, same cells. Raises DatesError on a damaged
+    zone.
     """
     found = _object(zone)
     _versioned(found)
@@ -4601,6 +4833,7 @@ def tied_again(zone: "dict[str, object]", cells: "dict[str, list[str]]", rows: i
     order = [_word(each) for each in typing.cast("list[object]", found["order"])]
     readings: "dict[str, Reading]" = {}
     original: "dict[str, tuple[list[int], list[int]]]" = {}
+    seen = _holes_unread(cells, holes) or cells
     for name in order:
         if name not in cells or len(cells[name]) != rows:
             continue
@@ -4609,7 +4842,7 @@ def tied_again(zone: "dict[str, object]", cells: "dict[str, list[str]]", rows: i
         days = [_ABSENT] * rows
         ticks = [-1] * rows
         for row in range(rows):
-            moment = _moment(cells[name][row], readings[name]) if _bare(cells[name][row]) else None
+            moment = _moment(seen[name][row], readings[name]) if _bare(seen[name][row]) else None
             if moment is not None:
                 days[row], ticks[row] = moment
         original[name] = (days, ticks)
@@ -4687,10 +4920,7 @@ def tied_again(zone: "dict[str, object]", cells: "dict[str, list[str]]", rows: i
     # ...and each moved column's real months (batch 4zz's fix round, the outside review's item 8: the deal rebuilt a
     # date from a gap dealt to another row, and a January start's end crossed into February, after lane IN-5's pass
     # kept every date inside): a row whose moved date would leave them keeps all its dates, as a broken order does.
-    rooms: "dict[str, tuple[int, int]]" = {}
-    for name in current:
-        calendar = _prepared_calendar(_object(entries[name])["calendar"])
-        rooms[name] = (calendar.first_day, calendar.last_day)
+    rooms = _rooms(entries, list(current), windows)
     for row in range(rows):
         if not any(current[name][0][row] != original[name][0][row] or current[name][1][row] != original[name][1][row]
                    for name in current):
@@ -4723,7 +4953,7 @@ def tied_again(zone: "dict[str, object]", cells: "dict[str, list[str]]", rows: i
             continue
         if current[name] == original[name]:
             continue
-        out[name] = _spelled_column(entries, name, current[name], rows, seed, cells[name])
+        out[name] = _spelled_column(entries, name, current[name], rows, seed, cells[name], seen[name])
     # THE GAP'S DEPENDENTS (lane STATS-B): each column after a tied chain that the gap places, dealt again on the
     # twin's own gaps as they now stand -- but never one each person holds one value of on the twin (batch 4zz's fix
     # round, the outside review's item 9: a person's group, fixed on every row of the person, was dealt row by row

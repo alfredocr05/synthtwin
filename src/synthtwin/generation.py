@@ -64242,6 +64242,11 @@ def _templated_facts(
     return dataclasses.replace(facts, layout_forms=templated)
 
 
+# The subject of the remark `_spelled_off_the_real` writes (a column the inside record's text zone writes again in its
+# real layout drops it, lane CAT-C).
+OFF_THE_REAL = "values spelled off the table's record numbers"
+
+
 def _spelled_off_the_real(
     column: contract.ColumnBlock,
     facts: contract.IdentifierFacts,
@@ -64422,7 +64427,7 @@ def _spelled_off_the_real(
     return [moved[cell] if cell in moved else cell for cell in cells], [
         Remark(
             column=column.name,
-            subject="values spelled off the table's record numbers",
+            subject=OFF_THE_REAL,
             held=(
                 f"{len(moved)} different values on {rows} rows, {wider} of "
                 f"them written wider"
@@ -76967,6 +76972,35 @@ INSIDE_TEXT_NOTE = (
     "inside the real column's ends, every other word made up, and a record number kept off every real one. How "
     "many different values the column holds and how many rows hold each stand as that twin had them."
 )
+# A column of record numbers the text zone writes in its real layout (lane CAT-C).
+INSIDE_KEYS_NOTE = (
+    "This column holds record numbers and the description publishes none of them; the inside record kept on this "
+    "computer holds the layouts its real keys are written in and a filter of the keys themselves, so each different "
+    "value of the description's own twin was written again as one new key in a real layout -- its letters, its "
+    "width, its marks and the characters every real key holds at a place, widened only where too few keys were left "
+    "-- and kept only where no real key of any record-number column of the table is the same key, read as written, "
+    "without its case, marks or leading noughts, or as a number. How many different values the column holds and how "
+    "many rows hold each stand as that twin had them."
+)
+# A keyed value column whose key blocks held as record numbers the text zone writes in their real layout (lane CAT-C).
+INSIDE_KEYED_NOTE = (
+    "Some keys of this column hold values the description holds as record numbers, so it publishes none of them; the "
+    "inside record kept on this computer holds, key by key, the layouts those real values are written in and a filter "
+    "of the values themselves, so on those keys' rows each different value of the description's own twin was written "
+    "again as one new value in a real layout of its key, kept only where no real value of that key, and no real key "
+    "of any record-number column of the table, is the same, read as written, without its case, marks or leading "
+    "noughts, or as a number. Every other key's rows stand as the keyed record dealt them."
+)
+# A column of words the description holds as record numbers, written as a person's details at the real lengths (lane
+# CAT-C).
+INSIDE_HELD_WORDS_NOTE = (
+    "This column holds words the description holds as record numbers (a value of it could name a person), so it "
+    "publishes none of them; the inside record kept on this computer holds the layouts its real cells are written in "
+    "and how long they are, so each different value of the description's own twin was written again as one new value "
+    "in those layouts, at a length the real cells have: only the words most of the column writes as its layout kept, "
+    "every other word made up from a list of everyday words none of the real cells writes, and every value kept off "
+    "the real ones. How many different values the column holds and how many rows hold each stand as that twin had them."
+)
 # A column of a person's details the text zone writes (`inside_text.MODE_DETAIL`, lane TEXTZONE).
 INSIDE_DETAIL_NOTE = (
     "This column holds a person's details -- addresses, telephone numbers, e-mail or web addresses, names, record "
@@ -77087,6 +77121,32 @@ def _dates_order(found: object) -> "list[str]":
                 if isinstance(value, str):
                     names += [value]
     return names
+
+
+def published_windows(profile: contract.Profile) -> "dict[str, tuple[int, int]]":
+    """Each date column's window as its description publishes it, as the dates zone reads days
+    (`inside_dates.window_days`; lane STATS-E): from the earliest value its low tail publishes to the latest its high
+    tail does. Only a column described by the day or finer (no time grain, or a rung of the day or under) whose tails
+    publish their values has one, at the month or coarser its months are what is published; an end a tail does not
+    publish is left open. A fixed function of the description."""
+    from synthtwin import inside_dates
+
+    out: "dict[str, tuple[int, int]]" = {}
+    for column in profile.columns:
+        facts = column.facts
+        grain = column.time_grain
+        if not isinstance(facts, contract.DatetimeFacts):
+            continue
+        if grain is not None and grain.rung not in (grains.DAY, grains.BLOCK, grains.HOUR, grains.MINUTE, grains.SECOND):
+            continue
+        low = facts.low_tail.values if facts.low_tail is not None else None
+        high = facts.high_tail.values if facts.high_tail is not None else None
+        if not low and not high:
+            continue
+        window = inside_dates.window_days(min(low) if low else None, max(high) if high else None)
+        if window[0] <= window[1]:
+            out[column.name] = window
+    return out
 
 
 def _holds_value(cell: object) -> bool:
@@ -77611,8 +77671,26 @@ def generate_inside(profile: contract.Profile, record: "dict[str, object]", seed
                             pass
                     months_of[each] = own
                     del own
+            # ...and a column holds that twin's months only where its description publishes them, its time grain's
+            # rung the month (lane STATS-E): published by the day (no grain, or a finer rung), at the quarter or at
+            # the year, that twin's months are a ladder's or a bucket's draw, and the zone's own calendar places them.
+            months_held = frozenset(
+                each for each in months_of
+                if profile.columns[places[each]].time_grain is not None
+                and typing.cast("grains.Grain", profile.columns[places[each]].time_grain).rung == grains.MONTH
+            )
+            # ...each column's hole spellings read as no date (lane CAT-B): an open end `9999-12-31` the description
+            # counts absent stands where that twin wrote it, never a made-up date (`inside_dates._holes_unread`).
+            every_hole = _every_hole_spelling(profile)
+            holes_of: "dict[str, tuple[str, ...]]" = {}
+            for dated_block in profile.columns:
+                if dated_block.name in months_of:
+                    holes_of[dated_block.name] = _holes_reserved(dated_block, every_hole)
+            # ...and every date stays inside its description's window (lane STATS-E: a table drawn on the first of a
+            # month put a month's dates past it).
             written = inside_dates.write_dates_held(dzone, profile.n_rows, people_cells, given_cells, None, None,
-                                                    seeds[1], months_of)
+                                                    seeds[1], months_of, months_held, published_windows(profile),
+                                                    holes_of)
             del months_of
             people_cells = None
             given_cells = {}
@@ -77761,6 +77839,7 @@ def generate_inside(profile: contract.Profile, record: "dict[str, object]", seed
     texted: "set[str]" = set()
     held_text: "set[str]" = set()
     censused: "set[str]" = set()
+    laid: "set[str]" = set()
     if isinstance(zones, dict) and "text" in zones:
         from synthtwin import inside_text
 
@@ -77774,8 +77853,11 @@ def generate_inside(profile: contract.Profile, record: "dict[str, object]", seed
                 # relations zone drew its cells in, so what that zone drew stands. A column the keyed zone writes
                 # is left to it, save its key's rare tail, renamed one for one after the zone dealt by the key.
                 tail_of_the_key = name == keyed_key and inside_text.mode_of(text_zone, name) == inside_text.MODE_TAIL
+                # ...AND THE PERSON'S OWN RECORD NUMBERS WHERE THE ZONE WRITES THEM IN THEIR REAL LAYOUT (lane CAT-C):
+                # renamed one for one, so every row of a person keeps one key and no two persons share one.
+                laid_here = inside_text.laid_out(text_zone, name)
                 if name not in places or name in dated or (name in keyed_writes and not tail_of_the_key) or \
-                        name == person:
+                        (name == person and not laid_here):
                     continue
                 place = places[name]
                 rewritten = inside_text.write_column(text_zone, name, twinstore.column_cells(finished[place]),
@@ -77788,20 +77870,52 @@ def generate_inside(profile: contract.Profile, record: "dict[str, object]", seed
                 held_here = name in held_text
                 census_here = inside_text.dealt_in_order(text_zone, name)
                 detail_here = inside_text.mode_of(text_zone, name) == inside_text.MODE_DETAIL
+                words_here = detail_here and inside_text.held_words(text_zone, name)
                 note = (INSIDE_HELD_TEXT_NOTE if held_here else INSIDE_CENSUS_NOTE if census_here
-                        else INSIDE_DETAIL_NOTE if detail_here else INSIDE_TEXT_NOTE)
+                        else INSIDE_HELD_WORDS_NOTE if words_here else INSIDE_DETAIL_NOTE if detail_here
+                        else INSIDE_KEYS_NOTE if laid_here else INSIDE_TEXT_NOTE)
                 remark = Remark(column=name, subject=INSIDE_DRAWN_SUBJECT, held="inside record", note=note)
                 added = [each for each in added if each.column != name] + [remark]
                 old = outcomes[place]
                 fresh = held_here or census_here
+                # ...a column of record numbers written in its real layout no longer holds the description's twin's
+                # values spelled wider, so that twin's remark of them goes.
+                kept_remarks = tuple([each for each in old.remarks if not laid_here or each.subject != OFF_THE_REAL])
+                if laid_here:
+                    laid = laid | {name}
                 outcomes[place] = dataclasses.replace(
                     old, n_present=present, n_missing=absent, n_distinct=different, n_distinct_folded=folded,
                     deviations=() if fresh else old.deviations,
                     approximations=() if fresh else old.approximations,
-                    remarks=(remark,) if fresh else old.remarks + (remark,),
+                    remarks=(remark,) if fresh else kept_remarks + (remark,),
                 )
                 if census_here:
                     censused = censused | {name}
+                texted = texted | {name}
+            # ...AND A KEYED VALUE COLUMN'S ROWS WHOSE KEY BLOCK THE DESCRIPTION HOLDS AS RECORD NUMBERS (lane CAT-C):
+            # written in that block's real layout off every real cell of it, after the keyed zone dealt the rest
+            # (a pressure `120/80` the description held as possible record numbers had been filler on every row).
+            for name in inside_text.columns_of(text_zone):
+                if inside_text.mode_of(text_zone, name) != inside_text.MODE_KEYED or name not in places:
+                    continue
+                key = inside_text.keyed_key(text_zone, name)
+                if key not in places:
+                    continue
+                place = places[name]
+                rewritten = inside_text.write_keyed(text_zone, name, twinstore.column_cells(finished[place]),
+                                                    twinstore.column_cells(finished[places[key]]), seeds[1])
+                if rewritten is None:
+                    continue
+                finished[place] = twinstore.held_column(rewritten)
+                present, absent, different, folded = _recounted(rewritten, ())
+                del rewritten
+                remark = Remark(column=name, subject=INSIDE_DRAWN_SUBJECT, held="inside record", note=INSIDE_KEYED_NOTE)
+                added = [each for each in added if each.column != name or each.note != INSIDE_KEYED_NOTE] + [remark]
+                old = outcomes[place]
+                outcomes[place] = dataclasses.replace(
+                    old, n_present=present, n_missing=absent, n_distinct=different, n_distinct_folded=folded,
+                    remarks=old.remarks + (remark,),
+                )
                 texted = texted | {name}
         except (inside_text.TextError, KeyError, ValueError, IndexError, TypeError, ArithmeticError):
             pass
@@ -77836,7 +77950,8 @@ def generate_inside(profile: contract.Profile, record: "dict[str, object]", seed
         # so theirs go.
         deviations=tuple([each for each in strict.deviations if each.column not in (dated | ruled)]),
         approximations=tuple([each for each in strict.approximations if each.column not in (dated | ruled)]),
-        remarks=tuple([each for each in strict.remarks if each.column not in (dated | ruled)] + added),
+        remarks=tuple([each for each in strict.remarks if each.column not in (dated | ruled)
+                       and not (each.column in laid and each.subject == OFF_THE_REAL)] + added),
         words_drawn=strict.words_drawn + 2,
         seed=seed,
         held_columns=tuple(finished),

@@ -100,6 +100,25 @@ def test_no_limit_is_decided_where_the_memory_was_not_read():
     assert sizing.first_over(sizing.needs_of(500_000_000, 500), None) is None
 
 
+def test_the_fit_grows_as_the_square_of_the_columns_and_its_memory_as_a_part_a_row_and_a_part_a_column():
+    """Lane WIDE: the relations fit screens every column against every column before it (a square) and holds each
+    column's own fit to its cap of parents; its memory is a part a fitted row and a part a fitted row a column."""
+    profile = _step("profile")
+
+    def fit_seconds(rows, columns):
+        return sizing.need_of(profile, rows, columns).seconds - sizing.need_of(profile, rows, columns, fitted=False).seconds
+
+    assert fit_seconds(20_000, 300) == pytest.approx(4.0 * fit_seconds(20_000, 150))
+    assert fit_seconds(20_000, 1_000) == pytest.approx(100.0 * fit_seconds(20_000, 100))
+    # ...a 302-column table measured 717 MB describing 20,000 rows (lane W5-302): never under it, and not past
+    # twice it (the 150 bytes a fitted row a column held before predicted 1.8 GB).
+    peak = sizing.need_of(profile, 20_000, 302).peak_bytes
+    assert 717 * 1024 * 1024 <= peak <= 2 * 717 * 1024 * 1024
+    one = sizing.need_of(profile, 200_000, 300).peak_bytes - sizing.need_of(profile, 200_000, 299).peak_bytes
+    assert one == pytest.approx(
+        (200_000 * profile.fit_bytes + profile.mebibytes_a_column * 1024 * 1024) * 1.25, rel=1e-9)
+
+
 def test_the_budget_is_three_quarters_of_the_installed_memory():
     assert sizing.budget_of(8 * GIB) == 6 * GIB
 

@@ -351,6 +351,17 @@ def _level_twice(levels: "list[object]", patients: _Patients) -> int:
     return held
 
 
+def _more_readings_than(readings: "list[fractions.Fraction | None]", most: int) -> bool:
+    """Whether a column's rows hold more than ``most`` different readings (None, no value, not counted); stops at ``most + 1``."""
+    seen: "set[fractions.Fraction]" = set()
+    for value in readings:
+        if value is not None and value not in seen:
+            seen |= {value}
+            if len(seen) > most:
+                return True
+    return False
+
+
 def _not_a_run(readings: "list[fractions.Fraction | None]", patients: _Patients) -> int:
     """`V` of a FINE number column (departure (16)): the patients of two or more present readings not reading as a run.
 
@@ -1563,6 +1574,16 @@ def describe(
             continue
         if key_read:
             levels: "list[object]" = list(texts) if role in rules.ORDERED_ROLES else [read.codes[row] for row in tabled]
+            # THE KEY TEST READS A NUMBER OR CLOCK COLUMN OF AT MOST 20 READINGS (4.6c.6 (a): "a number column at each
+            # of its readings, at most 20, by FINE's definition"; lane CAT-B). A column whose block publishes its
+            # counts at a coarser time grain (several rows a person, values few people hold: fifteen blocks of hours)
+            # reads as not FINE while its cells hold hundreds of readings, so no patient held one twice by chance and
+            # the test called it position-like: the health data zoo's twelve-hour incision clock (878 readings, `V`
+            # 45 against `T` 53) was published as three modal clocks by position and its drawn twin wrote 3 values
+            # and 4,459 blank cells where the real held 878 values and no blank. Such a column is repeated.
+            if role in rules.ORDERED_ROLES and _more_readings_than(readings, moments.FINE_READINGS):
+                classes[name] = pr.CLASS_REPEATED
+                continue
             if _level_twice(levels, first_patients) <= threshold:
                 classes[name] = pr.CLASS_POSITION
                 position_like += [name]

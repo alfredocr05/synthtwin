@@ -1240,7 +1240,13 @@ _ARRAY_INTEGER_ZONES = frozenset({_ZONE_D, _ZONE_G})
 _ARRAY_FLOAT_ZONES = frozenset({_ZONE_G})
 _ARRAY_FUNCTION_ZONES: "dict[str, frozenset[str]]" = {
     "code_counts": _ARRAY_INTEGER_ZONES,
+    # Lane WIDE: a fit's sums over rows grouped by a parent's value and the
+    # tables of term values they read (binary64 bytes), zone G alone; the
+    # rows counted by value and kind (value_counts), whole numbers, D and G.
+    "counted_sums": _ARRAY_FLOAT_ZONES,
     "exact_sum": _ARRAY_INTEGER_ZONES,
+    # Lane WIDE: a number response's screen score, a table value times a row's residual summed by math.fsum.
+    "gathered_sums": _ARRAY_FLOAT_ZONES,
     "hidden_sums": _ARRAY_FLOAT_ZONES,
     "joint_counts": _ARRAY_INTEGER_ZONES,
     "joint_groups": _ARRAY_INTEGER_ZONES,
@@ -1252,6 +1258,8 @@ _ARRAY_FUNCTION_ZONES: "dict[str, frozenset[str]]" = {
     "scatter_places": _ARRAY_INTEGER_ZONES,
     "score_rows": _ARRAY_FLOAT_ZONES,
     "take_codes": _ARRAY_INTEGER_ZONES,
+    "value_counts": _ARRAY_INTEGER_ZONES,
+    "value_table": _ARRAY_FLOAT_ZONES,
 }
 
 

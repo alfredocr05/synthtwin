@@ -71,6 +71,17 @@ THE SHAPES, invented here, none from a real table:
   decimal, each a curve of the two before it, a flag, a label and their
   interaction, a person's share and noise, about 2 per cent empty; two
   short notes; `code`, a record number of every row.
+* `bounded` (lane WIDE): the `dense` shape with each number's squared
+  term read on the number two before it held to [-30, 30]. In `dense`
+  that term feeds on itself: past about the twentieth number the values
+  pass 1e99 (written with a hundred figures and more), past the
+  twenty-fourth some pass binary64 and are written `inf`, and from the
+  sixtieth most are (a 150-column table: 72 % of n60's cells, 83 % of
+  n83's). A description of such a table measures numbers of hundreds of
+  figures and a relations fit of the overflow's presence, which a health
+  table does not hold; `bounded` keeps every relation of `dense` and every
+  number between about 30 and 125 (four or five figures). The same seed,
+  stream and declarations as `dense`.
 * `wide302`: the health zoo's wide export (`health_zoo_wide.wide_export`):
   a key a row, a date and 300 items of the same labels, 302 columns.
 
@@ -103,7 +114,7 @@ import kpi_rules  # noqa: E402
 
 kpi_rules.guard_this_tree()
 
-SHAPES = ("dense", "wide302")
+SHAPES = ("dense", "bounded", "wide302")
 BIG_ROWS = 2_000_000
 MEBIBYTE = 1024 * 1024
 PREFIX = "RESULT "
@@ -155,8 +166,9 @@ def dense_names(columns: int) -> "list[str]":
             + ["note_a", "note_b", "code"])
 
 
-def write_dense(rows: int, columns: int, path: pathlib.Path) -> None:
-    """The `dense` shape, ``rows`` rows by ``columns`` columns, from one seeded stream."""
+def write_dense(rows: int, columns: int, path: pathlib.Path, bounded: bool = False) -> None:
+    """The `dense` shape, ``rows`` rows by ``columns`` columns, from one seeded stream (`bounded`: the squared term's
+    input held to [-30, 30], the shape `bounded`; the same stream, so its first numbers are `dense`'s)."""
     names = dense_names(columns)
     labels = sum(1 for name in names if name[0] == "g")
     numbers = sum(1 for name in names if name[0] == "n" and name[1:].isdigit())
@@ -187,6 +199,8 @@ def write_dense(rows: int, columns: int, path: pathlib.Path) -> None:
             for k in range(numbers):
                 prev = n[k - 1] - 50.0 if k else 0.0
                 prev2 = n[k - 2] - 50.0 if k > 1 else 0.0
+                if bounded:
+                    prev2 = max(-30.0, min(30.0, prev2))
                 n += [50.0 + 0.5 * prev + 4.0 * f[k % 5] + 0.02 * prev2 * prev2 + 3.0 * (g[k % labels] == "A")
                       + 3.0 * (f[k % 5] and g[k % labels] == "B") + (share if k % 3 == 0 else 0.0) + draw.gauss(0.0, 8.0)]
             length = {"A": 35, "B": 60, "C": 90, "D": 120, "E": 240}[g[0]] + int(draw.expovariate(1.0 / 20.0))
@@ -212,8 +226,8 @@ def write_wide302(rows: int, path: pathlib.Path) -> None:
 
 
 def write(shape: str, rows: int, columns: int, path: pathlib.Path) -> None:
-    if shape == "dense":
-        write_dense(rows, columns, path)
+    if shape in ("dense", "bounded"):
+        write_dense(rows, columns, path, shape == "bounded")
     elif shape == "wide302":
         write_wide302(rows, path)
     else:
@@ -408,7 +422,7 @@ def _zone_bytes(path: pathlib.Path) -> "dict[str, int]":
 
 
 def _declarations(shape: str) -> "list[str]":
-    if shape == "dense":
+    if shape in ("dense", "bounded"):
         return ["--person", "pid", "--identifier", "code"]
     return ["--identifier", "patient_ref"]
 
@@ -537,7 +551,8 @@ def checks_step(shape: str, table: pathlib.Path, work: pathlib.Path) -> "dict[st
     if not twins or not table.exists():
         return {"step": "checks", "exit": -1}
     report = pathlib.Path(out, "twin-checks-report.txt")
-    declared = ["--person", "pid", "--identifier", "code"] if shape == "dense" else ["--identifier", "patient_ref"]
+    declared = (["--person", "pid", "--identifier", "code"] if shape in ("dense", "bounded")
+                else ["--identifier", "patient_ref"])
     said = io.StringIO()
     started, cpu = time.perf_counter(), time.process_time()
     with contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):

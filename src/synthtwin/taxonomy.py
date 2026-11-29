@@ -26593,6 +26593,24 @@ def _split_for_reading(
     return split
 
 
+def _slashes_reach_the_line(cells: _Cells) -> bool:
+    """Whether at least the parse line's count of present cells holds a slash (lane STATS-E).
+
+    A first look before rule 9c reads every cell (`_joined_reading` with
+    ``plain_pair``), which it now does ahead of the long tail: a cell
+    with no slash splits into no pair, so a column short of the line
+    here is short of it there, and its cells are read once, for one
+    character, rather than split three times. Guarantees: a function of
+    the classified cells. Raises nothing. No I/O.
+    """
+    needed = _needed(cells.settings.minimum_parse_rate, len(cells.present))
+    held = 0
+    for value in cells.present:
+        if "/" in value:
+            held += 1
+    return held >= needed and held > 0
+
+
 def _joined_reading(
     cells: _Cells, plain_pair: bool = False
 ) -> "_Joined | None":
@@ -29686,10 +29704,11 @@ def _decide(
 
     ``described_as_pair`` says the DESCRIPTION a file is being checked
     against read this column as a slashed pair of plain whole numbers
-    from its values (rule 9c, plan P4-D40). Only the validator sets it,
-    and it moves rule 9c's reading to just before rule 9b and changes
-    nothing else; see the comment at that point for why. Every other
-    caller leaves it false.
+    from its values (rule 9c, plan P4-D40). Only the validator sets it.
+    It moved rule 9c's reading to just before rule 9b; since lane
+    STATS-E rule 9c stands there for every column, so it changes nothing
+    here, and is kept for the callers that pass it. Every other caller
+    leaves it false.
 
     ``described_as_affixed`` says the DESCRIPTION a file is being checked
     against read this column as `affixed_number` without `--measurement`
@@ -29768,11 +29787,13 @@ def _decide(
     8. clock times, in one of the forty forms of contract C6-10a, at the
        parse rate -- `time_of_day`;
     9. a number wearing one shared piece of text -- `affixed_number`;
-    9b. a long tail of labels -- `long_tail_labels`;
     9c. TWO PLAIN WHOLE NUMBERS JOINED BY A SLASH in every cell but the
        parse line's remainder -- `joined_numbers` read from the values
-       (plan P4-D40). Last before the fallback, so it claims only a
-       column that would otherwise publish nothing;
+       (plan P4-D40). Tested BEFORE rule 9b since lane STATS-E, so a
+       pressure is two numbers at every size and never a long tail of
+       readings whose held-back rows the twin writes as stand-ins (the
+       comment at the rule says what that cost); `--code` silences it;
+    9b. a long tail of labels -- `long_tail_labels`;
     10. everything else -- `free_text`, which publishes nothing.
 
     RULES 8 AND 9 SIT WHERE THEY DO ON PURPOSE. Both are tested last
@@ -30517,26 +30538,49 @@ def _decide(
     # no idea what a chapter is. Hierarchy is not modelled; it is a
     # consequence of holding the right values the right number of
     # times.
-    # ...UNLESS THE DESCRIPTION BEING CHECKED ALREADY READ THIS COLUMN AS
-    # A SLASHED PAIR (plan P4-D40; validation method V2.2-A2). Rule 9c
-    # stands after rule 9b, so whether a column of slashed pairs is read
-    # as two numbers or as a long tail turns on whether one whole reading
-    # repeats in the long-tail line's count of rows -- and that is a
-    # property of the SAMPLE, not of the column. Measured on a blood
-    # pressure of 5,000 rows: the real column's commonest reading
-    # repeated 9 times, a faithful twin's, whose two positions are paired
-    # at random, 12 and 14 times, so the twin re-read as a long tail and
-    # `synthtwin validate` called the role MISSED on 22 round trips of 80
-    # between 1,200 and 5,000 rows, where the declared column passed on
-    # the same cells. Checking a file is asking whether it matches the
-    # description, so the file is read the way the description was read,
-    # exactly as a declaration is carried over. It can still fail: a
-    # file whose cells are not such pairs is not read as them, and falls
-    # to the rules below.
-    if described_as_pair and not forced_code:
-        described_pair = _joined_reading(cells, plain_pair=True)
-        if described_pair is not None:
-            return _joined_verdict(cells, described_pair, notes, remarks)
+    # RULE 9c -- TWO PLAIN WHOLE NUMBERS JOINED BY A SLASH, read from
+    # the values (plan P4-D40, 2026-09-15, narrowing P4-D21), and read
+    # HERE, BEFORE THE LONG TAIL (lane STATS-E). A blood pressure written
+    # `128/79` beside 1,999 others was free text at 300 rows and at
+    # 2,000: this rule was asked only under `--measurement`, so without
+    # the declaration its twin held stand-in text and neither position's
+    # ladder was ever described or checked.
+    #
+    # WHY BEFORE RULE 9b, MEASURED. Standing after it, rule 9c read a
+    # column of slashed pairs as two numbers only while no whole reading
+    # repeated in the long-tail line's count of rows -- a property of the
+    # SAMPLE, not of the column. The battery's charting table's pressures
+    # (lane STATS-D): the commonest reading repeats 12 times in the 3,558
+    # pressures of 20,000 rows and 35 times in the 17,892 of 100,000, so
+    # at either size the pressures were a long tail, publishing the
+    # readings 11 rows or more share and holding back the rest -- 6,811
+    # rows at 100,000, which the twin wrote as stand-ins counting down
+    # from `8888/88`, a systolic mean of 3,458 against 125 and the two
+    # parts' correlation 0.55 against 0.85. At 20,000 the long tail held
+    # back nearly every row, so the column was asked about and answered
+    # `measurement`; at 100,000 it published 623 readings and was asked
+    # nothing. Read here, the column is two numbers at every size, as the
+    # declaration reads it, and the validator's carry-over of the reading
+    # (plan P4-D40; validation method V2.2-A2: 22 round trips of 80 were
+    # called MISSED where a faithful twin's random pairing crossed the
+    # line) is now the order every reading takes.
+    #
+    # IT READS ONE SHAPE, which none of the columns P4-D21 measured
+    # wears: a date and a clock are claimed by rules 5 and 8, the
+    # laboratory code `1923-1` and the drug code `00052-0052-52` are
+    # joined by a hyphen, and a padded part such as `007` or a part with
+    # a point is left to the declaration. A column within the categories
+    # ceiling stays rule 7's exact list. A code written as two slashed
+    # figures is still a code this rule cannot tell from a measurement,
+    # which is why the questions file goes on asking about the column
+    # with `code` and `identifier` offered -- and `--code` (rule 0b)
+    # silences this rule, so a declared code is the long tail it was.
+    # ``described_as_pair`` (the validator's carry-over) asks nothing
+    # more here: every column reaches this reading.
+    if not labels_only and _slashes_reach_the_line(cells):
+        paired = _joined_reading(cells, plain_pair=True)
+        if paired is not None:
+            return _joined_verdict(cells, paired, notes, remarks)
 
     covering = _levels_covering(cells.label_counts, settings)
     if covering > 0 or forced_code:
@@ -30567,28 +30611,6 @@ def _decide(
             remarks=remarks,
             held_back_nameable=held_back_nameable(levels, cells, True, forced_code),
         )
-
-    # RULE 9c -- TWO PLAIN WHOLE NUMBERS JOINED BY A SLASH, read from
-    # the values (plan P4-D40, 2026-09-15, narrowing P4-D21). A blood
-    # pressure written `128/79` beside 1,999 others was free text at
-    # 300 rows and at 2,000: this rule was asked only under
-    # `--measurement`, so without the declaration its twin held stand-in
-    # text and neither position's ladder was ever described or checked.
-    #
-    # IT CLAIMS ONLY WHAT WOULD OTHERWISE PUBLISH NOTHING. It sits after
-    # every rule that publishes a value, so no column those rules read
-    # today moves; and it reads one shape, which none of the columns
-    # P4-D21 measured wears: a date and a clock are claimed by rules 5
-    # and 8, the laboratory code `1923-1` and the drug code
-    # `00052-0052-52` are joined by a hyphen, and a padded part such as
-    # `007` or a part with a point is left to the declaration. A code
-    # written as two slashed figures is still a code this rule cannot
-    # tell from a measurement, which is why the questions file goes on
-    # asking about the column with `code` and `identifier` offered.
-    if not labels_only:
-        paired = _joined_reading(cells, plain_pair=True)
-        if paired is not None:
-            return _joined_verdict(cells, paired, notes, remarks)
 
     # RULE 10 -- everything else is free text, which publishes nothing.
     #

@@ -15,18 +15,19 @@ must be a reading and not stand-in text, and `synthtwin validate` must
 exit 0 on the twin and on the real table. No declaration is passed
 anywhere. The helper is stage 2's (`tests/test_stage2_round_trip.py`).
 
-NEAR THE LONG-TAIL LINE THE READING IS THE SAMPLE'S, NOT THE COLUMN'S
-(plan P4-D40, validation method V2.2-A2). Rule 9c stands after the
-long-tail rule, so a column of slashed pairs is read as two numbers only
-while no whole reading repeats in eleven rows. From about 1,200 rows of
+NEAR THE LONG-TAIL LINE THE READING WAS THE SAMPLE'S, NOT THE COLUMN'S
+(plan P4-D40, validation method V2.2-A2). Rule 9c stood after the
+long-tail rule, so a column of slashed pairs was read as two numbers only
+while no whole reading repeated in eleven rows. From about 1,200 rows of
 even-rounded pressures and 3,500 of plain ones, a faithful twin -- whose
-two positions are paired at random -- crosses that line where the real
-table did not, and a plain `synthtwin profile` of the twin reads a long
+two positions are paired at random -- crossed that line where the real
+table did not, and a plain `synthtwin profile` of the twin read a long
 tail. Before the validator read a checked file the way its description
 was read, that twin was reported MISSED on its role on 22 runs of 80.
-The second half of this file pins both halves: the plain re-profile does
-cross, and the validator's own re-description of the twin still returns
-every fact.
+Since lane STATS-E rule 9c is read before the long tail
+(`tests/test_pairs_before_the_tail.py`), so the plain re-profile reads
+two numbers too; the second half of this file pins that, and that the
+validator's own re-description of the twin still returns every fact.
 
 Every table is built by seeded neutral code at runtime (plan D13).
 """
@@ -200,7 +201,8 @@ def test_an_undeclared_pressure_comes_back_as_two_numbers(
 
 
 # Each case was measured to cross the line: the real table is read as
-# joined numbers, and a plain re-profile of its twin reads a long tail.
+# joined numbers, and a plain re-profile of its twin read a long tail
+# until lane STATS-E read rule 9c before it (now two numbers too).
 # All four as first chosen exited 3 on the twin before the validator
 # carried the reading over (commit ccffc6b), and the declared column
 # passed on the same cells.
@@ -269,7 +271,12 @@ def test_a_twin_past_the_long_tail_line_is_checked_as_two_numbers(
     assert collections.Counter(cells).most_common(1)[0][1] < 11
     assert collections.Counter(written).most_common(1)[0][1] >= 11
     assert first["role"] == "joined_numbers"
-    assert second["role"] == "long_tail_labels"
+    # SINCE LANE STATS-E rule 9c is read before the long tail, so the plain
+    # re-profile of a twin past the line reads two numbers as well: the
+    # crossing this case was chosen for no longer moves the reading (it
+    # read `long_tail_labels` here before). The validator's own reading
+    # below is pinned as it was.
+    assert second["role"] == "joined_numbers"
     checked = _as_checked(home / "real-profile.json", home / "real-twin.csv")
     real_checked = _as_checked(home / "real-profile.json", home / "real.csv")
     assert real_checked == first

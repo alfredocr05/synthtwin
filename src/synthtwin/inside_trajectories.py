@@ -3387,7 +3387,8 @@ def _dates_labels(found: object) -> "list[str]":
 
 
 def _dates_written_again(twin: "typing.Any", place_of: "dict[str, int]", first: Applied, dates: "dict[str, object]",
-                         rewritten: "list[str]", person: str, seed: int) -> "dict[str, list[str]]":
+                         rewritten: "list[str]", person: str, seed: int,
+                         holes: "dict[str, tuple[str, ...]] | None" = None) -> "dict[str, list[str]]":
     """The date columns the dates zone wrote, written by it again over the twin's rows as the timing step laid them out (each patient's rows together, the census met): every day of the month made up, each patient one timeline."""
     from synthtwin import inside_dates, twinstore
 
@@ -3410,7 +3411,7 @@ def _dates_written_again(twin: "typing.Any", place_of: "dict[str, int]", first: 
         if name in place_of:
             months[name] = laid_out(name)
     made = inside_dates.write_dates(dates, rows, people, given, None, None,
-                                    next_word(stream_of(seed, name_salt(ZONE))), months)
+                                    next_word(stream_of(seed, name_salt(ZONE))), months, holes=holes)
     del months
     out: "dict[str, list[str]]" = {}
     for name in rewritten:
@@ -3466,8 +3467,14 @@ def twin_with_zone(twin: "typing.Any", profile: "typing.Any", zone: "dict[str, o
         first = applied(zone, needed, cells_of, seed, dealing=False, dates_kept=True, taken=True)
         if not first.columns:
             return twin
+        # ...each rewritten column's hole spellings read as no date, as at the first writing (lane CAT-B).
+        holes_everywhere = generation.every_hole_spelling(profile)
+        holes_of: "dict[str, tuple[str, ...]]" = {}
+        for column in profile.columns:
+            if f"{column.name}" in rewritten:
+                holes_of[f"{column.name}"] = generation.holes_reserved(column, holes_everywhere)
         dated = _dates_written_again(twin, place_of, first, typing.cast("dict[str, object]", dates), rewritten,
-                                     _text(zone["person"]), seed)
+                                     _text(zone["person"]), seed, holes_of)
         middle: "dict[str, list[str]]" = {}
         for name in needed:
             middle[name] = dated[name] if name in dated else first.columns[name]

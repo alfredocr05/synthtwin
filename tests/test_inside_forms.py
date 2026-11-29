@@ -25,8 +25,10 @@ WHAT IT HOLDS (each clause red on its mutant, lane IN-2b's report):
   row by row).
 * A top-coded column writes nothing past its top code (mutant: `_capped` reads no top code).
 * The settles move the fewest rows or whole persons and hold every count (mutants: each settle moves nothing).
-* A date column heading its own chain holds the description's twin's months exactly, its weekdays as the record
-  keeps them (mutant: `_held_months` moves nothing).
+* A date column heading its own chain holds the description's twin's months exactly where the description publishes
+  them by the month, and the record's calendar's months where it is described by the day (lane STATS-E; this table's
+  bookings), its weekdays as the record keeps them (mutants: `_held_months` moves nothing; every column held, as
+  before lane STATS-E).
 * Lane IN-1's five checks pass on the drawn twin; no identifier is a real one; no age passes 90.
 """
 
@@ -37,6 +39,7 @@ import contextlib
 import csv
 import datetime
 import io
+import json
 import math
 import pathlib
 import random
@@ -331,7 +334,18 @@ def _months(cells: "list[str]") -> "collections.Counter[str]":
 def test_a_date_column_heading_its_chain_holds_its_months_and_weekdays(made) -> None:  # type: ignore[no-untyped-def]
     real, twin = _columns(made["text"]), _columns(made["twin"])
     strict = _strict_cells(made, "booked_on")
-    assert _months(twin["booked_on"]) == _months(strict)
+    # SINCE LANE STATS-E a column holds the description's twin's months only where its description publishes them, by
+    # the month (`inside_dates._held_months`' ``held``). This table's bookings, about 20 rows a day, are described by
+    # the day, so their months are the record's calendar's: each month within two per cent of the real one (and three
+    # rows), where the description's twin, drawn from a ladder of day-level rungs, is further off.
+    document = json.loads(made["description"].read_text(encoding="utf-8"))
+    block = next(column for column in document["columns"] if column["name"] == "booked_on")
+    assert "time_grain" not in block, block["time_grain"]
+    real_months, twin_months, strict_months = _months(real["booked_on"]), _months(twin["booked_on"]), _months(strict)
+    for month in real_months:
+        assert abs(twin_months[month] - real_months[month]) <= 0.02 * real_months[month] + 3, month
+    assert max(abs(strict_months[month] - real_months[month]) for month in real_months) > max(
+        abs(twin_months[month] - real_months[month]) for month in real_months)
     assert [cell == "" for cell in twin["visit_day"]].count(True) == [cell == "" for cell in
                                                                         _strict_cells(made, "visit_day")].count(True)
 

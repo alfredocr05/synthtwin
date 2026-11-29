@@ -726,7 +726,9 @@ def test_the_order_docstring_lists_rule_0c() -> None:
     doc = taxonomy._decide.__doc__ or ""
     order = doc[doc.index("THE ORDER, and there is only one"): doc.index("RULES 8 AND 9 SIT WHERE")]
     listed = re.findall(r"^\s*(\d+[bcd]?)\. ", order, flags=re.MULTILINE)
-    assert listed == ["0", "0b", "0c", "0d", "1", "2", "3", "4", "5", "6", "7", "7b", "8", "9", "9b", "9c", "10"]
+    # ...rule 9c (two whole numbers joined by a slash) read before rule 9b (the long tail) since lane STATS-E (plan
+    # P4-D550): a pressure is two numbers at every size.
+    assert listed == ["0", "0b", "0c", "0d", "1", "2", "3", "4", "5", "6", "7", "7b", "8", "9", "9c", "9b", "10"]
     assert "# RULE 0c" in inspect.getsource(taxonomy._decide)
 
 

@@ -9716,6 +9716,7 @@ skeptic, item 6); a date is now never tested.
 *Amended 2026-11-02 (4.6c.12 item 16, by measurement): "visit numbers
 are numbers of few readings" fails on the long tables this layer exists
 for, and a FINE number column IS now tested, by its own `V` on ranks.*
+*Amended 2026-11-28 (release 38, lane CAT-B, plan P4-D552): "a number column at each of its readings (at most 20)" is read on the column's own cells, whatever grain its block publishes: a number or clock column whose rows hold more than 20 different readings is REPEATED and never tested. A twelve-hour clock published by blocks of hours (several rows a person, few people holding each value) read as not FINE while holding 878 readings, no patient held one twice, and the test called it position-like: its twin wrote three modal clocks and 4,459 blank cells where the real held no blank.*
 
 **(b) The test (class (b) on a threshold).** With `N2` and `T` as in
 4.6c.5 (a), let `V` be the patients of `N2` holding some level of the

@@ -355,6 +355,8 @@ def _built_select(target: R.Target, candidates: "list[R.Block]", frames: "dict[s
             joined = R._interactions(first, second, frames)
             if joined is not None:
                 extras += [joined]
+    # Lane STATS-F's empty-state slopes as built (`inside_relations.ABSENT_SLOPES`), offered after the interactions.
+    extras += R._absent_blocks(chosen, frames)
     for _step in range(R.EXTRA_CAP):
         best = -math.inf
         best_place = -1

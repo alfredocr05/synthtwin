@@ -187,6 +187,27 @@ def two_sizes(tmp_path_factory: pytest.TempPathFactory) -> "dict[int, dict[str, 
     return made
 
 
+def _filter_maps(record: "dict[str, object]") -> "list[str]":
+    """The hexadecimal maps of every filter of real keys the record's text zone keeps (a record-number column's
+    `filter` or `guard`, and a keyed column's key blocks')."""
+    zones = record["zones"]
+    assert isinstance(zones, dict)
+    text = zones["text"] if "text" in zones else {}
+    columns = text["columns"] if isinstance(text, dict) and "columns" in text else {}
+    found: "list[str]" = []
+    for entry in columns.values():
+        holders = [entry] + (list(entry["levels"].values()) if isinstance(entry, dict) and "levels" in entry else [])
+        for each in holders:
+            for held in ("filter", "guard"):
+                if isinstance(each, dict) and isinstance(each.get(held), dict):
+                    found += [f"{each[held]['map']}"]
+    return found
+
+
+def _filter_figures(record: "dict[str, object]") -> int:
+    return sum(len(each) for each in _filter_maps(record))
+
+
 def test_the_whole_record_keeps_its_size_when_the_rows_double(two_sizes) -> None:  # type: ignore[no-untyped-def]
     small, large = two_sizes[20_000], two_sizes[40_000]
     zones = large["record"]["zones"]
@@ -195,7 +216,18 @@ def test_the_whole_record_keeps_its_size_when_the_rows_double(two_sizes) -> None
     # note column (lane TYPES-24), learned from at most its sample of rows; and the order zone (lane TOOLS, release 37:
     # this visits table stands sorted by its person, then its visit's date), column names alone, the same at any size.
     assert sorted(zones) == ["dates", "marginals", "order", "relations", "text", "trajectories"], sorted(zones)
-    assert large["bytes"] <= 1.05 * small["bytes"], f"{small['bytes']} bytes at 20,000 rows, {large['bytes']} at 40,000"
+    # ...save the filters of real keys its record-number columns keep (lane CAT-C, release 38: 16 bits a key, a power of
+    # two of bits, at most `inside_text.KEY_FILTER_MOST` a column), which grow as the different keys do and stop at
+    # their cap: here the person's column and the code column, 131,072 hexadecimal figures each at 20,000 rows and
+    # twice that at 40,000. Every other byte of the record keeps its size.
+    from synthtwin import inside_text
+
+    filters = {rows: _filter_figures(two_sizes[rows]["record"]) for rows in (20_000, 40_000)}
+    assert 0 < filters[20_000] and filters[40_000] <= 2 * filters[20_000], filters
+    for each in _filter_maps(large["record"]):
+        assert len(each) <= 2 * inside_text.KEY_FILTER_MOST // 8
+    assert large["bytes"] - filters[40_000] <= 1.05 * (small["bytes"] - filters[20_000]), (
+        f"{small['bytes']} bytes at 20,000 rows, {large['bytes']} at 40,000; the filters {filters}")
     for rows in (20_000, 40_000):
         longest = max(_lists(two_sizes[rows]["record"]))
         assert longest <= inside.GRID, f"a list of {longest} entries in the record at {rows} rows"

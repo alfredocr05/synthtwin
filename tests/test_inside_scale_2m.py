@@ -263,8 +263,15 @@ def test_each_number_column_dealt_adds_a_few_bytes_a_row_to_what_the_dealing_hol
 # it on purpose (a few-valued number read on its latent scale, every modelled level of a label its indicator, a
 # person's span of dates matched to its band's real persons' spans, an event's time read on its hazard's scale): its
 # branch on stats-c 0be35634 writes 6dbe05ba... (measured on its final tree eb196e35, 2026-11-26; which of its changes
-# move the visits table's twin was not measured one by one).
-T2_TWIN_SHA = "6dbe05ba5f5fa5c11740aa130dc2d68d3c5c39345fe3e0608e174966ab1bfb22"
+# move the visits table's twin was not measured one by one). LANE STATS-E moves it on purpose (a residual drawn with its
+# tails from a shape of 201 points, a few-valued count's own model where its noughts are borne out, and the gap's
+# stretch by the shared module's exponential): its branch on stats-d 652f6486 writes 4f55fb69... (measured on its final
+# tree 8e992feb, 2026-11-27; which of its changes move the visits table's twin was not measured one by one). LANE CAT-C
+# moves it on purpose (the person's record numbers written in their real layout, renamed one for one): its branch on
+# release 37 with lane CAT-B writes 9491a25f.... RELEASE 38'S MERGED LINE, with lanes STATS-E, STATS-F, CAT-B, CAT-C,
+# WIDE and WIDE-SIZING, writes 271de171..., the same before and after the landing's fix round (measured on both trees,
+# 2026-11-29).
+T2_TWIN_SHA = "271de171e4d933c4a599b6215155435081ae6f51c03deea6dc6994610f9ea814"
 
 
 def test_the_shipped_commands_write_the_twin_the_public_head_wrote(tmp_path: pathlib.Path,

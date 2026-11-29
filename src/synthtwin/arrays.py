@@ -463,6 +463,316 @@ def exact_sum(counts: "list[int]", values: "list[float]") -> float:
     return total / (1 << -least)
 
 
+# -- a fit's sums over rows grouped by a parent's value: zone G alone (lane WIDE) --
+
+# Veltkamp's splitter for binary64, 2 ** 27 + 1: `c = v s; high = c - (c - v);
+# low = v - high` writes v as high + low EXACTLY, each part of at most 26
+# significant bits (Dekker 1971), wherever `v s` does not overflow.
+_SPLITTER = 134217729.0
+# A count's products with the two parts are then exact (26 + 26 bits) for a
+# count below 2 ** 26 and a value from 2 ** -900 to below 2 ** 900 in size:
+# `v s` stays below 2 ** 928 (past about 2 ** 997 it overflows and the
+# split is lost), and the low part, a whole multiple of the value's last
+# place (at least 2 ** -952), stays a normal number, as does its product
+# with a count, so the proof holds without a word about numbers too small
+# to be normal. Every other value but a nought (whose products are noughts)
+# is summed by `exact_sum`: a bound that errs on the side of the exact path.
+_COUNT_TOP = 1 << 26
+_SPLIT_SMALL_BITS = (1023 - 900) << 52
+_SPLIT_LARGE_BITS = (1023 + 900) << 52
+
+
+def value_table(values: "list[float]") -> bytearray:
+    """A list of finite floats as binary64 bytes, little-endian, bit for bit: a table `counted_sums` reads.
+
+    ZONE G. CHECKS: a list, every entry finite and a number binary64
+    holds exactly (ValueError otherwise). PLAIN PATH: exact arithmetic,
+    a value at a time.
+    """
+    if not isinstance(values, list):
+        raise ValueError("floats come as a list")
+    if not _fast():
+        for value in values:
+            _finite(value)
+        out = bytearray(8 * len(values))
+        _plain_floats_into([float(value) for value in values], out)
+        return out
+    return _floats(values)
+
+
+# `value_counts` holds at most this many cells (8 bytes each while counted).
+_VALUE_CELLS = 1 << 24
+
+
+def value_counts(
+    low: "bytes | bytearray",
+    high: "bytes | bytearray",
+    kinds: "bytes | bytearray | None",
+    held: "bytes | bytearray | None",
+    distinct: int,
+    kind_count: int,
+) -> "list[int]":
+    """How many held rows carry each value code and kind, at `code * kind_count + kind`.
+
+    A row's value code is `low[row] + 256 * high[row]` (`low[row]` where
+    `high` is empty), its kind `kinds[row]` (0 where `kinds` is None), a
+    byte a row each; `held` a byte a row, a row counted where its byte is
+    not nought (None: every row). ZONES D and G. CHECKS, before the path
+    is chosen: the stores' lengths agree; `distinct` and `kind_count`
+    whole numbers from one, their product at most 2 ** 24 cells; every
+    held row's code below `distinct` and kind below `kind_count`. Every
+    count is a whole number formed in int64 below 2 ** 63 (a code below
+    2 ** 16 and a kind below 2 ** 8). PLAIN PATH: one pass over the rows.
+    """
+    rows = _store(low, 1)
+    if high and _store(high, 1) != rows:
+        raise ValueError("the high bytes hold one a row")
+    if kinds is not None and _store(kinds, 1) != rows:
+        raise ValueError("the kinds hold one byte a row")
+    _mask(held, rows)
+    if (not isinstance(distinct, int) or isinstance(distinct, bool) or not isinstance(kind_count, int)
+            or isinstance(kind_count, bool) or distinct < 1 or kind_count < 1 or distinct * kind_count > _VALUE_CELLS):
+        raise ValueError("value codes and kinds hold from one to 2 ** 24 cells")
+    if not _fast():
+        counted = [0 for _cell in range(distinct * kind_count)]
+        for row in _plain_held(held, None, rows):
+            value_code = low[row] + (256 * high[row] if high else 0)
+            value_kind = kinds[row] if kinds is not None else 0
+            if value_code >= distinct or value_kind >= kind_count:
+                raise ValueError("a held row's code is below distinct and its kind below kind_count")
+            cell = value_code * kind_count + value_kind
+            counted[cell] = counted[cell] + 1
+        return counted
+    chosen = numpy.frombuffer(_held(held, None, rows), dtype="<i8")
+    code = numpy.frombuffer(_wide(low, 1), dtype="<i8")[chosen]
+    if high:
+        upper = numpy.frombuffer(_wide(high, 1), dtype="<i8")[chosen]
+        code = code + 256 * upper
+    kind = numpy.zeros(len(chosen), dtype="<i8")
+    if kinds is not None:
+        kind = numpy.frombuffer(_wide(kinds, 1), dtype="<i8")[chosen]
+    if len(chosen) and (int(numpy.max(code)) >= distinct or int(numpy.max(kind)) >= kind_count):
+        raise ValueError("a held row's code is below distinct and its kind below kind_count")
+    counts: "list[int]" = numpy.bincount(code * kind_count + kind, minlength=distinct * kind_count).tolist()
+    return counts
+
+
+def gathered_sums(
+    tables: "list[bytes | bytearray]",
+    low: "bytes | bytearray",
+    high: "bytes | bytearray",
+    held: "bytes | bytearray | None",
+    residuals: "bytes | bytearray",
+) -> "list[float]":
+    """For each table, `math.fsum` of `table[code] * residual` over the held rows in row order: a row's value code
+    read as `value_counts` reads it, `residuals` one binary64 value a held row (8 bytes each, little-endian).
+
+    Each product is one IEEE multiplication of the row's table value by
+    its residual, so each sum is the one a pass over the rows makes with
+    `math.fsum`, bit for bit (lane WIDE: a number response's score in the
+    relations screen). ZONE G. CHECKS, before the path is chosen: the
+    stores' lengths agree, one residual a held row, every table of whole
+    binary64 values and holding every held row's code, every table value
+    and residual finite. PLAIN PATH: one pass over the rows a table.
+    """
+    rows = _store(low, 1)
+    if high and _store(high, 1) != rows:
+        raise ValueError("the high bytes hold one a row")
+    _mask(held, rows)
+    taken = _plain_held(held, None, rows) if not _fast() else []
+    count = len(taken) if not _fast() else len(numpy.frombuffer(_held(held, None, rows), dtype="<i8"))
+    if not isinstance(residuals, (bytes, bytearray)) or len(residuals) != 8 * count:
+        raise ValueError("one residual a held row, 8 bytes each")
+    if count:
+        _finite_scores(residuals)
+    for table in tables:
+        if not isinstance(table, (bytes, bytearray)) or len(table) % 8 or not table:
+            raise ValueError("a table holds 8 bytes a value, one value at least")
+        _finite_scores(table)
+    if not _fast():
+        listed_residuals = _plain_floats(residuals)
+        out_plain: "list[float]" = []
+        for table in tables:
+            values = _plain_floats(table)
+            products: "list[float]" = []
+            for at in range(count):
+                row = taken[at]
+                value_code = low[row] + (256 * high[row] if high else 0)
+                if value_code >= len(values):
+                    raise ValueError("a table holds every held row's code")
+                products += [values[value_code] * listed_residuals[at]]
+            out_plain += [math.fsum(products)]
+        return out_plain
+    chosen = numpy.frombuffer(_held(held, None, rows), dtype="<i8")
+    code = numpy.frombuffer(_wide(low, 1), dtype="<i8")[chosen]
+    if high:
+        upper = numpy.frombuffer(_wide(high, 1), dtype="<i8")[chosen]
+        code = code + 256 * upper
+    residual = numpy.frombuffer(residuals, dtype="<f8")
+    out: "list[float]" = []
+    for table in tables:
+        held_values = len(table) // 8
+        if count and int(numpy.max(code)) >= held_values:
+            raise ValueError("a table holds every held row's code")
+        value = numpy.frombuffer(table, dtype="<f8")
+        product = value[code] * residual
+        summed: "list[float]" = product.tolist()
+        out += [math.fsum(summed)]
+    return out
+
+
+def counted_sums(
+    tables: "list[bytes | bytearray]",
+    counts: "list[int]",
+    kinds: int,
+    groups: "list[tuple[int, int, float, tuple[float, float] | None]]",
+) -> "list[list[float]]":
+    """The sums a block's score statistic reads, over a fit's rows grouped by one parent's value: each the value `math.fsum` returns for its multiset.
+
+    `tables[k]` holds the k-th term's value at each of the parent's `D`
+    distinct values (`value_table`: 8 bytes a value); `counts[v * kinds +
+    c]` how many of the rows the sums read hold value `v` and the
+    target's kind `c` (a label target's code; a single kind, 0, for a
+    number target). Each group `(first, second, w, residuals)` reads the
+    rows of kind `first` and, where `second` is not -1, of kind `second`:
+    with `n[v]` their count at value `v`, `t_k` the k-th table and
+    `(r1, r2)` the residuals, its sums are, in this order:
+    - where `residuals` is given, for each term k, the multiset of
+      `t_k[v] * r1` taken as many times as kind `first` holds `v` and
+      `t_k[v] * r2` as many times as kind `second` does;
+    - for each term k, `t_k[v] * w` taken `n[v]` times;
+    - for each pair `m <= k` (k rising, then m rising), `(t_k[v] * w) *
+      t_m[v]` taken `n[v]` times.
+    Each value is the IEEE product a row's own term gives (two products,
+    in the order written, for a pair), so each sum is the one a pass
+    over the rows makes with `math.fsum`, bit for bit. ZONE G. CHECKS,
+    before the path is chosen: every table `D` finite values; `counts`
+    `D * kinds` whole numbers from nought; each group's kinds below
+    `kinds` (`second` -1 or another kind) and its weight and residuals
+    finite. FAST PATH (little-endian, every count below 2 ** 26): the
+    values elementwise, each split by Veltkamp's rule into two parts of
+    at most 26 bits, each part times its count (exact), and the parts
+    summed by `math.fsum`: the multiset's exact sum, rounded once. A sum
+    with a value outside 2 ** -900 to 2 ** 900 in size (a nought aside)
+    or coming to a nought is made on the plain path. PLAIN PATH: each
+    value computed in Python and `exact_sum` of the counts and values.
+    """
+    if not isinstance(tables, list) or not isinstance(groups, list):
+        raise ValueError("tables and groups come as lists")
+    if not isinstance(kinds, int) or isinstance(kinds, bool) or kinds < 1:
+        raise ValueError("kinds is a whole number from one")
+    if not isinstance(counts, list) or len(counts) % kinds:
+        raise ValueError("counts hold one entry a value and kind")
+    distinct = len(counts) // kinds
+    for table in tables:
+        if not isinstance(table, (bytes, bytearray)) or len(table) != 8 * distinct:
+            raise ValueError("a table holds 8 bytes a value")
+        if distinct:
+            _finite_scores(table)
+    counted = _whole_numbers(counts)
+    if counts and int(numpy.min(numpy.frombuffer(counted, dtype="<i8"))) < 0:
+        raise ValueError("a count is never negative")
+    read: "list[tuple[int, int, float, tuple[float, float] | None]]" = []
+    for group in groups:
+        if not isinstance(group, tuple) or len(group) != 4:
+            raise ValueError("a group is (first, second, weight, residuals)")
+        first, second, weight, residuals = group
+        if not isinstance(first, int) or isinstance(first, bool) or not 0 <= first < kinds:
+            raise ValueError("a group's first kind is below kinds")
+        if not isinstance(second, int) or isinstance(second, bool) or not -1 <= second < kinds or second == first:
+            raise ValueError("a group's second kind is -1 or another kind below kinds")
+        if residuals is not None and (not isinstance(residuals, tuple) or len(residuals) != 2):
+            raise ValueError("a group's residuals are two numbers or None")
+        given = None if residuals is None else (_finite(residuals[0]), _finite(residuals[1]))
+        read += [(first, second, _finite(weight), given)]
+    width = len(tables)
+    fast = _fast() and (not counts or int(numpy.max(numpy.frombuffer(counted, dtype="<i8"))) < _COUNT_TOP)
+    plain_tables = [] if fast else [_plain_floats(table) for table in tables]
+    out: "list[list[float]]" = []
+    for first, second, weight, residuals in read:
+        firsts = [counts[v * kinds + first] for v in range(distinct)]
+        seconds = [counts[v * kinds + second] for v in range(distinct)] if second >= 0 else []
+        both = [a + b for a, b in zip(firsts, seconds)] if second >= 0 else firsts
+        sums: "list[float]" = []
+        # Each sum's values are written into `values` and summed with their counts by `_counted_sum`; on the plain
+        # path they are computed as Python floats from the same tables and summed by `exact_sum`.
+        if residuals is not None:
+            split = firsts + seconds
+            taken = _whole_numbers(split)
+            for k in range(width):
+                if not fast:
+                    listed = [x * residuals[0] for x in plain_tables[k]]
+                    if second >= 0:
+                        listed += [x * residuals[1] for x in plain_tables[k]]
+                    sums += [exact_sum(split, listed)]
+                    continue
+                values = bytearray(8 * len(split))
+                term = numpy.frombuffer(tables[k], dtype="<f8")
+                numpy.frombuffer(values, dtype="<f8")[0:distinct] = term * residuals[0]
+                if second >= 0:
+                    numpy.frombuffer(values, dtype="<f8")[distinct:2 * distinct] = term * residuals[1]
+                sums += [_counted_sum(values, taken, split)]
+        taken_both = _whole_numbers(both)
+        for k in range(width):
+            if not fast:
+                sums += [exact_sum(both, [x * weight for x in plain_tables[k]])]
+                continue
+            values = bytearray(8 * distinct)
+            term = numpy.frombuffer(tables[k], dtype="<f8")
+            numpy.frombuffer(values, dtype="<f8")[0:distinct] = term * weight
+            sums += [_counted_sum(values, taken_both, both)]
+        for k in range(width):
+            for m in range(k + 1):
+                if not fast:
+                    sums += [exact_sum(both, [(x * weight) * y for x, y in zip(plain_tables[k], plain_tables[m])])]
+                    continue
+                values = bytearray(8 * distinct)
+                term = numpy.frombuffer(tables[k], dtype="<f8")
+                other = numpy.frombuffer(tables[m], dtype="<f8")
+                weighted = term * weight
+                numpy.frombuffer(values, dtype="<f8")[0:distinct] = weighted * other
+                sums += [_counted_sum(values, taken_both, both)]
+        out += [sums]
+    return out
+
+
+def _counted_sum(values: bytearray, taken: bytearray, counts: "list[int]") -> float:
+    """One `counted_sums` sum on the fast path: binary64 `values` each taken its count (`taken`, int64, every count
+    below 2 ** 26; `counts`, the same as a list), split by Veltkamp's rule and summed by `math.fsum`. Where a value is
+    outside 2 ** -900 to 2 ** 900 in size (a nought aside), `exact_sum` of the counts and the values read back makes
+    it. A sum that comes to a nought is `exact_sum`'s nought: the nought `math.fsum` returns over the values taken
+    where every one is a nought, else over a value and its negation (an exact cancellation)."""
+    bits = numpy.frombuffer(values, dtype="<i8")
+    magnitude = bits & _LOW_BITS
+    below = magnitude < _SPLIT_SMALL_BITS
+    small = below.astype("<i8")
+    zero = magnitude == 0
+    nought = zero.astype("<i8")
+    above = magnitude >= _SPLIT_LARGE_BITS
+    large = above.astype("<i8")
+    value = numpy.frombuffer(values, dtype="<f8")
+    if len(numpy.flatnonzero((small - (small & nought)) | large)):
+        read: "list[float]" = value.tolist()
+        return exact_sum(counts, read)
+    count = numpy.frombuffer(taken, dtype="<i8").astype("<f8")
+    scaled = value * _SPLITTER
+    high = scaled - (scaled - value)
+    low = value - high
+    parts = numpy.concatenate((count * high, count * low))
+    listed: "list[float]" = parts.tolist()
+    total = math.fsum(listed)
+    if total != 0.0:
+        return total
+    held = numpy.frombuffer(taken, dtype="<i8") > 0
+    taking = numpy.flatnonzero(held.astype("<i8"))
+    nonzero = numpy.flatnonzero((held.astype("<i8") & (1 - nought)))
+    if len(nonzero):
+        some: float = float(value[nonzero[0]])
+        return math.fsum([some, -some])
+    zeros: "list[float]" = value[taking].tolist()
+    return math.fsum(zeros)
+
+
 # -- the polish's floats: zone G alone ------------------------------------
 
 

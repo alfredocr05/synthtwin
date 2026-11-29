@@ -60,7 +60,7 @@ import typing
 
 import numpy.random
 
-from synthtwin import chain_walk, contract, twinstore
+from synthtwin import arrays, chain_walk, contract, twinstore
 
 ZONE = "relations"
 ZONE_VERSION = 1
@@ -68,8 +68,12 @@ ZONE_VERSION = 1
 SAMPLE_CAP = 200_000
 # A number's quantile function: points over all its rows.
 GRID = 1001
-# A response's residual shape: standardised residual quantiles at shares (k + 1/2) / RESIDUAL_POINTS.
-RESIDUAL_POINTS = 41
+# A response's residual shape: standardised residual quantiles at shares (k + 1/2) / RESIDUAL_POINTS. 201 since lane
+# STATS-E (41 before; a record's shape is read at its own length, `_residual`): the outer points at shares 1/402 and
+# 401/402, so the residual's own tails, light or heavy, are read from the fit to 2.8 spreads and only the last half per
+# cent of each side goes on as a normal's (on the methods table's two pressures, drawn with 41 points and a normal's
+# tails past them, the standard deviation of their differences read 6.25 to 6.33 against a real 6.23 to 6.24).
+RESIDUAL_POINTS = 201
 # Restricted cubic spline knots on a normal score: its 5th, 30th, 70th and 95th percentiles.
 KNOTS = (-1.644854, -0.524401, 0.524401, 1.644854)
 # The level a block's score statistic must pass: chi-square quantiles at 0.999, degrees of freedom 1 to 40.
@@ -1009,7 +1013,114 @@ def exposures_first(encoded: "list[Encoded]") -> "list[Encoded]":
 EVENT_Z = 3.29
 EVENT_SCREEN = 2_000
 EVENT_VALUES = 30
+# ...AND A STATUS OF THREE OR FOUR LEVELS WRITTEN AFTER ITS TIME (lane STATS-F): a readmission, a death that competes
+# with it and a patient censored, beside the days to whichever came first. Read on normal scores and fitted before
+# its status, the time carried each cause's effects short: on the battery's methods table the cause-specific Cox
+# model's age term of the readmission 0.265 to 0.278 against a real 0.289 (an error of 0.006) and the Fine-Gray model's
+# 0.218 to 0.233 against 0.245, on three draws of the zone alone at 100,000 rows. Such a status is the time's event
+# label (`statuses_shorten`): its time is read on its hazard's scale, the status is fitted before it
+# (`events_first`) and the time apart on each event level's rows and the others' (`_strata`; the level followed
+# longest, `_censoring_level`, the others').
+EVENT_STATUSES = True
+EVENT_LEVELS = 4
+# A status names an end of follow-up or an event in one of its levels (one of these words, its case aside); a label of
+# three or four levels that names none is no status, whatever times its levels hold. On the battery's methods table at
+# seeds 2 and 3 the grade of the first pressure (none, mild, moderate, severe), written just after the cuff pressure,
+# held lower pressures on its lower grades past the event z, was read as the pressure's status, and the twin's two
+# pressures lost their agreement (the spread of their differences 7.13 and 7.17 against a real 6.23).
+_STATUS_WORDS = ("censored", "censor", "alive", "died", "dead", "death", "deceased", "lost", "lost to follow-up",
+                 "withdrawn", "readmitted", "readmission", "event", "relapse", "recurrence", "transplant", "transferred",
+                 "end of follow-up")
 _EVENT_WORDS = ("y", "yes", "true", "1", "positive", "pos", "t", "dead", "died", "death", "event")
+
+
+def _strata(name: str, event_of: "dict[str, str]", frames: "dict[str, Frame]", encoded: "list[Encoded]",
+            present: "list[int]", by_person: bool) -> "tuple[str, list[int], list[tuple[int, list[int]]]] | None":
+    """An event's time's kinds of fit rows (`EVENT_STRATA`): its label, the rows of the others among ``present``, and
+    each event level's code with its rows (one for a two-level label; every level but the one followed longest for a
+    status of `EVENT_LEVELS`, lane STATS-F); None where the time has no event label fitted before it, its rows repeat
+    by person (``by_person``), or any kind holds fewer than `STRATUM_LEAST` rows."""
+    if not EVENT_STRATA or by_person or name not in event_of or event_of[name] not in frames:
+        return None
+    label_name = event_of[name]
+    label = _column_named(encoded, label_name)
+    codes = frames[label_name].codes
+    if len(typing.cast("list[str]", label.entry["levels"])) == 2:
+        wanted = [_event_level(label)]
+    else:
+        timed = _timed(_column_named(encoded, name))
+        if timed is None:
+            return None
+        followed = _censoring_level(label, timed)
+        wanted = [code for code in range(len(typing.cast("list[str]", label.entry["levels"]))) if code != followed]
+    kinds: "list[tuple[int, list[int]]]" = []
+    for code in wanted:
+        rows = [row for row in present if row < len(codes) and codes[row] == code]
+        if len(rows) < STRATUM_LEAST:
+            return None
+        kinds += [(code, rows)]
+    others = [row for row in present if not (row < len(codes) and codes[row] in wanted)]
+    if len(others) < STRATUM_LEAST:
+        return None
+    return label_name, others, kinds
+
+
+def _column_named(encoded: "list[Encoded]", name: str) -> Encoded:
+    for column in encoded:
+        if _text(column.entry["name"]) == name:
+            return column
+    raise RelationsError("synthtwin internal check: an event's label is not among the zone's columns.")
+
+
+def _censoring_level(label: Encoded, time: _Time) -> int:
+    """A status's level followed longest: the code whose rows hold the highest mean logarithm of the time, on at most
+    `EVENT_SCREEN` fit rows spread over those holding both (the lowest code among equals). A fixed function of its
+    arguments."""
+    levels = len(typing.cast("list[str]", label.entry["levels"]))
+    both = [row for row in range(min(len(label.codes), len(time.values)))
+            if 0 <= label.codes[row] < levels and time.values[row] is not None]
+    sides: "list[list[float]]" = [[] for _code in range(levels)]
+    for row in _spread_rows(both, EVENT_SCREEN):
+        sides[label.codes[row]] += [_log_at(time, row)]
+    best, longest = -_INFINITY, 0
+    for code in range(levels):
+        if sides[code]:
+            mean = math.fsum(sides[code]) / len(sides[code])
+            if mean > best:
+                best, longest = mean, code
+    return longest
+
+
+def statuses_shorten(label: Encoded, time: _Time) -> bool:
+    """Whether a status of three to `EVENT_LEVELS` levels (lane STATS-F; a readmission, a death, a patient censored)
+    is a time's event label: next to it, no rest, and the rows of at least one of its levels holding
+    lower logarithms of the time than those of its level followed longest (`_censoring_level`) by `EVENT_Z` or more, on
+    the rows `event_shortens` reads. A fixed function of its arguments."""
+    levels = typing.cast("list[str]", label.entry["levels"])
+    if not 3 <= len(levels) <= EVENT_LEVELS or _int(label.entry["rest"]) > 0:
+        return False
+    # ...and a status by its words (`_STATUS_WORDS`): a grade of a pressure written beside it (none, mild, moderate,
+    # severe) holds lower pressures on its lower levels too, and read as a status it broke the pressure's relations.
+    if not [level for level in levels if f"{_bare(level)}".lower() in _STATUS_WORDS]:
+        return False
+    followed = _censoring_level(label, time)
+    both = [row for row in range(min(len(label.codes), len(time.values)))
+            if 0 <= label.codes[row] < len(levels) and time.values[row] is not None]
+    sides: "list[list[float]]" = [[] for _code in range(len(levels))]
+    for row in _spread_rows(both, EVENT_SCREEN):
+        sides[label.codes[row]] += [_log_at(time, row)]
+    if len(sides[followed]) < MIN_ROWS:
+        return False
+    means = [math.fsum(side) / len(side) if side else 0.0 for side in sides]
+    spreads = [math.fsum([(value - means[k]) * (value - means[k]) for value in sides[k]]) / (len(sides[k]) - 1)
+               if len(sides[k]) > 1 else 0.0 for k in range(len(levels))]
+    for code in range(len(levels)):
+        if code == followed or len(sides[code]) < MIN_ROWS:
+            continue
+        error = math.sqrt(spreads[code] / len(sides[code]) + spreads[followed] / len(sides[followed]))
+        if error > 0.0 and (means[code] - means[followed]) / error <= -EVENT_Z:
+            return True
+    return False
 
 
 def _event_level(column: Encoded) -> int:
@@ -1045,11 +1156,39 @@ def event_shortens(label: Encoded, time: _Time) -> bool:
     return error > 0.0 and (means[1] - means[0]) / error <= -EVENT_Z
 
 
+def events_first(encoded: "list[Encoded]") -> "list[Encoded]":
+    """The columns in the order the zone fits them, each event's label written just after its time moved to just
+    before it (`EVENTS_FIRST`), so the time is fitted apart on the event's rows and the others' (`EVENT_STRATA`); every
+    other column keeps its place. A fixed function of the encodings."""
+    if not EVENTS_FIRST:
+        return encoded
+    pairs = event_pairs(encoded)
+    order = list(encoded)
+    place = 0
+    while place + 1 < len(order):
+        name = _text(order[place].entry["name"])
+        if name in pairs and _text(order[place + 1].entry["name"]) == pairs[name]:
+            order[place], order[place + 1] = order[place + 1], order[place]
+            place += 2
+            continue
+        place += 1
+    return order
+
+
 def event_times(encoded: "list[Encoded]") -> "set[str]":
     """The numbers of the zone, in the order it fits them, that are an event's time: whole units above nought, of at
     least `EVENT_VALUES` values, and shortened by the event of a two-level label next to the number on either side
     (`event_shortens`), both at the row's level. A fixed function of the encodings."""
     found: "set[str]" = set()
+    for name in event_pairs(encoded):
+        found = found | {name}
+    return found
+
+
+def event_pairs(encoded: "list[Encoded]") -> "dict[str, str]":
+    """Each event's time of `event_times` with the two-level label whose event shortens it (the nearer, the earlier
+    first). A fixed function of the encodings."""
+    found: "dict[str, str]" = {}
     for place in range(len(encoded)):
         number = encoded[place]
         if _text(number.entry["kind"]) != NUMBER or _level_of_entry(number) != ROW:
@@ -1064,10 +1203,540 @@ def event_times(encoded: "list[Encoded]") -> "set[str]":
             if not 0 <= near < len(encoded):
                 continue
             label = encoded[near]
-            if _text(label.entry["kind"]) == LABEL and _level_of_entry(label) == ROW and event_shortens(label, timed):
-                found |= {f"{_text(number.entry['name'])}"}
+            if _text(label.entry["kind"]) != LABEL or _level_of_entry(label) != ROW:
+                continue
+            if event_shortens(label, timed) or (EVENT_STATUSES and statuses_shorten(label, timed)):
+                found[_text(number.entry["name"])] = _text(label.entry["name"])
                 break
     return found
+
+
+# AN EVENT'S TIME, FITTED APART FOR THE EVENT'S ROWS AND THE OTHERS' (lane STATS-E). A time beside its event holds two
+# kinds of rows: the event's, whose time is when it happened, and the others', whose time is when they were last seen
+# -- two distributions that the row's other columns move differently (a death comes sooner with age; the day a patient
+# was last seen hardly moves with it). One fit of both, the event a term among the others and at most `EXTRA_CAP`
+# interactions, gave both kinds the same effects: on the battery's cohort the twins' patients died early (the median day
+# of death 513 and 516 against a real 532 without a complication, 352 and 360 against 378 with one) and the share alive
+# at a year read 0.927 and 0.928 against 0.931 without a complication, 0.747 and 0.756 against 0.760 with one, on both
+# twins at 100,000 and at 250,000 rows (outside the bar each time; a fresh sample inside). Where the event's label is
+# fitted before its time and each kind holds `STRATUM_LEAST` fit rows, the time is fitted twice on the same scale (its
+# hazard scores over all its rows): on the event's rows (`entry["value_event"]`) and on the others' (`entry["value"]`),
+# every other parent offered to each; the draw reads each row's model by the event label it was drawn
+# (`_value_scores`). A record without the second model is drawn as before.
+EVENT_STRATA = True
+STRATUM_LEAST = 200
+# ...EACH KIND OF ROWS TAKING THE PARENTS A FIT OF THE TIME ON EVERY ROW CHOOSES (lane STATS-F). Each kind's own
+# screen reads fewer rows, and a parent that moves the time through the event's chance as well as its timing can stay
+# under the gate in both: at 20,000 rows the operations table's event rows' time took the complication and age alone,
+# and the twin's frailty model read the emergency's effect 0.17 to 0.26 against a real 0.275 (its bar 0.08). The time
+# is first fitted on every row (its label a candidate beside the others, `entry` holds none of it) and each kind's fit
+# also takes the parents that fit chose (`fit_number`'s `forced`), the label aside: a relation the table shows on
+# every row is drawn on both kinds of rows.
+STRATA_POOLED_PARENTS = True
+# ...AND AN EVENT'S LABEL WRITTEN AFTER ITS TIME FITTED BEFORE IT (lane STATS-F; `events_first`). A table that
+# writes the time first (the battery's operations table: the days followed, then whether the patient was readmitted)
+# fitted the label on the time instead, by a logistic model of its score and curve, and the twin's readmissions came
+# at the wrong times: on four draws of the zone alone at 100,000 rows the frailty model's Weibull shape 1.021 to 1.029
+# against a real 1.000 (an error of 0.005) and Cox's complication 0.59 to 0.63 against 0.57; fitted before its time,
+# 1.000 to 1.003 and 0.56 to 0.58. The label is then fitted on the columns before the time, the time apart on its
+# two kinds of rows; the zone's columns stand in the order they are fitted and drawn, as `exposures_first`'s do.
+EVENTS_FIRST = True
+
+
+# A COUNT OF FEW VALUES, DRAWN BY ITS OWN LOG-LINEAR MODEL (lane STATS-E). A count's latent fit (`_tied_refit`) reads
+# it as a normal latent cut at its values: one shift a row and one spread. A count of events grows by a factor (its
+# log-rate is linear in its parents) and its spread grows with its mean, which one shift and one spread do not carry:
+# on the battery's cohort at 20,000 rows, the relations zone alone (four draws) read the medicines' Poisson age term
+# 0.113 against a real 0.118, the hypertension's 0.235 against 0.259, the diabetes' 0.337 against 0.363. Where a number
+# is a count (`_counted`: whole numbers from nought, nought among them) whose present rows are few-valued
+# (`TIED_SHARE`), fitted on every row once and no event's time, the zone also fits a NEGATIVE BINOMIAL log-linear model
+# of it on its latent model's terms (`_count_model`: a Poisson fit by iteratively reweighted least squares on every fit
+# row holding a number, its shape by the moments of the residuals) and keeps it where the model bears out the count's
+# noughts and the count spreads at least as a Poisson's does; the draw then orders the count's present rows by a count
+# drawn from that model (`_count_drawn`: its distribution inverted at the row's own word, from the least value the
+# present rows hold), ties parted by a second word. The draw deals the column's own cells as before, so every
+# published count stands.
+COUNT_DRAWS = True
+_COUNT_STEPS = 25
+_COUNT_SETTLED = 1e-8
+_COUNT_MOST = 100_000
+_COUNT_MEAN_MOST = 1e6
+
+
+def _count_model(column: Encoded, model: "dict[str, object]", frames: "dict[str, Frame]", fitted: "list[int]",
+                 present: "list[int]", sample: int) -> "dict[str, object] | None":
+    """A few-valued count's negative binomial log-linear model on its latent model's terms (`COUNT_DRAWS`): its
+    coefficients, its shape (nought for a Poisson's) and the least value its present rows hold; None where the column
+    is no count, its present rows are not few-valued, a spike other than nought stands, the fit does not settle, or
+    the model's own noughts are not the count's and no model of two parts is borne out either.
+
+    ITS NOUGHTS BORNE OUT (`_noughts_borne_out`): fitted on every fit row holding a number, the negative binomial's
+    noughts within three standard errors of the count's. A count with noughts past them -- patients who never come
+    beside those who might and did not -- was drawn as one count of events once, and the visits after discharge on the
+    battery's operations table read the count part's complication 0.41 to 0.57 against 0.57 to 0.69 on its twins. Such
+    a count whose nought is its low spike is now drawn in TWO PARTS (`COUNT_TWO_PARTS`, lane STATS-F): its presence
+    model holds whether a row is nought, and the rows above nought are ordered by a model fitted on them alone,
+    truncated below their least value (`_above_model`); any other keeps its latent fit. ITS SPREAD BORNE OUT
+    (`_spread_borne_out`): a score or a grade of a few steps from its mean spreads less than a count of events and
+    keeps its latent fit too; so drawn, the methods table's risk score of nought to ten lost its area under the curve,
+    0.631 to 0.641 against a real 0.649."""
+    counted = _counted(column)
+    if counted is None:
+        return None
+    rows = [row for row in fitted if counted[row] is not None]
+    if len(rows) < MIN_ROWS or len(present) < MIN_ROWS:
+        return None
+    for row in rows:
+        state = column.states[row]
+        if state == HIGH or (state == LOW and counted[row] != 0.0):
+            return None
+    tally: "dict[float, int]" = {}
+    for row in present:
+        value = column.positions[row]
+        tally[value] = (tally[value] if value in tally else 0) + 1
+    commonest = 0
+    least = column.positions[present[0]]
+    for value in tally:
+        commonest = max(commonest, tally[value])
+        least = min(least, value)
+    if len(tally) < 2 or commonest < TIED_SHARE * len(present):
+        return None
+    terms = _list(model["terms"]) if "terms" in model else []
+    if not terms:
+        return None
+    whole = [term_values(term, frames, sample) for term in terms]
+    columns = [[values[row] for row in rows] for values in whole]
+    outcome = [float(typing.cast(float, counted[row])) for row in rows]
+    beta = poisson_fit(columns, outcome)
+    if beta is None:
+        return None
+    means = [chain_walk.exponential(min(_ETA_CAP, value)) for value in _predictor(columns, beta, len(rows))]
+    shape = _count_shape(means, outcome)
+    # ...but never a model a fit row's chance of nought underflows in (release 38's outside review, item 6): its draw
+    # would read the least value for every share (`_count_drawn_far` keeps the rare row past the fit rows right).
+    if _far_count(means, shape):
+        return None
+    if _noughts_borne_out(means, shape, outcome):
+        if not _spread_borne_out(means, outcome):
+            return None
+        return {"coefficients": beta, "shape": shape, "least": least}
+    # ...and a count whose noughts are past its negative binomial's, drawn in two parts (`COUNT_TWO_PARTS`).
+    if not COUNT_TWO_PARTS or least < 1.0 or not _noughts_in_excess(means, shape, outcome):
+        return None
+    if not any(column.states[row] == LOW for row in rows):
+        return None
+    above = [row for row in present if counted[row] is not None]
+    if len(above) < MIN_ROWS:
+        return None
+    above_columns = [[values[row] for row in above] for values in whole]
+    found = _above_model(above_columns, [float(typing.cast(float, counted[row])) for row in above], least)
+    if found is not None:
+        above_beta = typing.cast("list[float]", found["coefficients"])
+        above_means = [chain_walk.exponential(min(_ETA_CAP, value))
+                       for value in _predictor(above_columns, above_beta, len(above))]
+        if _far_count(above_means, float(typing.cast(float, found["shape"]))):
+            return None
+    return found
+
+
+def _far_count(means: "list[float]", shape: float) -> bool:
+    """Whether a negative binomial of `means` and `shape` (a Poisson's where `shape` is nought) holds a row whose
+    chance of nought is under `_COUNT_TINY`, as `_count_drawn` reads it: that chance falls as the mean grows, so the
+    largest mean is read."""
+    if not means:
+        return False
+    bounded = min(_COUNT_MEAN_MOST, max(1e-12, max(means)))
+    start = shape * chain_walk.natural_log(shape / (shape + bounded)) if shape > 0.0 else -bounded
+    return chain_walk.exponential(start) < _COUNT_TINY
+
+
+def _spread_borne_out(means: "list[float]", outcome: "list[float]") -> bool:
+    """Whether a count spreads about its Poisson fit's means at least as a Poisson's count does, within three standard
+    errors: the squares of its residuals past the means, against a Poisson's spread of that sum (each row's mean and
+    twice its square). A score of a few steps a row from its mean spreads less, and a count drawn for it would carry
+    its parents' share of it short: the methods table's risk score of nought to ten (its noughts a Poisson's) read
+    34.4 standard errors short at 20,000 rows; so drawn, its area under the curve read 0.639 to 0.641 against 0.649
+    on the zone alone (three draws) and 0.641 and 0.636 against 0.651 on both twins at 100,000 rows."""
+    over = math.fsum([(outcome[at] - means[at]) * (outcome[at] - means[at]) - means[at] for at in range(len(outcome))])
+    spread = math.sqrt(max(1.0, math.fsum([mean + 2.0 * mean * mean for mean in means])))
+    return over >= -3.0 * spread
+
+
+def _count_shape(means: "list[float]", outcome: "list[float]") -> float:
+    """A negative binomial's shape by the moments of a Poisson fit's residuals (their squares past the means, against
+    the means squared); nought, a Poisson's, where they hold no excess."""
+    over = math.fsum([(outcome[at] - means[at]) * (outcome[at] - means[at]) - means[at] for at in range(len(outcome))])
+    return math.fsum([mean * mean for mean in means]) / over if over > 0.0 else 0.0
+
+
+def _noughts_borne_out(means: "list[float]", shape: float, outcome: "list[float]") -> bool:
+    """Whether a negative binomial of `means` and `shape` holds as many noughts as `outcome` does, within three
+    standard errors of a count of them."""
+    chances: "list[float]" = []
+    for mean in means:
+        bounded = min(_COUNT_MEAN_MOST, max(1e-12, mean))
+        if shape > 0.0:
+            chances += [chain_walk.exponential(shape * chain_walk.natural_log(shape / (shape + bounded)))]
+        else:
+            chances += [chain_walk.exponential(-bounded)]
+    expected = math.fsum(chances)
+    spread = math.sqrt(max(1.0, math.fsum([chance * (1.0 - chance) for chance in chances])))
+    noughts = sum(1 for value in outcome if value == 0.0)
+    return abs(noughts - expected) <= 3.0 * spread
+
+
+def poisson_fit(columns: "list[list[float]]", outcome: "list[float]") -> "list[float] | None":
+    """A Poisson log-linear fit by iteratively reweighted least squares (row 0 of `columns` the intercept); None where
+    it does not settle in `_COUNT_STEPS` steps or a step cannot be solved. Binary64 arithmetic in the order written,
+    sums by `math.fsum`, `chain_walk`'s exponential and logarithm: a fixed function of its arguments."""
+    rows = len(outcome)
+    mean_outcome = math.fsum(outcome) / rows if rows else 0.0
+    if mean_outcome <= 0.0:
+        return None
+    beta = [0.0 for _column in columns]
+    beta[0] = chain_walk.natural_log(mean_outcome)
+    for _step in range(_COUNT_STEPS):
+        eta = _predictor(columns, beta, rows)
+        means = [chain_walk.exponential(min(_ETA_CAP, value)) for value in eta]
+        working = [eta[at] + (outcome[at] - means[at]) / means[at] for at in range(rows)]
+        lower, dropped = _cholesky(_ridged(_gram(columns, means)))
+        right = [0.0 if dropped[k] else math.fsum([w * x * z for w, x, z in zip(means, columns[k], working)])
+                 for k in range(len(columns))]
+        moved = _solve(lower, dropped, right)
+        change = 0.0
+        for k in range(len(beta)):
+            if not math.isfinite(moved[k]):
+                return None
+            change = max(change, abs(moved[k] - beta[k]))
+        beta = moved
+        if change < _COUNT_SETTLED:
+            return beta
+    return None
+
+
+def _count_drawn(mean: float, shape: float, least: float, share: float) -> float:
+    """The count a negative binomial of `mean` and `shape` (a Poisson's where `shape` is nought) gives at `share` of
+    its distribution from `least` on (the values under it left out)."""
+    mean = min(_COUNT_MEAN_MOST, max(1e-12, mean))
+    if shape > 0.0:
+        odds = mean / (shape + mean)
+        start = shape * chain_walk.natural_log(shape / (shape + mean))
+    else:
+        odds = 0.0
+        start = -mean
+    chance = chain_walk.exponential(start)
+    if chance < _COUNT_TINY:
+        return _count_drawn_far(mean, shape, odds, start, least, share)
+    below = 0.0
+    value = 0
+    while value < least and value < _COUNT_MOST:
+        below += chance
+        chance = chance * (value + shape) / (value + 1) * odds if shape > 0.0 else chance * mean / (value + 1)
+        value += 1
+    target = below + share * max(0.0, 1.0 - below)
+    total = below + chance
+    while total < target and value < _COUNT_MOST and chance > 0.0:
+        chance = chance * (value + shape) / (value + 1) * odds if shape > 0.0 else chance * mean / (value + 1)
+        value += 1
+        total += chance
+    return float(value)
+
+
+# A COUNT WHOSE CHANCE OF NOUGHT IS PAST A DOUBLE'S REACH (release 38's outside review, item 6): `_count_drawn` walks
+# the chances up from nought's, and where that chance is under `_COUNT_TINY` (a Poisson's mean past about 690) it
+# underflowed to nought, the walk stayed at nought and every share drew the least value -- a group of mean 1,000 drawn
+# as ones, its association with the group reversed while every published count stood. Such a count walks its chances
+# on the scale of their logarithms (`_count_drawn_far`); every other count draws as before, byte for byte.
+_COUNT_TINY = 1e-300
+
+
+def _count_drawn_far(mean: float, shape: float, odds: float, start: float, least: float, share: float) -> float:
+    """`_count_drawn` for a count whose chance of nought is under `_COUNT_TINY`: each value's chance read from its
+    logarithm (`start` the logarithm of nought's), the values under `least` left out, the walk ended past the mean
+    once a chance reads nought."""
+    step_odds = chain_walk.natural_log(odds) if shape > 0.0 else 0.0
+    step_mean = chain_walk.natural_log(mean)
+    logged = start
+    below = 0.0
+    value = 0
+    while value < least and value < _COUNT_MOST:
+        below += chain_walk.exponential(logged)
+        logged += (chain_walk.natural_log((value + shape) / (value + 1)) + step_odds if shape > 0.0
+                   else step_mean - chain_walk.natural_log(float(value + 1)))
+        value += 1
+    target = below + share * max(0.0, 1.0 - below)
+    chance = chain_walk.exponential(logged)
+    total = below + chance
+    while total < target and value < _COUNT_MOST and (chance > 0.0 or value <= mean):
+        logged += (chain_walk.natural_log((value + shape) / (value + 1)) + step_odds if shape > 0.0
+                   else step_mean - chain_walk.natural_log(float(value + 1)))
+        value += 1
+        chance = chain_walk.exponential(logged)
+        total += chance
+    return float(value)
+
+
+# A COUNT WHOSE NOUGHTS ARE PAST ITS NEGATIVE BINOMIAL'S, DRAWN IN TWO PARTS (lane STATS-F). Patients who never come
+# back beside those who might and did not: the battery's operations table's visits after discharge, about six rows in
+# seven nought, three in four of them patients who never come. A negative binomial fitted on every row holds too few
+# noughts for it (`_noughts_borne_out`), so it kept its latent fit (one shift a row and one spread for the rows above
+# nought), and the twin read the hurdle model's count part (a zero-truncated Poisson of the patients with a visit) short:
+# its complication 0.50 against a real 0.58 at 100,000 rows on both twins (an error of 0.02), the zero-inflated model's
+# 0.62 against 0.68. Such a count is drawn in two parts already: its nought is its low spike, so whether a row holds it
+# is the presence model's (the spike a state beside the others, fitted on the row's parents), and only the rows above
+# it are ordered by the value's model. Where its noughts are past the negative binomial's and nought is its spike, the
+# zone now fits that second part by a model of its own: a NEGATIVE BINOMIAL LOG-LINEAR MODEL OF THE ROWS ABOVE NOUGHT,
+# TRUNCATED BELOW THEIR LEAST VALUE (`truncated_fit`: the latent model's terms, its coefficients by scoring with step
+# halving, its shape by the profile of its likelihood, a Poisson's where that holds better), kept where it bears out the
+# rows at that least value and the rows spread at least as a truncated Poisson's do (`_above_model`). The draw is
+# `_count_drawn`'s, which reads the count from the least value the present rows hold on: the same draw as a count of
+# one part, so the record's form does not change. Every published count stands: the cells are dealt as before.
+COUNT_TWO_PARTS = True
+# The profile's search over the shape: its logarithm between those of `_SHAPE_RANGE`, by golden sections.
+_SHAPE_RANGE = (0.02, 1000.0)
+_SHAPE_SECTIONS = 24
+_GOLDEN = 0.6180339887498949
+# A count above `_ABOVE_MOST` is not fitted so (its terms summed value by value).
+_ABOVE_MOST = 10_000
+
+
+def _noughts_in_excess(means: "list[float]", shape: float, outcome: "list[float]") -> bool:
+    """Whether `outcome` holds more noughts than a negative binomial of `means` and `shape` does, by more than three
+    standard errors of a count of them (`_noughts_borne_out`'s reading, on its upper side only)."""
+    chances: "list[float]" = []
+    for mean in means:
+        bounded = min(_COUNT_MEAN_MOST, max(1e-12, mean))
+        if shape > 0.0:
+            chances += [chain_walk.exponential(shape * chain_walk.natural_log(shape / (shape + bounded)))]
+        else:
+            chances += [chain_walk.exponential(-bounded)]
+    expected = math.fsum(chances)
+    spread = math.sqrt(max(1.0, math.fsum([chance * (1.0 - chance) for chance in chances])))
+    noughts = sum(1 for value in outcome if value == 0.0)
+    return noughts - expected > 3.0 * spread
+
+
+def _below(mean: float, shape: float, least: float) -> "tuple[float, float, float, float, float]":
+    """Under a negative binomial of `mean` and `shape` (a Poisson's where `shape` is nought), with ``j`` its values
+    under `least`: the chance of them, its slope in the log-mean, the sums of ``j`` and ``j * j`` times each one's
+    chance, and the chance of `least` itself."""
+    mean = min(_COUNT_MEAN_MOST, max(1e-12, mean))
+    if shape > 0.0:
+        odds = mean / (shape + mean)
+        factor = shape / (shape + mean)
+        chance = chain_walk.exponential(shape * chain_walk.natural_log(shape / (shape + mean)))
+    else:
+        odds = 0.0
+        factor = 1.0
+        chance = chain_walk.exponential(-mean)
+    mass, slope, first, second = 0.0, 0.0, 0.0, 0.0
+    value = 0
+    while value < least:
+        mass += chance
+        slope += chance * (value - mean)
+        first += chance * value
+        second += chance * value * value
+        chance = chance * (value + shape) / (value + 1) * odds if shape > 0.0 else chance * mean / (value + 1)
+        value += 1
+    return mass, slope * factor, first, second, chance
+
+
+def _rising_logs(shape: float, most: int) -> "list[float]":
+    """``out[y]`` the sum of log(shape + j) over j under y, for y from nought to `most` (a negative binomial's
+    log Gamma(y + shape) - log Gamma(shape), summed in order)."""
+    out = [0.0]
+    total = 0.0
+    for j in range(most):
+        total += chain_walk.natural_log(shape + j)
+        out += [total]
+    return out
+
+
+def _truncated_rows(eta: "list[float]", outcome: "list[float]", shape: float, least: float,
+                    rising: "list[float]") -> "tuple[float, list[tuple[float, float, float, float]]]":
+    """The log-likelihood of `outcome` under a negative binomial of log-means `eta` and `shape` (a Poisson's at
+    nought) truncated below `least`, each value's own constant left out (minus infinity where a row's chance of
+    `least` or more is nought), and each row's mean with, of its values under `least`, their chance and its slope
+    and curvature in the log-mean (what a step of `_truncated_beta` reads)."""
+    log_shape = chain_walk.natural_log(shape) if shape > 0.0 else 0.0
+    terms: "list[float]" = []
+    found: "list[tuple[float, float, float, float]]" = []
+    for at in range(len(outcome)):
+        log_mean = min(_ETA_CAP, eta[at])
+        mean = chain_walk.exponential(log_mean)
+        if mean > _COUNT_MEAN_MOST or mean < 1e-12:
+            mean = min(_COUNT_MEAN_MOST, max(1e-12, mean))
+            log_mean = chain_walk.natural_log(mean)
+        if shape > 0.0:
+            log_total = chain_walk.natural_log(shape + mean)
+            nought = shape * (log_shape - log_total)
+            factor = shape / (shape + mean)
+            odds = mean / (shape + mean)
+        else:
+            log_total = 0.0
+            nought = -mean
+            factor = 1.0
+            odds = 0.0
+        chance = chain_walk.exponential(nought)
+        mass, slope, curve = 0.0, 0.0, 0.0
+        value = 0
+        while value < least:
+            gap = value - mean
+            mass += chance
+            slope += chance * gap * factor
+            curve += chance * (gap * gap * factor * factor - mean * factor - gap * factor * (1.0 - factor))
+            chance = chance * (value + shape) / (value + 1) * odds if shape > 0.0 else chance * mean / (value + 1)
+            value += 1
+        if not mass < 1.0:
+            return -_INFINITY, []
+        y = outcome[at]
+        terms += [(rising[int(y)] if shape > 0.0 else 0.0) + nought + y * (log_mean - log_total)
+                  - chain_walk.natural_log(1.0 - mass)]
+        found += [(mean, mass, slope, curve)]
+    return math.fsum(terms), found
+
+
+def _truncated_beta(columns: "list[list[float]]", outcome: "list[float]", shape: float, least: float,
+                    start: "list[float]") -> "tuple[list[float], float] | None":
+    """The coefficients of a truncated negative binomial (or Poisson) log-linear model at a fixed `shape`, and its
+    log-likelihood: Newton's steps from `start` (each the weighted least squares of a working response, a row's
+    weight the truncated likelihood's curvature in its log-mean where that is above nought and the negative
+    binomial's own weight where it is not), a step that lowers the likelihood halved (`_HALVINGS`); None where it
+    does not settle in `_COUNT_STEPS` steps."""
+    rows = len(outcome)
+    rising = _rising_logs(shape, int(max(outcome)) + 1) if shape > 0.0 else []
+    beta = list(start)
+    likelihood, held = _truncated_rows(_predictor(columns, beta, rows), outcome, shape, least, rising)
+    if not math.isfinite(likelihood):
+        return None
+    eta = _predictor(columns, beta, rows)
+    for _step in range(_COUNT_STEPS):
+        weights: "list[float]" = []
+        working: "list[float]" = []
+        for at in range(rows):
+            mean, mass, slope, curve = held[at]
+            factor = shape / (shape + mean) if shape > 0.0 else 1.0
+            survive = 1.0 - mass
+            gap = outcome[at] - mean
+            score = factor * gap + slope / survive
+            bend = factor * (1.0 - factor) * gap + factor * mean - curve / survive - (slope / survive) * (slope / survive)
+            weight = bend if bend > 1e-12 else max(1e-12, mean * factor)
+            weights += [weight]
+            working += [eta[at] + score / weight]
+        lower, dropped = _cholesky(_ridged(_gram(columns, weights)))
+        right = [0.0 if dropped[k] else math.fsum([w * x * z for w, x, z in zip(weights, columns[k], working)])
+                 for k in range(len(columns))]
+        moved = _solve(lower, dropped, right)
+        if not all(math.isfinite(value) for value in moved):
+            return None
+        trial = moved
+        found, rows_found = _truncated_rows(_predictor(columns, trial, rows), outcome, shape, least, rising)
+        halvings = 0
+        while not found >= likelihood and halvings < _HALVINGS:
+            trial = [0.5 * (old + new) for old, new in zip(beta, trial)]
+            found, rows_found = _truncated_rows(_predictor(columns, trial, rows), outcome, shape, least, rising)
+            halvings += 1
+        if not found >= likelihood:
+            return beta, likelihood
+        change = max([abs(new - old) for old, new in zip(beta, trial)])
+        beta, likelihood, held = trial, found, rows_found
+        if change < _COUNT_SETTLED:
+            return beta, likelihood
+        eta = _predictor(columns, beta, rows)
+    return None
+
+
+def truncated_fit(columns: "list[list[float]]", outcome: "list[float]",
+                  least: float) -> "tuple[list[float], float, list[float]] | None":
+    """A count's log-linear model truncated below `least` (row 0 of `columns` the intercept; every value at least
+    `least`): its coefficients, its shape (nought for a Poisson's) and the coefficients of the Poisson's own fit; None
+    where a fit does not settle or a value passes `_ABOVE_MOST`.
+
+    THE SHAPE BY ITS PROFILE: the coefficients fitted at each shape tried (`_truncated_beta`, each from the last
+    one's), the shape's logarithm searched between those of `_SHAPE_RANGE` by `_SHAPE_SECTIONS` golden sections of
+    its profile likelihood, and a Poisson's (shape nought) kept where its likelihood is the higher. Binary64
+    arithmetic in the order written, sums by `math.fsum`, `chain_walk`'s exponential and logarithm: a fixed function
+    of its arguments."""
+    rows = len(outcome)
+    if rows == 0 or max(outcome) > _ABOVE_MOST or min(outcome) < least:
+        return None
+    start = [0.0 for _column in columns]
+    start[0] = chain_walk.natural_log(max(1e-6, math.fsum(outcome) / rows))
+    poisson = _truncated_beta(columns, outcome, 0.0, least, start)
+    if poisson is None:
+        return None
+    low = chain_walk.natural_log(_SHAPE_RANGE[0])
+    high = chain_walk.natural_log(_SHAPE_RANGE[1])
+    found: "dict[float, tuple[list[float], float]]" = {}
+    last = [poisson[0]]
+
+    def profile(place: float) -> float:
+        if place not in found:
+            fitted = _truncated_beta(columns, outcome, chain_walk.exponential(place), least, last[0])
+            found[place] = fitted if fitted is not None else (last[0], -_INFINITY)
+            if fitted is not None:
+                last[0] = fitted[0]
+        return found[place][1]
+
+    left = high - _GOLDEN * (high - low)
+    right = low + _GOLDEN * (high - low)
+    for _section in range(_SHAPE_SECTIONS):
+        if profile(left) >= profile(right):
+            high, right = right, left
+            left = high - _GOLDEN * (high - low)
+        else:
+            low, left = left, right
+            right = low + _GOLDEN * (high - low)
+    best = left if profile(left) >= profile(right) else right
+    if not math.isfinite(found[best][1]) or poisson[1] >= found[best][1]:
+        return poisson[0], 0.0, poisson[0]
+    return found[best][0], chain_walk.exponential(best), poisson[0]
+
+
+def _above_model(columns: "list[list[float]]", outcome: "list[float]",
+                 least: float) -> "dict[str, object] | None":
+    """The second part of a count drawn in two parts (`COUNT_TWO_PARTS`): `truncated_fit` of its rows above nought, in
+    the form `_count_model` keeps; None where the fit is not made, where its rows at `least` are not borne out
+    (the model's expected count of them within three standard errors), or where they spread less about the
+    truncated Poisson's means than its own count does (a score or a grade, within three standard errors)."""
+    fitted = truncated_fit(columns, outcome, least)
+    if fitted is None:
+        return None
+    beta, shape, plain = fitted
+    rows = len(outcome)
+    if not _least_borne_out(_predictor(columns, beta, rows), shape, outcome, least):
+        return None
+    if not _above_spread_borne_out(_predictor(columns, plain, rows), outcome, least):
+        return None
+    return {"coefficients": beta, "shape": shape, "least": least}
+
+
+def _least_borne_out(eta: "list[float]", shape: float, outcome: "list[float]", least: float) -> bool:
+    """Whether a truncated negative binomial of log-means `eta` and `shape` holds as many rows at `least` as
+    `outcome` does, within three standard errors of a count of them."""
+    chances: "list[float]" = []
+    for value in eta:
+        mass, _slope, _first, _second, at_least = _below(chain_walk.exponential(min(_ETA_CAP, value)), shape, least)
+        chances += [at_least / (1.0 - mass)]
+    expected = math.fsum(chances)
+    spread = math.sqrt(max(1.0, math.fsum([chance * (1.0 - chance) for chance in chances])))
+    return abs(sum(1 for value in outcome if value == least) - expected) <= 3.0 * spread
+
+
+def _above_spread_borne_out(eta: "list[float]", outcome: "list[float]", least: float) -> bool:
+    """Whether `outcome` spreads about a truncated Poisson's means (log-means `eta`, truncated below `least`) at least
+    as its count does, within three standard errors (`_spread_borne_out`'s reading, each row's mean and variance the
+    truncated distribution's)."""
+    over: "list[float]" = []
+    noise: "list[float]" = []
+    for at in range(len(outcome)):
+        mean = min(_COUNT_MEAN_MOST, chain_walk.exponential(min(_ETA_CAP, eta[at])))
+        mass, _slope, first, second, _at_least = _below(mean, 0.0, least)
+        held = (mean - first) / (1.0 - mass)
+        variance = max(0.0, (mean + mean * mean - second) / (1.0 - mass) - held * held)
+        over += [(outcome[at] - held) * (outcome[at] - held) - variance]
+        noise += [variance + 2.0 * variance * variance]
+    return math.fsum(over) >= -3.0 * math.sqrt(max(1.0, math.fsum(noise)))
 
 
 def hazard_scores(states: "list[int]", positions: "list[float]") -> "list[float]":
@@ -1155,6 +1824,9 @@ class Frame:
     states: "list[int]"
     codes: "list[int]"
     held: "HeldFrame | None" = None
+    # The frame's rows grouped by value for the screen (lane WIDE, `_grouped_values`), made the first time a
+    # response screens it and read by every later one; None until then.
+    grouped: "Grouped | None" = None
 
 
 def held_frame(frame: Frame, rows: int) -> Frame:
@@ -1258,16 +1930,28 @@ def _finite(values: "list[float]") -> bool:
 @dataclasses.dataclass(frozen=True)
 class DesignFacts:
     """What a Gram matrix's sums may skip (lane SPEED-2M): each column's rows holding a one where it holds noughts and
-    ones alone (None for any other), and whether each column is finite."""
+    ones alone (None for any other), and whether each column is finite; and (lane WIDE) each finite column's rows
+    holding anything but a nought where at most `_SPARSE_SHARE` of its rows do (None for any other column)."""
 
     ones: "tuple[list[int] | None, ...]"
     finite: "tuple[bool, ...]"
+    nonzero: "tuple[list[int] | None, ...]" = ()
+
+
+def _nonzero_of(column: "list[float]") -> "list[int] | None":
+    """A finite column's rows holding anything but a nought (a minus nought is a nought), rising; None where more
+    than `_SPARSE_SHARE` of its rows do, where it is not finite, or where it holds no row (lane WIDE)."""
+    if not column or not _finite(column):
+        return None
+    nonzero = [row for row, value in enumerate(column) if value != 0.0]
+    return nonzero if len(nonzero) <= _SPARSE_SHARE * len(column) else None
 
 
 def design_facts(columns: "list[list[float]]") -> DesignFacts:
     """The facts `_gram` reads of a design's columns, read once for the fits that share the columns."""
     ones: "list[list[int] | None]" = []
     finite: "list[bool]" = []
+    nonzero: "list[list[int] | None]" = []
     for column in columns:
         if set(column) <= _NOUGHT_AND_ONE:
             ones += [[row for row, value in enumerate(column) if value == 1.0]]
@@ -1275,7 +1959,49 @@ def design_facts(columns: "list[list[float]]") -> DesignFacts:
         else:
             ones += [None]
             finite += [_finite(column)]
-    return DesignFacts(tuple(ones), tuple(finite))
+        nonzero += [_nonzero_of(column) if finite[len(finite) - 1] else None]
+    return DesignFacts(tuple(ones), tuple(finite), tuple(nonzero))
+
+
+# THE SUMS OVER THE ROWS THAT ADD, EVERY COLUMN (lane WIDE). A wide table's
+# label targets fit designs of many parents' levels, their interactions and
+# their states, each a column that is a nought on most rows, and every sum
+# of a fit, a score or an information read all its rows. `math.fsum`
+# returns the exact sum of what it is handed, rounded once, so a product
+# that is a nought (a finite value times a nought, of either sign) changes
+# nothing a sum returns: a sum over the rows where both sides hold anything
+# but a nought is the same bits as the sum over every row. Where the exact
+# sum is itself a nought, `math.fsum` returns +0.0 whatever noughts it is
+# handed and in whatever number (it keeps no nought among its partial sums
+# and starts from +0.0; measured on CPython 3.10, 3.11, 3.12, 3.13 and 3.14
+# for no value, one or two minus noughts, a plus and a minus nought, and an
+# exact cancellation), so the two agree there too. Each product is the same
+# expression, `first[row] * second[row]`, so each is the same rounding of
+# the same values.
+
+
+def _sparse_dot(first: "list[float]", first_rows: "list[int] | None", second: "list[float]",
+                second_rows: "list[int] | None", second_ones: "list[int] | None" = None) -> "float | None":
+    """`_dot(first, second)`, the same bits, summed over the shortest list of rows given; None where none is given.
+
+    ``first_rows`` (``second_rows``), where given, are the rows off which
+    ``first`` (``second``) holds noughts alone; ``second_ones``, where
+    given, the rows on which ``second`` holds a one and off which a
+    nought, so each product there is ``first``'s value (a value times one
+    is that value). Both sides must be finite wherever a list is given
+    (a nought times an infinity is not a nought): the caller reads it. A
+    fixed function of its arguments; raises nothing.
+    """
+    shortest: "list[int] | None" = None
+    by_ones = False
+    for rows, ones in ((second_ones, True), (first_rows, False), (second_rows, False)):
+        if rows is not None and (shortest is None or len(rows) < len(shortest)):
+            shortest, by_ones = rows, ones
+    if shortest is None:
+        return None
+    if by_ones:
+        return math.fsum([first[row] for row in shortest])
+    return math.fsum([first[row] * second[row] for row in shortest])
 
 
 def _gram(columns: "list[list[float]]", weights: "list[float] | None",
@@ -1297,13 +2023,19 @@ def _gram(columns: "list[list[float]]", weights: "list[float] | None",
     weighted = columns if weights is None else [[x * w for x, w in zip(column, weights)] for column in columns]
     known = facts if facts is not None else design_facts(columns)
     bounded = weights is None or (_finite(weights) and (not weights or (max(weights) <= 1.0 and min(weights) >= -1.0)))
+    # ...each column's rows holding anything but a nought (lane WIDE), where the facts read them.
+    nonzero = known.nonzero if len(known.nonzero) == size else tuple([None for _a in range(size)])
     out = [[0.0 for _b in range(size)] for _a in range(size)]
     for a in range(size):
         # ...a weighted column is finite where its column is and the weights are finite and bounded by one.
         finite_a = bounded and known.finite[a]
         for b in range(a + 1):
-            value = _summed(weighted[a], columns[b], known.ones[a] if bounded else None, known.ones[b], finite_a,
-                            known.finite[b])
+            # ...over the rows where both hold anything but a nought (`_sparse_dot`), where both sides are finite;
+            # a pair with no list to sum over is summed as written.
+            found = (_sparse_dot(weighted[a], nonzero[a], columns[b], nonzero[b], known.ones[b])
+                     if finite_a and known.finite[b] else None)
+            value = found if found is not None else _summed(
+                weighted[a], columns[b], known.ones[a] if bounded else None, known.ones[b], finite_a, known.finite[b])
             out[a][b] = value
             out[b][a] = value
     return out
@@ -1368,12 +2100,36 @@ def _ridged(matrix: "list[list[float]]") -> "list[list[float]]":
     return matrix
 
 
-def _predictor(columns: "list[list[float]]", beta: "list[float]", rows: int) -> "list[float]":
-    """The linear predictor, the terms added in their order."""
+# A column is added to the predictor over its rows holding anything but a nought where at most this share of its
+# rows do (lane WIDE): past it the pass over every row is quicker.
+_PREDICTOR_SHARE = 0.3
+
+
+def _predictor(columns: "list[list[float]]", beta: "list[float]", rows: int,
+               facts: "DesignFacts | None" = None) -> "list[float]":
+    """The linear predictor, the terms added in their order.
+
+    THE SAME VALUES OVER THE ROWS THAT ADD (lane WIDE). With ``facts``, a
+    finite column a nought on all but `_PREDICTOR_SHARE` of its rows, times
+    a finite coefficient, is added on the rows where it is not a nought
+    alone: on every other row the as-built sum adds a nought (of either
+    sign) to the row's predictor, which leaves it as it is, for the
+    predictor starts at +0.0 and a sum of binary64 values is -0.0 only where
+    both are -0.0, so no row's predictor is ever -0.0 (the one value a
+    nought would change). Each row's sum is the as-built expression,
+    `e + weight * x`, in the terms' order.
+    """
     eta = [0.0 for _row in range(rows)]
     for place in range(len(columns)):
         weight = beta[place]
         if weight == 0.0:
+            continue
+        nonzero = (facts.nonzero[place] if facts is not None and place < len(facts.nonzero) and facts.finite[place]
+                   and math.isfinite(weight) else None)
+        if nonzero is not None and len(nonzero) <= _PREDICTOR_SHARE * rows:
+            column = columns[place]
+            for row in nonzero:
+                eta[row] = eta[row] + weight * column[row]
             continue
         eta = [e + weight * x for e, x in zip(eta, columns[place])]
     return eta
@@ -1403,18 +2159,32 @@ class Fit:
     lower: "list[list[float]]"
     dropped: "list[bool]"
     scale: float
+    # The facts of the design the fit was made on (lane WIDE), where the fit read them: `score_statistic` sums over
+    # the rows where a design column and a block's term both hold anything but a nought.
+    facts: "DesignFacts | None" = None
 
 
 def least_squares(columns: "list[list[float]]", response: "list[float]") -> Fit:
     """Ordinary least squares in the order written; `scale` is the residual variance."""
     rows = len(response)
-    lower, dropped = _cholesky(_ridged(_gram(columns, None)))
-    beta = _solve(lower, dropped, [0.0 if dropped[a] else _dot(columns[a], response) for a in range(len(columns))])
-    eta = _predictor(columns, beta, rows)
+    facts = design_facts(columns)
+    lower, dropped = _cholesky(_ridged(_gram(columns, None, facts)))
+    response_finite = _finite(response)
+    beta = _solve(lower, dropped, [0.0 if dropped[a] else _column_dot(columns[a], facts, a, response, response_finite)
+                                   for a in range(len(columns))])
+    eta = _predictor(columns, beta, rows, facts)
     residuals = [y - e for y, e in zip(response, eta)]
     kept = len([flag for flag in dropped if not flag])
     scale = math.fsum([r * r for r in residuals]) / max(1, rows - kept)
-    return Fit(beta, [1.0 for _row in range(rows)], residuals, lower, dropped, max(scale, 1e-12))
+    return Fit(beta, [1.0 for _row in range(rows)], residuals, lower, dropped, max(scale, 1e-12), facts)
+
+
+def _column_dot(column: "list[float]", facts: DesignFacts, place: int, other: "list[float]", other_finite: bool) -> float:
+    """`_dot(column, other)`, the same bits (lane WIDE): over the design column's rows holding anything but a nought
+    (`_sparse_dot`) where it and ``other`` are finite and it is a nought on most rows, else as written."""
+    rows = facts.nonzero[place] if place < len(facts.nonzero) and facts.finite[place] and other_finite else None
+    found = _sparse_dot(column, rows, other, None) if rows is not None else None
+    return found if found is not None else _dot(column, other)
 
 
 def _deviance(response: "list[float]", eta: "list[float]") -> float:
@@ -1506,9 +2276,9 @@ def logistic(columns: "list[list[float]]", response: "list[float]") -> Fit:
     # THE PREDICTOR AND ITS MEANS MADE ONCE A STEP (lane SPEED-2M): the deviance of the coefficients taken reads the
     # predictor and each row's mean the next step reads, so the step takes them (the same lists) instead of making
     # them again.
-    eta_now = _predictor(columns, beta, rows)
-    deviance, means_now = _scored(response, eta_now)
     facts = design_facts(columns)
+    eta_now = _predictor(columns, beta, rows, facts)
+    deviance, means_now = _scored(response, eta_now)
     for _step in range(_ITERATIONS):
         eta = eta_now
         means = means_now
@@ -1517,18 +2287,17 @@ def logistic(columns: "list[list[float]]", response: "list[float]") -> Fit:
         lower, dropped = _cholesky(_ridged(_gram(columns, weights, facts)))
         weighted = [w * z for w, z in zip(weights, working)]
         finite_weighted = _finite(weighted)
-        moved = _solve(lower, dropped, [0.0 if dropped[a] else _summed(columns[a], weighted, facts.ones[a], None,
-                                                                         facts.finite[a], finite_weighted)
+        moved = _solve(lower, dropped, [0.0 if dropped[a] else _rhs(columns[a], weighted, facts, a, finite_weighted)
                                         for a in range(size)])
         if not all([math.isfinite(value) for value in moved]):
             beta = moved
             break
-        eta_moved = _predictor(columns, moved, rows)
+        eta_moved = _predictor(columns, moved, rows, facts)
         reached, means_moved = _scored(response, eta_moved)
         halved = 0
         while not reached <= deviance + 1e-9 * (1.0 + abs(deviance)) and halved < _HALVINGS:
             moved = [(a + b) / 2.0 for a, b in zip(moved, beta)]
-            eta_moved = _predictor(columns, moved, rows)
+            eta_moved = _predictor(columns, moved, rows, facts)
             reached, means_moved = _scored(response, eta_moved)
             halved += 1
         change = max([abs(a - b) for a, b in zip(moved, beta)]) if size else 0.0
@@ -1542,12 +2311,35 @@ def logistic(columns: "list[list[float]]", response: "list[float]") -> Fit:
         # A fit that leaves the numbers binary64 holds draws the level at its share alone.
         beta = [0.0 for _a in range(size)]
         beta[0] = _log_odds(share)
-        eta_now = _predictor(columns, beta, rows)
+        eta_now = _predictor(columns, beta, rows, facts)
         means_now = _expits(eta_now)
     means = means_now
     weights = [max(m * (1.0 - m), 1e-10) for m in means]
     lower, dropped = _cholesky(_ridged(_gram(columns, weights, facts)))
-    return Fit(beta, weights, [y - m for y, m in zip(response, means)], lower, dropped, 1.0)
+    return Fit(beta, weights, [y - m for y, m in zip(response, means)], lower, dropped, 1.0, facts)
+
+
+def _rhs(column: "list[float]", weighted: "list[float]", facts: DesignFacts, place: int, finite_weighted: bool) -> float:
+    """A logistic step's right-hand side for one design column: `_summed` as it stood, the same bits, summed over the
+    column's rows holding anything but a nought where it is a nought on most rows (lane WIDE, `_sparse_dot`)."""
+    rows = facts.nonzero[place] if place < len(facts.nonzero) and facts.finite[place] and finite_weighted else None
+    found = _sparse_dot(column, rows, weighted, None) if rows is not None else None
+    if found is not None:
+        return found
+    return _summed(column, weighted, facts.ones[place], None, facts.finite[place], finite_weighted)
+
+
+def _term_dot(first: "list[float]", first_rows: "list[int] | None", second: "list[float]",
+              second_rows: "list[int] | None", second_ones: "list[int] | None", finite: bool) -> float:
+    """`_dot(first, second)`, the same bits (lane WIDE): over the shortest list of rows `_sparse_dot` is given where
+    ``finite`` says both sides are finite, else as written. ``first_rows`` are the rows off which ``first`` holds
+    noughts alone (a weighted term's: its term's, the weights finite), ``second_rows`` and ``second_ones``
+    ``second``'s, as `_sparse_dot` reads them."""
+    if finite:
+        found = _sparse_dot(first, first_rows, second, second_rows, second_ones)
+        if found is not None:
+            return found
+    return _dot(first, second)
 
 
 def critical(freedom: int) -> float:
@@ -1568,13 +2360,26 @@ def score_statistic(fit: Fit, columns: "list[list[float]]", block: "list[list[fl
     if width == 0:
         return 0.0
     weighted_block = [[b * w for b, w in zip(term, fit.weights)] for term in block]
-    score = [_dot(term, fit.residuals) for term in block]
-    cross = [[0.0 if fit.dropped[a] else _dot(weighted_block[k], columns[a]) for a in range(size)] for k in range(width)]
+    # THE SAME SUMS OVER THE ROWS THAT ADD (lane WIDE, `_sparse_dot`): each term's and design column's rows holding
+    # anything but a nought, where it is a nought on most rows and every side is finite (the weights bounded by one,
+    # so a weighted term is a nought wherever its term is and finite wherever it is); each sum that gives a nought,
+    # and every other, made as written.
+    design = fit.facts if fit.facts is not None and len(fit.facts.nonzero) == size else design_facts(columns)
+    bounded = _finite(fit.weights) and (not fit.weights or (max(fit.weights) <= 1.0 and min(fit.weights) >= -1.0))
+    terms = [_facts_of(term) for term in block]
+    residuals_finite = _finite(fit.residuals)
+    score = [_term_dot(block[k], terms[k][0], fit.residuals, None, None, terms[k][1] and residuals_finite)
+             for k in range(width)]
+    cross = [[0.0 if fit.dropped[a] else _term_dot(weighted_block[k], terms[k][0], columns[a], design.nonzero[a],
+                                                    design.ones[a], bounded and terms[k][1] and design.finite[a])
+              for a in range(size)] for k in range(width)]
     solved = [_solve(fit.lower, fit.dropped, cross[k]) for k in range(width)]
     variance = [[0.0 for _b in range(width)] for _a in range(width)]
     for k in range(width):
         for m in range(k + 1):
-            value = _dot(weighted_block[k], block[m]) - _dot(cross[k], solved[m])
+            value = (_term_dot(weighted_block[k], terms[k][0], block[m], terms[m][0], terms[m][2],
+                               bounded and terms[k][1] and terms[m][1])
+                     - _dot(cross[k], solved[m]))
             variance[k][m] = value
             variance[m][k] = value
     lower, dropped = _cholesky(variance)
@@ -1660,6 +2465,42 @@ def _interactions(first: Block, second: Block, frames: "dict[str, Frame]") -> "B
     return Block(tuple(terms), first.parent + "\x00" + second.parent, "interaction")
 
 
+# THE OTHER PARENTS' SLOPES WHERE A NUMBER IS EMPTY (lane STATS-F; lane STATS-D's finding 1k). A number missing on some
+# rows enters a later column's fit by its score and its empty state: one shift where it is empty. But the later
+# column still depends on the number's unseen value there, and the parents correlated with it stand in for it on those
+# rows alone: on the battery's operations table albumin is missing more after a complication, its markers share two
+# factors, and one slope a marker over every row read the complication's C-reactive protein and lactate high where
+# albumin was written (the twins' complete-case terms at 100,000 rows: 0.90 and 0.91 against a real 0.77 for the
+# protein, the lasso's 0.455 and 0.466 against 0.380, albumin's -0.98 against -1.06). Each chosen number parent
+# with an empty state now offers, beside the curves and the interactions, the block of that state times every other
+# chosen number parent's score (at most `INTERACTION_DF_CAP` of them, in the order chosen): their slopes where it is
+# empty, apart from where it is written. It enters as any extra does, by its score statistic at the gate.
+ABSENT_SLOPES = True
+
+
+def _absent_blocks(chosen: "list[Block]", frames: "dict[str, Frame]") -> "list[Block]":
+    """The empty-state slopes' blocks of `ABSENT_SLOPES` among the chosen blocks, in their order."""
+    if not ABSENT_SLOPES:
+        return []
+    out: "list[Block]" = []
+    for block in chosen:
+        if frames[block.parent].kind != NUMBER:
+            continue
+        empty = [term for term in block.terms if _text(_list(term)[0]) == "state" and _int(_list(term)[2]) == EMPTY]
+        if not empty:
+            continue
+        scores: "list[object]" = []
+        for other in chosen:
+            if other.parent == block.parent or frames[other.parent].kind != NUMBER:
+                continue
+            if ["z", other.parent] in [_list(term) for term in other.terms]:
+                scores += [["z", other.parent]]
+        terms: "list[object]" = [["prod", empty[0], score] for score in scores[:INTERACTION_DF_CAP]]
+        if terms:
+            out += [Block(tuple(terms), block.parent + "\x00empty", "empty slopes")]
+    return out
+
+
 def _evaluated(block: Block, frames: "dict[str, Frame]", rows: int, keep: "list[int] | None") -> "list[list[float]]":
     out: "list[list[float]]" = []
     for term in block.terms:
@@ -1677,6 +2518,12 @@ class Target:
     rows: "list[int]"
     codes: "list[int]"
     levels: int
+    # Each level's fit rows, made once (lane WIDE, `_label_rows`).
+    levels_rows: "dict[int, list[int]]" = dataclasses.field(default_factory=dict)
+    # Its codes and rows a byte a row for the screen's counts (lane WIDE, `_packed_target`), made once; and a number
+    # response's screen fit with its residuals as binary64 bytes (`arrays.gathered_sums`), made once a fit.
+    packed: "tuple[bytes | None, bytes | None] | None" = None
+    residual_table: "tuple[Fit, bytearray | None] | None" = None
 
 
 def _fits(target: Target, columns_of: "list[list[list[float]]]") -> "list[Fit | None]":
@@ -1698,8 +2545,15 @@ def _fits(target: Target, columns_of: "list[list[list[float]]]") -> "list[Fit | 
 
 
 def _label_rows(target: Target, level: int) -> "list[int]":
-    """The rows of a baseline-category fit of `level`: those holding it or the reference level (code 0)."""
-    return [row for row in target.rows if target.codes[row] == level or target.codes[row] == 0]
+    """The rows of a baseline-category fit of `level`: those holding it or the reference level (code 0).
+
+    Made once a target and level (lane WIDE: the screen, the conditional
+    pass and each refit read them again): the list is the target's, and
+    no caller changes it.
+    """
+    if level not in target.levels_rows:
+        target.levels_rows[level] = [row for row in target.rows if target.codes[row] == level or target.codes[row] == 0]
+    return target.levels_rows[level]
 
 
 def _design(target: Target, blocks: "list[Block]", frames: "dict[str, Frame]", rows: int) -> "list[list[list[float]]]":
@@ -1830,6 +2684,229 @@ def _block_statistic(target: Target, fits: "list[Fit | None]", design: "list[lis
     return total, freedom
 
 
+# THE SCREEN FROM COUNTS (lane WIDE). The screen reads every parent before
+# a response against the response's fits on the intercept alone, so a
+# table's screen grows as the square of its columns, and each read made
+# every term of the parent again on every row and summed its products a
+# level at a time: on a table of 150 columns most of a round. Every term a
+# screen reads is a function of ONE parent's value on the row (a number's
+# score and state, a label's level), and an intercept's fit gives every
+# row of a level one weight and one residual (the level's) and every row
+# of the reference another: so each row's product is a function of the
+# parent's value and the row's level alone, and each sum is the multiset
+# of those products, each taken as many times as the rows holding that
+# value and level. `arrays.counted_sums` sums such a multiset exactly,
+# rounded once -- the value `math.fsum` returns over the rows -- so the
+# statistic is the as-built one bit for bit, from one count of the rows a
+# pair instead of a pass a sum, and each parent's terms made once a value
+# for every response (`Grouped`, held on its frame). A number response's
+# fit gives each row its own residual, so its score is still summed a row
+# at a time; its other sums are counted. A fit this does not hold to (a
+# weight or a residual that is not its level's) is read as built.
+
+
+# A number parent is grouped by value only where it holds at most this many different values and at most this share
+# of its rows (past them a row's own pass is as quick), its value codes held in one byte a row, two where needed.
+GROUPED_MOST = 65_536
+GROUPED_SHARE = 0.5
+
+
+@dataclasses.dataclass(frozen=True)
+class Grouped:
+    """A frame's rows grouped by value for the screen (lane WIDE): each sample row's value code, its low byte in
+    `packed` (a label's own code) and, past 256 values, its high byte in `high`, as `arrays.value_counts` reads them;
+    each code's term values as binary64 bytes (`tables`, one a term named by `terms`); `distinct` -1 where the frame
+    is not grouped (too many different values)."""
+
+    terms: str
+    packed: bytes
+    high: bytes
+    distinct: int
+    tables: "list[bytes | bytearray]"
+
+
+def _grouped_values(block: Block, frame: Frame) -> "Grouped | None":
+    """The screen block's terms of one parent a value at a time, made once a frame; None where a term reads another
+    frame, the frame is held compactly or it holds too many different values (`GROUPED_MOST`, `GROUPED_SHARE`)."""
+    terms = repr([term for term in block.terms])
+    if frame.grouped is not None and frame.grouped.terms == terms:
+        return frame.grouped if frame.grouped.distinct >= 0 else None
+    if frame.held is not None:
+        return None
+    for term in block.terms:
+        parts = _list(term)
+        if len(parts) < 2 or _text(parts[0]) not in ("z", "s", "state", "level") or _text(parts[1]) != block.parent:
+            return None
+    high = b""
+    if frame.kind == NUMBER:
+        code_of: "dict[object, int]" = {}
+        listed: "list[int]" = []
+        scores: "list[float]" = []
+        states: "list[int]" = []
+        most = min(GROUPED_MOST, int(GROUPED_SHARE * len(frame.scores)))
+        for score, state in zip(frame.scores, frame.states):
+            # ...a nought keyed by its spelling, so a minus nought is a value of its own (as `held_frame` keys it).
+            key: object = (score if score != 0.0 else f"{score}", state)
+            if key not in code_of:
+                if len(scores) >= most:
+                    frame.grouped = Grouped(terms, b"", b"", -1, [])
+                    return None
+                code_of[key] = len(scores)
+                scores += [score]
+                states += [state]
+            listed += [code_of[key]]
+        each = Frame(NUMBER, scores, states, [])
+        distinct = len(scores)
+        packed = bytes([code & 255 for code in listed])
+        if distinct > 256:
+            high = bytes([code >> 8 for code in listed])
+        del listed
+    else:
+        top = -1
+        for code in frame.codes:
+            if code > top:
+                top = code
+        distinct = top + 1
+        # ...a label's codes a byte a row (a label holds at most `LEVEL_CAP` levels and its rest).
+        if distinct > 256:
+            return None
+        packed = bytes(frame.codes)
+        each = Frame(LABEL, [], [], [code for code in range(distinct)])
+    tables: "list[bytes | bytearray]" = [arrays.value_table(term_values(term, {block.parent: each}, distinct))
+                                         for term in block.terms]
+    found = Grouped(terms, packed, high, distinct, tables)
+    frame.grouped = found
+    return found
+
+
+def _level_fits(target: Target, fits: "list[Fit | None]") -> "list[tuple[int, float, float, float]] | None":
+    """Each level fit of a label response on the intercept alone as (level, weight, its level's residual, the
+    reference's), or None where a fit gives two rows of one kind another weight or residual (lane WIDE)."""
+    out: "list[tuple[int, float, float, float]]" = []
+    for level in range(1, target.levels):
+        fit = fits[level - 1]
+        if fit is None:
+            continue
+        used = _label_rows(target, level)
+        if len(used) != len(fit.residuals) or not used or len(set(fit.weights)) != 1:
+            return None
+        own: "set[float]" = set()
+        other: "set[float]" = set()
+        for i in range(len(used)):
+            if target.codes[used[i]] == level:
+                own = own | {fit.residuals[i]}
+            else:
+                other = other | {fit.residuals[i]}
+        if len(own) > 1 or len(other) > 1:
+            return None
+        # ...a level with no row of one kind has no residual of that kind to read; any value serves, for it is
+        # taken no time.
+        out += [(level, fit.weights[0], min(own) if own else 0.0, min(other) if other else 0.0)]
+    return out
+
+
+def _counted_statistic(fit: Fit, score: "list[float]", sums: "list[float]", width: int) -> float:
+    """`score_statistic` of a fit on the intercept alone, from its block's score and the counted sums of the cross
+    products (`arrays.counted_sums`' order: each term's with the weights, then each pair's), the same steps."""
+    cross = [[0.0 if fit.dropped[0] else sums[k]] for k in range(width)]
+    solved = [_solve(fit.lower, fit.dropped, cross[k]) for k in range(width)]
+    variance = [[0.0 for _b in range(width)] for _a in range(width)]
+    at = width
+    for k in range(width):
+        for m in range(k + 1):
+            value = sums[at] - _dot(cross[k], solved[m])
+            variance[k][m] = value
+            variance[m][k] = value
+            at += 1
+    lower, dropped = _cholesky(variance)
+    if all(dropped):
+        return 0.0
+    solved_score = _solve(lower, dropped, [0.0 if dropped[k] else score[k] for k in range(width)])
+    statistic = _dot(score, solved_score) / fit.scale
+    return statistic if statistic > 0.0 else 0.0
+
+
+def _packed_target(target: Target, rows: int) -> "tuple[bytes | None, bytes | None]":
+    """A target's codes a byte a row (a label's; None for a number) and which of the fit's ``rows`` rows it reads, a
+    byte a row (None where it reads every one), as `arrays.value_counts` reads them."""
+    held: "bytes | None" = None
+    if len(target.rows) != rows:
+        marks = bytearray(rows)
+        for row in target.rows:
+            marks[row] = 1
+        held = bytes(marks)
+    return (bytes(target.codes) if target.kind == LABEL else None), held
+
+
+def _counted_block(target: Target, fits: "list[Fit | None]", block: Block, frame: Frame,
+                   levels: "list[tuple[int, float, float, float]] | None") -> "tuple[float, int] | None":
+    """`_block_statistic` of a screen (every fit on the intercept alone) from counts by the parent's value, the
+    same bits; None where it does not apply (the caller reads it as built)."""
+    width = len(block.terms)
+    grouped = _grouped_values(block, frame) if width else None
+    if grouped is None:
+        return None
+    if target.kind == LABEL:
+        if levels is None:
+            return None
+        kinds = target.levels
+        # ...the rows counted by value and level in one pass (`arrays.value_counts`), the target's codes and rows
+        # held a byte a row once a target.
+        if target.packed is None:
+            target.packed = _packed_target(target, len(grouped.packed))
+        counts = arrays.value_counts(grouped.packed, grouped.high, target.packed[0], target.packed[1],
+                                     grouped.distinct, kinds)
+        total = 0.0
+        freedom = 0
+        indicators = _indicators_of(block, {block.parent: frame}, len(frame.codes)) if frame.kind == LABEL else None
+        if indicators is not None:
+            # ...a label parent's levels as `indicator_statistic` reads them: each level's score the residuals of its
+            # rows, its information their weights, two levels' product a nought; here from the counts.
+            wanted = indicators[1]
+            for level, weight, own, other in levels:
+                fit = fits[level - 1]
+                if fit is None:
+                    continue
+                firsts = [counts[code * kinds + level] for code in wanted]
+                seconds = [counts[code * kinds] for code in wanted]
+                score = [arrays.exact_sum([firsts[k], seconds[k]], [own, other]) for k in range(width)]
+                weight_sums = [arrays.exact_sum([firsts[k] + seconds[k]], [weight]) for k in range(width)]
+                sums = weight_sums + [weight_sums[k] if k == m else 0.0 for k in range(width) for m in range(k + 1)]
+                total += _counted_statistic(fit, score, sums, width)
+                freedom += width
+            return total, freedom
+        made = arrays.counted_sums(grouped.tables, counts, kinds,
+                                   [(level, 0, weight, (own, other)) for level, weight, own, other in levels])
+        for place in range(len(levels)):
+            fit = fits[levels[place][0] - 1]
+            if fit is None:
+                continue
+            sums = made[place]
+            total += _counted_statistic(fit, sums[:width], sums[width:], width)
+            freedom += width
+        return total, freedom
+    fit = fits[0]
+    if fit is None:
+        return None
+    # ...the fit read once a fit: least squares (every weight one) with a finite residual a row, its residuals held as
+    # binary64 bytes for the score (None where it is not such a fit: read as built).
+    if target.residual_table is None or target.residual_table[0] is not fit:
+        held = (arrays.value_table(fit.residuals) if len(fit.residuals) == len(target.rows)
+                and set(fit.weights) == {1.0} and _finite(fit.residuals) else None)
+        target.residual_table = (fit, held)
+    residuals = target.residual_table[1]
+    if residuals is None:
+        return None
+    if target.packed is None:
+        target.packed = _packed_target(target, len(grouped.packed))
+    counts = arrays.value_counts(grouped.packed, grouped.high, None, target.packed[1], grouped.distinct, 1)
+    sums = arrays.counted_sums(grouped.tables, counts, 1, [(0, -1, 1.0, None)])[0]
+    # ...the score a row at a time, each row's residual its own: a table value times the row's residual, summed by
+    # `math.fsum` in one array pass a term (`arrays.gathered_sums`).
+    score = arrays.gathered_sums(grouped.tables, grouped.packed, grouped.high, target.packed[1], residuals)
+    return _counted_statistic(fit, score, sums, width), width
+
+
 def _residual_score(target: Target, fits: "list[Fit | None]", block: Block, frames: "dict[str, Frame]",
                     rows: int) -> float:
     """A block's plain score against a target's fits: for each of its terms and each fit, the squared sum of the
@@ -1839,8 +2916,12 @@ def _residual_score(target: Target, fits: "list[Fit | None]", block: Block, fram
     own design first, which only lowers the information it divides by, so
     this never reads more than the exact one does for a single term; it
     orders the candidates of `select`'s conditional pass. A fixed function
-    of its arguments; raises nothing.
+    of its arguments; raises nothing. A block of one label parent's levels
+    is read in one pass a fit (lane WIDE, `_indicator_residual_score`).
     """
+    indicators = _indicators_of(block, frames, rows)
+    if indicators is not None:
+        return _indicator_residual_score(target, fits, indicators[0], indicators[1])
     values = _evaluated(block, frames, rows, None)
     total = 0.0
     for level in range(len(fits)):
@@ -1848,14 +2929,73 @@ def _residual_score(target: Target, fits: "list[Fit | None]", block: Block, fram
         if fit is None or fit.scale <= 0.0:
             continue
         keep = target.rows if target.kind == NUMBER else _label_rows(target, level + 1)
+        # ...each sum over the term's rows holding anything but a nought where both sides are finite (lane WIDE: the
+        # same bits, as `_sparse_dot` sums), else as written.
+        sides_finite = _finite(fit.weights) and _finite(fit.residuals)
         for column in values:
             term = [column[row] for row in keep]
             if len(term) != len(fit.residuals):
                 continue
-            information = math.fsum([x * x * w for x, w in zip(term, fit.weights)])
+            rows_of, term_finite, _ones = _facts_of(term)
+            sparse = rows_of if term_finite and sides_finite else None
+            information = (math.fsum([term[row] * term[row] * fit.weights[row] for row in sparse])
+                           if sparse is not None else math.fsum([x * x * w for x, w in zip(term, fit.weights)]))
             if information <= 0.0:
                 continue
-            score = math.fsum([x * r for x, r in zip(term, fit.residuals)])
+            score = (math.fsum([term[row] * fit.residuals[row] for row in sparse]) if sparse is not None
+                     else math.fsum([x * r for x, r in zip(term, fit.residuals)]))
+            total += score * score / (information * fit.scale)
+    return total
+
+
+def _indicator_residual_score(target: Target, fits: "list[Fit | None]", codes: "list[int]",
+                              wanted: "list[int]") -> float:
+    """`_residual_score` of a block of one label parent's levels `wanted` (its codes `codes`), the same bits, in one
+    pass over a fit's rows for all its levels (lane WIDE).
+
+    A level's term is one on the rows of that level and a nought on every
+    other, so its products are the row's weight (one times one times the
+    weight) and residual on its rows and noughts elsewhere: each sum is
+    `math.fsum` of the weights or residuals of its level's rows, the same
+    multiset with the noughts left out (an exact sum, rounded once; a sum
+    of noughts alone is a nought on every Python measured, 3.10 to 3.14,
+    as is `math.fsum` of no value). Weights or residuals not finite are
+    read as built (a nought times an infinity is not a nought). The terms
+    are added up in the same order.
+    """
+    place: "dict[int, int]" = {}
+    for k in range(len(wanted)):
+        place[wanted[k]] = k
+    total = 0.0
+    for level in range(len(fits)):
+        fit = fits[level]
+        if fit is None or fit.scale <= 0.0:
+            continue
+        keep = target.rows if target.kind == NUMBER else _label_rows(target, level + 1)
+        if len(keep) != len(fit.residuals):
+            continue
+        if not (_finite(fit.weights) and _finite(fit.residuals)):
+            for k in range(len(wanted)):
+                term = [1.0 if codes[row] == wanted[k] else 0.0 for row in keep]
+                information = math.fsum([x * x * w for x, w in zip(term, fit.weights)])
+                if information <= 0.0:
+                    continue
+                score = math.fsum([x * r for x, r in zip(term, fit.residuals)])
+                total += score * score / (information * fit.scale)
+            continue
+        weights_at: "list[list[float]]" = [[] for _k in range(len(wanted))]
+        residuals_at: "list[list[float]]" = [[] for _k in range(len(wanted))]
+        for i in range(len(keep)):
+            code = codes[keep[i]]
+            if code in place:
+                k = place[code]
+                weights_at[k] += [fit.weights[i]]
+                residuals_at[k] += [fit.residuals[i]]
+        for k in range(len(wanted)):
+            information = math.fsum(weights_at[k])
+            if information <= 0.0:
+                continue
+            score = math.fsum(residuals_at[k])
             total += score * score / (information * fit.scale)
     return total
 
@@ -1986,9 +3126,11 @@ def _screen(target: Target, candidates: "list[Block]", frames: "dict[str, Frame]
     """
     design: "list[list[list[float]]] | None" = None
     fits: "list[Fit | None] | None" = None
+    levels: "list[tuple[int, float, float, float]] | None" = None
     if kept is None:
         design = _design(target, [], frames, rows)
         fits = _fits(target, design)
+        levels = _level_fits(target, fits) if target.kind == LABEL else None
     ranked: "list[tuple[float, int]]" = []
     for place in range(len(candidates)):
         screened = candidates[place]
@@ -2000,10 +3142,16 @@ def _screen(target: Target, candidates: "list[Block]", frames: "dict[str, Frame]
             if design is None or fits is None:
                 design = _design(target, [], frames, rows)
                 fits = _fits(target, design)
+                levels = _level_fits(target, fits) if target.kind == LABEL else None
             curve = _curve_block(screened.parent, frames[screened.parent])
             if curve is not None:
                 screened = Block(screened.terms + curve.terms, screened.parent, "screen")
-            statistic, freedom = _block_statistic(target, fits, design, screened, frames, rows)
+            # ...from counts by the parent's value (lane WIDE, `_counted_block`: the same statistic), where it applies.
+            parent = frames[screened.parent]
+            counted = (_counted_block(target, fits, screened, parent, levels)
+                       if target.kind == LABEL or parent.kind == NUMBER else None)
+            statistic, freedom = (counted if counted is not None
+                                  else _block_statistic(target, fits, design, screened, frames, rows))
             if kept is not None:
                 _keep_stat(kept, key, statistic, freedom)
         if freedom > 0 and statistic >= critical(freedom):
@@ -2202,6 +3350,7 @@ def _refine_number(target: Target, chosen: "list[Block]", frames: "dict[str, Fra
             joined = _interactions(first, second, frames)
             if joined is not None:
                 extras += [joined]
+    extras += _absent_blocks(chosen, frames)
     # Each extra's place among them as first made: the key of its sums while the steps go on.
     numbers = [place for place in range(len(extras))]
     for _step in range(EXTRA_CAP):
@@ -2262,6 +3411,7 @@ def _refine(target: Target, chosen: "list[Block]", frames: "dict[str, Frame]", r
             joined = _interactions(first, second, frames)
             if joined is not None:
                 extras += [joined]
+    extras += _absent_blocks(chosen, frames)
     for _step in range(EXTRA_CAP):
         best = -_INFINITY
         best_place = -1
@@ -2387,7 +3537,7 @@ def person_split(residuals: "list[float]", owners: "list[int]") -> "tuple[float,
 
 def fit_number(target: Target, candidates: "list[Block]", frames: "dict[str, Frame]", rows: int,
                owners: "list[int] | None" = None, kept: "KeptFits | None" = None, target_key: str = "",
-               keys: "dict[str, str] | None" = None) -> "dict[str, object]":
+               keys: "dict[str, str] | None" = None, forced: "tuple[Block, ...]" = ()) -> "dict[str, object]":
     """A number response's model: its terms, coefficients, residual spread and residual shape.
 
     With `owners` (each fit row's person, where a person column repeats),
@@ -2395,14 +3545,24 @@ def fit_number(target: Target, candidates: "list[Block]", frames: "dict[str, Fra
     (`person_split`), which the draw gives each twin person and each row.
     With ``kept`` (lane SPEED-2M), as `fit_label`: ``target_key`` names the
     target and whether `owners` is read, so a model made with them is never
-    taken for one made without.
+    taken for one made without. ``forced`` (lane STATS-F): main blocks
+    the model takes beside those its own screen chooses (`_with_forced`;
+    an event's time's kinds of rows take its pooled fit's parents).
     """
     if kept is None or keys is None:
-        chosen, fits = select(target, candidates, frames, rows)
+        if not forced:
+            chosen, fits = select(target, candidates, frames, rows)
+        else:
+            picked, design, screen_fits = _screen(target, candidates, frames, rows, None, "", {})
+            picked, design, screen_fits = _conditional(target, candidates, picked, frames, rows, design, screen_fits,
+                                                       None, "", {})
+            chosen, fits = _refine(target, _with_forced(picked, forced), frames, rows, None, None)
         return _number_model(target, chosen, _tied_refit(target, chosen, fits, frames, rows, owners), owners)
     picked, design, screen_fits = _screen(target, candidates, frames, rows, kept, target_key, keys)
     picked, design, screen_fits = _conditional(target, candidates, picked, frames, rows, design, screen_fits, kept,
                                                target_key, keys)
+    if forced:
+        picked, design, screen_fits = _with_forced(picked, forced), None, None
     key = _model_key(target_key, [keys[block.parent] for block in picked])
     held = _kept_model(kept, key)
     if held is not None:
@@ -2411,6 +3571,30 @@ def fit_number(target: Target, candidates: "list[Block]", frames: "dict[str, Fra
     model = _number_model(target, chosen, _tied_refit(target, chosen, fits, frames, rows, owners), owners)
     _keep_model(kept, key, model)
     return model
+
+
+def _with_forced(picked: "list[Block]", forced: "tuple[Block, ...]") -> "list[Block]":
+    """The blocks a screen picked, then each forced block whose parent it did not pick, in their order, while the
+    parents number under `PARENT_CAP`."""
+    out = list(picked)
+    have: "set[str]" = set()
+    for block in out:
+        have |= {block.parent}
+    for block in forced:
+        if block.parent not in have and len(out) < PARENT_CAP:
+            out += [block]
+            have |= {block.parent}
+    return out
+
+
+def _parents_of(model: "dict[str, object]") -> "list[str]":
+    """The parents a model's terms read, in the order its terms first read them."""
+    out: "list[str]" = []
+    for term in _list(model["terms"]) if "terms" in model else []:
+        for name in _names_in(term):
+            if name not in out:
+                out += [name]
+    return out
 
 
 # A FEW-VALUED NUMBER READ ON ITS LATENT SCALE (lane STATS-D). A number fitted on its normal scores by least squares
@@ -2426,7 +3610,13 @@ def fit_number(target: Target, candidates: "list[Block]", frames: "dict[str, Fra
 # `INTERVAL_ROWS` rows spread over the target's, `INTERVAL_STEPS` steps), the residual's shape the normal's. The draw
 # is unchanged: it ranks the drawn scores onto the column's grid, so every published count stands.
 TIED_SHARE = 0.10
-INTERVAL_ROWS = 20_000
+# ...on every fit row (lane STATS-E: the zone's own `SAMPLE_CAP`; it was 20,000). Fitted on 20,000 rows, the latent
+# fit carried that sample's error into every twin alike, and at 100,000 rows and more the analyses' standard errors
+# are smaller than it: the cohort's medicines' age term read 0.1145 against a real 0.1216 (error 0.002) on one twin at
+# 100,000 rows and 0.129 and 0.128 against 0.123 (error 0.0013) on both at 250,000; the complication's risk class (a
+# few-valued number too) 0.429 against 0.459 (error 0.0105) on one twin at 100,000; the methods table's mild grade's
+# age term 0.186 against 0.197 (error 0.004) on one twin at 250,000.
+INTERVAL_ROWS = SAMPLE_CAP
 INTERVAL_STEPS = 40
 INTERVAL_SETTLED = 1e-7
 _INTERVAL_EDGE = 8.0
@@ -2584,7 +3774,18 @@ def _number_model(target: Target, chosen: "list[Block]", fits: "list[Fit | None]
 # number's steps, and a count's observed time is fitted before it. Version 4 (lane STATS-D): a few-valued number's
 # terms are fitted again on its latent scale (`_tied_refit`). Version 5 (lane STATS-D): an event's time read on its
 # hazard's scale (`event_times`).
-FITS_VERSION = 5
+# Version 6 (lane STATS-E): an event's time fitted apart on the event's rows and the others' (`EVENT_STRATA`), and a
+# few-valued number's latent fit made on every fit row (`INTERVAL_ROWS`). Version 7 (lane STATS-E): a residual's shape
+# of `RESIDUAL_POINTS` 201 points, and a count's own model beside its latent fit (`COUNT_DRAWS`). Version 8 (lane
+# STATS-E): that model only where the count's spread is borne out too (`_spread_borne_out`). Version 9 (lane STATS-F):
+# a count whose noughts are past its negative binomial's drawn in two parts (`COUNT_TWO_PARTS`). Version 10 (lane
+# STATS-F): an event's label written after its time fitted before it (`EVENTS_FIRST`), and a number's empty state
+# offered times the other number parents' scores (`ABSENT_SLOPES`). Version 11 (lane STATS-F): a status of three or
+# four levels beside its time fitted as its event label (`EVENT_STATUSES`). Version 12 (lane STATS-F): an event's
+# time's kinds of rows take the parents of its fit on every row (`STRATA_POOLED_PARENTS`). Version 13 (lane STATS-F):
+# a status read by its words (`_STATUS_WORDS`). Version 14 (lane STATS-F): an event's time's kinds of rows take the
+# parents of the event's label's own model too.
+FITS_VERSION = 14
 
 
 @dataclasses.dataclass
@@ -2711,10 +3912,14 @@ def fit_zone(encoded: "list[Encoded]", sample: int, rows: int, owners: "list[int
 
     THE ORDER (lane STATS-C): the table's, but each count's observed time
     fitted just before its count (`exposures_first`), so a rate's count is
-    fitted on the time it was counted over; the zone's columns stand in
-    the order they are fitted, which is the order the twin draws them in.
+    fitted on the time it was counted over, and (lane STATS-F) each
+    event's label written just after its time fitted just before it
+    (`events_first`), so the time is fitted apart on the event's rows and
+    the others'; the zone's columns stand in the order they are fitted,
+    which is the order the twin draws them in.
     """
-    encoded = exposures_first(encoded)
+    encoded = events_first(exposures_first(encoded))
+    event_of = event_pairs(encoded)
     timed_events = event_times(encoded)
     first: "list[bool] | None" = None
     if owners is not None:
@@ -2769,13 +3974,65 @@ def fit_zone(encoded: "list[Encoded]", sample: int, rows: int, owners: "list[int
             middle = (hazard_scores(masked, column.positions) if name in timed_events
                       else normal_scores(masked, column.positions, (PRESENT,)))
             present = [row for row in fitted if states[row] == PRESENT]
-            value = Target(NUMBER, [middle[row] for row in present], present, [], 0)
-            # ...its key names the scale its response is read on (the outside review of release 37, item 8): an event's
-            # time is fitted on hazard scores, and a round that holds or lets go the event label beside it changes the
-            # scale while the column stays the same, so a fit kept under the other scale is never taken.
-            scale = ["hazard"] if name in timed_events else []
-            entry["value"] = fit_number(value, candidates, frames, sample, None if held_once else owners, kept,
-                                        _key_of(["value", held_word] + scale + [own]), kept_keys)
+            strata = _strata(name, event_of, frames, encoded, present, held_once or owners is not None)
+            if strata is None:
+                value = Target(NUMBER, [middle[row] for row in present], present, [], 0)
+                # ...its key names the scale its response is read on (the outside review of release 37, item 8): an
+                # event's time is fitted on hazard scores, and a round that holds or lets go the event label beside it
+                # changes the scale while the column stays the same, so a fit kept under the other scale is never taken.
+                scale = ["hazard"] if name in timed_events else []
+                entry["value"] = fit_number(value, candidates, frames, sample, None if held_once else owners, kept,
+                                            _key_of(["value", held_word] + scale + [own]), kept_keys)
+                # ...a count of few values drawn by its own log-linear model (`COUNT_DRAWS`).
+                if COUNT_DRAWS and not held_once and owners is None and name not in timed_events:
+                    counted = _count_model(column, _dict(entry["value"]), frames, fitted, present, sample)
+                    if counted is not None:
+                        _dict(entry["value"])["count"] = counted
+            else:
+                label_name, others, kinds = strata
+                offered = [block for block in candidates if block.parent != label_name]
+                # ...each kind of rows taking the parents a fit on every row chooses (`STRATA_POOLED_PARENTS`).
+                forced: "tuple[Block, ...]" = ()
+                if STRATA_POOLED_PARENTS:
+                    pooled = fit_number(Target(NUMBER, [middle[row] for row in present], present, [], 0), candidates,
+                                        frames, sample, None, kept,
+                                        _key_of(["value", held_word, "hazard", own, "pooled", label_name]), kept_keys)
+                    # ...and the parents of the event's label's own model: what moves an event's chance moves its
+                    # timing too, and a confounded parent left out of the time (a treatment given to the older) reads
+                    # through the others (lane STATS-F, K-RU-01 on the methods table's exit).
+                    label_model: "dict[str, object]" = {}
+                    for each in typing.cast("list[dict[str, object]]", columns):
+                        if _text(each["name"]) == label_name and "value" in each and isinstance(each["value"], dict):
+                            label_model = _dict(each["value"])
+                            break
+                    named = _parents_of(label_model) + [parent for parent in _parents_of(pooled)
+                                                        if parent not in _parents_of(label_model)]
+                    forced_blocks: "list[Block]" = []
+                    for parent in named:
+                        if parent != label_name and parent in main_of:
+                            forced_block = main_of[parent]
+                            if forced_block is not None:
+                                forced_blocks += [forced_block]
+                    forced = tuple(forced_blocks)
+                entry["value"] = fit_number(Target(NUMBER, [middle[row] for row in others], others, [], 0), offered,
+                                            frames, sample, None, kept,
+                                            _key_of(["value", held_word, "hazard", own, "others of", label_name]), kept_keys,
+                                            forced)
+                if len(kinds) == 1:
+                    code, events = kinds[0]
+                    entry["value_event"] = {"column": label_name, "code": code,
+                                            "model": fit_number(Target(NUMBER, [middle[row] for row in events], events,
+                                                                       [], 0), offered, frames, sample, None, kept,
+                                                                _key_of(["value", held_word, "hazard", own, "event of",
+                                                                         label_name]), kept_keys, forced)}
+                else:
+                    # ...a status's every event level its own model (`EVENT_STATUSES`).
+                    entry["value_events"] = {"column": label_name, "models": [
+                        {"code": code, "model": fit_number(Target(NUMBER, [middle[row] for row in events], events, [], 0),
+                                                           offered, frames, sample, None, kept,
+                                                           _key_of(["value", held_word, "hazard", own, "event of",
+                                                                    label_name, f"{code}"]), kept_keys, forced)}
+                        for code, events in kinds]}
             frames[name] = Frame(NUMBER, normal_scores(states, column.positions), states, [])
             # ...and the column's numbers let go once its frame holds their scores (lane W5-302): nothing reads them
             # again, and a wide table held them all through its whole fit (8 bytes a row and a float each).
@@ -2804,14 +4061,38 @@ def _uniform(word: int) -> float:
     return ((word >> 11) + 0.5) / _TWO_53
 
 
+# A RESIDUAL'S TAILS (lane STATS-E). A residual is drawn by its shape's `RESIDUAL_POINTS` quantiles, read between the
+# two around its share; past the outer two (the shares under 1/82 and over 81/82) it was held at them, so no residual
+# fell further out than 2.25 of the fit's spreads: drawn from a normal's shape its variance was 0.966 of the fit's.
+# Every drawn number then stood a little nearer its predictor than the real ones do, and every relation the zone
+# carries read a little strong once a large table's errors were small: on the methods table at 250,000 rows the two
+# pressures' standard deviation of differences 6.17 against 6.24 (error 0.009) on both twins, at 100,000 6.21 and 6.20
+# against 6.26 (0.014). A residual is now read between its two points on the normal's scale (the normal quantiles of
+# the points' shares, `_SHAPE_SCORES`), and past the outer points it goes on as the normal's quantiles go on, so a
+# normal's shape is drawn as the normal itself; read between the points by the share it was 1.0095 of the variance.
+_SHAPE_SCORES: "dict[int, list[float]]" = {}
+
+
+def _shape_scores(points: int) -> "list[float]":
+    """The normal quantiles of a shape's shares (k + 1/2) / `points`, made once a length."""
+    if points not in _SHAPE_SCORES:
+        _SHAPE_SCORES[points] = [chain_walk.normal_score((2 * k + 1) / (2 * points)) for k in range(points)]
+    return _SHAPE_SCORES[points]
+
+
 def _residual(shape: "list[float]", share: float) -> float:
-    at = share * RESIDUAL_POINTS - 0.5
+    points = len(shape)
+    scores = _shape_scores(points)
+    score = chain_walk.normal_score(share)
+    at = share * points - 0.5
     if at <= 0.0:
-        return shape[0]
-    if at >= RESIDUAL_POINTS - 1:
-        return shape[RESIDUAL_POINTS - 1]
-    low = int(at)
-    return shape[low] + (at - low) * (shape[low + 1] - shape[low])
+        return shape[0] + score - scores[0]
+    if at >= points - 1:
+        return shape[points - 1] + score - scores[points - 1]
+    low = min(int(at), points - 2)
+    span = scores[low + 1] - scores[low]
+    part = min(1.0, max(0.0, (score - scores[low]) / span))
+    return shape[low] + part * (shape[low + 1] - shape[low])
 
 
 def _grid_value(grid: "list[float]", share: float) -> float:
@@ -3025,6 +4306,17 @@ def _scores_drawn(model: "dict[str, object]", frames: "dict[str, Frame]", rows: 
     beta = _floats(_get(model, "coefficients"))
     spread = _float(_get(model, "spread"))
     shape = _floats(_get(model, "residuals"))
+    # A few-valued count draws its rows' order by its own log-linear model (`COUNT_DRAWS`).
+    count_beta: "list[float] | None" = None
+    count_shape, count_least = 0.0, 0.0
+    if "count" in model and not ("person_spread" in model and owners is not None):
+        counted_model = _dict(model["count"])
+        count_beta = _floats(_get(counted_model, "coefficients"))
+        count_shape = _float(_get(counted_model, "shape"))
+        count_least = _float(_get(counted_model, "least"))
+        if len(count_beta) != len(terms):
+            raise RelationsError("The inside record's relations zone holds a count's model another way; describe the "
+                                 "table again.")
     _block_frames(frames, terms, 0, 0)
     block = max(1, DRAW_BLOCK)
     split = "person_spread" in model and owners is not None and person_words is not None
@@ -3045,14 +4337,55 @@ def _scores_drawn(model: "dict[str, object]", frames: "dict[str, Frame]", rows: 
         held = _block_frames(frames, terms, start, stop)
         columns = [term_values(term, held, stop - start) for term in terms]
         eta = _predictor(columns, beta, stop - start)
+        counted = _predictor(columns, count_beta, stop - start) if count_beta is not None else []
         del columns
         if split and owners is not None and person_words is not None:
             out += [eta[row - start] + between * chain_walk.normal_score(_uniform(_word(person_words, person_at + owners[row])))
                     + scale * spread * _residual(shape, _uniform(_word(words, word_at + row))) for row in present[at:end]]
+        elif count_beta is not None:
+            out += [_count_drawn(chain_walk.exponential(min(_ETA_CAP, counted[row - start])), count_shape, count_least,
+                                 _uniform(_word(words, word_at + row)))
+                    + 0.5 * _uniform(_mix(_word(words, word_at + row))) for row in present[at:end]]
         else:
             out += [eta[row - start] + spread * _residual(shape, _uniform(_word(words, word_at + row))) for row in present[at:end]]
         at = end
     return out
+
+
+def _value_scores(entry: "dict[str, object]", frames: "dict[str, Frame]", rows: int, present: "list[int]",
+                  words: "list[int] | bytearray", owners: "list[int] | None" = None,
+                  person_words: "list[int] | bytearray | None" = None, word_at: int = 0,
+                  person_at: int = 0) -> "list[float]":
+    """Each present row's drawn score (`_scores_drawn`), an event's time's rows read by the model of their kind
+    (`EVENT_STRATA`: `entry["value_event"]` on the rows drawn the event, `entry["value"]` on the others); in the order of
+    ``present``. Each row's residual word is the one `_scores_drawn` reads for it either way."""
+    stratum = entry["value_event"] if "value_event" in entry else None
+    statuses = entry["value_events"] if "value_events" in entry else None
+    if not isinstance(stratum, dict) and not isinstance(statuses, dict):
+        return _scores_drawn(_dict(_get(entry, "value")), frames, rows, present, words, owners, person_words, word_at,
+                             person_at)
+    # ...a status's every event level by its own model (`EVENT_STATUSES`), a two-level label's event by its one.
+    held = _dict(stratum) if isinstance(stratum, dict) else _dict(statuses)
+    label_name = _text(_get(held, "column"))
+    if label_name not in frames:
+        raise RelationsError("The inside record's relations zone draws an event's time before its event; describe the "
+                             "table again.")
+    models_of: "list[tuple[int, dict[str, object]]]" = (
+        [(_int(_get(held, "code")), _dict(_get(held, "model")))] if isinstance(stratum, dict)
+        else [(_int(_get(_dict(each), "code")), _dict(_get(_dict(each), "model"))) for each in _list(_get(held, "models"))])
+    wanted = [code for code, _model in models_of]
+    # ...read through `frame_rows`: a drawn column's frame is held compactly, its codes not a list.
+    codes = frame_rows(frames[label_name], 0, rows).codes
+    others = [row for row in present if not (row < len(codes) and codes[row] in wanted)]
+    parts: "list[tuple[dict[str, object], list[int]]]" = [(_dict(_get(entry, "value")), others)]
+    for code, model in models_of:
+        parts += [(model, [row for row in present if row < len(codes) and codes[row] == code])]
+    scored: "dict[int, float]" = {}
+    for model, rows_of in parts:
+        drawn = _scores_drawn(model, frames, rows, rows_of, words, owners, person_words, word_at, person_at)
+        for at in range(len(rows_of)):
+            scored[rows_of[at]] = drawn[at]
+    return [scored[row] for row in present]
 
 
 @dataclasses.dataclass
@@ -3115,7 +4448,7 @@ def draw_number(entry: "dict[str, object]", frames: "dict[str, Frame]", rows: in
     if len(spikes) != 2:
         raise RelationsError("The inside record's relations zone holds a number's spikes another way; describe the table again.")
     present = [row for row in range(rows) if states[row] == PRESENT and (owners is None or owners[row] == row)]
-    drawn = _scores_drawn(_dict(_get(entry, "value")), frames, rows, present, words,
+    drawn = _value_scores(entry, frames, rows, present, words,
                           persons_of_rows, words if _word_count(words) >= 3 * rows else None, rows, 2 * rows)
     order = sorted((drawn[k], present[k]) for k in range(len(present)))
     # What is dead is let go at once (lane IN-8): the scores and rows once in order, the order once mapped.
@@ -3688,7 +5021,7 @@ def redeal_number(entry: "dict[str, object]", frames: "dict[str, Frame]", words:
         _persons_dealt_settled(states, rows_of, free, kinds, STATES, etas, constant, salt)
         etas = None
         lead = [rows_of[person][0] for person in free if states[rows_of[person][0]] == PRESENT]
-    drawn = _scores_drawn(_dict(_get(entry, "value")), frames, rows, lead, words,
+    drawn = _value_scores(entry, frames, rows, lead, words,
                           persons_of_rows, words if _word_count(words) >= 3 * rows else None, rows, 2 * rows)
     order = [row for _score, row in sorted((drawn[at], lead[at]) for at in range(len(lead)))]
     del drawn, lead
@@ -3857,8 +5190,21 @@ def _last_reads(columns: "list[object]") -> "dict[str, int]":
     last: "dict[str, int]" = {}
     for place in range(len(columns)):
         entry = _dict(columns[place])
-        for key in ("value", "presence"):
-            model = entry[key] if key in entry else None
+        models: "list[object]" = [entry[key] for key in ("value", "presence") if key in entry]
+        # ...and an event's time's second model, with its event label, which its draw reads (lane STATS-E).
+        stratum = entry["value_event"] if "value_event" in entry else None
+        if isinstance(stratum, dict):
+            models += [stratum["model"] if "model" in stratum else None]
+            if "column" in stratum:
+                last[_text(stratum["column"])] = place
+        # ...and a status's models (lane STATS-F).
+        statuses = entry["value_events"] if "value_events" in entry else None
+        if isinstance(statuses, dict):
+            for each in _list(statuses["models"]) if "models" in statuses else []:
+                models += [_dict(each)["model"] if "model" in _dict(each) else None]
+            if "column" in statuses:
+                last[_text(statuses["column"])] = place
+        for model in models:
             if isinstance(model, dict) and "terms" in model:
                 for term in _list(model["terms"]):
                     for name in _names_in(term):

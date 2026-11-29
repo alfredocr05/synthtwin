@@ -2232,8 +2232,13 @@ def test_the_guard_reddens_on_every_lowering_this_repository_has_made(
     )
     body = path.read_text(encoding="utf-8")
     blocks = body.split("\n\n")
+    # Each case's copy is named by a digest of its own sentence (release 38's landing): `_statements` and `_read` are
+    # cached by path, and under the suite recipe's `tmp_path_retention_policy=failed` a passed case's folder is freed
+    # and its number given to the next case, so a copy named by place alone was read from the cache as the previous
+    # case's sentence and two cases reported "nothing caught" (batches 4x to 4zy and releases 37 and 38).
+    marked = hashlib.sha256(added.encode("utf-8")).hexdigest()[:16]
     for place in (0, len(blocks) // 2, len(blocks)):
-        mutated = tmp_path / f"{path.stem}-{place}.md"
+        mutated = tmp_path / f"{path.stem}-{place}-{marked}.md"
         mutated.write_text(
             "\n\n".join(blocks[:place] + [added] + blocks[place:]),
             encoding="utf-8", newline="\n",

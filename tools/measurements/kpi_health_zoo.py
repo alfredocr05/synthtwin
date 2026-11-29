@@ -227,6 +227,9 @@ def main() -> None:
         second["kinds_failing_20000_rows"] = large_second["kinds_failing"]
         second["failures_20000_rows"] = large_second["failures"]
         second["validate_misses_20000_rows"] = large_second["validate_misses"]
+        # Context, judged by no bound (lane CAT-B): the engine's misses the report itself excused as a drawn
+        # twin's made-up day of the month (the owner's ruling of 2026-11-22), which validate_misses no longer counts.
+        second["validate_misses_excused_by_the_record_20000_rows"] = large_second["validate_misses_excused"]
         second["analyst_failures_20000_rows"] = large_second["analyst_failures"]
     kpi_rules.emit("K-HZ-02", second, f"{large_second['failures']} failures at 20,000 rows over {len(kinds)} kinds")
     found: "dict[str, object]" = {

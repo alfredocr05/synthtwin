@@ -7920,7 +7920,8 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
                                                                  True, _inside_dated_held(published))
     # THE TIES' SOURCES (lane STATS-B): each modelled column's cells on a fixed spread of at most
     # `inside_dates.TIE_ROWS` rows, so a chain's gap can be fitted on the other columns of its row once the dates zone
-    # is built (`inside_dates.tie_chains`); a few thousand cells a column, never the table.
+    # is built (`inside_dates.tie_chains`); at most 200,000 cells a column, each spelling held once
+    # (`inside_dates.tie_cells`), never the table (lane STATS-E: 8,000 before).
     tie_at = inside_dates.tie_rows(rows)
     tie_sources: "list[inside_dates.TieSource]" = []
     # ...and each record-number column's cells on the same rows, for the identities between two of them (lane
@@ -7936,6 +7937,11 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
     text_floor = _text_zone_floor(settings_block)
     text_held = _inside_dated_held(published)
     text_keys = _keys_of_keyed_columns(blocks)
+    # ...AND EACH KEYED VALUE COLUMN'S KEY BLOCKS THE DESCRIPTION HOLDS AS RECORD NUMBERS (lane CAT-C): its key column's
+    # cells kept while the pass reaches the value column after it, so those rows are written in their real layout.
+    held_blocks = _key_blocks_held_as_record_numbers(holding)
+    held_keys = {held_blocks[each][0] for each in held_blocks}
+    key_cells_kept: "dict[str, list[str]]" = {}
     # THE ORDER THE ROWS STAND IN (lane TOOLS, `inside_order`), read in the
     # same pass where the description publishes none: the column (or the
     # two) the real rows are sorted by, kept in the record, never a value.
@@ -7970,7 +7976,7 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
             block_role = block["role"] if isinstance(block, dict) and "role" in block else ""
             if (specs[place].why_kept in inside_relations.RECORD_NUMBERS
                     or block_role in (contract.ROLE_TEXT, contract.ROLE_IDENTIFIER)):
-                numbered_cells[name] = [cells[row] for row in tie_at]
+                numbered_cells[name] = inside_dates.tie_cells(cells, tie_at)
             found = inside_relations.encode(spec, cells, sample, persons)
             if found is not None:
                 encoded += [found]
@@ -7980,7 +7986,7 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
                     grid = tie_entry["grid"] if numbered and "grid" in tie_entry else []
                     levels = tie_entry["levels"] if not numbered and "levels" in tie_entry else []
                     tie_sources += [inside_dates.TieSource(
-                        name, "number" if numbered else "label", [cells[row] for row in tie_at],
+                        name, "number" if numbered else "label", inside_dates.tie_cells(cells, tie_at),
                         inside_dates.tie_grid([float(point) for point in typing.cast("list[float]", grid)]),
                         [str(level) for level in typing.cast("list[str]", levels)], place)]
             else:
@@ -7989,10 +7995,18 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
                     kept += [missing]
             if gathered is not None:
                 try:
-                    inside_dates.take_column(gathered, name, cells)
+                    # THE HOLES ARE NO DATES (lane CAT-B): the spellings the description counts absent by their
+                    # source (an open end `9999-12-31`) are read blank, so no calendar holds a month of them.
+                    inside_dates.take_column(gathered, name, inside_dates.holes_blanked(cells, _holes_published(block)))
                 except (ValueError, ArithmeticError, IndexError, KeyError, TypeError, MemoryError):
                     gathered = None
             text_mode, text_keep = _text_zone_mode(block, specs[place].why_kept, text_held, text_keys)
+            # ...A COLUMN OF WORDS THE DESCRIPTION HOLDS AS RECORD NUMBERS (lane CAT-C: a report whose signed half names
+            # its reader) is written as a person's details -- its layout's words alone kept, every other word made up
+            # -- at its real cells' lengths, never by a record number's layout (`inside_text.wordy`).
+            text_held_words = _held_as_words(text_mode, cells)
+            if text_held_words:
+                text_mode = inside_text.MODE_DETAIL
             if text_mode == inside_text.MODE_CENSUS and not _census_allowed(name, cells, text_keep):
                 text_mode = ""
             if text_mode in _TEXT_ZONE_WORDED and _names_a_person(name, cells):
@@ -8004,14 +8018,32 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
                 # ...an addition: an entry that cannot be read leaves the column the description's twin's.
                 try:
                     held_cells = _text_cells_held(cells, text_keep) if text_mode == inside_text.MODE_HELD else None
+                    # ...a Safe Harbor element the description holds as record numbers keeps off its layout
+                    # (lane CAT-C, `_layout_allowed`).
                     found_text = inside_text.entry_of(cells, text_mode, text_keep,
                                                       persons.person if persons is not None else None, text_floor,
-                                                      held_cells)
+                                                      held_cells, text_mode != inside_text.MODE_IDENTIFIER
+                                                      or _layout_allowed(name, block, cells), text_held_words)
                     if found_text is not None:
                         text_entries[name] = found_text
                 except (ValueError, ArithmeticError, IndexError, KeyError, TypeError, MemoryError):
                     pass
+            if name in held_keys:
+                key_cells_kept[name] = cells
+            if not text_mode and name in held_blocks and held_blocks[name][0] in key_cells_kept:
+                # ...an addition: an entry that cannot be read leaves those rows the description's twin's.
+                try:
+                    found_keyed = inside_text.keyed_entry(
+                        cells, key_cells_kept[held_blocks[name][0]],
+                        _levels_allowed(block, cells, key_cells_kept[held_blocks[name][0]], held_blocks[name][1]),
+                        text_keep, persons.person if persons is not None else None, text_floor)
+                    if found_keyed is not None:
+                        found_keyed["key"] = held_blocks[name][0]
+                        text_entries[name] = found_keyed
+                except (ValueError, ArithmeticError, IndexError, KeyError, TypeError, MemoryError):
+                    pass
             del cells
+        key_cells_kept = {}
         owners = [persons.person[row] for row in sample] if persons is not None else None
         # THE FITS KEPT FROM THE LAST ROUND (lane SPEED-2M): a fit whose every input is the same is taken, not made.
         kept_fits = _fits_kept_read(target)
@@ -8497,6 +8529,12 @@ _TEXT_ZONE_WORDED = ("free", "tail", "census")
 # The different present cells `_names_a_person` reads, and the share of them (in thousandths) that names a person.
 _PERSON_CELLS_READ = 400
 _PERSON_CELLS_SHARE = 500
+# The words of a column's name that say a date, a day, a time or a year (lane CAT-C, `_layout_allowed`): a day count
+# Excel writes (`case_date_serial`) or a stamp counted in seconds holds the real dates in its figures.
+_DATED_NAME_WORDS = frozenset((
+    "date", "dates", "datetime", "dob", "dt", "day", "days", "time", "stamp", "timestamp", "ts", "epoch", "year",
+    "years", "yr", "yob", "birthday", "birthdate",
+))
 
 
 def _names_a_person(name: str, cells: "list[str]") -> bool:
@@ -8607,7 +8645,8 @@ def _text_zone_mode(block: object, why_kept: str, held: "tuple[str, ...]",
     """The text zone's mode for one column of the description just written ('' for none), and the spellings it keeps.
 
     A column whose dates in disguise the description holds is filled
-    (`MODE_HELD`); a column of record numbers other than the person's is
+    (`MODE_HELD`); a column of record numbers -- the person's own too,
+    where the description holds it as record numbers (lane CAT-C) -- is
     written again in its own layout (`MODE_IDENTIFIER`); free text is
     (`MODE_FREE`); a label column whose tail the description's twin
     writes as stand-ins has that tail written again (`MODE_TAIL`), its
@@ -8617,7 +8656,7 @@ def _text_zone_mode(block: object, why_kept: str, held: "tuple[str, ...]",
     label whose held-back tail holds numbers (the description publishes
     their mean, which its own twin keeps). Raises nothing; no I/O.
     """
-    from synthtwin import inside_relations, inside_text
+    from synthtwin import contract, inside_relations, inside_text
 
     if not isinstance(block, dict) or "name" not in block or not isinstance(block["name"], str):
         return "", []
@@ -8628,8 +8667,12 @@ def _text_zone_mode(block: object, why_kept: str, held: "tuple[str, ...]",
         for spelling in missing:
             if isinstance(spelling, str):
                 keep += [spelling]
-    if why_kept == inside_relations.NAMES_THE_PERSON or block["name"] in keys:
+    if block["name"] in keys:
         return "", []
+    # ...THE PERSON'S OWN RECORD NUMBERS (lane CAT-C): written in their real layout off every real key, renamed one for
+    # one so each person keeps one key; a person column the description holds otherwise is left as it was.
+    if why_kept == inside_relations.NAMES_THE_PERSON:
+        return (inside_text.MODE_IDENTIFIER, keep) if role == contract.ROLE_IDENTIFIER else ("", [])
     keyed_by = block["keyed_by"] if "keyed_by" in block else None
     if isinstance(keyed_by, str) and keyed_by:
         return "", []
@@ -8664,6 +8707,150 @@ def _text_zone_mode(block: object, why_kept: str, held: "tuple[str, ...]",
                 if isinstance(spelling, str):
                     keep += [spelling]
     return inside_text.MODE_TAIL, keep
+
+
+def _held_as_words(text_mode: str, cells: "list[str]") -> bool:
+    """Whether a column the text zone would write as record numbers is words (lane CAT-C, `inside_text.wordy`): it is
+    then written as a person's details at its real cells' lengths. Raises TypeError for a cell that is not text."""
+    from synthtwin import inside_text
+
+    return text_mode == inside_text.MODE_IDENTIFIER and inside_text.wordy(cells)
+
+
+def _layout_allowed(name: str, block: object, cells: "list[str]") -> bool:
+    """Whether a column the description holds as record numbers may be written in its real layout (lane CAT-C).
+
+    Never a Safe Harbor element whose layout carries more than a number:
+    one the description holds as dates (its block's made-up years or time
+    grain: a birth date's real years would show ages past 89), one whose
+    name says a place, an age, a coordinate or a part of an address
+    (`taxonomy.named_as_a_place` and its siblings: a ZIP code's real
+    figures name a region) or a date, a day, a time or a year
+    (`_DATED_NAME_WORDS`: an Excel day count `45123` drawn in its layout
+    is a made-up date in the real years, where the description's twin
+    keeps it off their span), and one half or more of whose different
+    cells (the first `_PERSON_CELLS_READ`) read as dates, telephone
+    numbers, social security numbers, e-mail or network addresses. Such a
+    column keeps the rules it had: the description's own cells, off the
+    real by its construction. Guarantees: a fixed function of the three.
+    Raises TypeError for a cell that is not text. No I/O.
+    """
+    from synthtwin import inside_text, taxonomy
+
+    if isinstance(block, dict):
+        if ("made_up_years" in block and block["made_up_years"]) or (
+                "time_grain" in block and block["time_grain"] is not None):
+            return False
+    words = taxonomy.name_words(name)
+    if (taxonomy.named_as_a_place(name) or taxonomy.named_as_an_age(name) or taxonomy.named_as_a_coordinate(name)
+            or taxonomy.named_as_an_address_part(name) or "ssn" in words or ("social" in words and "security" in words)
+            or [word for word in words if word in _DATED_NAME_WORDS]):
+        return False
+    seen: "list[str]" = []
+    known: "set[str]" = set()
+    for cell in cells:
+        if not isinstance(cell, str):
+            raise TypeError("internal check: a cell is text")
+        if cell in known or not parsing.trimmed(cell):
+            continue
+        known |= {cell}
+        seen += [cell]
+        if len(seen) >= _PERSON_CELLS_READ:
+            break
+    if not seen or inside_text.telephones(seen):
+        return False
+    held = 0
+    for cell in seen:
+        if (_reads_as_a_date(cell) or taxonomy.social_security_form(cell) == "separated" or _an_email_address(cell)
+                or taxonomy.a_network_address(cell)):
+            held += 1
+    return held * 2 < len(seen)
+
+
+def _reads_as_a_date(cell: str) -> bool:
+    """Whether a cell is a date the product reads (`parsing.date_parts`, `date_counts.a_date_alone`); a cell of figures
+    alone only where it is eight of them that spell a calendar day of a year from 1800 to 2199 (`19340512`), never a
+    record number of nine figures. Raises TypeError for a cell that is not text. No I/O."""
+    from synthtwin import date_counts
+
+    if not isinstance(cell, str):
+        raise TypeError("internal check: a cell is text")
+    if parsing.date_parts(cell) is not None:
+        return True
+    body = parsing.trimmed(cell)
+    if body and parsing.is_digit_text(body):
+        if len(body) != 8:
+            return False
+        year, month, day = int(body[:4]), int(body[4:6]), int(body[6:])
+        return 1800 <= year <= 2199 and parsing.valid_date(year, month, day)
+    return date_counts.a_date_alone(cell)
+
+
+def _levels_allowed(block: object, cells: "list[str]", key_cells: "list[str]", levels: "set[str]") -> "set[str]":
+    """The held key levels of a keyed value column whose rows may be written in their real layout (lane CAT-C): each
+    level read as a column of its own by `_layout_allowed` -- its name, its key block, its rows' cells -- and none
+    half or more of whose present cells read as numbers (`parsing.exact_of_spelling`): a test's results the
+    description holds for want of an answer (CRP `29.9`) are a measurement, and written anew they would part from
+    what the other zones drew beside them (the numeric copy of the result in its own column); a blood pressure
+    `120/80` is no number and is laid."""
+    from synthtwin import inside_keyed
+
+    by_key = block["by_key"] if isinstance(block, dict) and "by_key" in block else None
+    blocks = by_key["key_blocks"] if isinstance(by_key, dict) and "key_blocks" in by_key else None
+    inner_of: "dict[str, object]" = {}
+    for each in blocks if isinstance(blocks, list) else []:
+        if isinstance(each, dict) and "key" in each and isinstance(each["key"], str) and "block" in each:
+            inner_of[inside_keyed.fold(each["key"])] = each["block"]
+    rows_of: "dict[str, list[str]]" = {}
+    for row in range(min(len(cells), len(key_cells))):
+        folded = inside_keyed.fold(key_cells[row])
+        if folded in levels:
+            if folded not in rows_of:
+                rows_of[folded] = []
+            rows_of[folded] += [cells[row]]
+    return {level for level in rows_of
+            if _layout_allowed(level, inner_of[level] if level in inner_of else None, rows_of[level])
+            and not _numbers_mostly(rows_of[level])}
+
+
+def _numbers_mostly(cells: "list[str]") -> bool:
+    """Whether half or more of the present cells read as numbers (`parsing.exact_of_spelling`). Raises TypeError for a
+    cell that is not text. No I/O."""
+    present = 0
+    numbers = 0
+    for cell in cells:
+        if not isinstance(cell, str):
+            raise TypeError("internal check: a cell is text")
+        if not parsing.trimmed(cell):
+            continue
+        present += 1
+        if parsing.exact_of_spelling(cell) is not None:
+            numbers += 1
+    return present > 0 and numbers * 2 >= present
+
+
+def _key_blocks_held_as_record_numbers(document: object) -> "dict[str, tuple[str, set[str]]]":
+    """Each keyed value column's key column and the levels whose key blocks the description holds as record numbers
+    (lane CAT-C): an answered or an open question offering `identifier`, and no other privacy mark of the block's own
+    (`inside_keyed.key_blocks_of`: a year cut, an age's words, a withheld count, a top code). Raises nothing."""
+    from synthtwin import inside_keyed
+
+    _tops, held = inside_keyed.key_blocks_of(document)
+    columns = document["columns"] if isinstance(document, dict) and "columns" in document else None
+    found: "dict[str, tuple[str, set[str]]]" = {}
+    for block in columns if isinstance(columns, list) else []:
+        if not isinstance(block, dict) or "name" not in block or not isinstance(block["name"], str):
+            continue
+        by_key = block["by_key"] if "by_key" in block else None
+        key = by_key["key"] if isinstance(by_key, dict) and "key" in by_key else None
+        name = block["name"]
+        if not isinstance(key, str) or not key or name not in held:
+            continue
+        levels = {level for level in held[name] if held[name][level]["identifier"] is True
+                  and held[name][level]["privacy"] is not True}
+        if levels:
+            found[name] = (key, levels)
+    return found
 
 
 def _keys_of_keyed_columns(blocks: "list[object]") -> "frozenset[str]":
@@ -8871,6 +9058,23 @@ def _held_dates_filled(zones: object) -> "set[str]":
                 if isinstance(each, str) and isinstance(entry, dict) and "held" in entry and entry["held"] is True:
                     filled = filled | {each}
     return filled
+
+
+def _holes_published(block: object) -> "tuple[str, ...]":
+    """The spellings a published DATE column block counts absent by their source (`missing_by_source`'s keys), read by
+    subscript and type checks alone; none where the block publishes none or is of another role, so no column but a
+    date column is read otherwise by the dates zone (lane CAT-B)."""
+    from synthtwin import contract
+
+    found: "list[str]" = []
+    if not isinstance(block, dict) or "role" not in block or block["role"] != contract.ROLE_DATETIME:
+        return ()
+    spelled = block["missing_by_source"] if "missing_by_source" in block else None
+    if isinstance(spelled, dict):
+        for each in spelled:
+            if isinstance(each, str) and each:
+                found += [each]
+    return tuple(found)
 
 
 def _dates_made_up(zones: object) -> "set[str]":
@@ -15787,8 +15991,15 @@ def _gaps_tied_again(twin: "typing.Any", loaded: "typing.Any", record: "dict[str
                         exclude |= {fixed}
         except (inside_keyed.KeyedError, ArithmeticError, IndexError, KeyError, TypeError, ValueError):
             exclude |= set(place_of)
+    # ...each date column's hole spellings read as no date (lane CAT-B): an open end's gap is never dealt to a row.
+    every_hole_first = generation.every_hole_spelling(loaded)
+    holes_of: "dict[str, tuple[str, ...]]" = {}
+    for dated_block in loaded.columns:
+        if f"{dated_block.name}" in cells:
+            holes_of[f"{dated_block.name}"] = tuple(generation.holes_reserved(dated_block, every_hole_first))
     try:
-        moved = inside_dates.tied_again(zone, cells, int(twin.n_rows), seed, exclude)
+        moved = inside_dates.tied_again(zone, cells, int(twin.n_rows), seed, exclude,
+                                        generation.published_windows(loaded), holes_of)
     except (inside_dates.DatesError, ArithmeticError, IndexError, KeyError, TypeError, ValueError):
         return twin
     cells = {}
@@ -15820,6 +16031,35 @@ def _gaps_tied_again(twin: "typing.Any", loaded: "typing.Any", record: "dict[str
     if order.column and order.column <= len(held) and names[order.column - 1] in moved:
         held = generation.sorted_again(held, order, generation.all_empty_rows(tuple(held), int(twin.n_rows)), loaded)
     return dataclasses.replace(twin, held_columns=tuple(held), outcomes=tuple(outcomes))
+
+
+def _key_filter_in(record: "dict[str, object] | None", name: str) -> "dict[str, object] | None":
+    """The filter of a record-number column's real keys a record's text zone keeps (lane CAT-C), or None: no record,
+    no text zone, a zone of another version, or no filter for that column."""
+    from synthtwin import inside_text
+
+    zones = record["zones"] if isinstance(record, dict) and "zones" in record else None
+    if not isinstance(zones, dict) or inside_text.ZONE not in zones:
+        return None
+    try:
+        return inside_text.key_filter_of(zones[inside_text.ZONE], name)
+    except inside_text.TextError:
+        return None
+
+
+def _filters_in(record: "dict[str, object] | None") -> "list[dict[str, object]]":
+    """Every filter of real keys a record's text zone keeps, one a record-number column laid or guarded and one a key
+    block held as record numbers (`inside_text.zone_filters`); none for no record, no text zone or one of another
+    version (release 38's outside review, item 3)."""
+    from synthtwin import inside_text
+
+    zones = record["zones"] if isinstance(record, dict) and "zones" in record else None
+    if not isinstance(zones, dict) or inside_text.ZONE not in zones:
+        return []
+    try:
+        return inside_text.zone_filters(zones[inside_text.ZONE])
+    except inside_text.TextError:
+        return []
 
 
 def _linked_twin(twin: "typing.Any", loaded: "typing.Any", record: "dict[str, object] | None", named: str,
@@ -15900,9 +16140,15 @@ def _linked_twin(twin: "typing.Any", loaded: "typing.Any", record: "dict[str, ob
     for column in other.columns:
         if f"{column.name}" == zone.key and isinstance(column.facts, contract.IdentifierFacts):
             other_bound = taxonomy.spill_bound(column.facts.layout_exclusions, column.facts.layout_prefixes)
+    # ...AND EACH TABLE'S FILTER OF ITS REAL KEYS (lane CAT-C): where the records keep them, keys written in their real
+    # layout, not wider, are linked, each cleared against the real keys of the table it could be one of.
     try:
+        # ...AND EVERY OTHER RECORD-NUMBER COLUMN'S FILTER OF BOTH (release 38's outside review, item 3): a linked key
+        # in the range of a real encounter number of this table is never taken.
         linked = inside_links.link(zone, twinstore.column_cells(twin.held_columns[place]), columns, seed, bound,
-                                   pathlib.Path(f"{description}").name, other_bound)
+                                   pathlib.Path(f"{description}").name, other_bound,
+                                   _key_filter_in(record, zone.key), _key_filter_in(other_record, zone.key),
+                                   _filters_in(record), _filters_in(other_record))
     except inside_links.LinksError as refused:
         _warn(f"{not_linked}: {_shown(refused)}", caution=results.CAUTION_CHAIN)
         return twin, ""

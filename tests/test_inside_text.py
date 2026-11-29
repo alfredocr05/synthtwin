@@ -32,14 +32,26 @@ def _people(rows: int = ROWS, seed: int = 3) -> "list[int]":
     return [draw.randrange(rows // 4) for _ in range(rows)]
 
 
-def _stand_in_twin(cells: "list[str]", keep: "tuple[str, ...]" = ()) -> "list[str]":
-    """A stand-in for the description's twin of a column: one filler value for each real value, the rows sharing it as the real's do (a published spelling kept)."""
+def _stand_in_twin(cells: "list[str]", keep: "tuple[str, ...]" = (), keys: bool = False) -> "list[str]":
+    """A stand-in for the description's twin of a column: one filler value for each real value, the rows sharing it as the real's do (a published spelling kept).
+
+    With ``keys`` (a column of record numbers) each mark is written in
+    letters, so no two stand-ins are one person read as a merged key, as
+    the description's own twin never writes two persons as one (`a0` and
+    `a00` are both the merged key `a0`).
+    """
     names: "dict[str, str]" = {spelling: spelling for spelling in keep}
     out = []
     for cell in cells:
         if cell not in names:
             # The description's filler keeps a value's length and its words (its spaces where the value's are).
             mark = f"{len(names):x}"
+            if keys:
+                mark = ""
+                left = len(names)
+                while left or not mark:
+                    mark = "abcdefghijklmnopqrstuvwxyz"[left % 26] + mark
+                    left //= 26
             filler = re.sub(r"\S", "!", cell)
             names[cell] = filler[: max(0, len(cell) - len(mark))] + mark
         out += [names[cell]]
@@ -52,7 +64,7 @@ def _twin(cells: "list[str]", mode: str, people: "list[int] | None" = None, seed
     assert entry is not None
     zone = inside_text.zone_of({"c": entry})
     json.dumps(zone, allow_nan=False)
-    written = inside_text.write_column(zone, "c", _stand_in_twin(cells, keep), seed)
+    written = inside_text.write_column(zone, "c", _stand_in_twin(cells, keep, mode == inside_text.MODE_IDENTIFIER), seed)
     assert written is not None
     return written
 
@@ -323,10 +335,22 @@ def test_mutant_a_floor_of_one_keeps_the_name(monkeypatch: pytest.MonkeyPatch) -
     assert twin is not None and any("Quillanbrook" in cell for cell in twin)
 
 
+def _older_record(entry: "dict[str, object]") -> "dict[str, object]":
+    """An entry as a record written before lane CAT-C holds it: no filter of the real keys, no places over every row."""
+    entry.pop("filter", None)
+    for key in entry["templates"]:  # type: ignore[attr-defined]
+        entry["templates"][key].pop("spread", None)  # type: ignore[index]
+        entry["templates"][key].pop("distinct", None)  # type: ignore[index]
+    return entry
+
+
 def test_a_key_template_with_no_mark_and_little_room_is_left_as_the_description_s_twin_wrote_it() -> None:
+    # ...on a record holding no filter of the real keys (an older one): a record that holds it writes the keys in
+    # their layout off every real one (tests/test_record_number_layouts.py).
     real = [_luhn(f"{300000000 + row * 7:09d}") for row in range(ROWS)]
     entry = inside_text.entry_of(real, inside_text.MODE_IDENTIFIER, [], list(range(ROWS)), FLOOR)
     assert entry is not None
+    entry = _older_record(entry)
     for key in entry["templates"]:  # type: ignore[union-attr]
         entry["templates"][key]["mark"] = []  # type: ignore[index]
     assert inside_text.write_column(inside_text.zone_of({"c": entry}), "c", _stand_in_twin(real), 7) is None
@@ -337,6 +361,7 @@ def test_mutant_no_mark_and_no_room_rule_lets_keys_equal_real_ones(monkeypatch: 
     real = [_luhn(f"{300000000 + row * 7:09d}") for row in range(ROWS)]
     entry = inside_text.entry_of(real, inside_text.MODE_IDENTIFIER, [], list(range(ROWS)), FLOOR)
     assert entry is not None
+    entry = _older_record(entry)
     for key in entry["templates"]:  # type: ignore[union-attr]
         entry["templates"][key]["mark"] = []  # type: ignore[index]
     twin = inside_text.write_column(inside_text.zone_of({"c": entry}), "c", _stand_in_twin(real), 7)
@@ -349,7 +374,7 @@ def test_mutant_no_check_figure_breaks_the_luhn_case() -> None:
     assert entry is not None
     for key in entry["templates"]:  # type: ignore[union-attr]
         entry["templates"][key]["luhn"] = False  # type: ignore[index]
-    twin = inside_text.write_column(inside_text.zone_of({"c": entry}), "c", _stand_in_twin(real), 7)
+    twin = inside_text.write_column(inside_text.zone_of({"c": entry}), "c", _stand_in_twin(real, (), True), 7)
     assert twin is not None and not all(_passes_luhn(cell) for cell in twin)
 
 
@@ -470,7 +495,11 @@ def test_each_column_takes_the_mode_its_reading_calls_for() -> None:
     assert cli._text_zone_mode(_block("note", "free_text"), "", ()) == (inside_text.MODE_FREE, ["NULL"])
     assert cli._text_zone_mode(_block("visit_line", "identifier"), inside_relations.AN_IDENTIFIER, ())[0] == \
         inside_text.MODE_IDENTIFIER
-    assert cli._text_zone_mode(_block("person", "identifier"), inside_relations.NAMES_THE_PERSON, ()) == ("", [])
+    # ...the person's own record numbers too, written in their real layout (lane CAT-C); a person column the
+    # description holds as anything but record numbers is left.
+    assert cli._text_zone_mode(_block("person", "identifier"), inside_relations.NAMES_THE_PERSON, ()) == \
+        (inside_text.MODE_IDENTIFIER, ["NULL"])
+    assert cli._text_zone_mode(_block("person", "free_text"), inside_relations.NAMES_THE_PERSON, ()) == ("", [])
     assert cli._text_zone_mode(_block("seen", "empty"), "", ("seen",))[0] == inside_text.MODE_HELD
     tail = _block("comment", "long_tail_labels", suppressed_rows=40,
                   levels=[{"label": "see note", "variants": {"see note": 900, "See note": 12}}])
@@ -668,16 +697,24 @@ def _spilled_keys() -> "tuple[list[str], list[str]]":
     return real, spilled
 
 
-def _identifier_twin(real: "list[str]", described: "list[str]") -> "list[str] | None":
+def _identifier_twin(real: "list[str]", described: "list[str]", older: bool = True) -> "list[str] | None":
     entry = inside_text.entry_of(real, inside_text.MODE_IDENTIFIER, [], list(range(ROWS)), FLOOR)
     assert entry is not None
+    if older:
+        entry = _older_record(entry)
     return inside_text.write_column(inside_text.zone_of({"c": entry}), "c", described, 3)
 
 
 def test_keys_the_description_s_twin_writes_wider_than_every_real_key_are_left_for_a_linked_twin() -> None:
+    # ...on a record holding no filter of the real keys (an older one): the link then joins by width alone. A record
+    # holding the filter writes them at the real width off every real key, and the link reads the filters
+    # (tests/test_record_number_layouts.py).
     real, spilled = _spilled_keys()
     assert _identifier_twin(real, spilled) is None
     assert _identifier_twin(real, [f"Z{key[1:]}" for key in real]) is not None
+    laid = _identifier_twin(real, spilled, older=False)
+    assert laid is not None and all(re.fullmatch(r"P\d{7}", cell) for cell in laid)
+    assert not set(laid) & set(real)
 
 
 def test_mutant_keys_written_again_at_the_real_width_drop_below_the_link_s_bound(monkeypatch: pytest.MonkeyPatch) -> None:

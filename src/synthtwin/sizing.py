@@ -25,13 +25,30 @@ columns:
   power measured from 50 to 150 columns (`Step.column_power`: a wider
   table's cell costs more, its columns being read against one another);
   and, for the description, the relations fit's part, a part a fitted row
-  (at most `FIT_SAMPLE_ROWS`, the fit's own sample) a cube of the columns:
-  MEASURED, the fit grew as the columns to the power 3.2 from 50 to 150
-  (every column screened against every other, and each label target's
-  design widening with its parents' levels);
+  (at most `FIT_SAMPLE_ROWS`, the fit's own sample) a SQUARE of the
+  columns (lane WIDE): every column is screened against every column
+  before it, and each column's own fit is held to `PARENT_CAP` parents, so
+  past the widths where the cap binds the fit grows as the square of its
+  columns. MEASURED (lane WIDE, the fit alone at 4,000 rows): 2.0 to 2.1
+  from 50 to 100 columns and 1.4 to 1.8 from 100 to 150 on two invented
+  tables whose numbers stay in range; the 3.2 lane SCALE measured on the
+  `dense` shape between 50 and 150 columns came of that shape's numbers
+  passing 1e99 and then binary64 from about the twenty-fourth number on
+  (written `inf` in most cells past the sixtieth), each number's presence
+  then fitted on twelve parents: a cube extrapolated from it put 300
+  columns at 6 hours and 1,000 at 222 hours of fit at 20,000 rows, where
+  a 302-column table measured 0.66 hours (lane W5-302). The square is
+  anchored on the same two measured `dense` points (50 and 150 columns),
+  so it still errs on the long side for a table whose numbers stay in range;
 - peak memory: a fixed part and a part a column, beside the larger of a
-  part a cell and, for the description, the fit's part a fitted row a
-  column (the two peaks fall at different moments of the step), and,
+  part a cell and, for the description, the fit's part a fitted row (a
+  part of its own, `Step.fit_row_bytes`, and a part a column: lane WIDE,
+  MEASURED, 57 bytes a fitted row a further column between 50 and 150
+  columns at 20,000 rows, and 5.4 kilobytes a further fitted row at 50
+  columns between 20,000 and 200,000 rows; the 150 bytes a fitted row a
+  column held before put 300 columns at 20,000 rows at 1.8 GB where a
+  302-column table measured 0.7 GB, lane W5-302) (the two peaks fall at
+  different moments of the step), and,
   for a step whose peak a cell costs more at middling sizes than at the
   largest (validate and the checks read a whole table of text until the
   reader's own bound reads it in groups of columns; the twin's columns
@@ -108,8 +125,9 @@ class Step:
     ``column_power`` the exponent by which its part a cell's seconds grow
     with the columns; ``mebibytes_a_column`` its memory a column;
     ``fit_microseconds`` the relations fit's seconds, in millionths, a
-    fitted row a cube of the columns, and ``fit_bytes`` its memory a fitted
-    row a column (both nought for a step that fits nothing);
+    fitted row a square of the columns, ``fit_bytes`` its memory a fitted
+    row a column and ``fit_row_bytes`` a fitted row (all nought for a step
+    that fits nothing);
     ``whole_bytes_a_cell`` the memory a cell of a table read whole holds as
     text, and ``whole_mebibytes_most`` the most it holds read in groups.
     """
@@ -125,6 +143,7 @@ class Step:
     mebibytes_a_column: float = 0.0
     fit_microseconds: float = 0.0
     fit_bytes: float = 0.0
+    fit_row_bytes: float = 0.0
     whole_bytes_a_cell: float = 0.0
     whole_mebibytes_most: float = 0.0
 
@@ -133,7 +152,7 @@ class Step:
 # run of lane SPEED-2M, report 2; each constant is the lane report's):
 STEPS = (
     Step("profile", "describing the table (one round of questions)", 60.0, 120.0, 0.08, 250.0, 24.0,
-         column_power=0.45, mebibytes_a_column=1.2, fit_microseconds=0.04, fit_bytes=150.0),
+         column_power=0.45, mebibytes_a_column=1.2, fit_microseconds=4.5, fit_bytes=60.0, fit_row_bytes=2600.0),
     Step("generate", "building the twin", 10.0, 125.0, 0.28, 70.0, 39.0, column_power=0.15, mebibytes_a_column=0.75,
          whole_bytes_a_cell=40.0, whole_mebibytes_most=600.0),
     Step("validate", "checking the twin", 10.0, 90.0, 0.05, 145.0, 27.0, column_power=0.30, mebibytes_a_column=1.4,
@@ -179,8 +198,8 @@ def need_of(step: Step, rows: int, columns: int, fitted: bool = True) -> Need:
     seconds = step.seconds_fixed + cells * step.microseconds_a_cell * grown / 1_000_000.0
     if fitted:
         width = float(columns)
-        seconds = seconds + sampled * width * width * width * step.fit_microseconds / 1_000_000.0
-    held = max(cells * step.bytes_a_cell, sampled * float(columns) * step.fit_bytes)
+        seconds = seconds + sampled * width * width * step.fit_microseconds / 1_000_000.0
+    held = max(cells * step.bytes_a_cell, sampled * (step.fit_row_bytes + float(columns) * step.fit_bytes))
     held = held + min(cells * step.whole_bytes_a_cell, step.whole_mebibytes_most * MEBIBYTE)
     fixed = (step.mebibytes_fixed + step.mebibytes_a_column * float(columns)) * MEBIBYTE
     peak = (fixed + held) * (100 + MEMORY_MARGIN_PERCENT) / 100.0

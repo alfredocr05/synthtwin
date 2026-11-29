@@ -94,7 +94,10 @@ MODE_IDENTIFIER = "identifier"
 MODE_HELD = "held"
 MODE_CENSUS = "census"
 MODE_DETAIL = "detail"
-MODES = (MODE_FREE, MODE_TAIL, MODE_IDENTIFIER, MODE_HELD, MODE_CENSUS, MODE_DETAIL)
+# A keyed value column whose key blocks the description holds as record numbers (lane CAT-C): an identifier entry a
+# held level, its rows written in that level's real layout (`write_keyed`).
+MODE_KEYED = "keyed"
+MODES = (MODE_FREE, MODE_TAIL, MODE_IDENTIFIER, MODE_HELD, MODE_CENSUS, MODE_DETAIL, MODE_KEYED)
 # A measurement column's spellings are dealt from the real census where it holds at most this many (`MODE_CENSUS`).
 CENSUS_SPELLINGS = 1000
 # The rows a column's templates are learned from: every row up to this many, else rows at an even stride.
@@ -271,6 +274,19 @@ DETAIL_NEAREST = 64
 # A key of figures alone no opening figure keeps off the real is written at its own width, as a number no real key is,
 # where it holds at most this many figures (the real keys' numbers kept as a bitmap of ten to this power).
 ABSENT_KEY_WIDTH = 5
+# RECORD NUMBERS IN THEIR REAL LAYOUT (lane CAT-C): the record keeps, a column of record numbers at a time, a filter of
+# its real keys (`_key_filter`: about `KEY_FILTER_BITS` bits a key, never fewer than `KEY_FILTER_LEAST` nor more than
+# `KEY_FILTER_MOST` in all, at most `KEY_FILTER_HASHES` places a key), and each template's characters place by place
+# over every row (`spread`). The twin draws a key in its template `LAYOUT_TRIES` times before it takes the mark's way;
+# a template's places are widened, the last first, until its room holds `LAYOUT_ROOM` times the keys it writes beside
+# the real ones.
+KEY_FILTER_BITS = 16
+KEY_FILTER_LEAST = 1 << 12
+KEY_FILTER_MOST = 1 << 25
+KEY_FILTER_HASHES = 11
+LAYOUT_TRIES = 48
+LAYOUT_ROOM = 2
+_BYTE_HEX = tuple(_HEX_LOWER[value // 16] + _HEX_LOWER[value % 16] for value in range(256))
 
 
 class TextError(ValueError):
@@ -1067,7 +1083,8 @@ def _free_chain(free: "list[list[tuple[str, str]]]", kept: "set[str]") -> "dict[
 
 
 def entry_of(cells: "list[str]", mode: str, keep: "list[str]", persons: "list[int] | None", floor: int,
-             held: "list[bool] | None" = None) -> "dict[str, object] | None":
+             held: "list[bool] | None" = None, layout: bool = True,
+             held_words: bool = False) -> "dict[str, object] | None":
     """One column's entry of the text zone, read from its real cells; None where no template is worth keeping.
 
     ``mode`` is one of `MODES`; ``keep`` the spellings the description's
@@ -1075,7 +1092,13 @@ def entry_of(cells: "list[str]", mode: str, keep: "list[str]", persons: "list[in
     spellings, its missing spellings; '' always); ``persons`` each row's
     person (or None: each row its own); ``floor`` the description's
     smallest group; ``held``, for `MODE_HELD`, which cells the
-    description read as dates in disguise and held. The real cells are
+    description read as dates in disguise and held; ``layout`` False keeps
+    a column of record numbers off its real layout (lane CAT-C: a Safe
+    Harbor element the description holds as record numbers, a date, a
+    place, a telephone number, whose layout carries more than a number:
+    `cli._layout_allowed`); ``held_words``, for `MODE_DETAIL`, a column of
+    words the description holds as record numbers, whose entry keeps the
+    grid of its real cells' lengths (`held_words`). The real cells are
     read here, inside, and only the zone's model of them is returned.
     Raises TypeError for a cell that is not text; nothing else.
     """
@@ -1084,7 +1107,14 @@ def entry_of(cells: "list[str]", mode: str, keep: "list[str]", persons: "list[in
     if mode == MODE_CENSUS:
         return _census_entry(cells, keep)
     if mode == MODE_DETAIL:
-        return _detail_entry(cells, keep, persons, floor)
+        found = _detail_entry(cells, keep, persons, floor)
+        # ...A COLUMN OF WORDS THE DESCRIPTION HOLDS AS RECORD NUMBERS (lane CAT-C: a report whose signed half names its
+        # reader) is written as a person's details at the real cells' own lengths, the description's twin holding
+        # filler of the spill's length: the record keeps the grid of its real lengths (`held_words`).
+        if found is not None and held_words and found["style"] == "words":
+            found["real_lengths"] = [int(each) for each in _grid([float(len(cells[row])) for row in _rows_read(len(cells))
+                                                                   if parsing.trimmed(cells[row])])]
+        return found
     kept_spellings = set(keep) | {""}
     rows = len(cells)
     values: "list[int]" = []
@@ -1189,8 +1219,21 @@ def entry_of(cells: "list[str]", mode: str, keep: "list[str]", persons: "list[in
     }
     if mode == MODE_IDENTIFIER or style != "words":
         if not templates:
-            return None
-        _identifier_facts(entry, cells, values, style, kept, floor, persons)
+            # ...A COLUMN OF RECORD NUMBERS NO TEMPLATE IS KEPT FOR (no layout eleven people wear) still keeps the
+            # filter of its real keys as a guard, and its cells stay the description's twin's (release 38's outside
+            # review, item 2: with no entry, the zone's other columns written in their layout drew its real keys).
+            return _guard_entry(cells, values, mode, style, rows, present, read, kept_spellings) \
+                if mode == MODE_IDENTIFIER else None
+        # ...a column of record numbers also keeps the filter of its real keys and its templates' places over every
+        # row, so the twin writes its keys in their real layout (lane CAT-C).
+        # ...BUT NOT A COLUMN OF WORDS THE DESCRIPTION HOLDS AS RECORD NUMBERS (a report signed by its reader, held by an
+        # open question offering `identifier`): its kept runs of letters are words and names, so it keeps the rules
+        # it had (`_wordy`).
+        # ...and a column of record numbers kept off its layout (a Safe Harbor element, a column of words) keeps the
+        # filter of its real keys all the same, so no key another column writes in its layout is one of them.
+        laid = layout and mode == MODE_IDENTIFIER and not _wordy([cells[row] for row in read[:2000]])
+        _identifier_facts(entry, cells, values, style, kept, floor, persons, laid,
+                          mode == MODE_IDENTIFIER and not laid)
         entry["longest"] = max(len(cells[row]) for row in values)
         return entry
     free_at = [place for place in range(len(read)) if keys[place] and keys[place] not in templates]
@@ -1203,6 +1246,22 @@ def entry_of(cells: "list[str]", mode: str, keep: "list[str]", persons: "list[in
         return None
     entry["openings"] = _openings(cells, values) if _openings(cells, read) else {}
     return entry
+
+
+def _guard_entry(cells: "list[str]", values: "list[int]", mode: str, style: str, rows: int, present: int,
+                 read: "list[int]", kept_spellings: "set[str]") -> "dict[str, object]":
+    """The entry of a column of record numbers no template is kept for: no template, the filter of its real keys as a
+    guard alone (`_zone_filters` reads it). With no template, `_entry_written` writes nothing for it (a column of keys
+    is never of the words style), so the column stays as the description's twin wrote it."""
+    found_filter = _filter_new(len(values))
+    for row in values:
+        for reading in key_readings(cells[row]):
+            _filter_add(found_filter, reading)
+    return {
+        "mode": mode, "style": style, "rows": rows, "values": len(values), "present": present, "read": len(read),
+        "keep": _joined(sorted(kept_spellings), _SEP), "kept": "", "templates": {},
+        "guard": _filter_written(found_filter),
+    }
 
 
 # -- a person's details ------------------------------------------------------------------------------------
@@ -1405,6 +1464,11 @@ def _host_marks(tokens: "list[tuple[str, str]]") -> "list[int]":
     return marks
 
 
+def telephones(cells: "list[str]") -> bool:
+    """Whether half or more of the cells read as telephone numbers (`_telephones`). Raises nothing but TypeError."""
+    return _telephones(cells)
+
+
 def _telephones(cells: "list[str]") -> bool:
     """Whether half or more of the cells read as telephone numbers to the twin checks (`taxonomy.identifier_words_form`)."""
     from synthtwin import taxonomy
@@ -1527,6 +1591,192 @@ def _in_bitmap(bitmap: str, number: int) -> bool:
     if number < 0 or place >= len(bitmap):
         return False
     return (int(bitmap[place:place + 1], 16) >> (number % 4)) & 1 == 1
+
+
+# -- record numbers in their real layout (lane CAT-C) ------------------------------------------------------------
+#
+# WHY. The description publishes no record number and keeps its twin's off the real by a place no real key holds a
+# character at, or, where the real keys fill a layout's room, by writing them wider than the longest real one
+# (`M60000` to `M79999` came out `M0100046`, nine-figure record numbers with their noughts as thirteen figures, `A`
+# and seven figures as `Z9` and six): code that checks a key's layout -- its letters, its width, its marks, the
+# noughts it opens with -- failed on every row of the twin. The inside record never leaves the computer and Safe
+# Harbor binds the twin alone (the owner, 2026-11-18), so the record keeps what the twin needs to write a key in its
+# real layout with a number no real key holds: a FILTER of the column's real keys (no real key ever reads as absent
+# from it; a key never written there reads as present only by the filter's rare false alarm, and is then not used),
+# each read as one person is (`key_readings`), and each template's characters place by place over every row.
+
+
+def key_readings(text: str) -> "list[str]":
+    """The readings a record number is one key by: its merged key (`parsing.merged_key`: folded, its marks dropped,
+    each run of figures without the noughts it opens with, so `000201`, `201` and `REC-0201` read `201`, `201` and
+    `rec201`) and, where the whole cell reads as a whole number written with a point or an exponent
+    (`1.71457E+09`), that number's figures. Raises TypeError for anything but text; no I/O."""
+    merged = parsing.merged_key(_text(text))
+    found = [merged] if merged else []
+    whole = _whole_reading(parsing.trimmed(text))
+    if whole and whole not in found:
+        found += [whole]
+    return found
+
+
+def _whole_reading(text: str) -> str:
+    """A cell's figures where the whole cell reads as a whole number written with a point or an exponent, else ''.
+
+    The noughts a number's value does not need (`_noughts_dropped`: those it opens with, those closing its part after
+    the point) are dropped before its length is read, so `201.` followed by any count of noughts reads `201` as `201.0`
+    does (release 38's outside review, item 1: a cell past forty characters read as no number, and a key another
+    column wrote as `201` was taken as fresh)."""
+    if not text:
+        return ""
+    figures = False
+    marked = False
+    for character in text:
+        if _is_digit(character):
+            figures = True
+        elif character in ".eE":
+            marked = True
+        elif character not in "+-":
+            return ""
+    if not figures or not marked:
+        return ""
+    text = _noughts_dropped(text)
+    if len(text) > 40:
+        return ""
+    try:
+        value = float(text)
+    except (ValueError, OverflowError):
+        return ""
+    if value - value != 0.0 or abs(value) >= 9.2e18 or value != float(int(value)):
+        return ""
+    return f"{abs(int(value))}"
+
+
+def _noughts_dropped(text: str) -> str:
+    """A number's text (figures, one point, an exponent, signs) with the noughts its value does not need dropped: those
+    its whole part opens with, those closing its part after the point, those its exponent opens with. The value read
+    from it is the same; a text of another shape comes back as it is. No I/O."""
+    cut = len(text)
+    for at in range(len(text)):
+        if text[at:at + 1] == "e" or text[at:at + 1] == "E":
+            cut = at
+            break
+    mantissa = text[:cut]
+    tail = text[cut:]
+    sign = ""
+    if mantissa[:1] == "+" or mantissa[:1] == "-":
+        sign = mantissa[:1]
+        mantissa = mantissa[1:]
+    point = len(mantissa)
+    for at in range(len(mantissa)):
+        if mantissa[at:at + 1] == ".":
+            point = at
+            break
+    whole = mantissa[:point]
+    part = mantissa[point + 1:] if point < len(mantissa) else ""
+    if "." in part:
+        return text
+    start = 0
+    while start < len(whole) - 1 and whole[start:start + 1] == "0":
+        start = start + 1
+    whole = whole[start:]
+    end = len(part)
+    while end > 0 and part[end - 1:end] == "0":
+        end = end - 1
+    written = sign + whole + ("." + part[:end] if point < len(mantissa) else "")
+    if tail:
+        digits = tail[1:]
+        marked = ""
+        if digits[:1] == "+" or digits[:1] == "-":
+            marked = digits[:1]
+            digits = digits[1:]
+        start = 0
+        while start < len(digits) - 1 and digits[start:start + 1] == "0":
+            start = start + 1
+        written = written + tail[:1] + marked + digits[start:]
+    return written
+
+
+@dataclasses.dataclass
+class _Filter:
+    """A column's filter of its real keys while it is read: its bits, how many places a key sets, the bits as bytes."""
+
+    bits: int
+    hashes: int
+    data: bytearray
+
+
+def _filter_new(count: int) -> _Filter:
+    """A filter for about `count` keys: `KEY_FILTER_BITS` bits a key, a power of two between the bounds."""
+    bits = KEY_FILTER_LEAST
+    while bits < count * KEY_FILTER_BITS and bits < KEY_FILTER_MOST:
+        bits = bits * 2
+    hashes = max(1, min(KEY_FILTER_HASHES, (bits * 69) // (max(1, count) * 100)))
+    return _Filter(bits, hashes, bytearray(bits // 8))
+
+
+def _filter_places(text: str, bits: int, hashes: int) -> "list[int]":
+    """The places of the filter a reading sets: two digests of it, the second odd, stepped `hashes` times."""
+    first = _digest(text)
+    second = _mixed(first ^ 0x2545F4914F6CDD1D) | 1
+    return [(first + place * second) % bits for place in range(hashes)]
+
+
+def _filter_add(found: _Filter, text: str) -> bool:
+    """One reading set in the filter; whether a place of it was not set yet (a key not met before, near enough)."""
+    fresh = False
+    for place in _filter_places(text, found.bits, found.hashes):
+        byte = place // 8
+        bit = 1 << (place % 8)
+        if not found.data[byte] & bit:
+            found.data[byte] = found.data[byte] | bit
+            fresh = True
+    return fresh
+
+
+def _filter_written(found: _Filter) -> "dict[str, object]":
+    """The filter as the record holds it: its bits, its places a key, its bytes in hexadecimal (written a block of
+    bytes at a time, so a filter of millions of bytes is joined in linear time)."""
+    blocks: "list[str]" = []
+    for start in range(0, len(found.data), 4096):
+        blocks += [_joined([_BYTE_HEX[value] for value in found.data[start:start + 4096]], "")]
+    return {"bits": found.bits, "hashes": found.hashes, "map": _joined(blocks, "")}
+
+
+def _filter_holds(written: object, text: str) -> bool:
+    """Whether a reading may be a real key's: every place it sets is set in the filter the record holds. A real key's
+    reading always is; any other is only by the filter's rare false alarm. Raises `TextError` for a damaged filter."""
+    if not isinstance(written, dict) or "bits" not in written or "hashes" not in written or "map" not in written:
+        raise TextError("The inside record's text zone is damaged; the twin keeps the description's cells.")
+    bits, hashes, mapped = written["bits"], written["hashes"], written["map"]
+    if (not isinstance(bits, int) or not isinstance(hashes, int) or not isinstance(mapped, str) or bits <= 0
+            or hashes <= 0 or len(mapped) * 4 != bits):
+        raise TextError("The inside record's text zone is damaged; the twin keeps the description's cells.")
+    for place in _filter_places(text, bits, hashes):
+        byte = place // 8
+        if not (int(mapped[2 * byte:2 * byte + 2], 16) >> (place % 8)) & 1:
+            return False
+    return True
+
+
+def key_filter_of(zone: object, name: str) -> "dict[str, object] | None":
+    """The filter of a record-number column's real keys the zone holds (None where it holds none: an older record, or
+    no such column). Raises `TextError` for a zone of another version."""
+    entries = _entries(zone)
+    if name not in entries:
+        return None
+    entry = entries[name]
+    if not isinstance(entry, dict) or "filter" not in entry or not isinstance(entry["filter"], dict):
+        return None
+    return typing.cast("dict[str, object]", entry["filter"])
+
+
+def may_be_real(written: "dict[str, object]", text: str) -> bool:
+    """Whether a key, read every way it is one person (`key_readings`), may be a real key the filter holds. Raises
+    `TextError` for a damaged filter."""
+    for reading in key_readings(text):
+        if _filter_holds(written, reading):
+            return True
+    return False
 
 
 def _neutral_left(cells: "list[str]") -> "list[str]":
@@ -1744,16 +1994,39 @@ def _openings(cells: "list[str]", values: "list[int]") -> "dict[str, str]":
 
 
 def _identifier_facts(entry: "dict[str, object]", cells: "list[str]", values: "list[int]", style: str,
-                      kept: "set[str]", floor: int, persons: "list[int] | None") -> None:
-    """Each key template's places, census of short runs, check rules and the mark that keeps it off the real."""
+                      kept: "set[str]", floor: int, persons: "list[int] | None", layout: bool = False,
+                      guard: bool = False) -> None:
+    """Each key template's places, census of short runs, check rules and the mark that keeps it off the real.
+
+    With ``layout`` (a column of record numbers, lane CAT-C), also the
+    filter of every real key (`entry["filter"]`, each present cell read
+    every way it is one key, `key_readings`), and each template's
+    characters place by place over every row (`template["spread"]`) with
+    how many different keys wear it (`template["distinct"]`, counted off
+    the filter as it is filled), so the twin writes a key in its real
+    layout with a number no real key holds (`_layout_drawn`). With
+    ``guard`` alone (a column of record numbers kept off its real layout),
+    the filter only, as `entry["guard"]`: the column is written as before,
+    and the zone's other columns written in their layout keep off its real
+    keys too (`_zone_filters`).
+    """
     templates = typing.cast("dict[str, dict[str, object]]", entry["templates"])
     # The real values of every row, read once, for each template's mark.
     openings: "dict[str, dict[int, set[str]]]" = {}
     firsts: "dict[str, set[int]]" = {}
     # ...and every key of figures alone, read as a number, for a template no opening figure keeps off the real.
     numbers: "set[int]" = set()
+    # ...and, for a column of record numbers, the filter of its real keys and each template's places over every row.
+    found_filter = _filter_new(len(values)) if layout or guard else None
+    spread: "dict[str, list[list[set[str]]]]" = {}
+    distinct: "dict[str, int]" = {}
     for row in values:
         cell = cells[row]
+        fresh = False
+        if found_filter is not None:
+            readings = key_readings(cell)
+            for reading in readings:
+                fresh = _filter_add(found_filter, reading) or fresh
         if _holds_a_mark(cell):
             continue
         if cell and parsing.is_digit_text(cell):
@@ -1779,6 +2052,16 @@ def _identifier_facts(entry: "dict[str, object]", cells: "list[str]", values: "l
             # ...and, for a template that may be an IPv4 address (four short runs of figures), its first numbers.
             if place == 0 and kind == "d" and len(slots) == 4 and len(written) <= 3:
                 firsts[key] |= {int(written)}
+        if layout:
+            if key not in spread:
+                spread[key] = [[set() for _spot in range(len(slot[1]))] for slot in slots]
+                distinct[key] = 0
+            places = spread[key]
+            for place in range(len(slots)):
+                written = slots[place][1]
+                for spot in range(min(len(written), len(places[place]))):
+                    places[place][spot] |= {written[spot]}
+            distinct[key] = distinct[key] + (1 if fresh else 0)
     for key in templates:
         template = templates[key]
         learned = typing.cast("list[dict[str, object]]", template["slots"])
@@ -1786,6 +2069,14 @@ def _identifier_facts(entry: "dict[str, object]", cells: "list[str]", values: "l
     for key in templates:
         _key_template(templates[key], key, cells, values, style, kept, floor, persons,
                       openings[key] if key in openings else {}, firsts[key] if key in firsts else set(), numbers)
+    if found_filter is not None and not layout:
+        entry["guard"] = _filter_written(found_filter)
+    elif found_filter is not None:
+        entry["filter"] = _filter_written(found_filter)
+        for key in templates:
+            if key in spread:
+                templates[key]["spread"] = [[_joined(sorted(spot), "") for spot in place] for place in spread[key]]
+                templates[key]["distinct"] = distinct[key]
 
 
 def _class_alphabet(kind: str) -> str:
@@ -2079,12 +2370,23 @@ class _Writer:
     plans: "dict[str, object]" = dataclasses.field(default_factory=dict)
     # ...and the real column's runs of letters at the lengths no made-up word is left at (`_runs_at_lengths`).
     taken: "set[str]" = dataclasses.field(default_factory=set)
+    # A column of record numbers written in its real layout (lane CAT-C): the filters of every record-number column of
+    # the zone, which no key it writes may read as present in; the merged keys held so far (no two twin keys one
+    # person); and how many keys each template is to write.
+    filters: "list[dict[str, object]]" = dataclasses.field(default_factory=list)
+    merged: "set[str]" = dataclasses.field(default_factory=set)
+    needed: "dict[str, int]" = dataclasses.field(default_factory=dict)
 
 
-def _writer_of(entry: "dict[str, object]", state: "list[int]") -> _Writer:
-    """A column's writer, read off its entry."""
+def _writer_of(entry: "dict[str, object]", state: "list[int]",
+               filters: "list[dict[str, object]] | None" = None) -> _Writer:
+    """A column's writer, read off its entry (and, for a column of record numbers, the zone's filters)."""
     templates = typing.cast("dict[str, dict[str, object]]", entry["templates"])
-    keys = sorted(key for key in templates if _off_the_real(f"{entry['style']}", templates[key]))
+    laid = bool(filters) and f"{entry['mode']}" == MODE_IDENTIFIER
+    # ...a template a column of record numbers is written in by its layout keeps no run of letters a name could be.
+    keys = sorted(key for key in templates if (_off_the_real(f"{entry['style']}", templates[key])
+                                               or (laid and "spread" in templates[key]))
+                  and (not laid or _laid_literals(key)))
     parts = {key: _parts_of(key) for key in keys}
     writer = _Writer(
         entry=entry, state=state, style=f"{entry['style']}", mode=f"{entry['mode']}",
@@ -2093,6 +2395,8 @@ def _writer_of(entry: "dict[str, object]", state: "list[int]") -> _Writer:
         openings=typing.cast("dict[str, str]", entry["openings"]) if "openings" in entry else {},
         loose={key: _loose_numbers(parts[key]) for key in keys}, written=set(), folded=set(), chain={},
     )
+    if laid and filters is not None:
+        writer.filters = filters
     if writer.mode == MODE_DETAIL and writer.style == "words":
         # ...A PERSON'S DETAIL IS WRITTEN ONLY IN A TEMPLATE THAT CAN KEEP IT OFF EVERY REAL CELL (`_detail_plan`).
         words = entry["neutral"] if "neutral" in entry else []
@@ -2366,6 +2670,12 @@ def _key_drawn(writer: _Writer, key: str, template: "dict[str, object]", slots: 
     """One key drawn in a key template: each place from its characters, the mark off the real, the check figure computed."""
     mark = typing.cast("list[object]", template["mark"]) if "mark" in template else []
     ranges = typing.cast("list[list[int]]", template["ranges"]) if "ranges" in template else []
+    # ...A RECORD NUMBER IN ITS REAL LAYOUT FIRST (lane CAT-C): drawn place by place in the template, checked against
+    # every real key the zone's filters hold; the mark's way only where no such key is found.
+    if writer.filters and "spread" in template and template["ipv4"] is not True:
+        laid = _layout_drawn(writer, key)
+        if laid:
+            return laid
     if not mark and "absent" in template:
         return _absent_key(writer, template, int(f"{slots[0]['width']}"))
     runs: "list[str]" = []
@@ -2418,6 +2728,347 @@ def _key_drawn(writer: _Writer, key: str, template: "dict[str, object]", slots: 
             text = text + runs[at]
             at = at + 1
     return text
+
+
+def _widened_alphabet(alphabet: str, kind: str, opens: bool) -> str:
+    """A place's characters widened to their own class: figures (with no nought where it opens a run of figures no
+    real key opens with one), capitals, small letters or both, hexadecimal of their case in a run of hexadecimal,
+    base 64 in a run of it; any other place's characters as they are."""
+    if not alphabet:
+        return alphabet
+    if all(_is_digit(character) for character in alphabet):
+        return _DIGITS[1:] if opens and "0" not in alphabet else _DIGITS
+    if kind == "h":
+        for wider in ("ABCDEF", "abcdef", _HEX_UPPER, _HEX_LOWER):
+            if all(character in wider for character in alphabet):
+                return wider
+        return alphabet
+    if all("A" <= character <= "Z" for character in alphabet):
+        return _UPPER
+    if all("a" <= character <= "z" for character in alphabet):
+        return _LOWER
+    if all(_is_ascii_letter(character) for character in alphabet):
+        return _UPPER + _LOWER
+    if kind == "b":
+        return _BASE64
+    return alphabet
+
+
+def _luhn_place(template: "dict[str, object]", slots: "list[dict[str, object]]") -> "tuple[int, int]":
+    """The place of a Luhn template's check figure (its last run of figures' last place), or (-1, -1)."""
+    if template["luhn"] is not True:
+        return -1, -1
+    last = -1
+    for place in range(len(slots)):
+        if f"{slots[place]['class']}" == "d":
+            last = place
+    if last < 0:
+        return -1, -1
+    return last, int(f"{slots[last]['width']}") - 1
+
+
+def _dealt_census(slots: "list[dict[str, object]]", place: int) -> bool:
+    """Whether a template's slot is drawn from its census (a line number `01` to `12` beside a key's figures): a census
+    slot, unless every slot of the template is one -- a key that is its census alone (a warehouse's `-1` and `-2`
+    members) is drawn place by place, so it can be widened off its real spellings (`-5`)."""
+    if "census" not in slots[place]:
+        return False
+    for slot in slots:
+        if "census" not in slot:
+            return True
+    return False
+
+
+def _layout_room(plan: "list[list[str]]", slots: "list[dict[str, object]]", check: "tuple[int, int]") -> int:
+    """How many different keys a template's alphabets write (a census slot counted by its spellings)."""
+    room = 1
+    for place in range(len(plan)):
+        if _dealt_census(slots, place):
+            room = room * max(1, len(typing.cast("list[object]", slots[place]["census"])))
+            continue
+        for spot in range(len(plan[place])):
+            if (place, spot) != check:
+                room = room * max(1, len(plan[place][spot]))
+    return room
+
+
+def _layout_plan(writer: _Writer, key: str) -> "list[list[str]]":
+    """Each place's alphabet a template's keys are drawn from (lane CAT-C).
+
+    The real keys' own characters at each place, read over every row, so
+    a twin key wears the real layout: its letters, its width, its marks,
+    the noughts it opens with and the figures every real key opens with.
+    Where those characters leave too little room -- fewer than
+    `LAYOUT_ROOM` times the keys the template is to write beside the
+    different real keys it holds (sequential keys `M60000` to `M79999`
+    fill theirs) -- places are widened to their class
+    (`_widened_alphabet`), the last first, and the places every real key
+    writes alike only after every other. A Luhn template's check figure
+    is computed, not drawn. Where draws still meet real keys
+    (`_layout_drawn`), the next place in that order is widened
+    (`_layout_widened`). Determinism: a function of the template and the
+    keys owed. Raises `TextError` for a damaged template.
+    """
+    known = _SEP + "layout" + _SEP + key
+    if known in writer.plans:
+        return typing.cast("list[list[str]]", writer.plans[known])
+    template = writer.templates[key]
+    slots = typing.cast("list[dict[str, object]]", template["slots"])
+    spread = template["spread"] if "spread" in template else None
+    real = template["distinct"] if "distinct" in template else None
+    if not isinstance(spread, list) or len(spread) != len(slots) or not isinstance(real, int):
+        raise TextError("The inside record's text zone is damaged; the twin keeps the description's cells.")
+    plan: "list[list[str]]" = []
+    for place in range(len(spread)):
+        spots = spread[place]
+        if not isinstance(spots, list):
+            raise TextError("The inside record's text zone is damaged; the twin keeps the description's cells.")
+        plan += [[f"{spot}" for spot in spots]]
+    check = _luhn_place(template, slots)
+    owed = LAYOUT_ROOM * (writer.needed[key] if key in writer.needed else 1)
+    room = _layout_room(plan, slots, check)
+    backwards: "list[tuple[int, int]]" = []
+    for place in range(len(plan) - 1, -1, -1):
+        if _dealt_census(slots, place):
+            continue
+        for spot in range(len(plan[place]) - 1, -1, -1):
+            if (place, spot) != check:
+                backwards += [(place, spot)]
+    # ...the places that vary first, the last first; then the places every real key writes alike.
+    order = [each for each in backwards if len(plan[each[0]][each[1]]) != 1]
+    order += [each for each in backwards if len(plan[each[0]][each[1]]) == 1]
+    writer.plans[known] = plan
+    writer.plans[known + _SEP + "order"] = order
+    writer.plans[known + _SEP + "at"] = [0]
+    while room - real < owed:
+        grown = _layout_widened(writer, key, room)
+        if grown <= room:
+            break
+        room = grown
+    return plan
+
+
+def _layout_widened(writer: _Writer, key: str, room: int = 0) -> int:
+    """The next place of a template's plan that can be widened, widened (`_layout_plan`'s order); the room it then
+    holds, or ``room`` where no place is left."""
+    known = _SEP + "layout" + _SEP + key
+    plan = typing.cast("list[list[str]]", writer.plans[known])
+    order = typing.cast("list[tuple[int, int]]", writer.plans[known + _SEP + "order"])
+    at = typing.cast("list[int]", writer.plans[known + _SEP + "at"])
+    slots = typing.cast("list[dict[str, object]]", writer.templates[key]["slots"])
+    while at[0] < len(order):
+        place, spot = order[at[0]]
+        at[0] = at[0] + 1
+        alphabet = plan[place][spot]
+        wide = _widened_alphabet(alphabet, f"{slots[place]['class']}", spot == 0)
+        if alphabet and len(wide) > len(alphabet):
+            plan[place][spot] = wide
+            return _layout_room(plan, slots, _luhn_place(writer.templates[key], slots))
+    return room
+
+
+def _layout_drawn(writer: _Writer, key: str) -> str:
+    """A key drawn in its real layout (`_layout_plan`), fresh and off every real key the zone's filters hold, in at most
+    `LAYOUT_TRIES` draws, a place of the plan widened after each `LAYOUT_TRIES` that found none while one is left
+    (`_layout_widened`); where the draws find none and the plan's room is at most `SEARCH_CAP` keys, taken evenly
+    from every key of the plan no filter may hold (`_layout_listed`): a crowded layout (four figures holding
+    nearly five thousand real devices) is then filled to its last free key. '' where none is left."""
+    template = writer.templates[key]
+    slots = typing.cast("list[dict[str, object]]", template["slots"])
+    plan = _layout_plan(writer, key)
+    listed_at = _SEP + "layout" + _SEP + key + _SEP + "free"
+    if listed_at not in writer.plans:
+        for attempt in range(LAYOUT_TRIES * 4):
+            if attempt and attempt % LAYOUT_TRIES == 0 and not _layout_widened(writer, key):
+                break
+            runs: "list[str]" = []
+            for place in range(len(slots)):
+                slot = slots[place]
+                if _dealt_census(slots, place):
+                    census = typing.cast("list[list[object]]", slot["census"])
+                    runs += [f"{census[_weighted(writer.state, [int(f'{count}') for _each, count in census])][0]}"]
+                    continue
+                written = ""
+                for alphabet in plan[place]:
+                    written = written + (alphabet[_below(writer.state, len(alphabet))] if alphabet else "0")
+                runs += [written]
+            text = _layout_spelled(writer, key, runs)
+            if _fresh(writer, text):
+                return text
+        writer.plans[listed_at] = _layout_listed(writer, key)
+    listed = writer.plans[listed_at]
+    if not isinstance(listed, list):
+        return ""
+    while listed:
+        at = _below(writer.state, len(listed))
+        text = f"{listed[at]}"
+        listed[at] = listed[len(listed) - 1]
+        del listed[len(listed) - 1]
+        if _fresh(writer, text):
+            return text
+    return ""
+
+
+def _layout_spelled(writer: _Writer, key: str, runs: "list[str]") -> str:
+    """A key of a template from its runs: a Luhn template's check figure computed, the kept words and marks between."""
+    template = writer.templates[key]
+    slots = typing.cast("list[dict[str, object]]", template["slots"])
+    check = _luhn_place(template, slots)
+    if check[0] >= 0:
+        figures = ""
+        for place in range(len(slots)):
+            if f"{slots[place]['class']}" == "d":
+                figures = figures + runs[place]
+        run = runs[check[0]]
+        runs[check[0]] = run[:len(run) - 1] + _luhn_figure(figures[:len(figures) - 1])
+    text = ""
+    at = 0
+    for part in writer.parts[key]:
+        if part[:1] == _LIT:
+            text = text + part[1:]
+        else:
+            text = text + runs[at]
+            at = at + 1
+    return text
+
+
+def _layout_listed(writer: _Writer, key: str) -> "list[str] | None":
+    """Every key of a template's plan no filter may hold, in a fixed order, its places widened until they are as many
+    as the keys owed or no place is left; None where the plan's room passes `SEARCH_CAP` or a slot is a census (a
+    short run's spellings are drawn by their counts, never listed)."""
+    template = writer.templates[key]
+    slots = typing.cast("list[dict[str, object]]", template["slots"])
+    for place in range(len(slots)):
+        if _dealt_census(slots, place):
+            return None
+    plan = _layout_plan(writer, key)
+    check = _luhn_place(template, slots)
+    owed = writer.needed[key] if key in writer.needed else 1
+    while True:
+        room = _layout_room(plan, slots, check)
+        if room > SEARCH_CAP:
+            return None
+        free: "list[str]" = []
+        for index in range(room):
+            left = index
+            runs: "list[str]" = []
+            for place in range(len(slots)):
+                written = ""
+                for spot in range(len(plan[place])):
+                    alphabet = plan[place][spot] if (place, spot) != check and plan[place][spot] else "0"
+                    written = written + alphabet[left % len(alphabet)]
+                    left = left // len(alphabet)
+                runs += [written]
+            text = _layout_spelled(writer, key, runs)
+            real = False
+            for found in writer.filters:
+                if may_be_real(found, text):
+                    real = True
+                    break
+            if not real:
+                free += [text]
+        if len(free) >= owed or not _layout_widened(writer, key):
+            return free
+
+
+def _already_in_layout(writer: _Writer, cells: "list[str]") -> bool:
+    """Whether every key of the description's twin already wears a template, keeps its rules and the characters every
+    real key writes alike at a place, and is none any filter may hold (the zone then leaves the column as it is)."""
+    if not _already_written(writer, cells):
+        return False
+    seen = 0
+    # ...EVERY different value read against the filters, not the first 2,000 alone: one past them may be a real key
+    # of another record-number column of the table.
+    different: "set[str]" = set()
+    for cell in cells:
+        text = _text(cell)
+        if parsing.trimmed(text) and text not in writer.keep:
+            different |= {text}
+    if _any_may_be_real(writer, sorted(different)):
+        return False
+    for cell in cells:
+        text = _text(cell)
+        if not parsing.trimmed(text) or text in writer.keep or _holds_a_mark(text):
+            continue
+        seen = seen + 1
+        if seen > 2000:
+            break
+        key, runs = _run_key(run_tokens(text, writer.style), writer.kept)
+        template = writer.templates[key]
+        spread = template["spread"] if "spread" in template else None
+        if isinstance(spread, list) and len(spread) == len(runs):
+            for place in range(len(runs)):
+                written = runs[place][1]
+                alphabets = spread[place] if isinstance(spread[place], list) else []
+                for spot in range(min(len(written), len(alphabets))):
+                    alphabet = f"{alphabets[spot]}"
+                    if len(alphabet) == 1 and written[spot] != alphabet:
+                        return False
+    return True
+
+
+def _any_may_be_real(writer: _Writer, cells: "list[str]") -> bool:
+    """Whether any of the cells may be a real key any filter of the writer holds, read every way it is one person."""
+    for cell in cells:
+        for found in writer.filters:
+            if may_be_real(found, cell):
+                return True
+    return False
+
+
+def _zone_filters(entries: "dict[str, dict[str, object]]") -> "list[dict[str, object]]":
+    """The filters of every record-number column the zone holds (lane CAT-C), in name order: a column written in its
+    layout's (`filter`) and a column kept off it's (`guard`), so no key written in a layout is a real key of either."""
+    found: "list[dict[str, object]]" = []
+    for name in sorted(entries):
+        entry = entries[name]
+        if not isinstance(entry, dict) or "mode" not in entry:
+            continue
+        # ...and each key block of a keyed value column held as record numbers, in its level's order (release 38's
+        # outside review, item 2: a block written in its layout drew the real keys of another block of the column).
+        held_entries: "list[object]" = [entry] if entry["mode"] == MODE_IDENTIFIER else []
+        if entry["mode"] == MODE_KEYED and "levels" in entry and isinstance(entry["levels"], dict):
+            levels = typing.cast("dict[str, object]", entry["levels"])
+            held_entries = [levels[level] for level in sorted(levels)]
+        for each in held_entries:
+            if not isinstance(each, dict) or "mode" not in each or each["mode"] != MODE_IDENTIFIER:
+                continue
+            for held in ("filter", "guard"):
+                if held in each and isinstance(each[held], dict):
+                    found += [typing.cast("dict[str, object]", each[held])]
+    return found
+
+
+def zone_filters(zone: object) -> "list[dict[str, object]]":
+    """The filters of every record-number column the zone holds (`_zone_filters`), for a link that clears a key of
+    every real key of a table (release 38's outside review, item 3). Raises `TextError` for a zone of another
+    version."""
+    return _zone_filters(_entries(zone))
+
+
+def keyed_key(zone: object, name: str) -> str:
+    """The key column of a keyed value column the zone writes by its held key blocks (`MODE_KEYED`), or ''. Raises
+    `TextError` for a zone of another version."""
+    entries = _entries(zone)
+    entry = entries[name] if name in entries else None
+    if not isinstance(entry, dict) or "mode" not in entry or entry["mode"] != MODE_KEYED or "key" not in entry:
+        return ""
+    return f"{entry['key']}"
+
+
+def held_words(zone: object, name: str) -> bool:
+    """Whether the zone writes a column of words the description holds as record numbers as a person's details at the
+    real cells' lengths (lane CAT-C). Raises `TextError` for a zone of another version."""
+    entries = _entries(zone)
+    entry = entries[name] if name in entries else None
+    return isinstance(entry, dict) and "mode" in entry and entry["mode"] == MODE_DETAIL and "real_lengths" in entry
+
+
+def laid_out(zone: object, name: str) -> bool:
+    """Whether the zone writes a column of record numbers in its real layout off every real key (lane CAT-C): its
+    entry keeps the filter of its real keys. Raises `TextError` for a zone of another version."""
+    entries = _entries(zone)
+    return name in entries and _laid_entry(entries[name])
 
 
 def _free_drawn(writer: _Writer, length: int) -> str:
@@ -2522,6 +3173,15 @@ def _fresh(writer: _Writer, text: str) -> bool:
     """
     if text in writer.keep:
         return False
+    if writer.filters:
+        # ...A RECORD NUMBER IN ITS REAL LAYOUT (lane CAT-C): no key another twin key is as one person, and none that
+        # any record-number column's filter may hold, read every way a key is one person (`key_readings`).
+        merged = parsing.merged_key(text)
+        if merged in writer.merged:
+            return False
+        for written in writer.filters:
+            if may_be_real(written, text):
+                return False
     if len(text) > FRESH_CAP:
         return True
     return text not in writer.written and parsing.folded(text) not in writer.folded
@@ -2531,6 +3191,8 @@ def _take(writer: _Writer, text: str) -> str:
     if len(text) <= FRESH_CAP:
         writer.written |= {text}
         writer.folded |= {parsing.folded(text)}
+    if writer.filters:
+        writer.merged |= {parsing.merged_key(text)}
     return text
 
 
@@ -2592,6 +3254,39 @@ def _value_for(writer: _Writer, original: str, key: str, bounds: "tuple[int, int
     searched = _searched(writer, key, length) if key else ""
     if searched:
         return _take(writer, searched)
+    return original
+
+
+def _drawn_in_its_form(writer: _Writer, original: str) -> str:
+    """A value of the description's twin drawn again in its own form (lane CAT-C): each figure a figure, each letter a
+    letter of its case, every other character kept, one more of its last character's kind after each `TRIES` draws
+    that found none fresh (`_fresh`: off every filter and every key written), at most three more; the value as it is
+    where none is found."""
+    if not isinstance(original, str):
+        raise TypeError("internal check: a cell is text")
+    alphabets: "list[str]" = []
+    for character in original:
+        if "0" <= character <= "9":
+            alphabets += [_DIGITS]
+        elif "A" <= character <= "Z":
+            alphabets += [_UPPER]
+        elif "a" <= character <= "z":
+            alphabets += [_LOWER]
+        else:
+            alphabets += [character]
+    last = ""
+    for alphabet in alphabets:
+        if len(alphabet) > 1:
+            last = alphabet
+    for wider in range(4):
+        for _attempt in range(TRIES):
+            drawn = ""
+            for alphabet in alphabets + [last] * wider:
+                drawn = drawn + (alphabet[_below(writer.state, len(alphabet))] if len(alphabet) > 1 else alphabet)
+            if _fresh(writer, drawn):
+                return _take(writer, drawn)
+        if not last:
+            break
     return original
 
 
@@ -3060,18 +3755,23 @@ def _detail_written(writer: _Writer, counts: "dict[str, int]") -> "dict[str, str
     whole = max(1, sum(weights))
     left = [(weight * total) // whole for weight in weights]
     shapes = [_detail_shape(writer, key) for key in keys]
+    # ...a column of words the description holds as record numbers takes its lengths from the real cells' grid, and any
+    # template: its twin's filler says nothing of its lengths or words (lane CAT-C, `held_words`).
+    real_lengths = writer.entry["real_lengths"] if "real_lengths" in writer.entry else None
+    grid = typing.cast("list[int]", real_lengths) if isinstance(real_lengths, list) and real_lengths else []
     renamed: "dict[str, str]" = {}
     for _count, cell in sorted((-counts[cell], cell) for cell in counts):
         wanted = _class_of(cell)
+        length = int(f"{grid[_below(writer.state, len(grid))]}") if grid else len(cell)
         ranked = [at for _left, at in sorted((-left[at], at) for at in range(len(keys)))]
         value = ""
         chosen = -1
-        for tier in range(3):
+        for tier in range(2 if grid else 0, 3):
             for at in ranked:
                 words, figures, code = shapes[at]
                 if (tier < 2 and words != wanted[2]) or (tier < 1 and (figures != wanted[0] or code != wanted[1])):
                     continue
-                value = _detail_fresh(writer, keys[at], len(cell))
+                value = _detail_fresh(writer, keys[at], length)
                 if value:
                     chosen = at
                     break
@@ -3080,7 +3780,7 @@ def _detail_written(writer: _Writer, counts: "dict[str, int]") -> "dict[str, str
         gap = 0
         while not value and gap < DETAIL_NEAREST:
             gap = gap + 1
-            for near in (len(cell) - gap, len(cell) + gap):
+            for near in (length - gap, length + gap):
                 for at in ranked:
                     value = _detail_fresh(writer, keys[at], near) if near > 0 else ""
                     if value:
@@ -3118,16 +3818,201 @@ def write_column(zone: object, name: str, cells: "list[str]", seed: int) -> "lis
     if name not in entries:
         return None
     entry = entries[name]
-    if not isinstance(entry, dict) or "mode" not in entry or entry["mode"] not in MODES:
+    if not isinstance(entry, dict) or "mode" not in entry or entry["mode"] not in MODES or entry["mode"] == MODE_KEYED:
         return None
     if entry["mode"] == MODE_CENSUS:
         return _census_dealt(entry, cells)
-    writer = _writer_of(entry, _stream(seed, name, "text"))
+    # A COLUMN OF RECORD NUMBERS WHOSE ENTRY KEEPS THE FILTER OF ITS REAL KEYS (lane CAT-C) is written in its real
+    # layout, off every real key of every record-number column of the zone: a key the description's twin wrote wider
+    # than the real ones is written again too (an older record's entry, holding no filter, leaves such a column).
+    filters = _zone_filters(entries) if _laid_entry(entry) else []
+    return _entry_written(entry, filters, name, cells, seed)
+
+
+def _laid_entry(entry: object) -> bool:
+    """Whether an entry writes its column in the real layout (lane CAT-C): a column of record numbers whose entry keeps
+    the filter of its real keys and none of whose templates keeps as written a run of letters a name or a word could
+    be (`_laid_literals`: a chart link's `records` and `example`, a family name); any other keeps the rules it had."""
+    if not isinstance(entry, dict) or "mode" not in entry or entry["mode"] != MODE_IDENTIFIER or "filter" not in entry:
+        return False
+    templates = entry["templates"] if "templates" in entry else None
+    if not isinstance(templates, dict):
+        return False
+    for key in templates:
+        if not _laid_literals(f"{key}"):
+            return False
+    return True
+
+
+def write_keyed(zone: object, name: str, cells: "list[str]", key_cells: "list[str]", seed: int) -> "list[str] | None":
+    """A keyed value column's rows whose key block the description holds as record numbers, written again in the real
+    block's layout (`MODE_KEYED`, lane CAT-C); None where the zone holds no such entry or changes no cell.
+
+    ``cells`` are the description's twin's cells of the column, ``key_cells`` its key column's, row for row. The rows
+    of each held level (its key read as the description's key blocks read it: trimmed, lower-cased) are written as a
+    column of record numbers is (`write_column`): each different value once anew, in the level's real templates, off
+    every real cell of the level and every record-number column of the zone. Every other row stands. Determinism: a
+    function of the zone, the name, the cells and the seed. Raises `TextError` for a zone of another version."""
+    entries = _entries(zone)
+    entry = entries[name] if name in entries else None
+    if not isinstance(entry, dict) or "mode" not in entry or entry["mode"] != MODE_KEYED or "levels" not in entry:
+        return None
+    levels = entry["levels"]
+    if not isinstance(levels, dict) or len(key_cells) != len(cells):
+        raise TextError("The inside record's text zone is damaged; the twin keeps the description's cells.")
+    rows_of = _level_rows(key_cells, levels)
+    written = [cell for cell in cells]
+    changed = False
+    shared = _zone_filters(entries)
+    for level in sorted(rows_of):
+        held = levels[level]
+        if not isinstance(held, dict) or "mode" not in held or held["mode"] != MODE_IDENTIFIER or "filter" not in held:
+            continue
+        rows = rows_of[level]
+        own = typing.cast("dict[str, object]", held["filter"])
+        filters = [own] + [each for each in shared if each is not own]
+        again = _entry_written(typing.cast("dict[str, object]", held), filters, name + _SEP + level,
+                               [cells[row] for row in rows], seed)
+        if again is None:
+            continue
+        for at in range(len(rows)):
+            if written[rows[at]] != again[at]:
+                written[rows[at]] = again[at]
+                changed = True
+    return written if changed else None
+
+
+def wordy(cells: "list[str]") -> bool:
+    """Whether a column of record numbers is words (`_wordy`), read on its first 2,000 present cells. Raises TypeError
+    for a cell that is not text."""
+    present: "list[str]" = []
+    for cell in cells:
+        if not isinstance(cell, str):
+            raise TypeError("synthtwin reads a table's cells as text only.")
+        if parsing.trimmed(cell):
+            present += [cell]
+            if len(present) >= 2000:
+                break
+    return _wordy(present)
+
+
+def _wordy(cells: "list[str]") -> bool:
+    """Whether half or more of a column's cells hold three words -- pieces between spaces each holding a run of two
+    letters or more: words, not a record number's letters (`M`, `DEV-`, `^^^HOSP^MR`) nor a token's (`aZ3kP9qL`)."""
+    seen = 0
+    wordy = 0
+    for cell in cells:
+        if not isinstance(cell, str):
+            raise TypeError("synthtwin reads a table's cells as text only.")
+        if not cell:
+            continue
+        seen = seen + 1
+        words = 0
+        run = 0
+        longest = 0
+        for character in cell + " ":
+            if _is_space(character):
+                if longest >= 2:
+                    words = words + 1
+                run = 0
+                longest = 0
+                continue
+            run = run + 1 if _is_letter(character) and not _is_digit(character) else 0
+            longest = max(longest, run)
+        if words >= 3:
+            wordy = wordy + 1
+    return seen > 0 and wordy * 2 >= seen
+
+
+def _laid_literals(key: str) -> bool:
+    """Whether every run of letters a key template keeps as written reads as a record number's own letters -- a single
+    letter, capitals of at most five letters, small letters of at most three (`M`, `DEV`, `HOSP`, `rec`) -- never a word
+    written as a name is (`Brooks`, `Oak`), and no two runs of two letters or more stand with only spaces between
+    them, as a street's name and its suffix do (`OAK ST`)."""
+    word_before = False
+    for part in _parts_of(key):
+        if part[:1] != _LIT:
+            word_before = False
+            continue
+        text = part[1:]
+        if text and all(_is_space(character) for character in text):
+            continue
+        run = ""
+        for character in text + "\x00":
+            if _is_letter(character) and not _is_digit(character):
+                run = run + character
+                continue
+            if len(run) > 1:
+                capitals = all("A" <= letter <= "Z" for letter in run)
+                small = all("a" <= letter <= "z" for letter in run)
+                if not ((capitals and len(run) <= 5) or (small and len(run) <= 3)):
+                    return False
+            run = ""
+        letters = [character for character in text if _is_letter(character) and not _is_digit(character)]
+        whole_word = len(letters) > 1 and len(letters) == len(text)
+        if whole_word and word_before:
+            return False
+        word_before = whole_word
+    return True
+
+
+def _key_level(cell: object) -> str:
+    """A key cell read as the description's key blocks name a level: trimmed and lower-cased."""
+    if not isinstance(cell, str):
+        raise TypeError("synthtwin reads a table's cells as text only.")
+    return cell.strip().lower()
+
+
+def _level_rows(key_cells: "list[str]", levels: object) -> "dict[str, list[int]]":
+    """The rows of each level of ``levels`` (a key read trimmed and lower-cased, as the description's key blocks name
+    their levels), in row order."""
+    rows_of: "dict[str, list[int]]" = {}
+    for row in range(len(key_cells)):
+        level = _key_level(key_cells[row])
+        if isinstance(levels, (dict, set, frozenset)) and level in levels:
+            if level not in rows_of:
+                rows_of[level] = []
+            rows_of[level] += [row]
+    return rows_of
+
+
+def keyed_entry(cells: "list[str]", key_cells: "list[str]", levels: "set[str]", keep: "list[str]",
+                persons: "list[int] | None", floor: int) -> "dict[str, object] | None":
+    """The entry of a keyed value column whose key blocks ``levels`` the description holds as record numbers (lane
+    CAT-C, `MODE_KEYED`): for each such level, the identifier entry of its rows' real cells (`entry_of`, a filter of
+    its real values and its templates' places over every row among them); None where no level keeps one. The real
+    cells are read here, inside, and only the zone's model of them is returned. Raises TypeError for a cell that is
+    not text; nothing else."""
+    if len(key_cells) != len(cells):
+        return None
+    rows_of = _level_rows(key_cells, levels)
+    held: "dict[str, object]" = {}
+    for level in sorted(rows_of):
+        rows = rows_of[level]
+        found = entry_of([cells[row] for row in rows], MODE_IDENTIFIER, keep,
+                         [persons[row] for row in rows] if persons is not None and len(persons) == len(cells)
+                         else None, floor)
+        # ...a level written in its layout keeps its filter, and a level no template is kept for its guard alone
+        # (release 38's outside review, item 2), so no block's key is a real key of another (`_zone_filters`).
+        if found is not None and ("filter" in found or "guard" in found):
+            held[level] = found
+    if not held:
+        return None
+    return {"mode": MODE_KEYED, "levels": held}
+
+
+def _entry_written(entry: "dict[str, object]", filters: "list[dict[str, object]]", name: str, cells: "list[str]",
+                   seed: int) -> "list[str] | None":
+    """`write_column`'s writing of one entry, the zone's filters handed in."""
+    writer = _writer_of(entry, _stream(seed, name, "text"), filters)
     if writer.mode == MODE_HELD:
         return _held_filled(writer, cells, name, seed)
     if writer.style != "words" and not writer.keys:
         return None
-    if writer.mode == MODE_IDENTIFIER and (_already_written(writer, cells) or _wider_than_real(writer, cells)):
+    if writer.mode == MODE_IDENTIFIER and writer.filters:
+        if _already_in_layout(writer, cells):
+            return None
+    elif writer.mode == MODE_IDENTIFIER and (_already_written(writer, cells) or _wider_than_real(writer, cells)):
         return None
     counts: "dict[str, int]" = {}
     for row in range(len(cells)):
@@ -3135,6 +4020,22 @@ def write_column(zone: object, name: str, cells: "list[str]", seed: int) -> "lis
         if cell in writer.keep or not parsing.trimmed(cell):
             continue
         counts[cell] = (counts[cell] if cell in counts else 0) + 1
+    if writer.filters:
+        # ...ONE PERSON IS ONE KEY: every value of the description's twin is held by its merged key, so no key written
+        # anew is one person with a value left as it is; and the values one merged key writes several ways (a fold
+        # collision) are left as that twin wrote them, so they stay one person -- but only where none of them may be
+        # a real key read every way (`may_be_real`): a twin that wrote one so is written anew, value by value.
+        merged_of: "dict[str, list[str]]" = {}
+        for cell in counts:
+            merged = parsing.merged_key(cell)
+            if merged not in merged_of:
+                merged_of[merged] = []
+            merged_of[merged] += [cell]
+        for merged in merged_of:
+            writer.merged |= {merged}
+            if len(merged_of[merged]) > 1 and not _any_may_be_real(writer, merged_of[merged]):
+                for cell in merged_of[merged]:
+                    del counts[cell]
     if not counts:
         return None
     for cell in writer.keep:
@@ -3153,6 +4054,10 @@ def write_column(zone: object, name: str, cells: "list[str]", seed: int) -> "lis
     words = [parsing.token_count(cell) for cell in counts]
     bounds = (min(lengths), max(lengths), min(words), max(words))
     keys, budgets = _budgets(writer, total)
+    # ...each template's keys owed, near enough: the column's different values in its share of the rows.
+    for at in range(len(keys)):
+        if keys[at]:
+            writer.needed[keys[at]] = (len(counts) * budgets[at]) // max(1, total) + 1
     # The commonest values first, a tie by the value: the same values and counts are written alike whatever rows hold
     # them (a key column the keyed zone dealt and the same column it did not).
     order = [cell for _count, cell in sorted((-counts[cell], cell) for cell in counts)]
@@ -3171,6 +4076,8 @@ def write_column(zone: object, name: str, cells: "list[str]", seed: int) -> "lis
     free_lengths = typing.cast("list[int]", writer.entry["free_lengths"]) if "free_lengths" in writer.entry else []
     worn = _worn_templates(writer, keys, order)
     worn_places = {worn[cell] for cell in worn}
+    # ...each worn template's rows left to the real rows that wear it (lane CAT-C, `_worn_room`).
+    worn_room = _worn_room(writer, keys, worn, counts) if writer.filters else []
     for cell in order:
         place = 0
         for at in range(len(keys)):
@@ -3183,7 +4090,31 @@ def write_column(zone: object, name: str, cells: "list[str]", seed: int) -> "lis
             place = worn[cell]
         elif worn:
             spare = [at for at in range(len(keys)) if at not in worn_places]
-            if spare:
+            if writer.filters:
+                # ...A VALUE WRITTEN WIDER GOES ONLY WHERE A TEMPLATE'S TWIN ROWS STAY AT OR UNDER THE REAL ROWS THAT
+                # WEAR IT (lane CAT-C), a template none of the twin's values wears first: the description's twin moved
+                # some values of a crowded layout wider (an NPI's 979 of 20,000), which go back; a member of a layout
+                # it publishes none of (a warehouse's `-1`) goes to that layout while its real rows leave room, and
+                # beside layouts the twin already fills stays as written, so no layout's count passes the real one.
+                # ...a template of the value's own class first (figures alone or not), as the description's twin
+                # widens a value in its own kinds.
+                figures = parsing.is_digit_text(parsing.trimmed(cell))
+                roomy = [at for at in range(len(keys)) if keys[at] and worn_room[at] >= counts[cell]]
+                if not roomy:
+                    # ...and where none has room, a template no twin value wears takes it all the same, its count
+                    # being one the description's twin moved (a worn one holds a published count exactly).
+                    roomy = [at for at in spare if keys[at]]
+                if not roomy and _any_may_be_real(writer, [cell]):
+                    # ...and a value that would stay as written though it may be a real key of ANY record-number
+                    # column of the table (that twin kept it off its own column's alone: a patient number written
+                    # wider into the encounter numbers' width) is written anew in a template all the same.
+                    roomy = [at for at in range(len(keys)) if keys[at]]
+                if not roomy:
+                    continue
+                place = sorted((_figures_alone(writer, keys[at]) != figures, at in worn_places, -worn_room[at], at)
+                               for at in roomy)[0][3]
+                worn_room[place] = worn_room[place] - counts[cell]
+            elif spare:
                 place = sorted((-left[at], at) for at in spare)[0][1]
         key = keys[place]
         if key and not _slotted(writer, key) and _used_once(writer, key):
@@ -3204,11 +4135,22 @@ def write_column(zone: object, name: str, cells: "list[str]", seed: int) -> "lis
             for _left, at in sorted((-left[other], other) for other in range(len(keys)) if keys[other] != key):
                 if keys[at] and not _slotted(writer, keys[at]) and _used_once(writer, keys[at]):
                     continue
+                # ...a record number handed on only to a template its rows leave room in (lane CAT-C, `_worn_room`).
+                if worn_room and worn and cell not in worn and worn_room[at] < counts[cell]:
+                    continue
                 renamed[cell] = _value_for(writer, cell, keys[at], bounds, (), target)
                 if renamed[cell] != cell:
                     key = keys[at]
                     left[at] = left[at] - counts[cell]
+                    if worn_room and worn:
+                        worn_room[at] = worn_room[at] - counts[cell]
                     break
+        # ...AND A VALUE NO TEMPLATE HAD A FRESH KEY FOR STAYS AS WRITTEN ONLY WHERE IT MAY BE NO REAL KEY (lane CAT-C):
+        # the description's twin kept it off its own column's keys alone (a patient number of one to four figures,
+        # every short layout full, written wider into the encounter numbers' five), so one that may be a real key of
+        # any record-number column is drawn again in its own spelling's form (`_drawn_in_its_form`).
+        if renamed[cell] == cell and writer.filters and _any_may_be_real(writer, [cell]):
+            renamed[cell] = _drawn_in_its_form(writer, cell)
         assigned[cell] = key
     if writer.style == "words" and writer.mode == MODE_FREE:
         _balanced(writer, counts, renamed, assigned, bounds, anchors)
@@ -3286,6 +4228,28 @@ def _worn_templates(writer: _Writer, keys: "list[str]", cells: "list[str]") -> "
             if keys[at] == key:
                 worn[cell] = at
     return worn
+
+
+def _figures_alone(writer: _Writer, key: str) -> bool:
+    """Whether a key template writes figures alone: runs of figures and nothing else."""
+    for part in writer.parts[key]:
+        if part[:1] == _LIT or part[1:2] != "d":
+            return False
+    return True
+
+
+def _worn_room(writer: _Writer, keys: "list[str]", worn: "dict[str, int]", counts: "dict[str, int]") -> "list[int]":
+    """For each template of ``keys``, the real rows that wear it (its rows among the rows read, scaled to every value
+    row) less the twin's rows whose value already wears it; nought for the chain's ''."""
+    read = int(f"{writer.entry['read']}") if "read" in writer.entry else 0
+    values = int(f"{writer.entry['values']}") if "values" in writer.entry else 0
+    room: "list[int]" = []
+    for key in keys:
+        rows = int(f"{writer.templates[key]['rows']}") if key else 0
+        room += [(rows * values) // read if read > 0 else rows]
+    for cell in worn:
+        room[worn[cell]] = room[worn[cell]] - counts[cell]
+    return room
 
 
 def _slotted(writer: _Writer, key: str) -> bool:

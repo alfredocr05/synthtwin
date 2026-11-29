@@ -3173,6 +3173,7 @@ def run_table(
 
 def _walk_table(table: Table, folder: pathlib.Path, n: int, seed: int, small_tables_refused: bool) -> "dict":
     """`run_table`'s steps, in the data folder it names."""
+    from synthtwin import cli as cli_module
     from synthtwin import validation
 
     folder.mkdir(parents=True, exist_ok=True)
@@ -3281,16 +3282,48 @@ def _walk_table(table: Table, folder: pathlib.Path, n: int, seed: int, small_tab
         seen.extend([outcome])
         return outcome
 
+    # THE VERDICTS THE PERSON IS TOLD (lane CAT-B). `validate` hands the
+    # engine's first measure to its drawn-twin step (`cli._outcome_of_a_drawn_twin`)
+    # before it reports: on a twin drawn from the inside record that step
+    # turns the obligations of a date column the dates zone made up that only
+    # its made-up day of the month moves (the owner's ruling of 2026-11-22:
+    # distinct days, heavy days, day-of-month counts, a ladder rung or tail
+    # inside the real months, a weekday or clock census inside its sampling
+    # window) into AUTHORIZED-DEVIATION, and the report, the screen and the
+    # exit status say so. The zoo counted the first measure, so every such
+    # obligation was a failure no report showed (release 36 at 20,000 rows on
+    # the shipped route: 369 of the 418 misses of 68 exports, 342 at the
+    # day's grain and 27 weekday or clock censuses inside their window); the
+    # type battery reads the report's own verdicts for the same reason
+    # (`types_zoo.report_misses`).
+    # The misses are now the reported ones, in the engine's order; those the
+    # step excused are kept apart (`misses_excused`), counted, never hidden.
+    told: "list[object]" = []
+    drawn_step = cli_module._outcome_of_a_drawn_twin
+
+    def reported(description: str, measured: str, outcome: object) -> object:
+        changed = drawn_step(description, measured, outcome)
+        told.extend([changed])
+        return changed
+
     validation.measure = keep  # type: ignore[assignment]
+    cli_module._outcome_of_a_drawn_twin = reported  # type: ignore[assignment]
     try:
         code, error = _quietly(["validate", f"{profile_path}", "--replace"], small_tables_refused)
     finally:
         validation.measure = measure  # type: ignore[assignment]
+        cli_module._outcome_of_a_drawn_twin = drawn_step  # type: ignore[assignment]
     steps["validate"] = {"exit": code, "error": error}
+    result["misses_excused"] = []
     if seen:
-        for check in seen[0].checks:  # type: ignore[attr-defined]
+        verdicts = told[0] if told else seen[0]
+        for check in verdicts.checks:  # type: ignore[attr-defined]
             if check.verdict == validation.MISSED:
                 result["misses"] += [[check.column, check.subcheck or check.fact]]
+        for check in seen[0].checks:  # type: ignore[attr-defined]
+            named = [check.column, check.subcheck or check.fact]
+            if check.verdict == validation.MISSED and named not in result["misses"]:
+                result["misses_excused"] += [named]
 
     try:
         described = json.loads(profile_path.read_text(encoding="utf-8"))
@@ -4337,6 +4370,10 @@ def zoo_measures(results: "list[dict]") -> "dict[str, dict]":
         "failures_without_owner": sum(len(kinds[kind]["unowned"]) for kind in failing),
         "failures_needing_owner": sum(len(kinds[kind]["needing_owner"]) for kind in failing),
         "validate_misses": sum(len(r["misses"]) for r in results),
+        # What the drawn-twin step of `validate` reported as AUTHORIZED-DEVIATION
+        # that the engine's first measure named MISSED (`_walk_table`), counted
+        # beside the misses rather than folded into them (lane CAT-B).
+        "validate_misses_excused": sum(len(r.get("misses_excused", [])) for r in results),
         "analyst_failures": sum(len(r["analyst"]) for r in results),
     }
     for kind, verdict in kinds.items():
