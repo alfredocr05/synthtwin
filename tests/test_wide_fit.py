@@ -816,6 +816,26 @@ def test_the_value_counts_are_a_pass_over_the_rows(plain: bool, monkeypatch: pyt
         arrays.value_counts(bytes([1]), b"", None, None, 1 << 13, 1 << 12)
 
 
+# The scale harness's `dense` table at 300 rows by 60 columns, release 36's. ITS LARGEST NUMBERS ARE EACH SYSTEM'S
+# OWN. Its numbers past about the twentieth feed on themselves (the harness's docstring): 504 of its 9,000 number
+# cells are written with more than 20 characters and 23 are `inf`, so they show every bit of the noise drawn -- and
+# `random.gauss` and `random.expovariate` draw it through `math.cos`, `math.sin` and `math.log`, the system's own
+# library, which no standard requires to round correctly. Measured on the Mac: 345 of the table's 14,211 such calls
+# differ from the correctly rounded value in the last bit, 28 cells of its 18,000 differ (every one a number written
+# with 14 characters or more, from its 14th figure on), and with the correctly rounded three put in their place the
+# Mac writes Linux's digest below. So every system asserts the cells no last bit reaches -- every cell but a
+# number's figures, and which numbers are empty (`DENSE_KEPT_SHA256`) -- and the whole file is pinned on each system
+# CI runs, as that system writes it: the Mac's taken on release 36's harness, Linux's and Windows' read from CI's
+# first run of this case (the same on Python 3.11 to 3.14, Linux's on the declared floors too; the `dense` path is
+# release 36's line for line). A test's input, never a twin: no synthtwin code writes it.
+DENSE_SHA256 = {
+    "darwin": "08b5e033a12094f8136a409c8e1272da60b5a2b664cb3bbadd3f6cd1c649c850",
+    "linux": "408a614607d6d6e8e72f626e4abecfa092c899aa153a1e4bac1e7e63a4727d1f",
+    "win32": "127fd32a517632e6d416cc464d069fe1626f19239dd0375ed5eff56714a0af26",
+}
+DENSE_KEPT_SHA256 = "45f5a2eefbdfa27da2c690446c0e07c8fe5079fb0e39a1a574328bb98dceb6e4"
+
+
 def test_the_scale_harness_s_bounded_shape_holds_its_numbers_and_the_dense_shape_is_as_it_was(tmp_path) -> None:
     import csv
     import hashlib
@@ -827,9 +847,19 @@ def test_the_scale_harness_s_bounded_shape_holds_its_numbers_and_the_dense_shape
 
     dense = tmp_path / "dense.csv"
     kpi_inside_scale.write_dense(300, 60, dense)
-    # ...release 36's table, byte for byte (its sha256 taken on release 36's harness).
-    assert hashlib.sha256(dense.read_bytes()).hexdigest() == (
-        "08b5e033a12094f8136a409c8e1272da60b5a2b664cb3bbadd3f6cd1c649c850")
+    with open(dense, newline="", encoding="utf-8") as handle:
+        first = list(csv.reader(handle))
+    figures = {at for at, name in enumerate(first[0]) if name[0] == "n" and name[1:].isdigit()}
+    kept = "".join(",".join("x" if at in figures and cell else cell for at, cell in enumerate(line)) + "\n"
+                   for line in first)
+    # ...release 36's table: every cell no last bit of the system's library reaches, on every system...
+    assert len(figures) == 30 and hashlib.sha256(kept.encode("utf-8")).hexdigest() == DENSE_KEPT_SHA256, (
+        "the dense table's draws moved: a cell no system's library reaches is not release 36's")
+    # ...and the whole file, byte for byte, on each system CI runs (one it does not run has no pin here).
+    if sys.platform in DENSE_SHA256:
+        assert hashlib.sha256(dense.read_bytes()).hexdigest() == DENSE_SHA256[sys.platform], (
+            "the dense table's largest numbers moved on this system: the harness's arithmetic changed, or this "
+            "system's math.cos, math.sin or math.log now round differently in the last bit")
     bounded = tmp_path / "bounded.csv"
     kpi_inside_scale.write("bounded", 600, 150, bounded)
     with open(bounded, newline="", encoding="utf-8") as handle:
@@ -837,8 +867,6 @@ def test_the_scale_harness_s_bounded_shape_holds_its_numbers_and_the_dense_shape
     numbers = [at for at, name in enumerate(read[0]) if name[0] == "n" and name[1:].isdigit()]
     cells = [line[at] for line in read[1:] for at in numbers if line[at]]
     assert cells and all(len(cell) <= 6 and 0.0 < float(cell) < 200.0 for cell in cells)
-    with open(dense, newline="", encoding="utf-8") as handle:
-        first = list(csv.reader(handle))
     assert kpi_inside_scale._declarations("bounded") == kpi_inside_scale._declarations("dense")
     assert first[0][:8] == read[0][:8]
 
