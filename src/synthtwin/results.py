@@ -156,6 +156,15 @@ CAUTION_CHAIN = "chain"
 # dates the count in rows held (plan P4-D433).
 CAUTION_SAFE_HARBOR = "safe-harbor"
 CAUTION_DATES_HELD_IN_ROWS = "dates-held-in-rows"
+# ...and lane WIDE-2's: a run whose expected memory fits this computer and
+# whose memory at most does not starts with a caution that it may not fit.
+CAUTION_MAY_NOT_FIT = "may-not-fit"
+# ...and lane MEM's: a run that fits this computer only with the other
+# programs closed, and a run whose computer's memory cannot be read
+# (Windows) that an ordinary 8 GB computer would not hold with its programs
+# open, each told so before it starts.
+CAUTION_CLOSE_OTHER_PROGRAMS = "close-other-programs"
+CAUTION_MEMORY_NOT_READ = "memory-not-read"
 CAUTIONS = (
     CAUTION_MADE_UP_COLUMNS,
     CAUTION_LOWERED_FLOOR,
@@ -175,6 +184,9 @@ CAUTIONS = (
     CAUTION_CHAIN,
     CAUTION_SAFE_HARBOR,
     CAUTION_DATES_HELD_IN_ROWS,
+    CAUTION_MAY_NOT_FIT,
+    CAUTION_CLOSE_OTHER_PROGRAMS,
+    CAUTION_MEMORY_NOT_READ,
 )
 
 # -- the kinds of file a run writes (part 1, `files`) -----------------

@@ -119,6 +119,8 @@ LAG_LEAST = -0.5
 TOP_CODE = 90
 SECONDS_A_DAY = 86400.0
 GAP_GRID = 201
+# A gap grid's two ends set so each end cell keeps its real gaps' mean (`_gap_grid`, lane STATS-G).
+GAP_ENDS_MEAN = True
 GAP_MOVED = 0.1
 GAP_LEAST = 20
 AXIS_DAYS = "days"
@@ -779,8 +781,28 @@ def _moved(gaps_of: "dict[str, list[int]]") -> float:
 
 
 def _gap_grid(gaps: "list[int]") -> "list[int]":
+    """A level's gaps as a quantile function on `GAP_GRID` points (each an observed gap, the lower order statistic).
+
+    THE TWO ENDS (lane STATS-G, `GAP_ENDS_MEAN`): the writer reads a gap between the grid's two points around its share
+    (`_gap_at`), so the last cell stands for its values by the mean of its two ends -- and the top end was the largest
+    gap seen, far past that cell's own mean on a long tail: the charting table's hand-typed rows were entered 11.48 to
+    11.62 minutes after charting in the shipped twins against a real 11.44 at 100,000 rows. Each end is now the value
+    that gives its cell the mean of the real gaps it covers (twice that mean, less the inner point), held between the
+    inner point and the sample's own end, so a cell's mean is the real one wherever that fits.
+    """
     ordered = sorted(gaps)
-    return [ordered[(k * (len(ordered) - 1)) // (GAP_GRID - 1)] for k in range(GAP_GRID)]
+    last = len(ordered) - 1
+    grid = [ordered[(k * last) // (GAP_GRID - 1)] for k in range(GAP_GRID)]
+    if GAP_ENDS_MEAN and last >= 2 * (GAP_GRID - 1):
+        inner_low = (1 * last) // (GAP_GRID - 1)
+        inner_high = ((GAP_GRID - 2) * last) // (GAP_GRID - 1)
+        low_mean = math.fsum([float(value) for value in ordered[: inner_low + 1]]) / (inner_low + 1)
+        high_mean = math.fsum([float(value) for value in ordered[inner_high:]]) / (last - inner_high + 1)
+        low = int(2.0 * low_mean - grid[1] + (0.5 if 2.0 * low_mean - grid[1] >= 0.0 else -0.5))
+        high = int(2.0 * high_mean - grid[GAP_GRID - 2] + (0.5 if 2.0 * high_mean - grid[GAP_GRID - 2] >= 0.0 else -0.5))
+        grid[0] = min(grid[1], max(ordered[0], low))
+        grid[GAP_GRID - 1] = max(grid[GAP_GRID - 2], min(ordered[last], high))
+    return grid
 
 
 def _keyed_gaps(columns: "dict[str, list[str]]", dated: "tuple[str, ...]", anchor: str, by: "dict[str, list[int]]",

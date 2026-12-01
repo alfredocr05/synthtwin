@@ -76982,6 +76982,24 @@ INSIDE_KEYS_NOTE = (
     "without its case, marks or leading noughts, or as a number. How many different values the column holds and how "
     "many rows hold each stand as that twin had them."
 )
+# A column of numbers past a double's range the text zone writes in its real scientific form (lane CAT-D).
+INSIDE_MAGNITUDE_NOTE = (
+    "This column holds numbers too large or too small for this file format, so the description publishes no statistic "
+    "and no value of it; the inside record kept on this computer holds the one scientific form its real values are "
+    "written in and how their sizes spread, so each different value of the description's own twin was written again "
+    "as one new number in that form, its size drawn from that spread and never past its ends, too large or too small "
+    "for the format exactly where that twin's value was. How many different values the column holds and how many rows "
+    "hold each stand as that twin had them. The sizes are approximate: check on your table any result the twin shows."
+)
+# A column of record numbers whose placeholder members the twin writes as the real column does (lane CAT-D).
+INSIDE_MEMBERS_NOTE = (
+    "Some rows of this column hold a placeholder the real column writes where it has no key -- a minus sign and at "
+    "most three figures, such as a data warehouse's -1 for unknown -- which names no person. The inside record kept "
+    "on this computer holds each such placeholder that at least the description's smallest group of people share "
+    "(of rows, in the column that names the person), so the twin writes it as the real column does, on the rows of "
+    "one of its own values, renamed one for one. These placeholders are the only values of this column the twin "
+    "writes as the real column does."
+)
 # A keyed value column whose key blocks held as record numbers the text zone writes in their real layout (lane CAT-C).
 INSIDE_KEYED_NOTE = (
     "Some keys of this column hold values the description holds as record numbers, so it publishes none of them; the "
@@ -76989,7 +77007,9 @@ INSIDE_KEYED_NOTE = (
     "of the values themselves, so on those keys' rows each different value of the description's own twin was written "
     "again as one new value in a real layout of its key, kept only where no real value of that key, and no real key "
     "of any record-number column of the table, is the same, read as written, without its case, marks or leading "
-    "noughts, or as a number. Every other key's rows stand as the keyed record dealt them."
+    "noughts, or as a number. A key whose values are words has them written as made-up everyday words no real value "
+    "of it writes, at lengths its real values have, only the words most of that key writes as its layout kept. Every "
+    "other key's rows stand as the keyed record dealt them."
 )
 # A column of words the description holds as record numbers, written as a person's details at the real lengths (lane
 # CAT-C).
@@ -77871,9 +77891,11 @@ def generate_inside(profile: contract.Profile, record: "dict[str, object]", seed
                 census_here = inside_text.dealt_in_order(text_zone, name)
                 detail_here = inside_text.mode_of(text_zone, name) == inside_text.MODE_DETAIL
                 words_here = detail_here and inside_text.held_words(text_zone, name)
+                sized_here = inside_text.mode_of(text_zone, name) == inside_text.MODE_MAGNITUDE
                 note = (INSIDE_HELD_TEXT_NOTE if held_here else INSIDE_CENSUS_NOTE if census_here
                         else INSIDE_HELD_WORDS_NOTE if words_here else INSIDE_DETAIL_NOTE if detail_here
-                        else INSIDE_KEYS_NOTE if laid_here else INSIDE_TEXT_NOTE)
+                        else INSIDE_KEYS_NOTE if laid_here else INSIDE_MAGNITUDE_NOTE if sized_here
+                        else INSIDE_TEXT_NOTE)
                 remark = Remark(column=name, subject=INSIDE_DRAWN_SUBJECT, held="inside record", note=note)
                 added = [each for each in added if each.column != name] + [remark]
                 old = outcomes[place]

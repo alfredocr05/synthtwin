@@ -155,7 +155,10 @@ def test_a_key_block_no_layout_is_kept_for_guards_its_keys_from_another_block() 
     entry = inside_text.keyed_entry(cells, keys, {"alpha", "gamma"}, [], list(range(rows)), FLOOR)
     assert entry is not None
     levels = entry["levels"]
-    assert isinstance(levels, dict) and "filter" in levels["alpha"] and "guard" in levels["gamma"]
+    # ...a held level now keeps its rare layouts that keep no letter as written (lane CAT-D), so gamma's `M60201`, ten
+    # rows of `<a><n>`, gives it a layout and a filter; its filter guards alpha's keys as its guard did.
+    assert isinstance(levels, dict) and "filter" in levels["alpha"] and ("guard" in levels["gamma"]
+                                                                         or "filter" in levels["gamma"])
     described = [f"{9000000 + (row // 2) % 200}" if row % 2 == 0 else cells[row] for row in range(rows)]
     for seed in range(6):
         twin = inside_text.write_keyed(inside_text.zone_of({"v": entry}), "v", described, keys, seed)

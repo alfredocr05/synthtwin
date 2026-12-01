@@ -441,11 +441,15 @@ def _summary_lines(
         # build): a missed family or band-total line is named in the
         # between-columns section, not under FACT BY FACT, and the reader
         # is told so; nothing at all where the outcome carries no chain.
+        # The sentence says how many and where, never that they are among
+        # the number above: a twin drawn from the inside record counts its
+        # census from the single-column checks alone (the 2,000,000-row
+        # proof of release 38: "Of them, 31" under a count of 1).
         if chain is not None and chain.missed:
             lines += [
                 "",
                 (
-                    f"Of them, {chain.missed} are between-columns line(s), "
+                    f"Between columns, {chain.missed} line(s) were MISSED, "
                     f"named in the section"
                 ),
                 "BETWEEN COLUMNS further down rather than in the next one.",

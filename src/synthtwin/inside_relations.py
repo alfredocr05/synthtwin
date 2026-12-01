@@ -509,14 +509,91 @@ def specs_of(document: object) -> "list[ColumnSpec]":
 # -- one column encoded: its marginal over all rows, its sample's values ----------------------------
 
 
+# THE FIT'S COLUMNS HELD COMPACTLY (lane WIDE-3). Each modelled column's values on the fit's rows stand in memory from
+# the moment it is read until the fit ends, every column at once, and a Python list held a pointer a row and a Python
+# float a different value: about 40 bytes a fit row for a number before its turn (its states and its places) and 16 to
+# 40 after it (its frame's scores), 8 for a label -- about 60 bytes a fit row a modelled column with the rest of the
+# fit, 11.7 GB of a table of 1,000 columns at the fit's 200,000 rows. They are now held as their values alone: a
+# state and a label's code a byte a row (`bytes`, every code below `LEVEL_CAP` + 1), and a number's places and
+# scores as `HeldNumbers` -- its different values as binary64 bytes and each row's place among them in one or two
+# bytes, or the values themselves, 8 bytes a row, where they are many. A reader is handed the plain list
+# (`_numbers_of`), each value the one held, bit for bit; so the zone, its fits and every key of the fits kept are the
+# as-built ones, and the column costs 2 to 10 bytes a fit row, not 8 to 40.
+NUMBERS_TABLE_MOST = 65_536
+
+
+@dataclasses.dataclass(frozen=True)
+class HeldNumbers:
+    """A column of finite binary64 values held compactly (lane WIDE-3): its different values (`table`, 8 bytes each,
+    little-endian, in the order first met; a nought keyed by its sign, so -0.0 is held apart from 0.0) and each row's
+    place among them (`places`, `width` bytes a row, little-endian); or, where it holds more than `NUMBERS_TABLE_MOST`
+    different values, the values themselves (`table`, a value a row; no places, `width` 0). `rows` is its length."""
+
+    rows: int
+    table: "bytes | bytearray"
+    places: bytes
+    width: int
+
+
+def held_numbers(values: "list[float]") -> "HeldNumbers | list[float]":
+    """`values` held as `HeldNumbers`, or the list itself where one of them is not finite (binary64 bytes hold every
+    finite value exactly, and nothing here reads another as one). `_numbers_of` gives back the same values, bit for
+    bit, in order. A fixed function of its argument."""
+    for value in values:
+        if not math.isfinite(value):
+            return values
+    index: "dict[object, int]" = {}
+    table: "list[float]" = []
+    places: "list[int]" = []
+    for value in values:
+        key: object = value if value != 0.0 else f"{value}"
+        if key not in index:
+            if len(table) >= NUMBERS_TABLE_MOST:
+                return HeldNumbers(len(values), arrays.value_table(values), b"", 0)
+            index[key] = len(table)
+            table += [value]
+        places += [index[key]]
+    width = 1 if len(table) <= 256 else 2
+    packed = bytearray(width * len(places))
+    for byte in range(width):
+        packed[byte::width] = bytes([(place >> (8 * byte)) & 255 for place in places])
+    return HeldNumbers(len(values), arrays.value_table(table), bytes(packed), width)
+
+
+def _numbers_of(values: "HeldNumbers | list[float]") -> "list[float]":
+    """The plain list of a column held by `held_numbers` (a new list), or the list itself where it was not held.
+
+    Each different value is one float object, every row holding it pointing to it (as `normal_scores` makes its
+    list: one score a tie), so a list read back holds a pointer a row and a float a different value, not a float a
+    row: a design that reads a few-valued parent's scores costs what it cost before."""
+    if isinstance(values, list):
+        return values
+    table = arrays.held_values(values.table, b"", 0)
+    if values.width == 0:
+        return table
+    places = values.places
+    if values.width == 1:
+        return [table[place] for place in places]
+    return [table[low | (high << 8)] for low, high in zip(places[0::2], places[1::2])]
+
+
+def _small_codes(codes: "list[int]") -> "bytes | list[int]":
+    """Whole numbers from nought held a byte each where every one is below 256 (a state, a label's code), else the list."""
+    for code in codes:
+        if code < 0 or code > 255:
+            return codes
+    return bytes(codes)
+
+
 @dataclasses.dataclass
 class Encoded:
-    """One modelled column: its zone entry (marginal over all rows) and its values on the fit's rows."""
+    """One modelled column: its zone entry (marginal over all rows) and its values on the fit's rows (lane WIDE-3:
+    its states and codes a byte a row, its places held as `HeldNumbers`; a list where built so)."""
 
     entry: "dict[str, object]"
-    states: "list[int]"
-    positions: "list[float]"
-    codes: "list[int]"
+    states: "bytes | list[int]"
+    positions: "HeldNumbers | list[float]"
+    codes: "bytes | list[int]"
 
 
 def _grid_of(ordered: "list[float]") -> "list[float]":
@@ -716,7 +793,7 @@ def encode_number(spec: ColumnSpec, cells: "list[str]", rows: "list[int]") -> "E
         else:
             states += [LOW if spot == lowest else (HIGH if spot == highest else PRESENT)]
             places_of += [spot]
-    return Encoded(entry, states, places_of, [])
+    return Encoded(entry, _small_codes(states), held_numbers(places_of), [])
 
 
 def encode_label(spec: ColumnSpec, cells: "list[str]", rows: "list[int]") -> "Encoded | None":
@@ -743,7 +820,7 @@ def encode_label(spec: ColumnSpec, cells: "list[str]", rows: "list[int]") -> "En
     for code in range(len(levels)):
         code_of[levels[code]] = code
     rest_code = len(levels)
-    codes = [code_of[cells[row]] if cells[row] in code_of else rest_code for row in rows]
+    codes = _small_codes([code_of[cells[row]] if cells[row] in code_of else rest_code for row in rows])
     entry: "dict[str, object]" = {
         "name": spec.name, "place": spec.place, "kind": LABEL, "levels": levels, "counts": level_counts,
         "rest": rest_rows,
@@ -777,7 +854,7 @@ def encode(spec: ColumnSpec, cells: "list[str]", rows: "list[int]", persons: "Pe
             states += [PRESENT if value is not None else EMPTY]
             places += [value if value is not None else 0.0]
         entry: "dict[str, object]" = {"name": spec.name, "place": spec.place, "kind": NUMBER, "level": SEQUENCE}
-        return Encoded(entry, states, places, [])
+        return Encoded(entry, _small_codes(states), held_numbers(places), [])
     if level == PATIENT and persons is not None:
         described = [cells[row] for row in range(len(cells)) if persons.first[row]]
         mapped = [0 for _row in range(len(cells))]
@@ -819,16 +896,18 @@ _EXPOSURE_STEPS = 25
 _NUMBERED = (PRESENT, LOW, HIGH)
 
 
-def _counted(column: Encoded) -> "list[float | None] | None":
+def _counted(column: Encoded, positions: "list[float] | None" = None) -> "list[float | None] | None":
     """A count's values on the fit rows (None on a row holding no number), or None where it is not whole numbers of
-    nought or more, nought among them, taking three values or more."""
+    nought or more, nought among them, taking three values or more. `positions`, where given, are the column's places
+    already read (`_numbers_of`)."""
+    places = positions if positions is not None else _numbers_of(column.positions)
     out: "list[float | None]" = []
     seen: "dict[float, bool]" = {}
     for row in range(len(column.states)):
         if column.states[row] not in _NUMBERED:
             out += [None]
             continue
-        value = column.positions[row]
+        value = places[row]
         if value < 0.0 or value != float(int(value)):
             return None
         seen[value] = True
@@ -846,12 +925,13 @@ class _Time:
 
 def _timed(column: Encoded) -> "_Time | None":
     """A time's values on the fit rows, or None where a number is nought or less."""
+    places = _numbers_of(column.positions)
     out: "list[float | None]" = []
     for row in range(len(column.states)):
         if column.states[row] not in _NUMBERED:
             out += [None]
             continue
-        value = column.positions[row]
+        value = places[row]
         if value <= 0.0:
             return None
         out += [value]
@@ -952,29 +1032,31 @@ def exposures_first(encoded: "list[Encoded]") -> "list[Encoded]":
     whose power is nearest one. Each count takes at most one time and a time moves once, before the first count it
     is the time of. Every other column keeps its place. A fixed function of the encodings.
     """
-    counts: "dict[int, list[float | None]]" = {}
-    times: "dict[int, _Time]" = {}
+    # Which numbers are counts and which are times, read first; each one's values are read again when a pair reads
+    # them (lane WIDE-3): held for every number at once, they were a pointer a fit row a number beside the columns
+    # (and each time's logarithms as read), and they are the same values read twice.
+    counts: "set[int]" = set()
+    times: "set[int]" = set()
     for place in range(len(encoded)):
         column = encoded[place]
         if _text(column.entry["kind"]) != NUMBER or _level_of_entry(column) == SEQUENCE:
             continue
-        counted = _counted(column)
-        if counted is not None:
-            counts[place] = counted
-        timed = _timed(column)
-        if timed is not None:
-            times[place] = timed
+        if _counted(column) is not None:
+            counts = counts | {place}
+        if _timed(column) is not None:
+            times = times | {place}
     before: "dict[int, int]" = {}
     taken: "dict[int, bool]" = {}
     for first in range(len(encoded)):
         if first in taken or first not in counts:
             continue
+        counted_first = typing.cast("list[float | None]", _counted(encoded[first]))
         best_distance = 0.0
         best = -1
         for later in range(first + 1, len(encoded)):
             if later in taken or later not in times or _level_of_entry(encoded[later]) != _level_of_entry(encoded[first]):
                 continue
-            read = exposure_power(counts[first], times[later])
+            read = exposure_power(counted_first, typing.cast("_Time", _timed(encoded[later])))
             if read is None:
                 continue
             power, z = read
@@ -1233,6 +1315,10 @@ STRATUM_LEAST = 200
 # also takes the parents that fit chose (`fit_number`'s `forced`), the label aside: a relation the table shows on
 # every row is drawn on both kinds of rows.
 STRATA_POOLED_PARENTS = True
+# ...and the products its label's own model holds, taken before its own extras are weighed (lane STATS-G): on the
+# battery's methods table the event's rows' log days fell with the treatment by age at -0.052 a decade (error 0.013) in
+# the real table, -0.014 to -0.030 in the twins, whose event times took the treatment and the age but not their product.
+STRATA_LABEL_PRODUCTS = True
 # ...AND AN EVENT'S LABEL WRITTEN AFTER ITS TIME FITTED BEFORE IT (lane STATS-F; `events_first`). A table that
 # writes the time first (the battery's operations table: the days followed, then whether the patient was readmitted)
 # fitted the label on the time instead, by a logistic model of its score and curve, and the twin's readmissions came
@@ -1264,7 +1350,7 @@ _COUNT_MEAN_MOST = 1e6
 
 
 def _count_model(column: Encoded, model: "dict[str, object]", frames: "dict[str, Frame]", fitted: "list[int]",
-                 present: "list[int]", sample: int) -> "dict[str, object] | None":
+                 present: "list[int]", sample: int, positions: "list[float] | None" = None) -> "dict[str, object] | None":
     """A few-valued count's negative binomial log-linear model on its latent model's terms (`COUNT_DRAWS`): its
     coefficients, its shape (nought for a Poisson's) and the least value its present rows hold; None where the column
     is no count, its present rows are not few-valued, a spike other than nought stands, the fit does not settle, or
@@ -1279,8 +1365,9 @@ def _count_model(column: Encoded, model: "dict[str, object]", frames: "dict[str,
     truncated below their least value (`_above_model`); any other keeps its latent fit. ITS SPREAD BORNE OUT
     (`_spread_borne_out`): a score or a grade of a few steps from its mean spreads less than a count of events and
     keeps its latent fit too; so drawn, the methods table's risk score of nought to ten lost its area under the curve,
-    0.631 to 0.641 against a real 0.649."""
-    counted = _counted(column)
+    0.631 to 0.641 against a real 0.649. `positions`, where given, are the column's places already read."""
+    places = positions if positions is not None else _numbers_of(column.positions)
+    counted = _counted(column, places)
     if counted is None:
         return None
     rows = [row for row in fitted if counted[row] is not None]
@@ -1292,10 +1379,10 @@ def _count_model(column: Encoded, model: "dict[str, object]", frames: "dict[str,
             return None
     tally: "dict[float, int]" = {}
     for row in present:
-        value = column.positions[row]
+        value = places[row]
         tally[value] = (tally[value] if value in tally else 0) + 1
     commonest = 0
-    least = column.positions[present[0]]
+    least = places[present[0]]
     for value in tally:
         commonest = max(commonest, tally[value])
         least = min(least, value)
@@ -1739,9 +1826,10 @@ def _above_spread_borne_out(eta: "list[float]", outcome: "list[float]", least: f
     return math.fsum(over) >= -3.0 * math.sqrt(max(1.0, math.fsum(noise)))
 
 
-def hazard_scores(states: "list[int]", positions: "list[float]") -> "list[float]":
+def hazard_scores(states: "bytes | list[int]", positions: "list[float] | HeldNumbers") -> "list[float]":
     """Each present row's score on its column's cumulative hazard scale, log(-log(1 - share)) at its mid-rank share
-    among the present rows (ties one score); 0.0 on every other row."""
+    among the present rows (ties one score); 0.0 on every other row. (Places held compactly are read back first.)"""
+    positions = _numbers_of(positions)
     present = sorted((positions[row], row) for row in range(len(states)) if states[row] == PRESENT)
     out = [0.0 for _row in range(len(states))]
     count = len(present)
@@ -1761,9 +1849,11 @@ def hazard_scores(states: "list[int]", positions: "list[float]") -> "list[float]
 # -- normal scores and terms -------------------------------------------------------------------------
 
 
-def normal_scores(states: "list[int]", positions: "list[float]",
+def normal_scores(states: "bytes | list[int]", positions: "list[float] | HeldNumbers",
                   counted: "tuple[int, ...]" = NUMBER_STATES) -> "list[float]":
-    """Each row's normal score among the rows whose state is `counted` (mid-ranks for ties); 0.0 on every other row."""
+    """Each row's normal score among the rows whose state is `counted` (mid-ranks for ties); 0.0 on every other row.
+    (Places held compactly, lane WIDE-3, are read back first: the same values.)"""
+    positions = _numbers_of(positions)
     present = sorted((positions[row], row) for row in range(len(states)) if states[row] in counted)
     out = [0.0 for _row in range(len(states))]
     count = len(present)
@@ -1816,17 +1906,41 @@ class Frame:
     """The values a term reads: for a number its scores and states, for a label its codes.
 
     A frame of the draw that a later column reads is held compactly
-    (`held_frame`): its lists are then empty and `held` holds them.
+    (`held_frame`): its lists are then empty and `held` holds them. A
+    frame of the fit is held compactly too (lane WIDE-3): its scores as
+    `HeldNumbers` (read through `_numbers_of`), its states and codes a
+    byte a row, and `distinct` its count of different scores as
+    `len(set(scores))` counts them (-1 where it was not counted).
     """
 
     kind: str
-    scores: "list[float]"
-    states: "list[int]"
-    codes: "list[int]"
+    scores: "list[float] | HeldNumbers"
+    states: "bytes | list[int]"
+    codes: "bytes | list[int]"
     held: "HeldFrame | None" = None
     # The frame's rows grouped by value for the screen (lane WIDE, `_grouped_values`), made the first time a
     # response screens it and read by every later one; None until then.
     grouped: "Grouped | None" = None
+    distinct: int = -1
+
+
+def fit_frame(kind: str, scores: "list[float]", states: "bytes | list[int]", codes: "bytes | list[int]") -> Frame:
+    """A frame of the fit, held compactly (lane WIDE-3): its scores as `HeldNumbers`, their count of different values
+    counted once (`Frame.distinct`), its states and codes a byte a row; every value the one handed in."""
+    return Frame(kind, held_numbers(scores) if scores else scores, _codes_held(states), _codes_held(codes),
+                 distinct=len(set(scores)))
+
+
+def _codes_held(codes: "bytes | list[int]") -> "bytes | list[int]":
+    """Codes a byte a row (`_small_codes`), kept as they are where they are bytes already."""
+    return codes if isinstance(codes, bytes) else _small_codes(codes)
+
+
+def _distinct_scores(frame: Frame) -> int:
+    """A frame's count of different scores, `len(set(scores))`: counted once where the fit held it (`fit_frame`)."""
+    if frame.distinct >= 0:
+        return frame.distinct
+    return len(set(_numbers_of(frame.scores)))
 
 
 def held_frame(frame: Frame, rows: int) -> Frame:
@@ -1836,7 +1950,7 @@ def held_frame(frame: Frame, rows: int) -> Frame:
     table: "list[float]" = []
     index: "dict[object, int]" = {}
     places: "list[int]" = []
-    for score in frame.scores:
+    for score in _numbers_of(frame.scores):
         # A zero is keyed by its spelling, so -0.0 is held apart from 0.0 (equal as numbers, not as signs).
         key: object = score if score != 0.0 else f"{score}"
         if key not in index:
@@ -1862,7 +1976,7 @@ def frame_rows(frame: Frame, start: int, stop: int) -> Frame:
     """Rows `start` to `stop` of a frame, as the lists a term reads (a held frame's values given back)."""
     held = frame.held
     if held is None:
-        return Frame(frame.kind, frame.scores[start:stop], frame.states[start:stop], frame.codes[start:stop])
+        return Frame(frame.kind, _numbers_of(frame.scores)[start:stop], frame.states[start:stop], frame.codes[start:stop])
     scores: "list[float]" = []
     states: "list[int]" = []
     codes: "list[int]" = []
@@ -1893,13 +2007,16 @@ def term_values(term: object, frames: "dict[str, Frame]", rows: int) -> "list[fl
         raise RelationsError("The inside record's relations zone names a parent it does not model.")
     frame = frames[name]
     if head == "z":
-        return [each for each in frame.scores]
+        scores = frame.scores
+        return [each for each in scores] if isinstance(scores, list) else _numbers_of(scores)
     if head == "s":
         which = _int(parts[2])
-        return [spline(score, which) if state in NUMBER_STATES else 0.0 for score, state in zip(frame.scores, frame.states)]
+        return [spline(score, which) if state in NUMBER_STATES else 0.0
+                for score, state in zip(_numbers_of(frame.scores), frame.states)]
     if head == "band":
         cut = _band_cut(_int(parts[2]))
-        return [1.0 if state in NUMBER_STATES and score >= cut else 0.0 for score, state in zip(frame.scores, frame.states)]
+        return [1.0 if state in NUMBER_STATES and score >= cut else 0.0
+                for score, state in zip(_numbers_of(frame.scores), frame.states)]
     if head == "state":
         wanted = _int(parts[2])
         return [1.0 if state == wanted else 0.0 for state in frame.states]
@@ -2426,7 +2543,7 @@ def main_block(name: str, frame: Frame) -> "Block | None":
 
 
 def _curve_block(name: str, frame: Frame) -> "Block | None":
-    if frame.kind != NUMBER or len(set(frame.scores)) < 10:
+    if frame.kind != NUMBER or _distinct_scores(frame) < 10:
         return None
     return Block((["s", name, 0], ["s", name, 1]), name, "curve")
 
@@ -2447,7 +2564,7 @@ def _band_cut(which: int) -> float:
 
 
 def _band_block(name: str, frame: Frame) -> "Block | None":
-    if frame.kind != NUMBER or len(set(frame.scores)) < 2 * BANDS:
+    if frame.kind != NUMBER or _distinct_scores(frame) < 2 * BANDS:
         return None
     return Block(tuple(["band", name, which] for which in range(1, BANDS)), name, "steps")
 
@@ -2516,7 +2633,7 @@ class Target:
     kind: str
     response: "list[float]"
     rows: "list[int]"
-    codes: "list[int]"
+    codes: "bytes | list[int]"
     levels: int
     # Each level's fit rows, made once (lane WIDE, `_label_rows`).
     levels_rows: "dict[int, list[int]]" = dataclasses.field(default_factory=dict)
@@ -2570,7 +2687,7 @@ def _design(target: Target, blocks: "list[Block]", frames: "dict[str, Frame]", r
     return out
 
 
-def _indicators_of(block: Block, frames: "dict[str, Frame]", rows: int) -> "tuple[list[int], list[int]] | None":
+def _indicators_of(block: Block, frames: "dict[str, Frame]", rows: int) -> "tuple[bytes | list[int], list[int]] | None":
     """Where every term of `block` is a level of one label parent, each level once: the parent's codes and each term's level."""
     parent = ""
     wanted: "list[int]" = []
@@ -2591,7 +2708,7 @@ def _indicators_of(block: Block, frames: "dict[str, Frame]", rows: int) -> "tupl
     return codes, wanted
 
 
-def indicator_statistic(fit: Fit, codes: "list[int]", wanted: "list[int]", used: "list[int]") -> float:
+def indicator_statistic(fit: Fit, codes: "bytes | list[int]", wanted: "list[int]", used: "list[int]") -> float:
     """`score_statistic` of the fit of the intercept alone and a block of level indicators, read from sums a level.
 
     THE SAME NUMBER, MADE IN ONE PASS (lane W5-302). The block's terms
@@ -2743,8 +2860,9 @@ def _grouped_values(block: Block, frame: Frame) -> "Grouped | None":
         listed: "list[int]" = []
         scores: "list[float]" = []
         states: "list[int]" = []
-        most = min(GROUPED_MOST, int(GROUPED_SHARE * len(frame.scores)))
-        for score, state in zip(frame.scores, frame.states):
+        frame_scores = _numbers_of(frame.scores)
+        most = min(GROUPED_MOST, int(GROUPED_SHARE * len(frame_scores)))
+        for score, state in zip(frame_scores, frame.states):
             # ...a nought keyed by its spelling, so a minus nought is a value of its own (as `held_frame` keys it).
             key: object = (score if score != 0.0 else f"{score}", state)
             if key not in code_of:
@@ -2948,7 +3066,7 @@ def _residual_score(target: Target, fits: "list[Fit | None]", block: Block, fram
     return total
 
 
-def _indicator_residual_score(target: Target, fits: "list[Fit | None]", codes: "list[int]",
+def _indicator_residual_score(target: Target, fits: "list[Fit | None]", codes: "bytes | list[int]",
                               wanted: "list[int]") -> float:
     """`_residual_score` of a block of one label parent's levels `wanted` (its codes `codes`), the same bits, in one
     pass over a fit's rows for all its levels (lane WIDE).
@@ -3329,28 +3447,34 @@ def _grown_statistic(grown: Grown, fit: Fit, target: Target, key: int, block: Bl
 
 
 def _refine_number(target: Target, chosen: "list[Block]", frames: "dict[str, Frame]",
-                   rows: int) -> "tuple[list[Block], list[Fit | None]]":
-    """`_refine` of a number target, the same blocks and fit bit for bit, its sums grown step by step (`Grown`)."""
+                   rows: int, given: "tuple[Block, ...]" = ()) -> "tuple[list[Block], list[Fit | None]]":
+    """`_refine` of a number target, the same blocks and fit bit for bit, its sums grown step by step (`Grown`).
+
+    ``given`` (lane STATS-G): extra blocks the model takes before its own extras are weighed (an event's time's kinds
+    of rows take the products its label's model holds, `STRATA_LABEL_PRODUCTS`); none, the same bits as before."""
     chosen = [block for block in chosen]
+    mains = [block for block in chosen]
+    for block in given:
+        chosen += [block]
     grown = Grown([], [])
     for column in _design(target, chosen, frames, rows)[0]:
         grown.design += [column]
         grown.facts += [_facts_of(column)]
     fit = _grown_least_squares(grown, target.response)
     extras: "list[Block]" = []
-    for block in chosen:
+    for block in mains:
         curve = _curve_block(block.parent, frames[block.parent])
         if curve is not None:
             extras += [curve]
-    for a in range(len(chosen)):
-        for b in range(a + 1, len(chosen)):
-            first, second = chosen[a], chosen[b]
+    for a in range(len(mains)):
+        for b in range(a + 1, len(mains)):
+            first, second = mains[a], mains[b]
             if frames[first.parent].kind == NUMBER and frames[second.parent].kind == LABEL:
                 first, second = second, first
             joined = _interactions(first, second, frames)
-            if joined is not None:
+            if joined is not None and joined.parent not in [block.parent for block in given]:
                 extras += [joined]
-    extras += _absent_blocks(chosen, frames)
+    extras += _absent_blocks(mains, frames)
     # Each extra's place among them as first made: the key of its sums while the steps go on.
     numbers = [place for place in range(len(extras))]
     for _step in range(EXTRA_CAP):
@@ -3379,7 +3503,7 @@ def _refine_number(target: Target, chosen: "list[Block]", frames: "dict[str, Fra
 
 def _refine(target: Target, chosen: "list[Block]", frames: "dict[str, Frame]", rows: int,
             design: "list[list[list[float]]] | None",
-            fits: "list[Fit | None] | None") -> "tuple[list[Block], list[Fit | None]]":
+            fits: "list[Fit | None] | None", given: "tuple[Block, ...]" = ()) -> "tuple[list[Block], list[Fit | None]]":
     """`select`'s last step: the fits on the parents ``chosen``, then the curves and interactions given them.
 
     ``design`` and ``fits`` are those of ``chosen`` where `_conditional`
@@ -3388,7 +3512,7 @@ def _refine(target: Target, chosen: "list[Block]", frames: "dict[str, Frame]", r
     frames; raises what `_fits` raises.
     """
     if target.kind == NUMBER:
-        return _refine_number(target, chosen, frames, rows)
+        return _refine_number(target, chosen, frames, rows, given)
     chosen = [block for block in chosen]
     if design is None or fits is None:
         design = _design(target, chosen, frames, rows)
@@ -3537,7 +3661,8 @@ def person_split(residuals: "list[float]", owners: "list[int]") -> "tuple[float,
 
 def fit_number(target: Target, candidates: "list[Block]", frames: "dict[str, Frame]", rows: int,
                owners: "list[int] | None" = None, kept: "KeptFits | None" = None, target_key: str = "",
-               keys: "dict[str, str] | None" = None, forced: "tuple[Block, ...]" = ()) -> "dict[str, object]":
+               keys: "dict[str, str] | None" = None, forced: "tuple[Block, ...]" = (),
+               taken: "tuple[Block, ...]" = ()) -> "dict[str, object]":
     """A number response's model: its terms, coefficients, residual spread and residual shape.
 
     With `owners` (each fit row's person, where a person column repeats),
@@ -3547,7 +3672,8 @@ def fit_number(target: Target, candidates: "list[Block]", frames: "dict[str, Fra
     target and whether `owners` is read, so a model made with them is never
     taken for one made without. ``forced`` (lane STATS-F): main blocks
     the model takes beside those its own screen chooses (`_with_forced`;
-    an event's time's kinds of rows take its pooled fit's parents).
+    an event's time's kinds of rows take its pooled fit's parents). ``taken`` (lane STATS-G): extra blocks it takes
+    before weighing its own extras (`_refine_number`), each of whose parents the model holds.
     """
     if kept is None or keys is None:
         if not forced:
@@ -3556,21 +3682,81 @@ def fit_number(target: Target, candidates: "list[Block]", frames: "dict[str, Fra
             picked, design, screen_fits = _screen(target, candidates, frames, rows, None, "", {})
             picked, design, screen_fits = _conditional(target, candidates, picked, frames, rows, design, screen_fits,
                                                        None, "", {})
-            chosen, fits = _refine(target, _with_forced(picked, forced), frames, rows, None, None)
+            picked = _with_forced(picked, forced)
+            chosen, fits = _refine(target, picked, frames, rows, None, None, _held_products(taken, picked))
         return _number_model(target, chosen, _tied_refit(target, chosen, fits, frames, rows, owners), owners)
     picked, design, screen_fits = _screen(target, candidates, frames, rows, kept, target_key, keys)
     picked, design, screen_fits = _conditional(target, candidates, picked, frames, rows, design, screen_fits, kept,
                                                target_key, keys)
     if forced:
         picked, design, screen_fits = _with_forced(picked, forced), None, None
-    key = _model_key(target_key, [keys[block.parent] for block in picked])
+    products = _held_products(taken, picked)
+    product_keys: "list[str]" = []
+    for block in products:
+        joined = ""
+        for name in _block_names(block):
+            joined = keys[name] if not joined else joined + "*" + keys[name]
+        product_keys += [joined]
+    key = _model_key(target_key, [keys[block.parent] for block in picked] + product_keys)
     held = _kept_model(kept, key)
     if held is not None:
         return held
-    chosen, fits = _refine(target, picked, frames, rows, design, screen_fits)
+    chosen, fits = _refine(target, picked, frames, rows, design, screen_fits, products)
     model = _number_model(target, chosen, _tied_refit(target, chosen, fits, frames, rows, owners), owners)
     _keep_model(kept, key, model)
     return model
+
+
+def _held_products(taken: "tuple[Block, ...]", picked: "list[Block]") -> "tuple[Block, ...]":
+    """The product blocks of ``taken`` every one of whose parents is among the blocks ``picked`` (lane STATS-G)."""
+    parents = [block.parent for block in picked]
+    out: "list[Block]" = []
+    for block in taken:
+        names = _block_names(block)
+        if names and all([name in parents for name in names]):
+            out += [block]
+    return tuple(out)
+
+
+def _label_products(model: "dict[str, object]", label: str, main_of: "dict[str, Block | None]",
+                    frames: "dict[str, Frame]") -> "tuple[Block, ...]":
+    """The interaction blocks (`_interactions`) of each pair of columns a product term of an event's label's model reads
+    (lane STATS-G): the treatment's effect that changes with age in the label's chance changes the event's timing too."""
+    pairs: "list[list[str]]" = []
+    for term in _list(model["terms"]) if "terms" in model else []:
+        parts = _list(term)
+        if not parts or _text(parts[0]) != "prod":
+            continue
+        # ...a product of two main terms alone (a label's level or a number's score, as `_interactions` makes them):
+        # an empty state's slope (`ABSENT_SLOPES`, `prod(state(x, empty), z(y))`) acts where x is missing, and the
+        # block rebuilt from the two columns would act where it is written (release 39's outside review, item 11).
+        if [operand for operand in parts[1:] if _text(_list(operand)[0]) not in ("z", "level")]:
+            continue
+        names = _names_in(term)
+        if len(names) == 2 and label not in names and names not in pairs:
+            pairs += [names]
+    out: "list[Block]" = []
+    for names in pairs:
+        first = main_of[names[0]] if names[0] in main_of else None
+        second = main_of[names[1]] if names[1] in main_of else None
+        if first is None or second is None:
+            continue
+        if frames[first.parent].kind == NUMBER and frames[second.parent].kind == LABEL:
+            first, second = second, first
+        joined = _interactions(first, second, frames)
+        if joined is not None:
+            out += [joined]
+    return tuple(out)
+
+
+def _block_names(block: Block) -> "list[str]":
+    """The columns a block's terms read, in the order its terms first read them."""
+    out: "list[str]" = []
+    for term in block.terms:
+        for name in _names_in(term):
+            if name not in out:
+                out += [name]
+    return out
 
 
 def _with_forced(picked: "list[Block]", forced: "tuple[Block, ...]") -> "list[Block]":
@@ -3784,8 +3970,8 @@ def _number_model(target: Target, chosen: "list[Block]", fits: "list[Fit | None]
 # four levels beside its time fitted as its event label (`EVENT_STATUSES`). Version 12 (lane STATS-F): an event's
 # time's kinds of rows take the parents of its fit on every row (`STRATA_POOLED_PARENTS`). Version 13 (lane STATS-F):
 # a status read by its words (`_STATUS_WORDS`). Version 14 (lane STATS-F): an event's time's kinds of rows take the
-# parents of the event's label's own model too.
-FITS_VERSION = 14
+# parents of the event's label's own model too. Version 15 (lane STATS-G): and the products that model holds.
+FITS_VERSION = 15
 
 
 @dataclasses.dataclass
@@ -3885,7 +4071,7 @@ def _column_key(base: str, column: Encoded) -> str:
             top = code
     codes = (b"b" + bytes(column.codes)) if top < 256 else (b"r" + bytes(repr(column.codes), "ascii"))
     return _key_of_bytes([bytes(base, "ascii"), bytes(repr(listed), "utf-8", "surrogatepass"), bytes(column.states),
-                          bytes(repr(column.positions), "ascii"), codes])
+                          bytes(repr(_numbers_of(column.positions)), "ascii"), codes])
 
 
 def fit_zone(encoded: "list[Encoded]", sample: int, rows: int, owners: "list[int] | None" = None,
@@ -3944,7 +4130,8 @@ def fit_zone(encoded: "list[Encoded]", sample: int, rows: int, owners: "list[int
         own = _column_key(base, column) if kept is not None else ""
         keys[name] = own
         if level == SEQUENCE:
-            frames[name] = Frame(NUMBER, normal_scores(column.states, column.positions), column.states, [])
+            frames[name] = fit_frame(NUMBER, normal_scores(column.states, _numbers_of(column.positions)), column.states,
+                                     [])
             main_of[name] = _main_block(name, frames[name])
             column.positions = []
             columns += [entry]
@@ -3963,6 +4150,8 @@ def fit_zone(encoded: "list[Encoded]", sample: int, rows: int, owners: "list[int
         kept_keys = keys if kept is not None else None
         if _text(entry["kind"]) == NUMBER:
             states = column.states
+            # ...its places read back while it is fitted (lane WIDE-3: held compactly until its turn).
+            positions = _numbers_of(column.positions)
             presence = Target(LABEL, [], fitted, states, STATES)
             entry["presence"] = (fit_label(presence, candidates, frames, sample, kept,
                                            _key_of(["presence", held_word, own]), kept_keys)
@@ -3971,8 +4160,8 @@ def fit_zone(encoded: "list[Encoded]", sample: int, rows: int, owners: "list[int
             for row in fitted:
                 keep[row] = True
             masked = [states[row] if keep[row] else EMPTY for row in range(sample)]
-            middle = (hazard_scores(masked, column.positions) if name in timed_events
-                      else normal_scores(masked, column.positions, (PRESENT,)))
+            middle = (hazard_scores(masked, positions) if name in timed_events
+                      else normal_scores(masked, positions, (PRESENT,)))
             present = [row for row in fitted if states[row] == PRESENT]
             strata = _strata(name, event_of, frames, encoded, present, held_once or owners is not None)
             if strata is None:
@@ -3985,7 +4174,7 @@ def fit_zone(encoded: "list[Encoded]", sample: int, rows: int, owners: "list[int
                                             _key_of(["value", held_word] + scale + [own]), kept_keys)
                 # ...a count of few values drawn by its own log-linear model (`COUNT_DRAWS`).
                 if COUNT_DRAWS and not held_once and owners is None and name not in timed_events:
-                    counted = _count_model(column, _dict(entry["value"]), frames, fitted, present, sample)
+                    counted = _count_model(column, _dict(entry["value"]), frames, fitted, present, sample, positions)
                     if counted is not None:
                         _dict(entry["value"])["count"] = counted
             else:
@@ -3993,6 +4182,7 @@ def fit_zone(encoded: "list[Encoded]", sample: int, rows: int, owners: "list[int
                 offered = [block for block in candidates if block.parent != label_name]
                 # ...each kind of rows taking the parents a fit on every row chooses (`STRATA_POOLED_PARENTS`).
                 forced: "tuple[Block, ...]" = ()
+                products: "tuple[Block, ...]" = ()
                 if STRATA_POOLED_PARENTS:
                     pooled = fit_number(Target(NUMBER, [middle[row] for row in present], present, [], 0), candidates,
                                         frames, sample, None, kept,
@@ -4014,35 +4204,39 @@ def fit_zone(encoded: "list[Encoded]", sample: int, rows: int, owners: "list[int
                             if forced_block is not None:
                                 forced_blocks += [forced_block]
                     forced = tuple(forced_blocks)
+                    # ...and the products the event's label's own model holds (`STRATA_LABEL_PRODUCTS`, lane STATS-G).
+                    if STRATA_LABEL_PRODUCTS:
+                        products = _label_products(label_model, label_name, main_of, frames)
                 entry["value"] = fit_number(Target(NUMBER, [middle[row] for row in others], others, [], 0), offered,
                                             frames, sample, None, kept,
                                             _key_of(["value", held_word, "hazard", own, "others of", label_name]), kept_keys,
-                                            forced)
+                                            forced, products)
                 if len(kinds) == 1:
                     code, events = kinds[0]
                     entry["value_event"] = {"column": label_name, "code": code,
                                             "model": fit_number(Target(NUMBER, [middle[row] for row in events], events,
                                                                        [], 0), offered, frames, sample, None, kept,
                                                                 _key_of(["value", held_word, "hazard", own, "event of",
-                                                                         label_name]), kept_keys, forced)}
+                                                                         label_name]), kept_keys, forced, products)}
                 else:
                     # ...a status's every event level its own model (`EVENT_STATUSES`).
                     entry["value_events"] = {"column": label_name, "models": [
                         {"code": code, "model": fit_number(Target(NUMBER, [middle[row] for row in events], events, [], 0),
                                                            offered, frames, sample, None, kept,
                                                            _key_of(["value", held_word, "hazard", own, "event of",
-                                                                    label_name, f"{code}"]), kept_keys, forced)}
+                                                                    label_name, f"{code}"]), kept_keys, forced, products)}
                         for code, events in kinds]}
-            frames[name] = Frame(NUMBER, normal_scores(states, column.positions), states, [])
+            frames[name] = fit_frame(NUMBER, normal_scores(states, positions), states, [])
             # ...and the column's numbers let go once its frame holds their scores (lane W5-302): nothing reads them
             # again, and a wide table held them all through its whole fit (8 bytes a row and a float each).
             column.positions = []
+            del positions
         else:
             levels = len(_list(entry["levels"])) + (1 if _int(entry["rest"]) > 0 else 0)
             target = Target(LABEL, [], fitted, column.codes, levels)
             entry["value"] = fit_label(target, candidates, frames, sample, kept, _key_of(["label", held_word, own]),
                                        kept_keys)
-            frames[name] = Frame(LABEL, [], [], column.codes)
+            frames[name] = fit_frame(LABEL, [], [], column.codes)
         main_of[name] = _main_block(name, frames[name])
         if held_once:
             once = once | set([name])

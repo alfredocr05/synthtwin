@@ -28,8 +28,9 @@ WHAT IT HOLDS, each red on its mutant (lane STATS-D's report):
 * On a timeline of minutes (medication orders inside five days) the persons span within 5 per cent of the real ones
   at the median (mutant: a span read in whole days there).
 * A stretched person keeps the weekday of every date its draws gave it on a timeline of days (the cases table, whose
-  starts fall on a weekend 3 per cent of the time) and the time of day of every moment on a timeline of minutes (the
-  orders): every row's weekday, and every row's time of day, is the one the same draws give with no span matched
+  starts fall on a weekend 3 per cent of the time) and the minute and second of the hour of every moment on a timeline
+  of minutes (the orders; lane STATS-G: the hour moves with the span there, `test_inside_spans_by_start.py`): every
+  row's weekday, and every row's minute of the hour, is the one the same draws give with no span matched
   (mutant: the stretched gaps kept as they fall; the stretch alone moved the cases' starts onto weekends, 4.4 per cent
   of the later ones, and put the orders' share at night out on 8 of 9 twins).
 
@@ -79,12 +80,13 @@ def test_no_person_of_the_twin_is_followed_longer_than_the_real_ones() -> None:
 
 
 def _person_moments(people: "list[str]", cells: "list[str]", reading: "inside_dates.Reading") -> "dict[str, list[int]]":
-    """Each person's moments in seconds, in order."""
+    """Each person's moments in seconds, in order (`moment_of` reads the time of day in seconds; lane STATS-G: this read
+    it in ticks, so on a timeline of minutes every moment stood at its midnight and the span was read in whole days)."""
     by: "dict[str, list[int]]" = {}
     for person, cell in zip(people, cells):
         moment = inside_dates.moment_of(cell, reading)
         if moment is not None:
-            by.setdefault(person, []).append(moment[0] * 86400 + max(0, moment[1]) // inside_dates.TICKS)
+            by.setdefault(person, []).append(moment[0] * 86400 + max(0, moment[1]))
     return {person: sorted(seconds) for person, seconds in by.items()}
 
 
@@ -150,10 +152,13 @@ def test_a_stretched_person_keeps_its_weekdays_and_times_of_day() -> None:
         day_one, day_other = inside_dates.moment_of(one, reading), inside_dates.moment_of(other, reading)
         assert day_one is not None and day_other is not None
         assert (day_one[0] - day_other[0]) % 7 == 0, (one, other)
+    # On a timeline of minutes (lane STATS-G) a person's moments are scaled onto their span and each kept on the minute
+    # and second of the hour its draw gave it (`test_inside_spans_by_start.py`): the hour moves with the span.
     matched, plain, reading = _drawn_twice("T5", "ordered_at")
     moved = [(a, b) for a, b in zip(matched, plain) if a != b]
     assert len(moved) > 100, len(moved)
+    hour = 3600  # `moment_of` reads the time of day in seconds
     for one, other in moved:
         at_one, at_other = inside_dates.moment_of(one, reading), inside_dates.moment_of(other, reading)
         assert at_one is not None and at_other is not None
-        assert at_one[1] == at_other[1], (one, other)
+        assert at_one[1] % hour == at_other[1] % hour, (one, other)

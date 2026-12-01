@@ -23,7 +23,8 @@ WHAT IT NARROWS.
   The relations zone may then model any of them as a level and draws
   the rest from their real counts (`inside_relations.encode_label`).
   A column whose name says it holds an identifier element carries
-  nothing new.
+  nothing new, but a column named as a key alone carries the spellings
+  the floor of people share (lane CAT-D).
 * `narrowed_spec`: a column the description holds as record numbers
   although the person answered it a measurement (`forced_measurements`
   of the description's settings), whose name names no identifier and
@@ -84,26 +85,61 @@ def held_spelling(text: object) -> bool:
     return taxonomy.ages_named_in_cells([bare], False, frozenset())
 
 
-def carried_spec(spec: inside_relations.ColumnSpec, block: object,
-                 cells: "list[str]") -> inside_relations.ColumnSpec:
-    """A modelled label column's spec carrying every real spelling the readers let through; any other spec as it is."""
+def carried_spec(spec: inside_relations.ColumnSpec, block: object, cells: "list[str]",
+                 persons: "list[int] | None", floor: int) -> inside_relations.ColumnSpec:
+    """A modelled label column's spec carrying every real spelling the readers let through; any other spec as it is.
+
+    A COLUMN NAMED AS A KEY ALONE (lane CAT-D: an item's key `V01` to
+    `V40`, its block emptied by the patient layer) carries only the
+    spellings at least ``floor`` different people hold (``persons``, each
+    row's person; each row its own where it is None): a key that many
+    people share is no person's, and its rows past the relations zone's
+    level cap had been written blank. A name that also says a person, a
+    person's names, an address, a place, a coordinate or a device's
+    numbers, and any key-named column where the floor is nought, carries
+    nothing new. The floor is passed by every caller (no floor parameter defaults to a
+    number of its own: tests/test_stage3_default_floor.py).
+    """
     if spec.kind != inside_relations.LABEL or not isinstance(block, dict):
         return spec
     if "top_coded" in block and block["top_coded"]:
         return spec
+    shared_only = False
     if twin_checks.named_as_an_identifier(spec.name):
-        return spec
+        if floor <= 0 or not _named_as_a_key_alone(spec.name):
+            return spec
+        shared_only = True
     counts: "dict[str, int]" = {}
-    for cell in cells:
-        if _bare(cell):
-            counts[cell] = (counts[cell] if cell in counts else 0) + 1
+    people: "dict[str, list[int]]" = {}
+    for row in range(len(cells)):
+        cell = cells[row]
+        if not _bare(cell):
+            continue
+        counts[cell] = (counts[cell] if cell in counts else 0) + 1
+        if shared_only:
+            person = persons[row] if persons is not None and row < len(persons) else row
+            known = people[cell] if cell in people else []
+            if len(known) < floor and person not in known:
+                people[cell] = known + [person]
     ranked = sorted((-counts[cell], cell) for cell in counts)
     published = set(spec.spellings)
     added: "list[str]" = []
     for _negative, cell in ranked[:LEVEL_CAP]:
-        if cell not in published and not held_spelling(cell):
+        if cell not in published and not held_spelling(cell) and (not shared_only or len(people[cell]) >= floor):
             added += [cell]
     return dataclasses.replace(spec, spellings=spec.spellings + tuple(added), carried=True)
+
+
+def _named_as_a_key_alone(name: str) -> bool:
+    """Whether a column's name says a key and no other identifier element: not a person, a person's names, an address
+    part, a place, a coordinate or a device's numbers (`twin_checks.named_as_an_identifier`'s other readers)."""
+    from synthtwin import asking
+
+    return asking.named_as_a_key(name) and not (
+        asking.names_a_person(name) or taxonomy.named_as_persons_names(name)
+        or taxonomy.named_as_an_address_part(name) or taxonomy.named_as_a_place(name)
+        or taxonomy.named_as_a_coordinate(name) or taxonomy.named_as_device_numbers(name)
+    )
 
 
 def _named_list(settings: object, key: str) -> "list[str]":

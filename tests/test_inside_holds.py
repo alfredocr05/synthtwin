@@ -28,6 +28,7 @@ from __future__ import annotations
 import random
 
 import numpy.random
+import pytest
 
 from synthtwin import inside_holds, inside_relations
 
@@ -117,7 +118,7 @@ def test_an_ordinary_label_carries_its_rare_spellings_at_their_real_counts_and_n
     rows = 4000
     cells, common, held = _labels(rows, 1)
     spec = inside_relations.ColumnSpec("result_code", 0, inside_relations.LABEL, 0, tuple(common), "")
-    carried = inside_holds.carried_spec(spec, {"name": "result_code", "role": "categorical"}, cells)
+    carried = inside_holds.carried_spec(spec, {"name": "result_code", "role": "categorical"}, cells, None, 0)
     assert carried.carried
     assert {f"R{k:02d}" for k in range(40)} <= set(carried.spellings)
     assert not set(held) & set(carried.spellings)
@@ -172,6 +173,43 @@ def test_a_column_answered_a_measurement_that_holds_five_figures_or_dates_stays_
 def test_an_age_label_and_a_column_named_as_an_identifier_element_carry_nothing_new() -> None:
     cells, common, _held_cells = _labels(1000, 2)
     spec = inside_relations.ColumnSpec("age_band", 0, inside_relations.LABEL, 0, tuple(common), "")
-    assert inside_holds.carried_spec(spec, {"role": "categorical", "top_coded": 90}, cells) == spec
+    assert inside_holds.carried_spec(spec, {"role": "categorical", "top_coded": 90}, cells, None, 0) == spec
     named = inside_relations.ColumnSpec("town_name", 0, inside_relations.LABEL, 0, tuple(common), "")
-    assert inside_holds.carried_spec(named, {"role": "categorical"}, cells) == named
+    assert inside_holds.carried_spec(named, {"role": "categorical"}, cells, None, 0) == named
+
+
+# -- a column named as a key alone carries the spellings the floor of people share (lane CAT-D) -------------
+
+
+def _item_keys(rows: int = 4000) -> "tuple[list[str], list[int]]":
+    """Forty item keys over many people, and `V99` written on 30 rows of ONE person; each row's person beside."""
+    r = random.Random("cat-d-item-keys")
+    cells = [f"V{1 + r.randrange(40):02d}" for _row in range(rows - 30)] + ["V99"] * 30
+    persons = [row % 900 for row in range(rows - 30)] + [7] * 30
+    return cells, persons
+
+
+def test_a_key_column_carries_the_keys_the_floor_of_people_share_and_never_one_person_s() -> None:
+    cells, persons = _item_keys()
+    spec = inside_relations.ColumnSpec("item_key", 0, inside_relations.LABEL, 0, (), "")
+    carried = inside_holds.carried_spec(spec, {"name": "item_key", "role": "categorical"}, cells, persons, 11)
+    assert carried.carried and {f"V{k:02d}" for k in range(1, 41)} <= set(carried.spellings)
+    assert "V99" not in carried.spellings
+    # ...nothing new without a floor, and nothing for a name that says a place, whatever its people.
+    assert inside_holds.carried_spec(spec, {"name": "item_key", "role": "categorical"}, cells, None, 0) == spec
+    town = inside_relations.ColumnSpec("town_key", 0, inside_relations.LABEL, 0, (), "")
+    assert inside_holds.carried_spec(town, {"role": "categorical"}, cells, persons, 11) == town
+
+
+def test_mutant_key_spellings_counted_by_rows_carry_one_person_s_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    real = inside_holds.carried_spec
+    monkeypatch.setattr(inside_holds, "carried_spec",
+                        lambda spec, block, cells, persons=None, floor=0: real(spec, block, cells, None, floor))
+    with pytest.raises(AssertionError):
+        test_a_key_column_carries_the_keys_the_floor_of_people_share_and_never_one_person_s()
+
+
+def test_mutant_every_key_named_column_carried_carries_a_place(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(inside_holds, "_named_as_a_key_alone", lambda name: True)
+    with pytest.raises(AssertionError):
+        test_a_key_column_carries_the_keys_the_floor_of_people_share_and_never_one_person_s()

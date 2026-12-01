@@ -97,7 +97,10 @@ MODE_DETAIL = "detail"
 # A keyed value column whose key blocks the description holds as record numbers (lane CAT-C): an identifier entry a
 # held level, its rows written in that level's real layout (`write_keyed`).
 MODE_KEYED = "keyed"
-MODES = (MODE_FREE, MODE_TAIL, MODE_IDENTIFIER, MODE_HELD, MODE_CENSUS, MODE_DETAIL, MODE_KEYED)
+# A column of numbers too large or too small for a double, written in one scientific form (lane CAT-D): the form and
+# how the sizes spread, the twin's values drawn in it (`_magnitude_written`).
+MODE_MAGNITUDE = "magnitude"
+MODES = (MODE_FREE, MODE_TAIL, MODE_IDENTIFIER, MODE_HELD, MODE_CENSUS, MODE_DETAIL, MODE_KEYED, MODE_MAGNITUDE)
 # A measurement column's spellings are dealt from the real census where it holds at most this many (`MODE_CENSUS`).
 CENSUS_SPELLINGS = 1000
 # The rows a column's templates are learned from: every row up to this many, else rows at an even stride.
@@ -167,6 +170,9 @@ _DATE_FILLERS = ("de", "del", "do", "da", "of", "le", "the")
 # `LAYOUT_SHARE` of the rows read write outside any host or mail domain (`chart` in every chart link) -- and in every
 # case at least the floor of different people write it.
 LAYOUT_SHARE = 0.5
+# A report's headings (`_heading_at`) are its layout only where at least this many different ones meet `LAYOUT_SHARE`
+# (release 39's outside review, item 2).
+HEADINGS_LEAST = 2
 DETAIL_VOCABULARY = frozenset((
     "http", "https", "ftp", "sftp", "mailto", "www",
     "com", "org", "net", "edu", "gov", "mil", "int", "info", "biz", "io", "co", "us", "uk", "ca", "au", "de", "fr", "nl",
@@ -286,6 +292,11 @@ KEY_FILTER_MOST = 1 << 25
 KEY_FILTER_HASHES = 11
 LAYOUT_TRIES = 48
 LAYOUT_ROOM = 2
+# THE PLACEHOLDER MEMBERS OF A COLUMN OF RECORD NUMBERS (lane CAT-D, `_members_of`): a member is written as a minus sign
+# and one to `MEMBER_FIGURES` figures (`-1`, `-2`, `-99`), and a column writing more than `MEMBERS_MOST` different such
+# values keeps none (its keys are then negative numbers, not placeholders).
+MEMBER_FIGURES = 3
+MEMBERS_MOST = 5
 _BYTE_HEX = tuple(_HEX_LOWER[value // 16] + _HEX_LOWER[value % 16] for value in range(256))
 
 
@@ -1084,7 +1095,7 @@ def _free_chain(free: "list[list[tuple[str, str]]]", kept: "set[str]") -> "dict[
 
 def entry_of(cells: "list[str]", mode: str, keep: "list[str]", persons: "list[int] | None", floor: int,
              held: "list[bool] | None" = None, layout: bool = True,
-             held_words: bool = False) -> "dict[str, object] | None":
+             held_words: bool = False, own_person: bool = False, rare: bool = False) -> "dict[str, object] | None":
     """One column's entry of the text zone, read from its real cells; None where no template is worth keeping.
 
     ``mode`` is one of `MODES`; ``keep`` the spellings the description's
@@ -1098,14 +1109,26 @@ def entry_of(cells: "list[str]", mode: str, keep: "list[str]", persons: "list[in
     place, a telephone number, whose layout carries more than a number:
     `cli._layout_allowed`); ``held_words``, for `MODE_DETAIL`, a column of
     words the description holds as record numbers, whose entry keeps the
-    grid of its real cells' lengths (`held_words`). The real cells are
-    read here, inside, and only the zone's model of them is returned.
-    Raises TypeError for a cell that is not text; nothing else.
+    grid of its real cells' lengths (`held_words`). A column of record
+    numbers also keeps its placeholder members (`_members_of`, lane
+    CAT-D) that at least ``floor`` people hold, with their rows, as
+    `entry["members"]`; ``own_person`` says the column itself names the
+    person (each row is then its own: a member there names nobody).
+    ``rare``, for a held key block's level of record numbers (lane CAT-D,
+    `keyed_entry`), also keeps every template fewer than ``floor`` people
+    wear that keeps no letter as written (`_no_letters_kept`: figures,
+    letters drawn anew and marks alone, `<n>/<n>`), so no row of the
+    level is left the description's filler.
+    The real cells are read here, inside, and only the zone's model of
+    them is returned. Raises TypeError for a cell that is not text;
+    nothing else.
     """
     if mode not in MODES:
         return None
     if mode == MODE_CENSUS:
         return _census_entry(cells, keep)
+    if mode == MODE_MAGNITUDE:
+        return _magnitude_entry(cells, keep)
     if mode == MODE_DETAIL:
         found = _detail_entry(cells, keep, persons, floor)
         # ...A COLUMN OF WORDS THE DESCRIPTION HOLDS AS RECORD NUMBERS (lane CAT-C: a report whose signed half names its
@@ -1201,7 +1224,7 @@ def entry_of(cells: "list[str]", mode: str, keep: "list[str]", persons: "list[in
     templates: "dict[str, object]" = {}
     covered = 0
     for key in sorted(worn):
-        if not key or len(holders[key]) < floor:
+        if not key or (len(holders[key]) < floor and not (rare and _no_letters_kept(key))):
             continue
         if mode == MODE_TAIL and _WORD in key:
             continue
@@ -1222,8 +1245,8 @@ def entry_of(cells: "list[str]", mode: str, keep: "list[str]", persons: "list[in
             # ...A COLUMN OF RECORD NUMBERS NO TEMPLATE IS KEPT FOR (no layout eleven people wear) still keeps the
             # filter of its real keys as a guard, and its cells stay the description's twin's (release 38's outside
             # review, item 2: with no entry, the zone's other columns written in their layout drew its real keys).
-            return _guard_entry(cells, values, mode, style, rows, present, read, kept_spellings) \
-                if mode == MODE_IDENTIFIER else None
+            return _members_kept(_guard_entry(cells, values, mode, style, rows, present, read, kept_spellings),
+                                 cells, values, persons, floor, own_person) if mode == MODE_IDENTIFIER else None
         # ...a column of record numbers also keeps the filter of its real keys and its templates' places over every
         # row, so the twin writes its keys in their real layout (lane CAT-C).
         # ...BUT NOT A COLUMN OF WORDS THE DESCRIPTION HOLDS AS RECORD NUMBERS (a report signed by its reader, held by an
@@ -1235,7 +1258,7 @@ def entry_of(cells: "list[str]", mode: str, keep: "list[str]", persons: "list[in
         _identifier_facts(entry, cells, values, style, kept, floor, persons, laid,
                           mode == MODE_IDENTIFIER and not laid)
         entry["longest"] = max(len(cells[row]) for row in values)
-        return entry
+        return _members_kept(entry, cells, values, persons, floor, own_person) if mode == MODE_IDENTIFIER else entry
     free_at = [place for place in range(len(read)) if keys[place] and keys[place] not in templates]
     if free_at and mode != MODE_TAIL:
         entry["free"] = _free_chain([tokens_of[place] for place in free_at], kept)
@@ -1246,6 +1269,18 @@ def entry_of(cells: "list[str]", mode: str, keep: "list[str]", persons: "list[in
         return None
     entry["openings"] = _openings(cells, values) if _openings(cells, read) else {}
     return entry
+
+
+def _no_letters_kept(key: str) -> bool:
+    """Whether a template keeps no letter as written: each run of letters a slot drawn anew, only marks and spaces
+    kept (`<n>/<n>`, `<n>-<a>`), so its layout names nothing a person wrote."""
+    for part in _parts_of(key):
+        if part[:1] != _LIT:
+            continue
+        for character in part[1:]:
+            if _is_letter(character) and not _is_digit(character):
+                return False
+    return True
 
 
 def _guard_entry(cells: "list[str]", values: "list[int]", mode: str, style: str, rows: int, present: int,
@@ -1321,6 +1356,7 @@ def _detail_entry(cells: "list[str]", keep: "list[str]", persons: "list[int] | N
             style = found_style
     people: "dict[str, list[int]]" = {}
     rows_with: "dict[str, int]" = {}
+    rows_headed: "dict[str, int]" = {}
     hosted: "set[str]" = set()
     reserved: "set[str]" = set()
     # ...a host's or mail domain's naming labels (every label but its last and a leading `www`, under no reserved
@@ -1337,6 +1373,7 @@ def _detail_entry(cells: "list[str]", keep: "list[str]", persons: "list[int] | N
         person = persons[row] if persons is not None and row < len(persons) else row
         marks = _host_marks(tokens) if style == "words" else [0 for _token in tokens]
         seen_here: "set[str]" = set()
+        headed_here: "set[str]" = set()
         for at in range(len(tokens)):
             kind, written = tokens[at]
             if kind != "w" and kind != "l":
@@ -1345,17 +1382,31 @@ def _detail_entry(cells: "list[str]", keep: "list[str]", persons: "list[int] | N
             # ...a word counts toward the layout share only where it stands in a link's path or query (after `/`,
             # `?`, `&`, `=` or `#`, outside every host) or in a key: a word most rows of an address write (a street, a
             # city) is a place, not the layout (the outside review of release 37, item 1).
+            # ...or as a heading (lane CAT-D: `IMPRESSION:` opening a line of a report, `_heading_at`): a heading most
+            # rows write is the report's layout, as a link's path is, and is kept as written; every other word of the
+            # cell -- a finding, an impression, the reader's name -- is made up as before.
             placed = style != "words" or (marks[at] == 0 and at > 0 and tokens[at - 1][0] == "o"
                                           and tokens[at - 1][1] in _LINK_MARKS)
             if written not in seen_here and placed:
                 seen_here |= {written}
                 rows_with[written] = (rows_with[written] if written in rows_with else 0) + 1
+            elif written not in headed_here and not placed and _heading_at(tokens, at):
+                headed_here |= {written}
+                rows_headed[written] = (rows_headed[written] if written in rows_headed else 0) + 1
             if marks[at] == 1 or marks[at] == 3:
                 hosted |= {written}
             elif marks[at] == 2:
                 reserved |= {written}
             if marks[at] == 3:
                 named |= {written}
+    # ...headings are a report's layout only where its rows open lines with HEADINGS_LEAST of them or more, each in
+    # `LAYOUT_SHARE` of the rows and the floor of people (`EXAM:`, `OBSERVED:`, `IMPRESSION:`): one capital word with a
+    # colon most rows open with may be the name of the clinician who signs them (release 39's outside review, item 2).
+    headings = [word for word in sorted(rows_headed) if rows_headed[word] >= LAYOUT_SHARE * len(read)
+                and word in people and len(people[word]) >= floor]
+    if len(headings) >= HEADINGS_LEAST:
+        for word in headings:
+            rows_with[word] = max(rows_with[word] if word in rows_with else 0, rows_headed[word])
     kept = {word for word in _detail_kept(people, rows_with, hosted, reserved, floor, len(read)) if word not in named}
     holders: "dict[str, list[int]]" = {}
     worn: "dict[str, int]" = {}
@@ -1401,11 +1452,23 @@ def _detail_entry(cells: "list[str]", keep: "list[str]", persons: "list[int] | N
     return entry
 
 
+def _heading_at(tokens: "list[tuple[str, str]]", at: int) -> bool:
+    """Whether a word stands as a heading: capital letters alone, two or more, opening the cell or a line, a colon
+    straight after it (`IMPRESSION:`, `EXAM:`)."""
+    written = tokens[at][1]
+    if len(written) < 2 or [character for character in written if not "A" <= character <= "Z"]:
+        return False
+    if at + 1 >= len(tokens) or tokens[at + 1][1][:1] != ":":
+        return False
+    return at == 0 or (tokens[at - 1][0] == "s" and "\n" in tokens[at - 1][1])
+
+
 def _detail_kept(people: "dict[str, list[int]]", rows_with: "dict[str, int]", hosted: "set[str]",
                  reserved: "set[str]", floor: int, read: int) -> "set[str]":
     """The words a person's detail column keeps as written: each at least `floor` different people write, and a word
     of `DETAIL_VOCABULARY`, a label of a reserved domain seen in no other host, or a word `LAYOUT_SHARE` of the rows
-    read write in a link's path or query or a key (`rows_with`), outside every host and mail domain (a host or a
+    read write in a link's path or query, in a key or as a heading (`rows_with`, `_heading_at`), outside every host
+    and mail domain (a host or a
     domain names a person's employer or their own site). A host's naming labels are set aside by the caller."""
     kept: "set[str]" = set()
     for word in people:
@@ -1779,6 +1842,167 @@ def may_be_real(written: "dict[str, object]", text: str) -> bool:
     return False
 
 
+# -- placeholder members of a column of record numbers (lane CAT-D) --------------------------------------------------
+#
+# WHY. A data warehouse writes `-1` (unknown) and `-2` (not applicable) in a key column on hundreds of rows. Such a
+# member names no person, and code written on the real table picks it out by its spelling (`patient_key > 0`, `key
+# == -1`). The twin wrote it as another made-up member (`-5`) or as a made-up key in the real layout, because no twin
+# key may be a real key. The owner ruled (2026-11-28; release 38's landing took it as YES): the twin may keep such a
+# member as written where at least the floor of people share it. The record keeps those members with the rows each
+# holds (`entry["members"]`), and the finished twin writes each on the rows of one of its own values
+# (`members_dealt`), after every zone that deals a person's rows.
+
+
+def _member_shaped(text: str) -> bool:
+    """Whether a cell is written as a placeholder member: a minus sign and one to `MEMBER_FIGURES` figures, nothing
+    else (`-1`, `-2`, `-99`) -- a shape no issued record number takes."""
+    if len(text) < 2 or len(text) > MEMBER_FIGURES + 1 or text[:1] != "-":
+        return False
+    for character in text[1:]:
+        if not _is_digit(character):
+            return False
+    return True
+
+
+def _members_of(cells: "list[str]", values: "list[int]", persons: "list[int] | None", floor: int,
+                own_person: bool) -> "dict[str, int]":
+    """The column's placeholder members (`_member_shaped`, read as written) that at least ``floor`` different people
+    hold, each with how many rows hold it; none where the column writes more than `MEMBERS_MOST` different
+    member-shaped values (its keys are then negative numbers, and one of them may be a person's).
+
+    People are told apart by ``persons`` (each row's person) where another column names the person; in the person's
+    own column (``own_person``), and where no column names one, each row is its own -- a member there names nobody,
+    so its rows cannot be told apart by it, and a member-shaped key one person holds on fewer than ``floor`` rows is
+    never kept. Every row of ``values`` is read, not a sample. No I/O."""
+    rows_of: "dict[str, int]" = {}
+    people_of: "dict[str, list[int]]" = {}
+    for row in values:
+        cell = _text(cells[row])
+        if not _member_shaped(cell):
+            continue
+        if cell not in rows_of:
+            if len(rows_of) >= MEMBERS_MOST:
+                return {}
+            rows_of[cell] = 0
+        rows_of[cell] = rows_of[cell] + 1
+        person = row if own_person or persons is None or row >= len(persons) else persons[row]
+        _people_add(people_of, cell, person, floor)
+    found: "dict[str, int]" = {}
+    for cell in sorted(rows_of):
+        if len(people_of[cell]) >= floor:
+            found[cell] = rows_of[cell]
+    return found
+
+
+def _members_kept(entry: "dict[str, object]", cells: "list[str]", values: "list[int]", persons: "list[int] | None",
+                  floor: int, own_person: bool) -> "dict[str, object]":
+    """A record-number column's entry with its placeholder members (`_members_of`) where it holds any: `members`, each
+    member's real rows, and `members_person`, whether the column names the person (the finished twin's person census
+    then dealt each person's rows, `members_dealt`)."""
+    found = _members_of(cells, values, persons, floor, own_person)
+    if found:
+        entry["members"] = found
+        entry["members_person"] = own_person
+    return entry
+
+
+def _members_held(entry: object) -> "list[tuple[int, str]]":
+    """An entry's placeholder members as (real rows, member), the most rows first, a tie by the member; [] for an
+    entry holding none (an older record). Raises `TextError` for a damaged list."""
+    if not isinstance(entry, dict) or "members" not in entry:
+        return []
+    members = entry["members"]
+    if not isinstance(members, dict):
+        raise TextError("The inside record's text zone is damaged; the twin keeps the description's cells.")
+    held: "list[tuple[int, str]]" = []
+    for member in members:
+        rows = members[member]
+        if (not isinstance(member, str) or not _member_shaped(member) or not isinstance(rows, int)
+                or isinstance(rows, bool) or rows <= 0):
+            raise TextError("The inside record's text zone is damaged; the twin keeps the description's cells.")
+        held += [(rows, member)]
+    return [(rows, member) for _negative, member, rows in sorted((-rows, member, rows) for rows, member in held)]
+
+
+def members_of(zone: object, name: str) -> "list[str]":
+    """The placeholder members the zone keeps for a column, the most rows first ([] where it keeps none). Raises
+    `TextError` for a zone of another version or a damaged list."""
+    entries = _entries(zone)
+    return [member for _rows, member in _members_held(entries[name])] if name in entries else []
+
+
+def _template_of(text: str, style: str, kept: "set[str]") -> str:
+    """A key's template under a column's style and kept runs ('' for a cell holding a mark: no template)."""
+    if _holds_a_mark(text):
+        return ""
+    return _run_key(run_tokens(text, style), kept)[0]
+
+
+def members_dealt(zone: object, name: str, cells: "list[str]") -> "list[str] | None":
+    """The finished twin's column with the zone's placeholder members written as the real column writes them (lane
+    CAT-D); None where the zone keeps none for it or none is dealt.
+
+    Each member, the most real rows first, takes one different value of the
+    twin -- the one whose rows are nearest the member's real rows, a tie to
+    the most rows, then by the value -- renamed one for one, so the rows
+    sharing it still share one and how many rows hold each value stands. In
+    the person's own column (`members_person`) every value may take it: the
+    person census dealt each person's rows, the member's among them. In any
+    other column only a value written in no real template of the column but a
+    member's own may (one the description's twin wrote outside the real
+    layouts, or one written in the members' own layout), so no real layout
+    loses a row. A member the twin already writes, and a member another value
+    of the twin would be one person with (`parsing.merged_key`: `1` beside
+    `-1`), is not dealt; nor is a member dealt to a value the twin writes
+    several ways (one merged key), which would split that person. Determinism: a fixed function of the zone, the name
+    and the cells; no draw. Raises `TextError` for a zone of another version
+    or a damaged entry.
+    """
+    entries = _entries(zone)
+    entry = entries[name] if name in entries else None
+    members = _members_held(entry)
+    if not isinstance(entry, dict) or not members or "mode" not in entry or entry["mode"] != MODE_IDENTIFIER:
+        return None
+    keep = _spellings_of(entry["keep"]) if "keep" in entry else {""}
+    style = f"{entry['style']}" if "style" in entry else "plain"
+    kept = _spellings_of(entry["kept"]) if "kept" in entry else set()
+    templates = entry["templates"] if "templates" in entry and isinstance(entry["templates"], dict) else {}
+    own = "members_person" in entry and entry["members_person"] is True
+    counts: "dict[str, int]" = {}
+    for cell in cells:
+        text = _text(cell)
+        if not parsing.trimmed(text) or text in keep:
+            continue
+        counts[text] = (counts[text] if text in counts else 0) + 1
+    merged_of: "dict[str, list[str]]" = {}
+    for text in counts:
+        merged = parsing.merged_key(text)
+        # ...grown in place (release 39's outside review, item 14: a copy a spelling grew as the square of them).
+        if merged not in merged_of:
+            merged_of[merged] = []
+        merged_of[merged] += [text]
+    own_layouts = {_template_of(member, style, kept) for _rows, member in members}
+    renamed: "dict[str, str]" = {}
+    for rows, member in members:
+        if member in counts:
+            continue
+        # ...and never a value the twin writes several ways, which renaming one spelling would split into two persons
+        # (release 39's outside review, item 7: `900001` and `0900001`).
+        pool = [text for text in counts if text not in renamed and len(merged_of[parsing.merged_key(text)]) == 1
+                and (own or _template_of(text, style, kept) not in templates
+                     or _template_of(text, style, kept) in own_layouts)]
+        if not pool:
+            continue
+        chosen = sorted((abs(counts[text] - rows), -counts[text], text) for text in pool)[0][2]
+        merged = parsing.merged_key(member)
+        if [text for text in (merged_of[merged] if merged in merged_of else []) if text != chosen]:
+            continue
+        renamed[chosen] = member
+    if not renamed:
+        return None
+    return [renamed[_text(cell)] if _text(cell) in renamed else cell for cell in cells]
+
+
 def _neutral_left(cells: "list[str]") -> "list[str]":
     """The words of `NEUTRAL_WORDS` that no cell of the column writes as a run of letters, in any case: a twin cell
     holding one of them as a run of its own is no real cell (every row read, not a sample)."""
@@ -1935,6 +2159,265 @@ def _sort_value(text: str) -> float:
         if kind == "n":
             return _number_value(written)
     return 1e300
+
+
+# -- numbers too large or too small for a double (lane CAT-D) ---------------------------------------------------
+#
+# WHY. A column most of whose numbers a double cannot hold (an instrument's `8.732E+300`) is published as no statistic
+# and no value (`numeric_unrepresentable`), so the description's twin wrote made-up numbers in no real form
+# (`0000004137`, `005745e400`): code that reads the column's mantissa and exponent, or counts how many pass a double's
+# range, found nothing it could read. The record keeps the column's one scientific form and how its sizes spread --
+# each size an exact whole number (`_magnitude_key`: its power of ten and its first figures), so no step rounds on one
+# computer otherwise than on another -- and the twin writes each value in that form, drawn from that spread.
+
+# The figures of a mantissa a size is read to (`_magnitude_key`), whatever the form writes.
+MAGNITUDE_FIGURES = 6
+
+
+def _magnitude_parts(text: str) -> "tuple[str, str, str, str, str, str] | None":
+    """A cell read as a number in scientific form: (its sign, the mantissa's figures before the point, after it, the
+    exponent's letter, the exponent's sign as written, its figures), or None for any other cell. `-8.732E+300` is
+    ('-', '8', '732', 'E', '+', '300')."""
+    sign = text[:1] if text[:1] in ("-", "+") else ""
+    body = text[len(sign):]
+    letter_at = -1
+    for at in range(len(body)):
+        if body[at:at + 1] in ("e", "E"):
+            letter_at = at
+            break
+    if letter_at <= 0:
+        return None
+    mantissa = body[:letter_at]
+    exponent = body[letter_at + 1:]
+    exponent_sign = exponent[:1] if exponent[:1] in ("-", "+") else ""
+    figures = exponent[len(exponent_sign):]
+    if not figures or [character for character in figures if not _is_digit(character)]:
+        return None
+    point = -1
+    for at in range(len(mantissa)):
+        if mantissa[at:at + 1] == ".":
+            point = at
+            break
+    whole = mantissa if point < 0 else mantissa[:point]
+    part = "" if point < 0 else mantissa[point + 1:]
+    if not whole or [character for character in whole + part if not _is_digit(character)]:
+        return None
+    return sign, whole, part, body[letter_at:letter_at + 1], exponent_sign, figures
+
+
+# The least mantissa of `MAGNITUDE_FIGURES` figures, and how many there are.
+_MAGNITUDE_LEAST = 100000
+_MAGNITUDE_SPAN = 900000
+
+
+def _magnitude_key(parts: "tuple[str, str, str, str, str, str]") -> "int | None":
+    """A scientific number's size as one exact whole number, larger for a larger size: its power of ten times
+    `_MAGNITUDE_SPAN` plus its first `MAGNITUDE_FIGURES` figures less `_MAGNITUDE_LEAST` (the sizes are then one
+    unbroken run of whole numbers); None for a mantissa of nought."""
+    _sign, whole, part, _letter, exponent_sign, figures = parts
+    digits = whole + part
+    lead = 0
+    while lead < len(digits) and digits[lead:lead + 1] == "0":
+        lead = lead + 1
+    if lead == len(digits):
+        return None
+    exponent = int(figures) * (-1 if exponent_sign == "-" else 1)
+    order = exponent - len(part) + len(digits) - lead - 1
+    first = (digits[lead:] + "0" * MAGNITUDE_FIGURES)[:MAGNITUDE_FIGURES]
+    return order * _MAGNITUDE_SPAN + int(first) - _MAGNITUDE_LEAST
+
+
+def _number_read(text: str) -> "float | None":
+    """A cell's number as a double reads it (correctly rounded on every computer; a number past its range reads as an
+    infinity or as nought), or None for no number."""
+    trimmed = parsing.trimmed(text)
+    if not trimmed:
+        return None
+    try:
+        return float(trimmed)
+    except ValueError:
+        return None
+
+
+def _held_by_a_double(text: str) -> bool:
+    """Whether a double holds a cell's number: it reads as a finite number, and as nought only where it is nought."""
+    value = _number_read(text)
+    if value is None or value - value != 0.0:
+        return False
+    parts = _magnitude_parts(parsing.trimmed(text))
+    return value != 0.0 or parts is None or _magnitude_key(parts) is None
+
+
+def _magnitude_entry(cells: "list[str]", keep: "list[str]") -> "dict[str, object] | None":
+    """A column of numbers past a double's range: its commonest scientific form (held by half its present cells or
+    more), and the spread of its sizes (`_magnitude_key`) -- of those a double holds and of those it does not, each on
+    at most `GRID` of its own sizes from its least to its greatest -- or None for a column of no one form, of a form
+    the writer cannot write (more than `MAGNITUDE_FIGURES` figures, a minus-signed exponent), or holding a number too
+    small for a double."""
+    kept_spellings = set(keep) | {""}
+    forms: "dict[tuple[int, int, str, str, int], int]" = {}
+    held: "list[int]" = []
+    past: "list[int]" = []
+    present = 0
+    # ...and a filter of every real value read as one (`parsing.merged_key`), so no twin value is a real one written
+    # alike (the five checks read such a column as identifiers: 2,070 of the zoo's twin cells had met a real value).
+    real = _filter_new(len(cells))
+    for cell in cells:
+        text = _text(cell)
+        if text in kept_spellings or not parsing.trimmed(text):
+            continue
+        present = present + 1
+        _filter_add(real, parsing.merged_key(text))
+        parts = _magnitude_parts(text)
+        key = _magnitude_key(parts) if parts is not None else None
+        if parts is None or key is None:
+            continue
+        # ...and its size read as one number, its sign beside it (`_size_reading`), so no twin value is a real one
+        # written another way (`1001e307` and `1.001E+310`; release 39's outside review, item 8).
+        _filter_add(real, _size_reading(parts[0], key))
+        form = (len(parts[1]), len(parts[2]), parts[3], parts[4], len(parts[5]))
+        forms[form] = (forms[form] if form in forms else 0) + 1
+        if _held_by_a_double(text):
+            held += [key]
+        elif _number_read(text) == 0.0:
+            # ...a number too SMALL for a double (it reads as nought) is no size past its range: such a column is left
+            # as the description's twin wrote it (release 39's outside review, item 5: `1.000E-400` was written
+            # `1.001E+400`).
+            return None
+        else:
+            past += [key]
+    if not forms or present == 0:
+        return None
+    ranked = sorted((-forms[form], form) for form in forms)
+    count, form = -ranked[0][0], ranked[0][1]
+    if count * 2 < present:
+        return None
+    # ...and a form the writer can write (`_magnitude_written`): at most `MAGNITUDE_FIGURES` figures, an exponent written
+    # without a minus sign (release 39's outside review, item 3: `1.234E-400` and `1.234567E+400` made an entry the
+    # writer refused as damaged).
+    if form[0] < 1 or form[0] + form[1] > MAGNITUDE_FIGURES or form[3] not in ("", "+"):
+        return None
+    return {
+        "mode": MODE_MAGNITUDE, "keep": _joined(sorted(kept_spellings), _SEP),
+        "form": [form[0], form[1], form[2], form[3], form[4]],
+        "held": _key_grid(held), "past": _key_grid(past), "real": _filter_written(real),
+    }
+
+
+def _size_reading(sign: str, key: int) -> str:
+    """A scientific number's size (`_magnitude_key`) with its sign, as the magnitudes' filter holds it: a text no merged
+    key writes (it opens with a nought character), the same for every spelling of one number to six figures."""
+    return "\x00" + ("-" if sign == "-" else "") + f"{key}"
+
+
+def _key_grid(keys: "list[int]") -> "list[int]":
+    """At most `GRID` of a list's whole numbers, evenly by rank from its least to its greatest ([] for none)."""
+    if not keys:
+        return []
+    ordered = sorted(keys)
+    if len(ordered) <= GRID:
+        return ordered
+    return [ordered[(place * (len(ordered) - 1)) // (GRID - 1)] for place in range(GRID)]
+
+
+def _magnitude_grid(entry: "dict[str, object]", name: str) -> "list[int]":
+    found = entry[name] if name in entry else None
+    if not isinstance(found, list):
+        raise TextError("The inside record's text zone is damaged; the twin keeps the description's cells.")
+    out: "list[int]" = []
+    for point in found:
+        if isinstance(point, bool) or not isinstance(point, int):
+            raise TextError("The inside record's text zone is damaged; the twin keeps the description's cells.")
+        out += [point]
+    return out
+
+
+def _magnitude_written(entry: "dict[str, object]", cells: "list[str]", name: str, seed: int) -> "list[str] | None":
+    """Each different value of the description's twin written again as one new number in the column's real form.
+
+    A value the description's twin wrote past a double's range is drawn
+    from the real sizes past it, any other from the real sizes a double
+    holds (so how many numbers the format cannot hold, a count the
+    description publishes, stands): a step between two of the spread's
+    points, each step alike, and a size inside it, never past the ends.
+    Its sign is the old value's, the mantissa written with the form's
+    figures and the exponent with its letter, its sign and at least its
+    figures. A value whose old one was a whole number keeps an exponent of
+    at least the mantissa's decimals (a whole number again). Each new value
+    is none written before, so how many different values the column holds
+    and how many rows hold each stand, and none the record's filter of the
+    real values may hold, read as one (`parsing.merged_key`) or as its size
+    with its sign (`_size_reading`), so no twin value is a real one written
+    alike or another way. A value no draw can write in `TRIES` draws, and a
+    value too small for a double, keeps its old spelling. Every step is
+    whole-number arithmetic.
+    Determinism: a function of the entry, the cells, the name and the seed."""
+    form = entry["form"] if "form" in entry else None
+    if not isinstance(form, list) or len(form) != 5:
+        raise TextError("The inside record's text zone is damaged; the twin keeps the description's cells.")
+    before, after, letter, exponent_sign, width = (int(f"{form[0]}"), int(f"{form[1]}"), f"{form[2]}", f"{form[3]}",
+                                                   int(f"{form[4]}"))
+    if before < 1 or before + after > MAGNITUDE_FIGURES or letter not in ("e", "E") or exponent_sign not in ("", "+"):
+        raise TextError("The inside record's text zone is damaged; the twin keeps the description's cells.")
+    grids = {True: _magnitude_grid(entry, "held"), False: _magnitude_grid(entry, "past")}
+    real = entry["real"] if "real" in entry else None
+    keep = _spellings_of(entry["keep"])
+    state = _stream(seed, name, "magnitude")
+    counts: "dict[str, int]" = {}
+    for cell in cells:
+        text = _text(cell)
+        if text in keep or not parsing.trimmed(text):
+            continue
+        counts[text] = (counts[text] if text in counts else 0) + 1
+    if not counts:
+        return None
+    written: "set[str]" = set(keep)
+    renamed: "dict[str, str]" = {}
+    for _count, cell in sorted((-counts[cell], cell) for cell in counts):
+        held_here = _held_by_a_double(cell)
+        value = _number_read(cell)
+        # ...a value too small for a double (it reads as nought) keeps its spelling: no size of the spread stands for
+        # it (release 39's outside review, item 5).
+        if not held_here and value is not None and value - value == 0.0:
+            continue
+        whole = value is not None and (value - value != 0.0 or value == float(int(value)))
+        grid = grids[held_here]
+        if not grid:
+            continue
+        sign = "-" if parsing.trimmed(cell)[:1] == "-" else ""
+        for _attempt in range(TRIES):
+            key = grid[0]
+            if len(grid) > 1:
+                step = _below(state, len(grid) - 1)
+                key = grid[step] + _below(state, grid[step + 1] - grid[step] + 1)
+            text, exponent = _key_written(key, before, after, letter, exponent_sign, width)
+            # ...each new value none written before WITH its sign (release 39's outside review, item 6: two negative
+            # values had both become `-1.001E+310`), and none the filter may hold as written or as its size.
+            if sign + text in written or (whole and exponent < after) or _held_by_a_double(sign + text) != held_here:
+                continue
+            if real is not None and _filter_holds(real, parsing.merged_key(sign + text)):
+                continue
+            new_parts = _magnitude_parts(sign + text)
+            new_key = _magnitude_key(new_parts) if new_parts is not None else None
+            if real is not None and new_key is not None and _filter_holds(real, _size_reading(sign, new_key)):
+                continue
+            renamed[cell] = sign + text
+            written |= {sign + text}
+            break
+    if not renamed:
+        return None
+    return [renamed[_text(cell)] if _text(cell) in renamed else cell for cell in cells]
+
+
+def _key_written(key: int, before: int, after: int, letter: str, exponent_sign: str, width: int) -> "tuple[str, int]":
+    """A size (`_magnitude_key`) written in a scientific form -- ``before`` figures before the point, ``after`` after it,
+    the exponent's letter, a sign where the form writes one, at least ``width`` figures -- and its exponent."""
+    order = key // _MAGNITUDE_SPAN
+    first = f"{key % _MAGNITUDE_SPAN + _MAGNITUDE_LEAST}"[:before + after]
+    exponent = order - (before - 1)
+    mantissa = first[:before] + ("." + first[before:] if after else "")
+    marked = "-" if exponent < 0 else exponent_sign
+    return f"{mantissa}{letter}{marked}{abs(exponent):0{width}d}", exponent
 
 
 def _census_dealt(entry: "dict[str, object]", cells: "list[str]") -> "list[str] | None":
@@ -3822,6 +4305,8 @@ def write_column(zone: object, name: str, cells: "list[str]", seed: int) -> "lis
         return None
     if entry["mode"] == MODE_CENSUS:
         return _census_dealt(entry, cells)
+    if entry["mode"] == MODE_MAGNITUDE:
+        return _magnitude_written(entry, cells, name, seed)
     # A COLUMN OF RECORD NUMBERS WHOSE ENTRY KEEPS THE FILTER OF ITS REAL KEYS (lane CAT-C) is written in its real
     # layout, off every real key of every record-number column of the zone: a key the description's twin wrote wider
     # than the real ones is written again too (an older record's entry, holding no filter, leaves such a column).
@@ -3866,11 +4351,14 @@ def write_keyed(zone: object, name: str, cells: "list[str]", key_cells: "list[st
     shared = _zone_filters(entries)
     for level in sorted(rows_of):
         held = levels[level]
-        if not isinstance(held, dict) or "mode" not in held or held["mode"] != MODE_IDENTIFIER or "filter" not in held:
+        # ...a level of words (lane CAT-D, `keyed_entry`) is written as a person's details at its real cells' lengths.
+        worded = isinstance(held, dict) and "mode" in held and held["mode"] == MODE_DETAIL and "real_lengths" in held
+        if not worded and (not isinstance(held, dict) or "mode" not in held or held["mode"] != MODE_IDENTIFIER
+                           or "filter" not in held):
             continue
         rows = rows_of[level]
-        own = typing.cast("dict[str, object]", held["filter"])
-        filters = [own] + [each for each in shared if each is not own]
+        own = typing.cast("dict[str, object]", held["filter"]) if not worded else {}
+        filters = [] if worded else [own] + [each for each in shared if each is not own]
         again = _entry_written(typing.cast("dict[str, object]", held), filters, name + _SEP + level,
                                [cells[row] for row in rows], seed)
         if again is None:
@@ -3980,7 +4468,8 @@ def keyed_entry(cells: "list[str]", key_cells: "list[str]", levels: "set[str]", 
                 persons: "list[int] | None", floor: int) -> "dict[str, object] | None":
     """The entry of a keyed value column whose key blocks ``levels`` the description holds as record numbers (lane
     CAT-C, `MODE_KEYED`): for each such level, the identifier entry of its rows' real cells (`entry_of`, a filter of
-    its real values and its templates' places over every row among them); None where no level keeps one. The real
+    its real values and its templates' places over every row among them), or, for a level of words (`wordy`), the
+    entry of a person's details at its real cells' lengths (lane CAT-D); None where no level keeps one. The real
     cells are read here, inside, and only the zone's model of them is returned. Raises TypeError for a cell that is
     not text; nothing else."""
     if len(key_cells) != len(cells):
@@ -3989,9 +4478,19 @@ def keyed_entry(cells: "list[str]", key_cells: "list[str]", levels: "set[str]", 
     held: "dict[str, object]" = {}
     for level in sorted(rows_of):
         rows = rows_of[level]
-        found = entry_of([cells[row] for row in rows], MODE_IDENTIFIER, keep,
-                         [persons[row] for row in rows] if persons is not None and len(persons) == len(cells)
-                         else None, floor)
+        level_cells = [cells[row] for row in rows]
+        level_persons = [persons[row] for row in rows] if persons is not None and len(persons) == len(cells) else None
+        # ...A LEVEL OF WORDS (lane CAT-D: a questionnaire's free-text answers, held for want of an answer) is written as
+        # a column of words held as record numbers is (lane CAT-C): a person's details at its real cells' lengths, every
+        # word made up but its layout's, never by a record number's layout; its twin had held filler on every row.
+        if wordy(level_cells):
+            worded = entry_of(level_cells, MODE_DETAIL, keep, level_persons, floor, None, True, True)
+            if worded is not None and worded["style"] == "words" and "real_lengths" in worded:
+                held[level] = worded
+                continue
+        # ...and each level's rare layouts that keep no letter as written (lane CAT-D: a pressure written `99/64` on
+        # seven of a key's 36 rows, beside `127/51`), so no row of it stays the description's filler.
+        found = entry_of(level_cells, MODE_IDENTIFIER, keep, level_persons, floor, None, True, False, False, True)
         # ...a level written in its layout keeps its filter, and a level no template is kept for its guard alone
         # (release 38's outside review, item 2), so no block's key is a real key of another (`_zone_filters`).
         if found is not None and ("filter" in found or "guard" in found):
@@ -4020,11 +4519,16 @@ def _entry_written(entry: "dict[str, object]", filters: "list[dict[str, object]]
         if cell in writer.keep or not parsing.trimmed(cell):
             continue
         counts[cell] = (counts[cell] if cell in counts else 0) + 1
+    aliases: "dict[str, list[str]]" = {}
     if writer.filters:
         # ...ONE PERSON IS ONE KEY: every value of the description's twin is held by its merged key, so no key written
         # anew is one person with a value left as it is; and the values one merged key writes several ways (a fold
         # collision) are left as that twin wrote them, so they stay one person -- but only where none of them may be
         # a real key read every way (`may_be_real`): a twin that wrote one so is written anew, value by value.
+        # ...AND ONE THAT MAY BE IS WRITTEN ANEW AS ONE PERSON (release 38's outside review, item 8: `M62000` and
+        # `m62000` came out `M69219` and `m65229`, so 1,000 persons read 1,001): its commonest spelling is written
+        # anew for every row of the group, and each other spelling takes that new key in its own case, marks and
+        # leading noughts (`_variant_of`).
         merged_of: "dict[str, list[str]]" = {}
         for cell in counts:
             merged = parsing.merged_key(cell)
@@ -4033,8 +4537,15 @@ def _entry_written(entry: "dict[str, object]", filters: "list[dict[str, object]]
             merged_of[merged] += [cell]
         for merged in merged_of:
             writer.merged |= {merged}
-            if len(merged_of[merged]) > 1 and not _any_may_be_real(writer, merged_of[merged]):
-                for cell in merged_of[merged]:
+            group = merged_of[merged]
+            if len(group) > 1 and not _any_may_be_real(writer, group):
+                for cell in group:
+                    del counts[cell]
+            elif len(group) > 1:
+                first = sorted((-counts[cell], cell) for cell in group)[0][1]
+                aliases[first] = [cell for cell in group if cell != first]
+                for cell in aliases[first]:
+                    counts[first] = counts[first] + counts[cell]
                     del counts[cell]
     if not counts:
         return None
@@ -4078,6 +4589,10 @@ def _entry_written(entry: "dict[str, object]", filters: "list[dict[str, object]]
     worn_places = {worn[cell] for cell in worn}
     # ...each worn template's rows left to the real rows that wear it (lane CAT-C, `_worn_room`).
     worn_room = _worn_room(writer, keys, worn, counts) if writer.filters else []
+    # ...the person's own column leaving room for the rows its placeholder members take at the end (lane CAT-D).
+    _members_room(writer, keys, worn, counts, worn_room)
+    # ...and no value written wider into a layout the description counted in a worn one (`_counted_elsewhere`).
+    absorbed = _counted_elsewhere(writer, keys, worn_places, worn_room) if worn_room else set()
     for cell in order:
         place = 0
         for at in range(len(keys)):
@@ -4099,11 +4614,12 @@ def _entry_written(entry: "dict[str, object]", filters: "list[dict[str, object]]
                 # ...a template of the value's own class first (figures alone or not), as the description's twin
                 # widens a value in its own kinds.
                 figures = parsing.is_digit_text(parsing.trimmed(cell))
-                roomy = [at for at in range(len(keys)) if keys[at] and worn_room[at] >= counts[cell]]
+                roomy = [at for at in range(len(keys))
+                         if keys[at] and worn_room[at] >= counts[cell] and at not in absorbed]
                 if not roomy:
                     # ...and where none has room, a template no twin value wears takes it all the same, its count
                     # being one the description's twin moved (a worn one holds a published count exactly).
-                    roomy = [at for at in spare if keys[at]]
+                    roomy = [at for at in spare if keys[at] and at not in absorbed]
                 if not roomy and _any_may_be_real(writer, [cell]):
                     # ...and a value that would stay as written though it may be a real key of ANY record-number
                     # column of the table (that twin kept it off its own column's alone: a patient number written
@@ -4117,18 +4633,37 @@ def _entry_written(entry: "dict[str, object]", filters: "list[dict[str, object]]
             elif spare:
                 place = sorted((-left[at], at) for at in spare)[0][1]
         key = keys[place]
+        kept_length = 0
         if key and not _slotted(writer, key) and _used_once(writer, key):
-            others = [at for at in range(len(keys)) if keys[at] == "" or _slotted(writer, keys[at])
-                      or not _used_once(writer, keys[at])]
-            if others:
-                place = sorted((-left[at], at) for at in others)[0][1]
-                key = keys[place]
+            if writer.mode == MODE_FREE and writer.style == "words" and "free" in writer.entry:
+                # ...A SENTENCE MANY PEOPLE WRITE WHOLE (a template of one value, `Lungs clear to auscultation
+                # bilaterally.`, written once already) keeps its rows' length: the value is drawn from the chain at
+                # the template's own length (lane CAT-D: such values had gone to the longest templates, and the
+                # zoo's notes' 10th percentile of length read 122 against the real 81).
+                kept_length = len(_joined([part[1:] for part in writer.parts[key]], ""))
+                key = ""
+            else:
+                others = [at for at in range(len(keys)) if keys[at] == "" or _slotted(writer, keys[at])
+                          or not _used_once(writer, keys[at])]
+                if others:
+                    place = sorted((-left[at], at) for at in others)[0][1]
+                    key = keys[place]
         left[place] = left[place] - counts[cell]
         target = 0
-        if not key and free_lengths and writer.mode == MODE_FREE:
+        if kept_length:
+            target = min(bounds[1], max(bounds[0], kept_length))
+        elif not key and free_lengths and writer.mode == MODE_FREE:
             drawn_length = free_lengths[_below(writer.state, len(free_lengths))]
             target = min(bounds[1], max(bounds[0], int(f"{drawn_length}")))
         renamed[cell] = _value_for(writer, cell, key, bounds, anchors[cell] if cell in anchors else (), target)
+        if kept_length and renamed[cell] != cell and parsing.token_count(renamed[cell]) < bounds[2]:
+            # ...but never fewer words than the column's fewest: such a draw is let go and the value drawn at a length
+            # the free cells hold, as before.
+            writer.written -= {renamed[cell]}
+            writer.folded -= {parsing.folded(renamed[cell])}
+            drawn_length = free_lengths[_below(writer.state, len(free_lengths))] if free_lengths else len(cell)
+            renamed[cell] = _value_for(writer, cell, "", bounds, anchors[cell] if cell in anchors else (),
+                                       min(bounds[1], max(bounds[0], int(f"{drawn_length}"))))
         # ...A TEMPLATE WITH NO FRESH VALUE LEFT (a short one, `<n>m`, most of whose values are published levels)
         # hands the value to the others, the most rows still owed first.
         if renamed[cell] == cell and key:
@@ -4154,10 +4689,59 @@ def _entry_written(entry: "dict[str, object]", filters: "list[dict[str, object]]
         assigned[cell] = key
     if writer.style == "words" and writer.mode == MODE_FREE:
         _balanced(writer, counts, renamed, assigned, bounds, anchors)
+    for first in aliases:
+        for cell in aliases[first]:
+            renamed[cell] = _variant_of(renamed[first], cell) if first in renamed and renamed[first] != first else cell
+            # ...a spelling made anew, or left as written, that a filter may hold read every way (a number's other form
+            # among them: `11.2E+01` is the real key `112` of a column beside) is written as the group's new key itself,
+            # which cleared every filter and is one person with it (release 39's outside review, item 1).
+            if first in renamed and renamed[cell] != renamed[first] and _any_may_be_real(writer, [renamed[cell]]):
+                renamed[cell] = renamed[first]
     written: "list[str]" = []
     for cell in cells:
         written += [renamed[cell] if cell in renamed else cell]
     return written
+
+
+def _significant(text: str) -> "list[int]":
+    """The places of a key's characters its merged key keeps (`parsing.merged_key`): its letters, every character past
+    ASCII, and each figure but the noughts a run of figures opens with (a run of noughts alone keeps its last)."""
+    places: "list[int]" = []
+    at = 0
+    while at < len(text):
+        character = text[at:at + 1]
+        if _is_digit(character):
+            end = at
+            while end < len(text) and _is_digit(text[end:end + 1]):
+                end = end + 1
+            start = at
+            while start < end - 1 and text[start:start + 1] == "0":
+                start = start + 1
+            places += list(range(start, end))
+            at = end
+            continue
+        if _is_ascii_letter(character) or ord(character) > 127:
+            places += [at]
+        at = at + 1
+    return places
+
+
+def _variant_of(new: str, old: str) -> str:
+    """A key written anew for a merged group (``new``), spelled as the group's other spelling ``old`` is: old's
+    characters, each one its merged key keeps replaced in turn by the new merged key's, a letter in old's case at that
+    place, so its marks and the noughts its runs open with stand and the two spellings stay one person; ``new`` itself
+    where the two merged keys are not as long or the result does not read as ``new``'s merged key."""
+    target = parsing.merged_key(new)
+    places = _significant(old)
+    if len(places) != len(target):
+        return new
+    chars = [old[at:at + 1] for at in range(len(old))]
+    for place in range(len(places)):
+        wanted = target[place:place + 1]
+        here = chars[places[place]]
+        chars[places[place]] = _capital(wanted) if "A" <= here <= "Z" else wanted
+    found = _joined(chars, "")
+    return found if parsing.merged_key(found) == target and found != new else new
 
 
 def _balanced(writer: _Writer, counts: "dict[str, int]", renamed: "dict[str, str]", assigned: "dict[str, str]",
@@ -4238,6 +4822,36 @@ def _figures_alone(writer: _Writer, key: str) -> bool:
     return True
 
 
+def _counted_elsewhere(writer: _Writer, keys: "list[str]", worn_places: "set[int]", room: "list[int]") -> "set[int]":
+    """The templates no twin value wears whose layouts the description counted in a worn one (the 2,000,000-row proof
+    of release 38): their places in ``keys``.
+
+    A layout too small to name is counted in the column's commonest
+    published one (rule A1 of the description, `taxonomy.
+    a1_census_is_absorbed`), so the description's twin writes its rows in
+    that layout and the template there is worn by more twin rows than real
+    rows wear it, by about those rows. A template no twin value wears, of
+    no more real rows than that excess (and the sampling's rounding:
+    `SAMPLE_CAP` rows read at an even stride, so each template's rows are
+    known to a stride), is such a layout: a value the description's twin
+    wrote wider (a crowded layout's) put there would be counted in the
+    commonest layout again by validate, past its published count -- the
+    proof's record-number column held 34,654 of them, 1.7 per cent of its
+    rows. Nothing where no worn template holds more twin rows than real.
+    Determinism: a fixed function of its arguments; no draw."""
+    over = 0
+    for at in sorted(worn_places):
+        if at < len(room) and room[at] < 0:
+            over = over - room[at]
+    if over <= 0:
+        return set()
+    read = int(f"{writer.entry['read']}") if "read" in writer.entry else 0
+    values = int(f"{writer.entry['values']}") if "values" in writer.entry else 0
+    stride = (values + read - 1) // read if 0 < read < values else 0
+    slack = stride * len(keys)
+    return {at for at in range(len(keys)) if keys[at] and at not in worn_places and 0 < room[at] <= over + slack}
+
+
 def _worn_room(writer: _Writer, keys: "list[str]", worn: "dict[str, int]", counts: "dict[str, int]") -> "list[int]":
     """For each template of ``keys``, the real rows that wear it (its rows among the rows read, scaled to every value
     row) less the twin's rows whose value already wears it; nought for the chain's ''."""
@@ -4250,6 +4864,30 @@ def _worn_room(writer: _Writer, keys: "list[str]", worn: "dict[str, int]", count
     for cell in worn:
         room[worn[cell]] = room[worn[cell]] - counts[cell]
     return room
+
+
+def _members_room(writer: _Writer, keys: "list[str]", worn: "dict[str, int]", counts: "dict[str, int]",
+                  room: "list[int]") -> None:
+    """In the person's own column (`members_person`), the rows its placeholder members will take, given back to the
+    room of the template the twin's values wear most (lane CAT-D).
+
+    The person census deals each person's rows after this zone, and the
+    members are then written on the persons whose rows are nearest theirs
+    (`members_dealt`), persons this zone wrote in the column's commonest
+    layout: so that layout holds the members' rows now and will not, and a
+    value the description's twin wrote wider (a warehouse key of seven
+    figures beside six-figure keys and their `-1` member) has room to go back.
+    Any other column, and an entry without members, is left as it is."""
+    members = _members_held(writer.entry)
+    if not room or not worn or not members or "members_person" not in writer.entry \
+            or writer.entry["members_person"] is not True:
+        return
+    rows_worn = [0 for _key in keys]
+    for cell in worn:
+        rows_worn[worn[cell]] = rows_worn[worn[cell]] + counts[cell]
+    ranked = sorted((-rows_worn[at], at) for at in range(len(keys)) if keys[at])
+    if ranked:
+        room[ranked[0][1]] = room[ranked[0][1]] + sum(rows for rows, _member in members)
 
 
 def _slotted(writer: _Writer, key: str) -> bool:

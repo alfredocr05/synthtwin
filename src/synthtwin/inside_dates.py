@@ -95,7 +95,7 @@ import dataclasses
 import math
 import typing
 
-from synthtwin import chain_walk, date_counts, offset_rules, parsing, twinstore
+from synthtwin import arrays, chain_walk, date_counts, offset_rules, parsing, twinstore
 
 ZONE = "dates"
 # Version 2: moments are instants in nanoseconds (version 1 held wall clocks in whole seconds; a writer reading one
@@ -151,6 +151,31 @@ SPAN_CLOSE = 0.01
 _NO_FIT = float("inf")
 # The points of each band's quantile function of its persons' spans (`_span_grids`).
 SPAN_GRID = 21
+# A TIMELINE OF MINUTES SPANS BY ITS START (lane STATS-G): each band's spans are kept again by the four-hour block of the
+# day its persons' first moments fall in (keyed band, BLOCK_MARK, block), and a person's moments, drawn gap by gap, are
+# scaled onto the span its band's persons starting in its block span, each moment kept on its drawn minute of the hour
+# (`_scaled_onto`). Drawn gap by gap from the first moment alone, a person's later moments did not know where its window
+# ends: the battery's orders (each person's orders spread over five days from a daytime start) held the persons' last
+# orders at night 0.372 to 0.375 against a real 0.344, every order 0.366 to 0.369 against 0.373, at 100,000 rows; and the
+# stretch that fitted a person's span moved its gaps by whole days only (`_kept_on_weekdays`), which cannot shorten a
+# gap of hours, so persons of many orders spanned up to 257 hours where no real one spans 120.
+SPANS_BY_START = True
+BLOCK_MARK = ":"
+# The persons' first moments' clock kept by the band of their numbers of dates where that moves it most
+# (`_first_clock_entry`, lane STATS-G).
+FIRST_CLOCK_BY_BAND = True
+# Each quantile grid's ends a quarter of a cell inside its sample's own (`_grid`, lane STATS-G).
+GRID_ENDS_INSIDE = True
+# A person's span read among the persons of its own number of dates where the zone keeps thirty of them or more
+# (`_span_grids` keys COUNT_MARK and the count; lane STATS-G).
+SPANS_BY_COUNT = True
+COUNT_MARK = "n"
+COUNT_RUNS_MOST = 200
+HOUR_TICKS = 3600 * TICKS
+# The two kinds of day's hours (weekdays, the weekend) and each kind's days read about their pooled hours as fitted
+# (`_concentration_pooled`), the kinds pulled toward their precision-weighted centre, not toward the pooled hours the
+# weekdays make almost alone (`_kinds_pulled`, lane STATS-G).
+KINDS_CENTRED = True
 MIXED_TRIES = 200
 MIXED_LEAST = 3
 MIXED_SHARE = 0.005
@@ -837,6 +862,64 @@ def _pulled(counts: "list[int]", prior: "list[float]", alpha: float, weight: "fl
     return [own * count / total + (1.0 - own) * share for count, share in zip(counts, prior)]
 
 
+def _concentration_pooled(sets: "list[list[list[int]]]", priors: "list[list[float]]") -> float:
+    """`_concentration` where each set's groups spread about their own pooled shares (`priors`, one a set).
+
+    The pooled shares are fitted to the groups they pool, so Pearson's statistic about them expects
+    (cells - 1)((groups - 1) + (n - q - groups + 1) / (1 + alpha)) for a set of `n` counts, `q` the sum of its
+    groups' squared sizes over `n`, in place of `_concentration`'s known prior's (cells - 1)(groups + (n - groups) /
+    (1 + alpha)): a set whose one group holds most counts (the weekdays beside the weekend) spreads about its pooled
+    shares only as far as its smaller groups depart, and read as `_concentration` reads it came out a concentration
+    as many times too high as n is to n - q (fifteen times for a weekend of 3.5 per cent of the stamps). Returns -1.0
+    and 0.0 as `_concentration` does.
+    """
+    statistic = 0.0
+    null = 0.0
+    weighted = 0.0
+    for groups, prior in zip(sets, priors):
+        cells = sum(1 for share in prior if share > 0.0)
+        sizes = [sum(counts) for counts in groups if sum(counts) > 0]
+        if cells < 2 or len(sizes) < 2:
+            continue
+        whole = sum(sizes)
+        for counts in groups:
+            total = sum(counts)
+            for count, share in zip(counts, prior):
+                if total > 0 and share > 0.0:
+                    statistic += (count - total * share) * (count - total * share) / (total * share)
+        null += (cells - 1) * (len(sizes) - 1)
+        weighted += (cells - 1) * (whole - sum(size * size for size in sizes) / whole)
+    if null <= 0.0 or statistic <= null:
+        return -1.0
+    if statistic >= weighted:
+        return 0.0
+    return (weighted - statistic) / (statistic - null)
+
+
+def _kinds_pulled(kinds: "list[list[int]]", every: "list[float]") -> "list[list[float]]":
+    """The two kinds of day's hour shares (weekdays, the weekend), each pulled toward the kinds' centre.
+
+    The pooled hours are almost the weekdays' own (five days of seven, and more where the weekend is quiet), and
+    `_concentration` reads them as a known prior, so the weekdays seemed not to depart and the weekend's departure
+    was shared out over both: the concentration came out about fifteen times the weekend's own and its hours were
+    drawn most of the way to the weekdays' (the battery's cases at 100,000 rows: the weekend's 07:30 first slot kept
+    at 0.114 of its stamps against a real 0.057; at 20,000 rows 0.148 against 0.066). Read about the pooled shares as
+    fitted (`_concentration_pooled`), each kind is pulled toward the kinds' centre, their shares weighed by their
+    precision, size / (size + alpha). No departure beyond chance: both kinds take the pooled shares, as before.
+    """
+    if not KINDS_CENTRED:
+        alpha = _concentration(kinds, [every, every])
+        return [_pulled(counts, every, alpha) for counts in kinds]
+    alpha = _concentration_pooled([kinds], [every])
+    sizes = [sum(counts) for counts in kinds]
+    if alpha < 0.0 or min(sizes) <= 0:
+        return [_pulled(counts, every, -1.0) for counts in kinds]
+    weights = [size / (size + alpha) for size in sizes]
+    centre = [sum(weight * counts[cell] / size for weight, counts, size in zip(weights, kinds, sizes)) / sum(weights)
+              for cell in range(len(every))]
+    return [_pulled(counts, centre, alpha) for counts in kinds]
+
+
 def _pooled(groups: "list[list[int]]", cells: int) -> "list[float]":
     """The shares of all groups' counts together (nought everywhere where there is none)."""
     sums = [0] * cells
@@ -900,7 +983,7 @@ def _clock(days: "list[int]", ticks: "list[int]") -> "dict[str, object]":
     """Hour by weekday, minute by hour and the second, as shares, and the share of minutes on five-minute marks.
 
     Each weekday's hours are pulled toward the hours of its kind of day (a weekday or the weekend), and those
-    toward all the hours; each hour's minutes toward the minutes of every hour (`_concentration`): a minute a
+    toward the kinds' centre (`_kinds_pulled`); each hour's minutes toward the minutes of every hour (`_concentration`): a minute a
     real hour keeps apart (the 07:30 first slot) stays its own, a minute only the table's few persons happened
     to come at is drawn as the clock's minutes are. Every weekday and hour keeps its own share of the stamps.
     """
@@ -921,10 +1004,12 @@ def _clock(days: "list[int]", ticks: "list[int]") -> "dict[str, object]":
     clocked = sum(at_second)
     kinds = [_sum_rows(hours[0:5]), _sum_rows(hours[5:7])]
     every = _pooled(kinds, 24)
-    kind_alpha = _concentration(kinds, [every, every])
-    kind_shares = [_pulled(kinds[0], every, kind_alpha), _pulled(kinds[1], every, kind_alpha)]
+    kind_shares = _kinds_pulled(kinds, every)
     priors = [kind_shares[0 if day < 5 else 1] for day in range(WEEK)]
-    day_alpha = _concentration(hours, priors)
+    if KINDS_CENTRED:
+        day_alpha = _concentration_pooled([hours[0:5], hours[5:7]], kind_shares)
+    else:
+        day_alpha = _concentration(hours, priors)
     hour_weights: "list[float]" = []
     for day in range(WEEK):
         size = sum(hours[day])
@@ -956,10 +1041,23 @@ def _sum_rows(rows: "list[list[int]]") -> "list[int]":
 
 
 def _grid(values: "list[int]", points: int) -> "list[int]":
-    """The quantile function on `points` points, each an observed value (the lower order statistic)."""
+    """The quantile function on `points` points, each an observed value (the lower order statistic).
+
+    THE TWO ENDS (lane STATS-G, `GRID_ENDS_INSIDE`): the writer draws a grid's nearest point, so each end stands for the
+    half cell beside it, a quarter of a cell's share of the values on average -- but it held the sample's least and
+    greatest value, far past that half cell's own middle on a long tail. A gap of minutes drawn so carried its column's
+    longest gap in one draw of 400 where the real rows hold it once: the charting table's hand-typed rows were entered
+    11.55 to 11.67 minutes after charting on average against a real 11.44 (two to four of its errors at 100,000
+    rows). Each end is now the order statistic a quarter of a cell inside (the same as before where a quarter of a
+    cell holds no whole value, under 4 (points - 1) values).
+    """
     ordered = sorted(values)
     last = len(ordered) - 1
-    return [ordered[(k * last) // (points - 1)] for k in range(points)]
+    out = [ordered[(k * last) // (points - 1)] for k in range(points)]
+    if GRID_ENDS_INSIDE:
+        inside = last // (4 * (points - 1))
+        out[0], out[points - 1] = ordered[inside], ordered[last - inside]
+    return out
 
 
 def _below(ordered: "list[int]", value: int) -> int:
@@ -1003,12 +1101,11 @@ def _moved_by(values: "list[int]", levels: "list[str]") -> float:
     return moved - 2.0 * noise
 
 
-def _parent_of(values: "list[int]", rows: "list[int]", labels: "dict[str, list[str]]") -> str:
+def _parent_of(values: "list[int]", rows: "list[int]", labels: "dict[str, CensusWords | list[str]]") -> str:
     """The label column (two to ten levels) that moves the values most, '' where none moves them by `PARENT_MOVE`."""
     best, chosen = PARENT_MOVE, ""
     for name in sorted(labels):
-        cells = labels[name]
-        moved = _moved_by(values, [_bare(cells[row]) for row in rows])
+        moved = _moved_by(values, _label_words(labels, name, rows))
         if moved > best:
             best, chosen = moved, name
     return chosen
@@ -1051,11 +1148,10 @@ def _moved_cells(keys: "list[int]", levels: "list[str]", cells: int) -> float:
     return moved - 2.0 * noise
 
 
-def _clock_parent(keys: "list[int]", rows: "list[int]", labels: "dict[str, list[str]]") -> str:
+def _clock_parent(keys: "list[int]", rows: "list[int]", labels: "dict[str, CensusWords | list[str]]") -> str:
     best, chosen = PARENT_MOVE, ""
     for name in sorted(labels):
-        cells = labels[name]
-        moved = _moved_cells(keys, [_bare(cells[row]) for row in rows], 48)
+        moved = _moved_cells(keys, _label_words(labels, name, rows), 48)
         if moved > best:
             best, chosen = moved, name
     return chosen
@@ -1258,7 +1354,7 @@ def _spilled(rows: "list[int]", days: "list[int]", seconds: "list[int]", referen
 
 
 def _chain(name: str, earlier: "list[str]", days_of: "dict[str, list[int]]", seconds_of: "dict[str, list[int]]",
-           labels: "dict[str, list[str]]") -> "dict[str, object] | None":
+           labels: "dict[str, CensusWords | list[str]]") -> "dict[str, object] | None":
     """The chain of a date column to its nearest earlier date column of the row, None where it stands alone."""
     days = days_of[name]
     seconds = seconds_of[name]
@@ -1305,7 +1401,7 @@ def _chain(name: str, earlier: "list[str]", days_of: "dict[str, list[int]]", sec
         entry["scale"] = "minute"
         entry["grid"] = _grid(gaps, GAP_GRID)
         entry["by"] = parent
-        entry["cells"] = _levels_grid(gaps, [_bare(labels[parent][row]) for row in rows], CELL_GRID) if parent else {}
+        entry["cells"] = _levels_grid(gaps, _label_words(labels, parent, rows), CELL_GRID) if parent else {}
         return entry
     day_gaps = [days[row] - reference_days[row] for row in rows]
     entry["scale"] = "day"
@@ -1328,7 +1424,7 @@ def _chain(name: str, earlier: "list[str]", days_of: "dict[str, list[int]]", sec
 
 
 def _clock_entry(days: "list[int]", seconds: "list[int]", rows: "list[int]",
-                 labels: "dict[str, list[str]]") -> "dict[str, object]":
+                 labels: "dict[str, CensusWords | list[str]]") -> "dict[str, object]":
     """A clock census with, where one label column moves it, a census for each of its levels."""
     clocked = [row for row in rows if seconds[row] >= 0]
     entry = _clock([days[row] for row in clocked], [seconds[row] for row in clocked])
@@ -1337,8 +1433,10 @@ def _clock_entry(days: "list[int]", seconds: "list[int]", rows: "list[int]",
     levels: "dict[str, object]" = {}
     if parent:
         by_level: "dict[str, list[int]]" = {}
-        for row in clocked:
-            level = _bare(labels[parent][row])
+        words = _label_words(labels, parent, clocked)
+        for at in range(len(clocked)):
+            row = clocked[at]
+            level = words[at]
             if level not in by_level:
                 by_level[level] = []
             by_level[level] += [row]
@@ -1347,6 +1445,42 @@ def _clock_entry(days: "list[int]", seconds: "list[int]", rows: "list[int]",
                 levels[level] = _clock([days[row] for row in by_level[level]],
                                        [seconds[row] for row in by_level[level]])
     entry["levels"] = levels
+    return entry
+
+
+def _first_clock_entry(days: "list[int]", seconds: "list[int]", rows: "list[int]", bands: "list[str]",
+                       labels: "dict[str, CensusWords | list[str]]") -> "dict[str, object]":
+    """The clock of the persons' first moments (`_clock_entry` over `rows`, a person's first row each), kept again by
+    the band of the persons' numbers of dates (`bands`, one a first row) where no label column moves it and that band
+    does, beyond chance on the four-hour blocks of the day (lane STATS-G): "bands" then holds the clock of each band of
+    a fiftieth of the persons or more (and the least rows).
+
+    A person of many orders starts by day while a person of one order is ordered at any hour: the battery's orders
+    held the first order at night for 6 in 100 persons of fifty orders or more, 17 of twenty to forty-nine and 37 of
+    one, where the twin's first orders, drawn from every person's clock, stood at 32 to 38 in every band.
+    """
+    entry = _clock_entry(days, seconds, rows, labels)
+    if not FIRST_CLOCK_BY_BAND:
+        return entry
+    clocked = [k for k in range(len(rows)) if seconds[rows[k]] >= 0]
+    # read on the four-hour blocks of the day, where a band's departure stands above chance (on the clock's own 48
+    # keys, nine bands' chance departures hid the orders' band of one)
+    keys = [_day_block(seconds[rows[k]]) for k in clocked]
+    band_moved = _moved_cells(keys, [bands[k] for k in clocked], 6)
+    if _word(entry["by"]) or band_moved <= PARENT_MOVE:
+        # a label column the census keeps the clock by keeps it (its levels' minutes and hours stay as they were)
+        return entry
+    by_band: "dict[str, list[int]]" = {}
+    for k in clocked:
+        if bands[k] not in by_band:
+            by_band[bands[k]] = []
+        by_band[bands[k]] += [rows[k]]
+    kept: "dict[str, object]" = {}
+    for band in sorted(by_band):
+        held = by_band[band]
+        if _kept(len(held), len(clocked), PARENT_LEAST_ROWS) and len(held) >= 0.02 * len(clocked):
+            kept[band] = _clock([days[row] for row in held], [seconds[row] for row in held])
+    entry["bands"] = kept
     return entry
 
 
@@ -1369,7 +1503,8 @@ def _spellings(cells: "list[str]", reading: Reading) -> "dict[str, object]":
 
 
 def _timeline(person: str, column: str, columns: "dict[str, list[str]]", days: "list[int]", seconds: "list[int]",
-              labels: "dict[str, list[str]]", cache: "dict[int, tuple[int, int, int]]") -> "dict[str, object] | None":
+              labels: "dict[str, CensusWords | list[str]]",
+              cache: "dict[int, tuple[int, int, int]]") -> "dict[str, object] | None":
     """Each person's first date and the gaps between a person's consecutive dates of the timeline column."""
     keys = columns[person]
     by_person: "dict[str, list[tuple[int, int, int]]]" = {}
@@ -1385,6 +1520,7 @@ def _timeline(person: str, column: str, columns: "dict[str, list[str]]", days: "
     if not by_person or len(days) < 1.5 * len(by_person):
         return None
     first_rows: "list[int]" = []
+    first_bands_of_rows: "list[str]" = []
     first_bands: "dict[int, list[int]]" = {}
     gaps: "list[int]" = []
     day_gaps: "list[int]" = []
@@ -1398,6 +1534,7 @@ def _timeline(person: str, column: str, columns: "dict[str, list[str]]", days: "
         ordered = sorted(by_person[key])
         first_rows += [ordered[0][1]]
         opening_band = first_band_of(len(ordered))
+        first_bands_of_rows += [f"{opening_band}"]
         if opening_band not in first_bands:
             first_bands[opening_band] = []
         first_bands[opening_band] += [ordered[0][2]]
@@ -1426,7 +1563,8 @@ def _timeline(person: str, column: str, columns: "dict[str, list[str]]", days: "
     whole = _calendar([days[row] for row in first_rows], cache)
     by_band = _band_calendars(first_bands, whole, len(first_rows), cache)
     entry: "dict[str, object]" = {"person": person, "column": column, "calendar": whole, "calendars": by_band,
-                                  "clock": _clock_entry(days, seconds, first_rows, labels) if clocked else None,
+                                  "clock": (_first_clock_entry(days, seconds, first_rows, first_bands_of_rows, labels)
+                                            if clocked else None),
                                   "places": _places(by_person, by_band, whole, days)}
     entry["spans"] = _longest_spans(by_person)
     middle = sorted(gaps)[len(gaps) // 2]
@@ -1580,16 +1718,61 @@ def _span_grids(by_person: "dict[str, list[tuple[int, int, int]]]", minute: bool
     in seconds on a timeline of minutes (`_span_of`). Spans are lengths of time between two moments of one person, no
     date; they stay in the inside record."""
     spans: "dict[str, list[int]]" = {}
+    groups = _count_groups([len(by_person[key]) for key in by_person]) if SPANS_BY_COUNT else []
     for key in by_person:
         ordered = sorted(by_person[key])
         if len(ordered) < 2:
             continue
         band = f"{first_band_of(len(ordered))}"
         last, first = ordered[len(ordered) - 1], ordered[0]
-        if band not in spans:
-            spans[band] = []
-        spans[band] += [(last[0] - first[0]) // TICKS if minute else last[2] - first[2]]
+        names = [band]
+        if minute and SPANS_BY_START:
+            names += [f"{band}{BLOCK_MARK}{_day_block(first[0] - first[2] * DAY_TICKS)}"]
+        if groups:
+            names += [f"{COUNT_MARK}{_count_group(groups, len(ordered))}"]
+        for name in names:
+            if name not in spans:
+                spans[name] = []
+            spans[name] += [(last[0] - first[0]) // TICKS if minute else last[2] - first[2]]
     return {band: _grid(spans[band], SPAN_GRID) for band in sorted(spans) if len(spans[band]) >= PARENT_LEAST_ROWS}
+
+
+def _count_groups(counts: "list[int]") -> "list[int]":
+    """The least number of dates of each group of the persons' numbers of dates (two or more), each group the run of
+    numbers from its least up that first holds `PARENT_LEAST_ROWS` persons -- and a `COUNT_RUNS_MOST`-th of the persons
+    of two dates or more, so the record keeps at most about that many runs whatever the rows -- a last group short of
+    them joined to the one before (lane STATS-G): a person of 150 dates is read among persons of about its own number,
+    not among every person of fifty or more."""
+    persons: "dict[int, int]" = {}
+    for count in counts:
+        if count >= 2:
+            persons[count] = (persons[count] if count in persons else 0) + 1
+    least = max(PARENT_LEAST_ROWS, (sum([persons[count] for count in persons]) + COUNT_RUNS_MOST - 1) // COUNT_RUNS_MOST)
+    groups: "list[int]" = []
+    held = 0
+    for count in sorted(persons):
+        if held == 0:
+            groups += [count]
+        held += persons[count]
+        if held >= least:
+            held = 0
+    if held and len(groups) > 1:
+        groups = groups[:len(groups) - 1]
+    return groups
+
+
+def _count_group(groups: "list[int]", count: int) -> int:
+    """The least number of dates of the group `count` falls in (`_count_groups`; the first group below its least)."""
+    found = groups[0]
+    for least in groups:
+        if count >= least:
+            found = least
+    return found
+
+
+def _day_block(tick: int) -> int:
+    """The four-hour block of the day a clock reading falls in (0 to 5; a date with no clock in the first)."""
+    return (tick if tick >= 0 else 0) // (4 * 3600 * TICKS)
 
 
 def _span_at(grid: "list[int]", share: float) -> float:
@@ -1759,7 +1942,8 @@ class Census:
     days_of: "dict[str, list[int]]" = dataclasses.field(default_factory=dict)
     seconds_of: "dict[str, list[int]]" = dataclasses.field(default_factory=dict)
     spelled: "dict[str, dict[str, object]]" = dataclasses.field(default_factory=dict)
-    labels: "dict[str, list[str]]" = dataclasses.field(default_factory=dict)
+    # Each label column of two to ten words a byte a row (lane WIDE-3, `CensusWords`), read by `_label_words`.
+    labels: "dict[str, CensusWords | list[str]]" = dataclasses.field(default_factory=dict)
     mixed: "dict[str, object]" = dataclasses.field(default_factory=dict)
     keys: "list[str] | None" = None
     cache: "dict[int, tuple[int, int, int]]" = dataclasses.field(default_factory=dict)
@@ -1798,6 +1982,51 @@ def _shared_numbers(values: "list[int]") -> "list[int]":
             held[value] = value
         out += [held[value]]
     return out
+
+
+@dataclasses.dataclass(frozen=True)
+class CensusWords:
+    """A census column of two to ten words held a byte a row (lane WIDE-3): each row's code (`codes`) into its
+    different bare spellings (`spellings`, in the order first met). The zone reads a label's cell by its bare spelling
+    alone (`_bare`), so `_label_words` gives back what it read of the texts, and the zone is the as-built one, bit for
+    bit; a column costs a byte a row of the whole table, where a pointer a row held it before (8 bytes)."""
+
+    codes: bytes
+    spellings: "tuple[str, ...]"
+
+
+def census_words(cells: "list[str]") -> "CensusWords | list[str]":
+    """A column of few words held as `CensusWords`, or its cells each held once (`_shared_texts`) where it holds more
+    than 256 different bare spellings (never, for a column `_is_label` admits). Raises TypeError for a cell that is not
+    text."""
+    code_of: "dict[str, int]" = {}
+    spellings: "list[str]" = []
+    codes: "list[int]" = []
+    for cell in cells:
+        bare = _bare(cell)
+        if bare not in code_of:
+            if len(spellings) >= 256:
+                return _shared_texts(cells)
+            code_of[bare] = len(spellings)
+            spellings += [bare]
+        codes += [code_of[bare]]
+    return CensusWords(bytes(codes), tuple(spellings))
+
+
+def _label_words(labels: "dict[str, CensusWords | list[str]]", name: str, rows: "list[int]") -> "list[str]":
+    """A census label's bare spelling at each of `rows`: held (`CensusWords`) or as texts."""
+    held = labels[name]
+    if isinstance(held, list):
+        return [_bare(held[row]) for row in rows]
+    spellings, codes = held.spellings, held.codes
+    return [spellings[codes[row]] for row in rows]
+
+
+def _label_word(held: "CensusWords | list[str]", row: int) -> str:
+    """A census label's bare spelling at one row: held (`CensusWords`) or as texts."""
+    if isinstance(held, list):
+        return _bare(held[row])
+    return held.spellings[held.codes[row]]
 
 
 def _is_label(cells: "list[str]") -> bool:
@@ -1852,7 +2081,7 @@ def take_column(gathered: Census, name: str, cells: "list[str]") -> None:
             gathered.spelled[name] = _spellings(texts, reading)
             return
     if _is_label(cells):
-        gathered.labels[name] = _shared_texts(cells)
+        gathered.labels[name] = census_words(cells)
     found_mixed = _mixed_columns({name: texts}, set(), gathered.cache, name in gathered.held)
     if name in found_mixed:
         gathered.mixed[name] = found_mixed[name]
@@ -2498,6 +2727,11 @@ class _Line:
     landings: "list[list[list[int]]]"
     spans: "dict[str, int]" = dataclasses.field(default_factory=dict)
     span_grids: "dict[str, list[int]]" = dataclasses.field(default_factory=dict)
+    first_clocks: "dict[int, _Clock]" = dataclasses.field(default_factory=dict)
+    count_groups: "list[int]" = dataclasses.field(default_factory=list)
+    # A timeline of minutes whose gaps are written to the second (`_to_the_second`): its persons are fitted as
+    # before lane STATS-G, never scaled onto their start's span (`SPANS_BY_START`).
+    seconds: bool = False
 
 
 def _prepared_line(timeline: "dict[str, object]", column: _Column) -> _Line:
@@ -2540,8 +2774,40 @@ def _prepared_line(timeline: "dict[str, object]", column: _Column) -> _Line:
         held_grids = _object(timeline["span_grids"])
         for key in held_grids:
             span_grids[key] = [int(value) for value in _numbers(held_grids[key])]
+    first_clocks: "dict[int, _Clock]" = {}
+    if timeline["clock"] is not None and "bands" in _object(timeline["clock"]):
+        held_clocks = _object(_object(timeline["clock"])["bands"])
+        for key in held_clocks:
+            first_clocks[int(key)] = _prepared_clock(held_clocks[key])
+    count_groups = sorted([int(key[len(COUNT_MARK):]) for key in span_grids
+                           if _starts(key, COUNT_MARK) and _figures(key[len(COUNT_MARK):])])
     return _Line(column.name, minute, first, firsts, _numbers(timeline["grid"]), bands, places, overall, spans,
-                 span_grids)
+                 span_grids, first_clocks, count_groups, minute and _to_the_second(_numbers(timeline["grid"])))
+
+
+def _to_the_second(grid: "list[int]") -> bool:
+    """Whether a timeline's gaps (ticks) are written to the second: a point of its gap grid that is no whole minute.
+
+    SPANS BY START KEEP A MOMENT'S MINUTE AND SECOND OF THE HOUR (`_scaled_onto`), which on a timeline written to the
+    minute keeps its census heaped on five-minute marks; on one written to the second -- the health data zoo's wearable
+    series, a stamp every seven seconds over a day and a half -- the scaled moments stood on the real stamps of one to
+    ten people far more often than chance: the five checks' date line 6,415 per 10,000 twin cells against a fresh half
+    of the real table's 5,906, allowed 6,204 (release 38, fitting its persons as before, 5,604; release 39's landing).
+    Such a timeline is fitted as before lane STATS-G. A fixed function of the grid; no draw."""
+    for point in grid:
+        if point % (60 * TICKS) != 0:
+            return True
+    return False
+
+
+def _opening(line: _Line, dates: int) -> _Column:
+    """The column a person of `dates` dates draws its first date by: its band's calendar of first dates
+    (`_first_calendar`) and, where the zone keeps one, its band's clock of first moments (`_first_clock_entry`)."""
+    found = dataclasses.replace(line.first, calendar=_first_calendar(line, dates))
+    band = first_band_of(dates)
+    if band in line.first_clocks:
+        found = dataclasses.replace(found, clock=line.first_clocks[band])
+    return found
 
 
 def _first_calendar(line: _Line, dates: int) -> _Calendar:
@@ -2629,6 +2895,41 @@ def _span_of(moments: "list[tuple[int, int]]", minute: bool) -> int:
     if minute:
         return ((last[0] - first[0]) * DAY_TICKS + max(0, last[1]) - max(0, first[1])) // TICKS
     return last[0] - first[0]
+
+
+def _count_key(line: _Line, count: int) -> str:
+    """The span grids' key of the group of persons' numbers of dates `count` falls in (`_count_groups`), '' where the
+    zone keeps none."""
+    least = 0
+    for value in line.count_groups:
+        if value <= count:
+            least = value
+    return f"{COUNT_MARK}{least}" if least else ""
+
+
+def _scaled_onto(moments: "list[tuple[int, int]]", target: float) -> "list[tuple[int, int]]":
+    """A person's moments on a timeline of minutes scaled from its first onto a span of `target` seconds, each later
+    moment then moved by the whole hours nearest the scaled one so it keeps the minute and second of the hour its draw
+    gave it (a census heaping minutes on five-minute marks keeps them), and never before the moment before it (lane
+    STATS-G). A person of one moment, or whose moments all fall at its first, is returned as it is."""
+    first = _instant(moments[0][0], moments[0][1])
+    last = _instant(moments[len(moments) - 1][0], moments[len(moments) - 1][1])
+    if len(moments) < 2 or last <= first:
+        return moments
+    factor = target * TICKS / (last - first)
+    out = [moments[0]]
+    previous = first
+    for day, tick in moments[1:]:
+        drawn = _instant(day, tick)
+        at = first + int((drawn - first) * factor + 0.5)
+        within = drawn % HOUR_TICKS
+        moment = ((at - within + HOUR_TICKS // 2) // HOUR_TICKS) * HOUR_TICKS + within
+        if moment < previous:
+            moment += HOUR_TICKS * ((previous - moment + HOUR_TICKS - 1) // HOUR_TICKS)
+        previous = moment
+        on = moment // DAY_TICKS
+        out += [(on, moment - on * DAY_TICKS)]
+    return out
 
 
 def _kept_on_weekdays(first: "list[tuple[int, int]]", trial: "list[tuple[int, int]]",
@@ -2774,18 +3075,19 @@ def _timeline_moments(line: _Line, column: _Column, people: "list[str]", rows: i
             band = f"{first_band_of(len(members))}"
             if len(members) < 2 or band not in line.span_grids:
                 continue
-            opening = dataclasses.replace(line.first, calendar=_first_calendar(line, len(members)))
+            opening = _opening(line, len(members))
             start = _anchored(opening, _position(positions, members[0], aside), members[0], given, aside, cache)
-            if band not in reference:
-                reference[band] = []
-            reference[band] += [
-                _span_of(_person_dates(line, column, members, start, 1.0, given, positions, aside), line.minute)]
+            drawn_span = _span_of(_person_dates(line, column, members, start, 1.0, given, positions, aside), line.minute)
+            for name in (band, _count_key(line, len(members))):
+                if name not in reference:
+                    reference[name] = []
+                reference[name] += [drawn_span]
         for band in reference:
             reference[band] = sorted(reference[band])
     unit = DAY if line.minute else 1
     for key in groups:
         members = groups[key]
-        opening = dataclasses.replace(line.first, calendar=_first_calendar(line, len(members)))
+        opening = _opening(line, len(members))
         start = _anchored(opening, _position(positions, members[0], state), members[0], given, state, cache)
         snapshot = list(state)
         moments = _person_dates(line, column, members, start, 1.0, given, positions, state)
@@ -2798,12 +3100,33 @@ def _timeline_moments(line: _Line, column: _Column, people: "list[str]", rows: i
         # the room in the span's unit: a person of a timeline of minutes may end on the room's last day
         room = room * unit + (unit - 1)
         if band in reference and len(members) >= 2:
-            ordered = reference[band]
+            # the persons of the person's own number of dates where the zone keeps their spans (`SPANS_BY_COUNT`), else
+            # its band's
+            counted = _count_key(line, len(members))
+            by_count = (SPANS_BY_COUNT and counted in line.span_grids and counted in reference
+                        and len(reference[counted]) >= PARENT_LEAST_ROWS)
+            ordered = reference[counted] if by_count else reference[band]
             own = _span_of(moments, line.minute)
             share = (_below(ordered, own - 1) + _below(ordered, own)) / (2.0 * len(ordered))
             share = min(1.0 - 0.5 / len(ordered), max(0.5 / len(ordered), share))
-            target = min(float(span * unit), _span_at(line.span_grids[band], share))
-            moments = _fitted_dates(line, column, members, start, target, room, given, positions, snapshot, moments)
+            by_start = f"{band}{BLOCK_MARK}{_day_block(start[1])}"
+            grid = (line.span_grids[by_start] if line.minute and not line.seconds and by_start in line.span_grids
+                    else line.span_grids[band])
+            spans_at = _span_at(grid, share)
+            if by_count:
+                # ...its count's span at its place, moved by its start's block as its band's spans move by it
+                pooled = _span_at(line.span_grids[band], share)
+                spans_at = _span_at(line.span_grids[counted], share) * (spans_at / pooled if pooled > 0.0 else 1.0)
+                held_counted = line.span_grids[counted]
+                spans_at = min(spans_at, float(max(held_counted[len(held_counted) - 1], grid[len(grid) - 1])))
+            target = min(float(span * unit), spans_at)
+            if line.minute and SPANS_BY_START and not line.seconds:
+                moments = _scaled_onto(moments, min(target, float(room)))
+            else:
+                moments = _fitted_dates(line, column, members, start, target, room, given, positions, snapshot,
+                                        moments)
+        elif line.minute and SPANS_BY_START and not line.seconds and _span_of(moments, line.minute) > room:
+            moments = _scaled_onto(moments, float(room))
         elif _span_of(moments, line.minute) > room:
             moments = _fitted_dates(line, column, members, start, float(room), room, given, positions, snapshot,
                                     moments)
@@ -4118,18 +4441,121 @@ _TIE_PRESENT = "present"
 _TIE_LEVEL = "level"
 
 
+@dataclasses.dataclass(frozen=True)
+class TieHeld:
+    """A column's cells on a tie's rows, held as what a tie reads of each cell and never as their texts (lane WIDE-3).
+
+    A tie reads a number's cell by its plain value alone (`_plain_value`)
+    and a label's by its bare spelling alone (`_bare`). So a NUMBER holds
+    each row's plain value as binary64 bytes (`values`, 8 a row,
+    little-endian, `arrays.value_table`; 0.0 where the cell holds none)
+    and a byte a row saying whether it holds one (`present`); a LABEL
+    holds each row's code (`codes`, the fewest bytes a row that hold the
+    count) into its different bare spellings (`spellings`, in the order
+    first met). `tie_values` and `tie_spellings` give them back, each the
+    value the cell's text gives, so every tie is the as-built one, bit
+    for bit. A number costs 9 bytes a row and a label 1 or 2, whatever its
+    cells' length and however many of them differ (a pointer a row and a
+    text a different spelling before: about 60 bytes a row for a column of
+    six-decimal readings, 140 for one of 73 characters a cell).
+    """
+
+    kind: str
+    rows: int
+    values: "bytes | bytearray"
+    present: bytes
+    codes: chain_walk.Packed
+    spellings: "tuple[str, ...]"
+
+
 @dataclasses.dataclass
 class TieSource:
-    """One column a chain's tie may read: its name, its kind ("number" or "label"), its cells on `tie_rows`' rows, a
-    number's quantile points (the relations zone's grid) and a label's levels, commonest first (the relations zone's)."""
+    """One column a chain's tie may read: its name, its kind ("number" or "label"), its cells on `tie_rows`' rows (as
+    texts, or held as values: `TieHeld`), a number's quantile points (the relations zone's grid) and a label's levels,
+    commonest first (the relations zone's)."""
 
     name: str
     kind: str
-    cells: "list[str]"
+    cells: "list[str] | TieHeld"
     grid: "list[float]"
     levels: "list[str]"
     # Its place in the table's order: a chain's dependents are the columns after its own.
     place: int = -1
+
+
+def tie_held(cells: "list[str]", rows: "list[int]", kind: str) -> TieHeld:
+    """A column's cells on a tie's rows (`tie_rows`) held as `TieHeld` holds them: a "number" column's plain values,
+    any other column's bare spellings. A fixed function of its arguments; raises TypeError for a cell that is not text
+    and IndexError for a row the cells do not hold."""
+    if kind == "number":
+        values: "list[float]" = []
+        present = bytearray(len(rows))
+        for at in range(len(rows)):
+            value = _plain_value(cells[rows[at]])
+            if value is None:
+                values += [0.0]
+            else:
+                values += [value]
+                present[at] = 1
+        return TieHeld(kind, len(rows), arrays.value_table(values), bytes(present), chain_walk.packed(0, 1), ())
+    code_of: "dict[str, int]" = {}
+    spellings: "list[str]" = []
+    codes: "list[int]" = []
+    for row in rows:
+        bare = _bare(cells[row])
+        if bare not in code_of:
+            code_of[bare] = len(spellings)
+            spellings += [bare]
+        codes += [code_of[bare]]
+    width = chain_walk.width_for(max(0, len(spellings) - 1))
+    packed = chain_walk.packed(len(codes), width)
+    for byte in range(width):
+        packed.data[byte::width] = bytes([(code >> (8 * byte)) & 255 for code in codes])
+    return TieHeld(kind, len(rows), b"", b"", packed, tuple(spellings))
+
+
+def tie_values(held: TieHeld, rows: "list[int]") -> "list[float | None]":
+    """A held number's plain value at each of `rows` (None where its cell holds none): `_plain_value` of each cell."""
+    if held.kind != "number":
+        raise ValueError("synthtwin internal check: a tie read a label's cells as numbers.")
+    every = arrays.held_values(held.values, b"", 0)
+    present = held.present
+    return [every[row] if present[row] else None for row in rows]
+
+
+def tie_spellings(held: TieHeld, rows: "list[int]") -> "list[str]":
+    """A held label's bare spelling at each of `rows`: `_bare` of each cell."""
+    if held.kind == "number":
+        raise ValueError("synthtwin internal check: a tie read a number's cells as words.")
+    spellings, data, width = held.spellings, held.codes.data, held.codes.width
+    if width == 1:
+        return [spellings[data[row]] for row in rows]
+    return [spellings[chain_walk.read_code(data, width, row)] for row in rows]
+
+
+def _source_values(source: TieSource, rows: "list[int]") -> "list[float | None]":
+    """A tie source's plain value at each of `rows` (its cells' places), held or as texts."""
+    cells = source.cells
+    if isinstance(cells, list):
+        return [_plain_value(cells[row]) for row in rows]
+    return tie_values(cells, rows)
+
+
+def _source_spellings(source: TieSource, rows: "list[int]") -> "list[str]":
+    """A tie source's bare spelling at each of `rows` (its cells' places), held or as texts."""
+    cells = source.cells
+    if isinstance(cells, list):
+        return [_bare(cells[row]) for row in rows]
+    return tie_spellings(cells, rows)
+
+
+def tie_words(source: TieSource) -> "list[str]":
+    """Every row of a tie source as the identities read a label's cells (`inside_relations.identities_of`, by their
+    bare spellings): the held spellings, or the texts themselves."""
+    cells = source.cells
+    if isinstance(cells, list):
+        return cells
+    return tie_spellings(cells, list(range(cells.rows)))
 
 
 def tie_cells(cells: "list[str]", rows: "list[int]") -> "list[str]":
@@ -4221,17 +4647,21 @@ def _tie_value(term: "list[object]", cell: object) -> float:
     return chain_walk.normal_score(_grid_share(grid, value))
 
 
-def _tie_values(term: "list[object]", cells: "list[str]") -> "list[float]":
-    """`_tie_value` of one term at each of `cells`, the term's quantile points read once rather than a cell at a time
-    (lane STATS-E: a tie fitted on every row of a large table read them 48 terms by 200,000 rows by 201 points); the
-    same numbers in the same order."""
+def _term_values(term: "list[object]", source: TieSource, rows: "list[int]") -> "list[float]":
+    """`_tie_value` of one term at each of `rows` of its column's source (its cells' places), read off the value a tie
+    reads of each cell (`_source_values`, `_source_spellings`: lane WIDE-3, the cells held as values), the term's
+    quantile points read once rather than a cell at a time (lane STATS-E: a tie fitted on every row of a large table
+    read them 48 terms by 200,000 rows by 201 points); the same numbers in the same order."""
     kind = _word(term[1])
-    if kind != _TIE_SCORE:
-        return [_tie_value(term, cell) for cell in cells]
+    if kind == _TIE_LEVEL:
+        word = _word(term[2])
+        return [1.0 if bare == word else 0.0 for bare in _source_spellings(source, rows)]
+    values = _source_values(source, rows)
+    if kind == _TIE_PRESENT:
+        return [1.0 if value is not None else 0.0 for value in values]
     grid = [float(typing.cast(float, point)) for point in typing.cast("list[object]", term[2])]
     out: "list[float]" = []
-    for cell in cells:
-        value = _plain_value(cell)
+    for value in values:
         out += [0.0 if value is None else chain_walk.normal_score(_grid_share(grid, value))]
     return out
 
@@ -4321,23 +4751,23 @@ def _candidate_terms(sources: "list[TieSource]", picked: "list[int]", skip: "set
     for source in sources:
         if source.name in skip:
             continue
-        cells = [source.cells[at] for at in picked]
         if source.kind == "number":
             if len(source.grid) < 3:
                 continue
-            present = sum(1 for cell in cells if _plain_value(cell) is not None)
+            values = _source_values(source, picked)
+            present = sum(1 for value in values if value is not None)
             if present >= TIE_LEAST_CELLS:
                 terms += [[source.name, _TIE_SCORE, list(source.grid)]]
-            if TIE_LEAST_CELLS <= present <= len(cells) - TIE_LEAST_CELLS:
+            if TIE_LEAST_CELLS <= present <= len(values) - TIE_LEAST_CELLS:
                 terms += [[source.name, _TIE_PRESENT]]
         else:
             counts: "dict[str, int]" = {}
-            for cell in cells:
-                bare = _bare(cell)
+            bares = _source_spellings(source, picked)
+            for bare in bares:
                 counts[bare] = (counts[bare] if bare in counts else 0) + 1
             for level in source.levels[1:TIE_LEVELS_MOST]:
                 held = counts[_bare(level)] if _bare(level) in counts else 0
-                if TIE_LEAST_CELLS <= held <= len(cells) - TIE_LEAST_CELLS:
+                if TIE_LEAST_CELLS <= held <= len(bares) - TIE_LEAST_CELLS:
                     terms += [[source.name, _TIE_LEVEL, _bare(level)]]
     return terms
 
@@ -4462,16 +4892,18 @@ def _gap_terms(gaps: "list[int]", keys: "list[str]", mean: float, spread: float)
     return values, _cell_scores(gaps, keys)
 
 
-def _dependent_response(source: TieSource, cells: "list[str]") -> "tuple[list[int], list[float]] | None":
-    """A dependent's rows and response on them: a two-level label's rows holding either level (1.0 its second level),
-    a number's rows holding a number (its normal score on its quantile points); None for any other column."""
+def _dependent_response(source: TieSource, picked: "list[int]") -> "tuple[list[int], list[float]] | None":
+    """A dependent's rows (places in `picked`) and response on them: a two-level label's rows holding either level (1.0
+    its second level), a number's rows holding a number (its normal score on its quantile points); None for any other
+    column. Its cells are read at `picked`, the places of its source's cells (lane WIDE-3: held as values)."""
     rows: "list[int]" = []
     response: "list[float]" = []
     if source.kind == "number":
         if len(source.grid) < 3:
             return None
-        for at in range(len(cells)):
-            value = _plain_value(cells[at])
+        values = _source_values(source, picked)
+        for at in range(len(values)):
+            value = values[at]
             if value is not None:
                 rows += [at]
                 response += [chain_walk.normal_score(_grid_share(source.grid, value))]
@@ -4479,8 +4911,9 @@ def _dependent_response(source: TieSource, cells: "list[str]") -> "tuple[list[in
     if len(source.levels) != 2:
         return None
     first, second = _bare(source.levels[0]), _bare(source.levels[1])
-    for at in range(len(cells)):
-        bare = _bare(cells[at])
+    bares = _source_spellings(source, picked)
+    for at in range(len(bares)):
+        bare = bares[at]
         if bare == first or bare == second:
             rows += [at]
             response += [1.0 if bare == second else 0.0]
@@ -4504,7 +4937,7 @@ def _dependents_of(sources: "list[TieSource]", picked: "list[int]", gaps: "list[
     for source in sources:
         if source.name in skip or source.name == by or source.place <= after:
             continue
-        found = _dependent_response(source, [source.cells[at] for at in picked])
+        found = _dependent_response(source, picked)
         if found is None or len(found[0]) < TIE_LEAST_ROWS:
             continue
         rows, response = found
@@ -4519,7 +4952,7 @@ def _dependents_of(sources: "list[TieSource]", picked: "list[int]", gaps: "list[
         values = [[1.0 for _at in rows], [gap_values[at] for at in rows], [gap_scores[at] for at in rows]]
         for term in offered:
             column = [other for other in sources if other.name == _word(term[0])][0]
-            values += [_tie_values(term, [column.cells[picked[at]] for at in rows])]
+            values += [_term_values(term, column, [picked[at] for at in rows])]
         chosen = _selected(values, response, [1, 2])
         if chosen is None:
             continue
@@ -4549,7 +4982,8 @@ def tie_chains(zone: "dict[str, object]", gathered: Census, rows_used: "list[int
     """Each chain of `zone` gains its tie (`chain["tie"]`) where the other columns of its row place its gap; the ties made.
 
     `gathered` is the census the zone was built from (each date column's days and ticks a row), `rows_used` the rows
-    the sources' cells stand on (`tie_rows`), `sources` the modelled columns' cells there. Deterministic: a fixed
+    the sources' cells stand on (`tie_rows`), `sources` the modelled columns' cells there (as texts, or held as the
+    values a tie reads of them, `TieHeld`: the same ties, bit for bit). Deterministic: a fixed
     function of its inputs. A chain whose gap no term of its row places keeps no tie. Raises what the census's lists
     raise on a mismatch (the caller then writes the zone without ties).
     """
@@ -4574,6 +5008,8 @@ def tie_chains(zone: "dict[str, object]", gathered: Census, rows_used: "list[int
         picked: "list[int]" = []
         gaps: "list[int]" = []
         keys: "list[str]" = []
+        # ...the label the gap is kept by, read on the ties' rows (a byte a row in the census: `_label_word`).
+        by_held = gathered.labels[by] if minute and by and by in gathered.labels else None
         for at in range(len(rows_used)):
             row = rows_used[at]
             gap = _chain_gap(days, ticks, reference_days, reference_ticks, row)
@@ -4582,7 +5018,7 @@ def tie_chains(zone: "dict[str, object]", gathered: Census, rows_used: "list[int
             picked += [at]
             gaps += [gap]
             if minute:
-                keys += [_bare(gathered.labels[by][row]) if by and by in gathered.labels else ""]
+                keys += [_label_word(by_held, row) if by_held is not None else ""]
             else:
                 keys += [f"{weekday(reference_days[row])}"]
         if len(picked) < TIE_LEAST_ROWS or len(set(gaps)) < 3:
@@ -4604,7 +5040,7 @@ def tie_chains(zone: "dict[str, object]", gathered: Census, rows_used: "list[int
         for at_term in range(len(offered)):
             term = offered[at_term]
             column = [source for source in sources if source.name == _word(term[0])][0]
-            column_values = _tie_values(term, [column.cells[picked[at]] for at in looked])
+            column_values = _term_values(term, column, [picked[at] for at in looked])
             mean_value = math.fsum(column_values) / len(column_values)
             spread = math.fsum([(value - mean_value) * (value - mean_value) for value in column_values])
             if spread <= 0.0:
@@ -4618,7 +5054,7 @@ def tie_chains(zone: "dict[str, object]", gathered: Census, rows_used: "list[int
         for item in screened:
             if len(looked) != len(picked) and item[1] in kept_at:
                 column = [source for source in sources if source.name == _word(item[2][0])][0]
-                by_at[item[1]] = (item[2], _tie_values(item[2], [column.cells[at] for at in picked]))
+                by_at[item[1]] = (item[2], _term_values(item[2], column, picked))
             else:
                 by_at[item[1]] = (item[2], item[3])
         terms = [by_at[at_term][0] for at_term in kept_at]

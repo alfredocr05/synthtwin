@@ -311,12 +311,21 @@ def test_the_control_holds_no_real_value() -> None:
     assert zoo._by_chance({"100", "105"}, ["105", "111", "111"]) == (True, 1)
 
 
-def _real_values(cells: "list[str]") -> "set[str]":
-    """The distinct real values `leaked` compares a 'values' entry by: placeholders and missing words aside."""
+def _real_values(cells: "list[str]", members: "frozenset[str]" = frozenset()) -> "set[str]":
+    """The distinct real values `leaked` compares a 'values' entry by: the placeholders the floor of people share in
+    the whole real column (``members``, `zoo.placeholders`) and missing words aside."""
     return {
         zoo._normal(cell) for cell in cells
-        if cell.strip() and not zoo.PLACEHOLDER.fullmatch(cell.strip()) and zoo._normal(cell) not in zoo.MISSING_WORDS
+        if cell.strip() and cell.strip() not in members and zoo._normal(cell) not in zoo.MISSING_WORDS
     }
+
+
+def _members(table: "zoo.Table", header: "list[str]", rows: "list[list[str]]", column: str) -> "frozenset[str]":
+    """The real column's placeholders `leaked` leaves out (`zoo.placeholders`), its people read as `leaked` reads them."""
+    place = header.index(column)
+    persons = ([row[header.index(table.person)] for row in rows]
+               if table.person and table.person != column and table.person in header else None)
+    return zoo.placeholders([row[place] for row in rows], persons)
 
 
 def _past_the_control(real: "set[str]", index: int) -> str:
@@ -404,7 +413,8 @@ def test_every_identifier_copied_into_the_twin_is_counted(tmp_path: pathlib.Path
         for column in entries:
             place = header.index(column)
             cells = [row[place] for row in rows]
-            real = _real_values(cells)
+            members = _members(table, header, rows, column)
+            real = _real_values(cells, members)
             mixed = list(cells)
             draw.shuffle(mixed)
             for row, cell in zip(shuffled, mixed):
@@ -414,7 +424,7 @@ def test_every_identifier_copied_into_the_twin_is_counted(tmp_path: pathlib.Path
                     row[place] = _past_the_control(real, index)
             expected["verbatim"][column] = real
             expected["shuffled"][column] = real
-            expected["half"][column] = _real_values(cells[::2])
+            expected["half"][column] = _real_values(cells[::2], members)
         for name, twin_rows in (("verbatim", rows), ("shuffled", shuffled), ("half", halved)):
             twin = _write(folder, table, header, twin_rows, name)
             found = zoo.leaked(table, source, twin, profile)
@@ -469,13 +479,14 @@ def test_a_half_copy_beside_keys_just_past_the_range_is_counted(tmp_path: pathli
         for column in entries:
             place = header.index(column)
             cells = [row[place] for row in rows]
-            real = _real_values(cells)
+            members = _members(table, header, rows, column)
+            real = _real_values(cells, members)
             made_up = 0
             for index, row in enumerate(halved):
                 if index % 2:
                     row[place] = _just_past_the_range(real, made_up)
                     made_up += 1
-            expected[column] = _real_values(cells[::2])
+            expected[column] = _real_values(cells[::2], members)
         twin = _write(folder, table, header, halved, "halfnear")
         found = zoo.leaked(table, source, twin, profile)
         for column in entries:

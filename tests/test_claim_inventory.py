@@ -216,6 +216,9 @@ SURFACES = (
     # The manual (lane DOCS): the page the physician who makes the twin
     # reads -- what to type, what Enter does, what may leave.
     "docs/MANUAL.md",
+    # The page of memory and hours for each table size (lane MEM): what a
+    # person reads before choosing a computer for a run.
+    "docs/memory-and-time.md",
 )
 
 # THE SURFACES THE WITHDRAWN-DEFENCE BAN WALKS, which is every one of

@@ -736,6 +736,49 @@ def counted_sums(
     return out
 
 
+def held_values(table: "bytes | bytearray", places: "bytes | bytearray", width: int) -> "list[float]":
+    """The values of a column held compactly, a row at a time: each the binary64 value `value_table` was handed, bit for bit.
+
+    `table` holds the column's different values (`value_table`: 8 bytes a
+    value, little-endian) and `places` each row's place among them,
+    `width` bytes a row, little-endian (`chain_walk.Packed`'s layout);
+    where `width` is 0 and `places` empty, `table` holds the column
+    itself, a value a row. A gather and no arithmetic, so a minus nought
+    stays one. ZONE G (lane WIDE-3: the relations fit's numbers and the
+    ties' held as values, 8 bytes a value and a place of 1, 2 or 4 bytes a
+    row, where a list held a pointer and a Python float a row). CHECKS,
+    before the path is chosen: `table` whole binary64 values, every one
+    finite; `width` 0 with no place, else 1, 2 or 4 with a whole number of
+    places; every place below the table's count of values. PLAIN PATH:
+    exact arithmetic, a row at a time.
+    """
+    if not isinstance(table, (bytes, bytearray)) or len(table) % 8:
+        raise ValueError("a table holds 8 bytes a value")
+    count = len(table) // 8
+    if count:
+        _finite_scores(table)
+    if not isinstance(places, (bytes, bytearray)):
+        raise ValueError("the places are bytes or a bytearray")
+    if not isinstance(width, int) or isinstance(width, bool) or width not in (0, 1, 2, 4):
+        raise ValueError("a place takes 1, 2 or 4 bytes, or none where the table is the column")
+    if width == 0:
+        if places:
+            raise ValueError("a table that is the column takes no places")
+        if not _fast():
+            return _plain_floats(table)
+        whole: "list[float]" = numpy.frombuffer(table, dtype="<f8").tolist()
+        return whole
+    rows = _store(places, width)
+    code = numpy.frombuffer(_wide(places, width), dtype="<i8")
+    if rows and int(numpy.max(code)) >= count:
+        raise ValueError("a place is below the table's count of values")
+    if not _fast():
+        found = _plain_floats(table)
+        return [found[place] for place in _plain_wide(places, width)]
+    listed: "list[float]" = numpy.frombuffer(table, dtype="<f8")[code].tolist()
+    return listed
+
+
 def _counted_sum(values: bytearray, taken: bytearray, counts: "list[int]") -> float:
     """One `counted_sums` sum on the fast path: binary64 `values` each taken its count (`taken`, int64, every count
     below 2 ** 26; `counts`, the same as a list), split by Veltkamp's rule and summed by `math.fsum`. Where a value is

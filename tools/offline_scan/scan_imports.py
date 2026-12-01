@@ -1248,6 +1248,8 @@ _ARRAY_FUNCTION_ZONES: "dict[str, frozenset[str]]" = {
     # Lane WIDE: a number response's screen score, a table value times a row's residual summed by math.fsum.
     "gathered_sums": _ARRAY_FLOAT_ZONES,
     "hidden_sums": _ARRAY_FLOAT_ZONES,
+    # Lane WIDE-3: a column held compactly given back a row at a time (binary64 values gathered by their places).
+    "held_values": _ARRAY_FLOAT_ZONES,
     "joint_counts": _ARRAY_INTEGER_ZONES,
     "joint_groups": _ARRAY_INTEGER_ZONES,
     "move_from_means": _ARRAY_FLOAT_ZONES,

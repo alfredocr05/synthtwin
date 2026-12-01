@@ -945,7 +945,8 @@ def test_a_miss_between_columns_only_is_named_where_it_is(clinic):
     assert "Nothing was missed" not in report
     assert "No obligation of a single column was missed" in report
     assert f"the section is empty. {missed} between-columns line(s) were" in report
-    assert f"Of them, {missed} are between-columns line(s)" in report
+    assert f"Between columns, {missed} line(s) were MISSED" in report
+    assert "Of them, " not in report
     assert "NO CROSS-COLUMN STRUCTURE WAS VALIDATED" not in report
     assert "BETWEEN COLUMNS, ONLY THE PUBLISHED FAMILY TABLES WERE CHECKED." in report
     assert "CHECKED BETWEEN COLUMNS: each table of counts" in report

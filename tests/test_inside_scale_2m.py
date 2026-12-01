@@ -270,8 +270,12 @@ def test_each_number_column_dealt_adds_a_few_bytes_a_row_to_what_the_dealing_hol
 # moves it on purpose (the person's record numbers written in their real layout, renamed one for one): its branch on
 # release 37 with lane CAT-B writes 9491a25f.... RELEASE 38'S MERGED LINE, with lanes STATS-E, STATS-F, CAT-B, CAT-C,
 # WIDE and WIDE-SIZING, writes 271de171..., the same before and after the landing's fix round (measured on both trees,
-# 2026-11-29).
-T2_TWIN_SHA = "271de171e4d933c4a599b6215155435081ae6f51c03deea6dc6994610f9ea814"
+# 2026-11-29). LANE STATS-G moves it on purpose, by two of its dates zone's changes, each alone: a gap grid's ends a
+# quarter of a cell inside its sample (`GRID_ENDS_INSIDE`; alone 9b605cba...) and a person's span read among the persons
+# of its own run of numbers of dates (`SPANS_BY_COUNT`; alone 186aa427...); with both off its tree writes 271de171...
+# (its timeline of minutes and its links zone do not move the visits table's twin), with both on 0f2136e8... (measured
+# on its tree 34bf879a, 2026-11-30).
+T2_TWIN_SHA = "0f2136e8c56749a6f89d650cf19839ab953ee5adc86a24095ecbcb7c67887f6d"
 
 
 def test_the_shipped_commands_write_the_twin_the_public_head_wrote(tmp_path: pathlib.Path,

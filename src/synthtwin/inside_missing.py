@@ -141,7 +141,8 @@ class Kept:
     name: str
     place: int
     role: str
-    codes: "list[int]"
+    # Its emptiness a byte a fit row (lane WIDE-3: a list held a pointer a row; read as the list was).
+    codes: "bytes | list[int]"
     empty: int
     rows: int
     level: str
@@ -174,7 +175,7 @@ def kept_column(spec: inside_relations.ColumnSpec, block: object, cells: "list[s
     level = inside_relations.level_of(probe, marks, persons)
     del marks
     once = inside_relations.level_of(probe, cells, persons) == PATIENT
-    codes = [flags[row] for row in rows]
+    codes = bytes([flags[row] for row in rows])
     return Kept(spec.name, spec.place, role, codes, empty, len(cells), level, once, not bound)
 
 

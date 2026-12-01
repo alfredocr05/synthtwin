@@ -515,8 +515,23 @@ def test_a_report_held_as_record_numbers_keeps_its_lines_and_real_lengths_and_no
     assert not [cell for cell in twin if re.search(r"Brooks|Chen|Ortiz|Novak|Alan|Maria|Samuel|Helen", cell)]
     real_words = {word for cell in real for word in re.findall(r"[A-Za-z]+", cell)}
     twin_words = {word for cell in twin for word in re.findall(r"[A-Za-z]+", cell)}
-    assert twin_words & real_words <= {word for word in real_words if word.lower() in inside_text.DETAIL_VOCABULARY}
+    # ...its headings are its layout (lane CAT-D, `_heading_at`): `EXAM:` and `IMPRESSION:` open their lines as written.
+    headings = {"EXAM", "IMPRESSION"}
+    assert twin_words & real_words <= {word for word in real_words
+                                       if word.lower() in inside_text.DETAIL_VOCABULARY} | headings
+    assert all(cell.startswith("EXAM: ") and "\nIMPRESSION: " in cell for cell in twin)
     assert len(set(twin)) == len(set(real))
+
+
+def test_mutant_no_heading_read_makes_up_the_report_s_headings(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(inside_text, "_heading_at", lambda tokens, at: False)
+    with pytest.raises(AssertionError):
+        test_a_report_held_as_record_numbers_keeps_its_lines_and_real_lengths_and_no_real_word_but_its_layout_s()
+
+
+def test_a_heading_is_capitals_opening_a_line_before_a_colon() -> None:
+    tokens = inside_text.dated(inside_text.word_tokens("EXAM: CT\nSeen: no\nNOTE BROOKS: x\nIMPRESSION:"))
+    assert [tokens[at][1] for at in range(len(tokens)) if inside_text._heading_at(tokens, at)] == ["EXAM", "IMPRESSION"]
 
 
 def test_mutant_a_held_report_s_real_lengths_not_read_keeps_the_filler(monkeypatch: pytest.MonkeyPatch) -> None:

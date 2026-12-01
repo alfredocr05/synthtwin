@@ -7920,8 +7920,9 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
                                                                  True, _inside_dated_held(published))
     # THE TIES' SOURCES (lane STATS-B): each modelled column's cells on a fixed spread of at most
     # `inside_dates.TIE_ROWS` rows, so a chain's gap can be fitted on the other columns of its row once the dates zone
-    # is built (`inside_dates.tie_chains`); at most 200,000 cells a column, each spelling held once
-    # (`inside_dates.tie_cells`), never the table (lane STATS-E: 8,000 before).
+    # is built (`inside_dates.tie_chains`); at most 200,000 cells a column, never the table (lane STATS-E: 8,000
+    # before), each held as what a tie reads of it (`inside_dates.tie_held`, lane WIDE-3: a number's plain value in 8
+    # bytes and a byte a row, a label's bare spelling as a code of a byte or two a row), never as its text.
     tie_at = inside_dates.tie_rows(rows)
     tie_sources: "list[inside_dates.TieSource]" = []
     # ...and each record-number column's cells on the same rows, for the identities between two of them (lane
@@ -7970,7 +7971,9 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
             # the readers let through; identifiers and Safe Harbor columns stay held.
             block = blocks[place] if place < len(blocks) else None
             spec = inside_holds.narrowed_spec(specs[place], block, settings_block, cells)
-            spec = inside_holds.carried_spec(spec, block, cells)
+            # ...a column named as a key alone carrying the spellings the floor of people share (lane CAT-D).
+            spec = inside_holds.carried_spec(spec, block, cells, persons.person if persons is not None else None,
+                                             text_floor)
             # ...a record-number column, or one of free text or codes the description makes up (an account's
             # subscriber written beside its patient), each a candidate of an identity.
             block_role = block["role"] if isinstance(block, dict) and "role" in block else ""
@@ -7986,7 +7989,8 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
                     grid = tie_entry["grid"] if numbered and "grid" in tie_entry else []
                     levels = tie_entry["levels"] if not numbered and "levels" in tie_entry else []
                     tie_sources += [inside_dates.TieSource(
-                        name, "number" if numbered else "label", inside_dates.tie_cells(cells, tie_at),
+                        name, "number" if numbered else "label",
+                        inside_dates.tie_held(cells, tie_at, "number" if numbered else "label"),
                         inside_dates.tie_grid([float(point) for point in typing.cast("list[float]", grid)]),
                         [str(level) for level in typing.cast("list[str]", levels)], place)]
             else:
@@ -8020,10 +8024,13 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
                     held_cells = _text_cells_held(cells, text_keep) if text_mode == inside_text.MODE_HELD else None
                     # ...a Safe Harbor element the description holds as record numbers keeps off its layout
                     # (lane CAT-C, `_layout_allowed`).
+                    # ...and a column of record numbers its placeholder members the floor of people share (lane
+                    # CAT-D), the person's own column counting each row as its own.
                     found_text = inside_text.entry_of(cells, text_mode, text_keep,
                                                       persons.person if persons is not None else None, text_floor,
                                                       held_cells, text_mode != inside_text.MODE_IDENTIFIER
-                                                      or _layout_allowed(name, block, cells), text_held_words)
+                                                      or _layout_allowed(name, block, cells), text_held_words,
+                                                      name == person)
                     if found_text is not None:
                         text_entries[name] = found_text
                 except (ValueError, ArithmeticError, IndexError, KeyError, TypeError, MemoryError):
@@ -8103,7 +8110,8 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
     if len(numbered_cells) >= 2:
         try:
             identities = inside_relations.identities_of(
-                numbered_cells, {source.name: source.cells for source in tie_sources if source.kind == "label"},
+                numbered_cells, {source.name: inside_dates.tie_words(source) for source in tie_sources
+                                 if source.kind == "label"},
                 tuple(spec.name for spec in specs if spec.why_kept == inside_relations.NAMES_THE_PERSON))
         except (ValueError, ArithmeticError, IndexError, KeyError, TypeError):
             identities = []
@@ -8648,7 +8656,8 @@ def _text_zone_mode(block: object, why_kept: str, held: "tuple[str, ...]",
     (`MODE_HELD`); a column of record numbers -- the person's own too,
     where the description holds it as record numbers (lane CAT-C) -- is
     written again in its own layout (`MODE_IDENTIFIER`); free text is
-    (`MODE_FREE`); a label column whose tail the description's twin
+    (`MODE_FREE`); a column of numbers past a double's range is written in
+    its real scientific form (`MODE_MAGNITUDE`, lane CAT-D); a label column whose tail the description's twin
     writes as stand-ins has that tail written again (`MODE_TAIL`), its
     published spellings kept. The column's missing spellings are always
     kept. A column the keyed machinery types or keys (a value column
@@ -8682,6 +8691,15 @@ def _text_zone_mode(block: object, why_kept: str, held: "tuple[str, ...]",
         return inside_text.MODE_IDENTIFIER, keep
     if role == "free_text":
         return inside_text.MODE_FREE, keep
+    if role == "numeric_unrepresentable":
+        # ...A COLUMN OF NUMBERS PAST A DOUBLE'S RANGE (lane CAT-D), of which the description publishes nothing: its
+        # one scientific form and how its sizes spread (`inside_text.MODE_MAGNITUDE`), never a column named as an
+        # identifier element or an age.
+        from synthtwin import taxonomy, twin_checks
+
+        if taxonomy.named_as_an_age(block["name"]) or twin_checks.named_as_an_identifier(block["name"]):
+            return "", []
+        return inside_text.MODE_MAGNITUDE, keep
     if role in _TEXT_ZONE_NUMBERS:
         from synthtwin import taxonomy, twin_checks
 
@@ -9506,64 +9524,180 @@ _JOURNEY_STEPS = ("profile", "generate", "validate", "checks")
 
 
 def _weighed_before_starting(
-    path: str, rows: int, columns: int, glanced: bool, steps: "tuple[str, ...]"
+    path: str, rows: int, columns: int, glanced: bool, steps: "tuple[str, ...]",
+    cells: "object | None" = None,
 ) -> bool:
     """THE START-OF-RUN CHECK (lane SCALE): whether a run may start, weighed against this computer's memory.
 
     Each step named in ``steps`` is predicted from the table's ``rows`` and
-    ``columns`` (`sizing.needs_of`; ``glanced``: read from the file's
-    opening, `reading.glance`, rather than a description). Where one
-    step's predicted peak passes this computer's limit
-    (`sizing.first_over`, from `computer.installed_memory`), the run is
-    refused here, before any of its work, in plain words that name the
-    step, the sizes and what to do (`errors.too_large_for_this_computer`),
-    and the result's step is `memory`. Otherwise, where the steps
-    together are predicted to take `_LONG_RUN_SECONDS` or more and the
-    screen is a terminal, one line says what each step will take
-    (`errors.what_this_run_needs`), and asks the person to compare the
-    need with their computer's memory where it could not be read
-    (Windows). It never changes what the run does: a run it lets start is
-    the run it was. Returns False where it refused. Raises nothing of its
-    own; no file is read or written.
+    ``columns`` and what its cells cost to hold (`sizing.needs_of`;
+    ``glanced``: read from the file's opening, `reading.glance`, rather
+    than a description; ``cells``: the `sizing.Cells` a glance read,
+    `_cells_glanced`, lane WIDE-2, else the measured tables'). Where one step's
+    EXPECTED peak passes this computer's limit (`sizing.first_over`, from
+    `computer.installed_memory`), the run is refused here, before any of
+    its work, in plain words that name the step, the sizes and what to do
+    (`errors.too_large_for_this_computer`), and the result's step is
+    `memory`. Where none does but one step's peak AT MOST does
+    (`sizing.first_maybe_over`: what the opening could not show, or a size
+    never measured), the run starts with a caution saying it may not fit
+    and how to stop it (`errors.may_not_fit_this_computer`, recorded under
+    `results.CAUTION_MAY_NOT_FIT`), on any screen.
+
+    WHAT THE RUN WILL MEET, SAID BEFORE IT STARTS (lane MEM). The largest
+    expected peak meets one of three answers on this computer
+    (`sizing.room_of`): it FITS; it FITS ONLY IF THE OTHER PROGRAMS ARE
+    CLOSED (within the budget, past what is left beside the usual programs,
+    `sizing.open_room_of`): the run starts with a caution saying so, on any
+    screen (`errors.close_other_programs`, `results.CAUTION_CLOSE_OTHER_PROGRAMS`;
+    folded into the may-not-fit caution where that one is given); or it
+    DOES NOT FIT: the refusal above, whose words now carry the hours, what is
+    missing, how many columns fit and the planned low-memory mode named as
+    not built. Where the memory could not be read (Windows) and the run
+    would not fit an ordinary 8 GB computer with its programs open
+    (`sizing.ORDINARY_INSTALLED_BYTES`), it starts with a caution, on any
+    screen, saying what an 8, 16, 24 GB... computer would do with it and
+    where Windows shows the memory (`errors.memory_not_read`,
+    `results.CAUTION_MEMORY_NOT_READ`). The two lines that decide whether a
+    run starts are the ones above, unmoved.
+
+    Otherwise, where the steps together are predicted to take
+    `_LONG_RUN_SECONDS` or more and the screen is a terminal, one line says
+    what each step will take and all of them together
+    (`errors.what_this_run_needs`) -- that the run fits, where it does with
+    room for the usual programs and no caution was given -- and asks the
+    person to compare the need with their computer's memory where it could
+    not be read and no caution said it. It never changes what the run does:
+    a run it lets start is the run it was. Returns False where it refused.
+    Raises nothing of its own; no file is read or written.
     """
+    # ...`sizing` alone: a generate run weighs itself here too, and imports no reader at any instant (P2-D1).
     from synthtwin import sizing
 
-    needs = tuple(one for one in sizing.needs_of(rows, columns) if one.step.name in steps)
+    seen = cells if isinstance(cells, sizing.Cells) else None
+    needs = tuple(one for one in sizing.needs_of(rows, columns, seen) if one.step.name in steps)
     if not needs:
         return True
     memory = _total_memory()
+    total = 0.0
+    highest = 0
+    largest = needs[0]
+    for one in needs:
+        total = total + one.seconds
+        highest = max(highest, one.peak_bytes, one.most_bytes)
+        if one.peak_bytes > largest.peak_bytes:
+            largest = one
+    whole = sizing.hours(total)
+    covered = tuple(one.step.words for one in needs)
     over = sizing.first_over(needs, memory)
     if over is not None and memory is not None:
         budget = sizing.budget_of(memory)
-        least = -(-over.peak_bytes * sizing.BUDGET_SHARE_DENOMINATOR // sizing.BUDGET_SHARE_NUMERATOR)
+        held = budget if budget is not None else memory
+        fewer = sizing.columns_that_fit(rows, columns, seen, memory, steps)
         _warn(
             errors.too_large_for_this_computer(
                 _shown(path), rows, columns, glanced, over.step.words,
                 sizing.gigabytes(over.peak_bytes), sizing.gigabytes(memory),
-                sizing.gigabytes(budget if budget is not None else memory), sizing.gigabytes(least),
+                sizing.gigabytes(held), sizing.gigabytes_up(sizing.least_installed(over.peak_bytes)),
                 "Nothing was written.",
+                short=sizing.gigabytes_up(max(0, over.peak_bytes - held)), whole=whole, covered=covered,
+                fewer=fewer if fewer is not None else -1,
+                open_least=sizing.gigabytes_up(sizing.least_installed_open(over.peak_bytes)),
+                sold=sizing.sold_size(sizing.least_installed(over.peak_bytes)),
             ),
             step=results.STEP_MEMORY,
         )
         return False
-    total = 0.0
-    highest = 0
-    for one in needs:
-        total = total + one.seconds
-        highest = max(highest, one.peak_bytes)
+    room = sizing.room_of(largest.peak_bytes, memory)
+    maybe = sizing.first_maybe_over(needs, memory)
+    if maybe is not None and memory is not None:
+        budget = sizing.budget_of(memory)
+        most = max(maybe.most_bytes, maybe.peak_bytes)
+        least = -(-most * sizing.BUDGET_SHARE_DENOMINATOR // sizing.BUDGET_SHARE_NUMERATOR)
+        _warn(
+            errors.may_not_fit_this_computer(
+                _shown(path), rows, columns, glanced, maybe.step.words,
+                sizing.gigabytes(maybe.peak_bytes), sizing.gigabytes(most),
+                sizing.gigabytes(budget if budget is not None else memory), sizing.gigabytes(least),
+                maybe.unshown, maybe.measured, crowded=room == sizing.ROOM_CLOSE_OTHERS,
+            ),
+            caution=results.CAUTION_MAY_NOT_FIT,
+        )
+    elif room == sizing.ROOM_CLOSE_OTHERS and memory is not None:
+        open_least = sizing.least_installed_open(largest.peak_bytes)
+        _warn(
+            errors.close_other_programs(
+                _shown(path), rows, columns, glanced, largest.step.words,
+                sizing.gigabytes(largest.peak_bytes), sizing.gigabytes(memory),
+                sizing.gigabytes(sizing.USUAL_PROGRAMS_BYTES), sizing.gigabytes_up(open_least),
+                sizing.sold_size(open_least), whole=whole, covered=covered,
+            ),
+            caution=results.CAUTION_CLOSE_OTHER_PROGRAMS,
+        )
+    said_unread = False
+    if memory is None and sizing.room_of(largest.peak_bytes, sizing.ORDINARY_INSTALLED_BYTES) != sizing.ROOM_FITS:
+        _warn(
+            errors.memory_not_read(
+                _shown(path), rows, columns, glanced, largest.step.words,
+                sizing.gigabytes(largest.peak_bytes), sizing.rooms_on_sold(largest.peak_bytes),
+                sizing.gigabytes_up(sizing.least_installed(largest.peak_bytes)),
+                sizing.gigabytes_up(sizing.least_installed_open(largest.peak_bytes)),
+                most=sizing.gigabytes(highest) if highest > largest.peak_bytes else "",
+                whole=whole, covered=covered,
+            ),
+            caution=results.CAUTION_MEMORY_NOT_READ,
+        )
+        said_unread = True
     if total >= _LONG_RUN_SECONDS and _progress_at_a_terminal():
         unread = ""
-        if memory is None:
+        if memory is None and not said_unread:
             unread = sizing.gigabytes(
                 -(-highest * sizing.BUDGET_SHARE_DENOMINATOR // sizing.BUDGET_SHARE_NUMERATOR))
+        fits = memory is not None and room == sizing.ROOM_FITS and maybe is None
         _say(
             errors.what_this_run_needs(
                 _shown(path), rows, columns, glanced,
                 [(one.step.words, sizing.hours(one.seconds), sizing.gigabytes(one.peak_bytes)) for one in needs],
-                unread,
+                unread, installed=sizing.gigabytes(memory) if fits and memory is not None else "", total=whole,
             )
         )
     return True
+
+
+def _cells_glanced(glanced: object) -> "object | None":
+    """The `sizing.Cells` a `reading.Glance` read of a table's cells (lane WIDE-2), or None where it read none.
+
+    Called by `synthtwin profile` and `synthtwin validate` alone, whose
+    branches read tables: a generate run never reaches it, and imports no
+    reader at any instant (plan P2-D1). Raises nothing.
+    """
+    from synthtwin import reading, sizing
+
+    if not isinstance(glanced, reading.Glance) or not glanced.cell_bytes > 0.0:
+        return None
+    return sizing.Cells(glanced.cell_bytes, glanced.character_bytes, glanced.unique_share, glanced.unique_cell_bytes,
+                        glanced.column_cells, glanced.column_numbers)
+
+
+def _cells_described(loaded: "typing.Any") -> "object | None":
+    """The `sizing.Cells` of a description's twin (lane WIDE-2): each column's published count of different values.
+
+    The description publishes no cell's length for most kinds of column,
+    so a cell is weighed at the measured tables' length
+    (`sizing.MEASURED_CELL_BYTES`); its counts of different values are its own,
+    so nothing of them is left unknown. None for a description of no
+    column. Imports no reader (the generator's boundary, plan P2-D1).
+    Raises nothing.
+    """
+    from synthtwin import sizing
+
+    blocks = tuple(loaded.columns)
+    if not blocks:
+        return None
+    width = sizing.MEASURED_CELL_BYTES
+    counts = tuple((float(max(0, int(block.n_distinct))), width) for block in blocks)
+    unique = sum(1 for block in blocks if int(block.n_distinct) >= max(1, int(block.n_present)))
+    return sizing.Cells(width, 1, unique / len(blocks), width, counts)
 
 
 def _profile_weighed(table: str) -> bool:
@@ -9585,7 +9719,7 @@ def _profile_weighed(table: str) -> bool:
     glanced = reading.glance(table)
     if glanced is None:
         return True
-    return _weighed_before_starting(table, glanced.rows, glanced.columns, True, _JOURNEY_STEPS)
+    return _weighed_before_starting(table, glanced.rows, glanced.columns, True, _JOURNEY_STEPS, _cells_glanced(glanced))
 
 
 def _run_profile(
@@ -15866,7 +16000,67 @@ def _twin_drawn(description: str, loaded: "typing.Any", record: "dict[str, objec
         kept, topped = generation.top_category_held(loaded, twin.held_columns, list(twin.names))
         if topped:
             twin = dataclasses.replace(twin, held_columns=kept)
+    # THE PLACEHOLDER MEMBERS OF A RECORD-NUMBER COLUMN, LAST (lane CAT-D): after every zone that deals a person's rows,
+    # each member the record keeps is written as the real column writes it (`_members_written`).
+    if record is not None:
+        twin = _members_written(twin, loaded, record)
     return twin, drawn_inside
+
+
+def _members_written(twin: "typing.Any", loaded: "typing.Any", record: "dict[str, object]") -> "typing.Any":
+    """The twin with each record-number column's placeholder members written as the real column writes them (lane
+    CAT-D, `inside_text.members_dealt`): a data warehouse's `-1` (unknown) or `-2` (not applicable) that at least the
+    description's smallest group of people share, which names no person (the owner's ruling of 2026-11-28).
+
+    Each such column's counts are taken again from its cells, and the column
+    carries `generation.INSIDE_MEMBERS_NOTE`, which says which kind of value of it
+    is written as the real one. A record without members, a twin held as a
+    workbook or a zone that cannot be read leaves the twin as it stands.
+    Deterministic: a fixed function of the twin and the record (no draw).
+    Raises nothing of its own.
+    """
+    from synthtwin import generation, inside_text, twinstore
+
+    zones = record["zones"] if "zones" in record else None
+    zone = zones[inside_text.ZONE] if isinstance(zones, dict) and inside_text.ZONE in zones else None
+    if twin.held_columns is None or zone is None:
+        return twin
+    names = [f"{each}" for each in twin.names]
+    blocks: "dict[str, typing.Any]" = {}
+    for column in loaded.columns:
+        blocks[f"{column.name}"] = column
+    held = list(twin.held_columns)
+    outcomes = list(twin.outcomes)
+    added: "list[typing.Any]" = []
+    try:
+        columns = inside_text.columns_of(zone)
+        for at in range(len(names)):
+            name = names[at]
+            if name not in columns or not inside_text.members_of(zone, name):
+                continue
+            written = inside_text.members_dealt(zone, name, twinstore.column_cells(held[at]))
+            if written is None:
+                continue
+            held[at] = twinstore.held_column(written)
+            remark = generation.Remark(column=name, subject=generation.INSIDE_DRAWN_SUBJECT, held="inside record",
+                                       note=generation.INSIDE_MEMBERS_NOTE)
+            added += [remark]
+            if at < len(outcomes):
+                counted = (generation.recounted(written, tuple(generation.holes_reserved(
+                    blocks[name], generation.every_hole_spelling(loaded))),
+                    generation.declared_a_decimal_comma(blocks[name], loaded))
+                    if name in blocks else None)
+                old = outcomes[at]
+                outcomes[at] = dataclasses.replace(old, remarks=old.remarks + (remark,)) if counted is None else \
+                    dataclasses.replace(old, n_present=counted[0], n_missing=counted[1], n_distinct=counted[2],
+                                        n_distinct_folded=counted[3], remarks=old.remarks + (remark,))
+            del written
+    except (inside_text.TextError, KeyError, ValueError, IndexError, TypeError, ArithmeticError):
+        return twin
+    if not added:
+        return twin
+    return dataclasses.replace(twin, held_columns=tuple(held), outcomes=tuple(outcomes),
+                               remarks=tuple(twin.remarks) + tuple(added))
 
 
 # THE IDENTITIES' OWN SUB-SWITCH (lane STATS-B): the record holds the identities between record-number and code
@@ -16047,6 +16241,20 @@ def _key_filter_in(record: "dict[str, object] | None", name: str) -> "dict[str, 
         return None
 
 
+def _members_in(record: "dict[str, object] | None", name: str) -> "list[str]":
+    """The placeholder members a record's text zone keeps for a record-number column (lane CAT-D,
+    `inside_text.members_of`), or []: no record, no text zone, a zone of another version, or none for that column."""
+    from synthtwin import inside_text
+
+    zones = record["zones"] if isinstance(record, dict) and "zones" in record else None
+    if not isinstance(zones, dict) or inside_text.ZONE not in zones:
+        return []
+    try:
+        return inside_text.members_of(zones[inside_text.ZONE], name)
+    except inside_text.TextError:
+        return []
+
+
 def _filters_in(record: "dict[str, object] | None") -> "list[dict[str, object]]":
     """Every filter of real keys a record's text zone keeps, one a record-number column laid or guarded and one a key
     block held as record numbers (`inside_text.zone_filters`); none for no record, no text zone or one of another
@@ -16145,10 +16353,13 @@ def _linked_twin(twin: "typing.Any", loaded: "typing.Any", record: "dict[str, ob
     try:
         # ...AND EVERY OTHER RECORD-NUMBER COLUMN'S FILTER OF BOTH (release 38's outside review, item 3): a linked key
         # in the range of a real encounter number of this table is never taken.
+        # ...AND EACH TABLE'S PLACEHOLDER MEMBERS (lane CAT-D): a `-1` either twin writes as its real column does stays
+        # as written and is never linked to a person of the other.
         linked = inside_links.link(zone, twinstore.column_cells(twin.held_columns[place]), columns, seed, bound,
                                    pathlib.Path(f"{description}").name, other_bound,
                                    _key_filter_in(record, zone.key), _key_filter_in(other_record, zone.key),
-                                   _filters_in(record), _filters_in(other_record))
+                                   _filters_in(record), _filters_in(other_record),
+                                   _members_in(record, zone.key), _members_in(other_record, zone.key))
     except inside_links.LinksError as refused:
         _warn(f"{not_linked}: {_shown(refused)}", caution=results.CAUTION_CHAIN)
         return twin, ""
@@ -16252,8 +16463,11 @@ def _run_generate(
     ):
         return results.REFUSED
     # THE START-OF-RUN CHECK (lane SCALE): the twin's rows and columns, as
-    # the description gives them, weighed against this computer's memory.
-    if not _weighed_before_starting(description, loaded.n_rows, len(loaded.columns), False, ("generate",)):
+    # the description gives them, weighed against this computer's memory --
+    # and each column's count of different values as the description
+    # publishes it (lane WIDE-2: the twin holds a text a different spelling).
+    if not _weighed_before_starting(description, loaded.n_rows, len(loaded.columns), False, ("generate",),
+                                    _cells_described(loaded)):
         return results.REFUSED
     _at(results.STEP_OUTPUTS)
     # A WORKBOOK'S TWIN IS A WORKBOOK, AND IT IS WRITTEN AS ONE (plan
@@ -16700,15 +16914,20 @@ def _run_validate(
         loaded.settings.small_cell_floor, least_floor, description, False
     ):
         return results.REFUSED
-    # THE START-OF-RUN CHECK (lane SCALE): the checked file weighed as the
-    # description gives its rows and columns, against this computer's memory.
-    if not _weighed_before_starting(description, loaded.n_rows, len(loaded.columns), False, ("validate",)):
-        return results.REFUSED
-    _at(results.STEP_OUTPUTS)
     measured = _measured_path(
         description, twin_given, loaded.source.workbook is not None,
         loaded.source.native.system if loaded.source.native is not None else "",
     )
+    # THE START-OF-RUN CHECK (lane SCALE): the checked file weighed as the
+    # description gives its rows and columns, against this computer's memory
+    # -- and its cells as the checked file's opening shows them (lane WIDE-2:
+    # `reading.glance`; nothing where it cannot be glanced at).
+    from synthtwin import reading
+
+    if not _weighed_before_starting(description, loaded.n_rows, len(loaded.columns), False, ("validate",),
+                                    _cells_glanced(reading.glance(measured))):
+        return results.REFUSED
+    _at(results.STEP_OUTPUTS)
     quality_path = _quality_path(pathlib.Path(description), measured, out_dir)
     writing.refuse_if_folder(quality_path, errors.QUALITY_WORDS)
 

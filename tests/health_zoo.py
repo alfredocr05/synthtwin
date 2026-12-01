@@ -1618,7 +1618,7 @@ class Table:
     person: str = ""
     # HIPAA FIRST: the columns whose real values must reach neither the
     # description nor the twin, each with how it is read: 'values' (every
-    # real value but a one-figure placeholder such as '-1', in the
+    # real value but a placeholder such as '-1' the floor of people share, in the
     # description and the twin), 'printed values' (in the description
     # only: a date the twin draws in its span meets a real one by chance)
     # or 'ages over 89' (Safe Harbor: no age past the top-code 90 printed
@@ -3088,7 +3088,8 @@ def _keep_the_most(kept: "dict[str, dict]", found: "dict[str, dict]") -> None:
         if key not in kept:
             kept[key] = entry
             continue
-        for count in ("description", "twin", "twin_cells", "twin_by_chance"):
+        for count in ("description", "twin", "twin_cells", "twin_by_chance", "twin_placeholders",
+                      "twin_placeholder_cells"):
             if count in entry:
                 kept[key][count] = max(kept[key].get(count, 0), entry[count])
 
@@ -3489,7 +3490,14 @@ COUNTED_BLOCK = re.compile(r"by_occurrences|widths?$|_census$|^bin_groups$")
 COUNT_VALUED = re.compile(
     r"^(layout_\w+|missing_by_\w+|numeric_styles|number_spellings|negative_notations|decimal_plus|variants\w*)$"
 )
-PLACEHOLDER = re.compile(r"-\d")
+PLACEHOLDER = re.compile(r"-\d{1,3}")
+# THE PLACEHOLDERS THE TWIN MAY WRITE AS WRITTEN (the owner's ruling of 2026-11-28, lane CAT-D): a member written as a
+# minus sign and one to three figures (`-1` unknown, `-2` not applicable) that at least the floor of people share --
+# rows, or the persons of the table's person column where that is another column -- names no person, and the leak
+# scan counts the twin's cells holding one apart (`twin_placeholders`), never as a real value. A member fewer people
+# hold is a real value like any other, and a column writing more than `PLACEHOLDERS_MOST` such values holds none.
+PLACEHOLDER_PEOPLE = 11
+PLACEHOLDERS_MOST = 5
 # Words a column writes for a value it lacks: no person's value, so never
 # counted as one (a ZIP column's 'UNKNOWN', a death date's 'NULL').
 MISSING_WORDS = frozenset((
@@ -3658,8 +3666,10 @@ def leaked(
 ) -> "dict[str, dict]":
     """Per entry of `leak_list`: the real values the description and the twin carry.
 
-    'values': each distinct real value (a one-figure placeholder such as
-    '-1' aside), compared as `_normal` writes it -- found among the
+    'values': each distinct real value (a placeholder such as '-1' that at
+    least the floor of people share aside, `placeholders`: the twin's cells
+    holding one are counted apart, `twin_placeholders` and
+    `twin_placeholder_cells`), compared as `_normal` writes it -- found among the
     scalars of the column's block in the description (and the notes
     naming it) and among the twin's cells; 'printed values': the same in
     the description alone, a date column's cells compared as the ISO
@@ -3714,9 +3724,14 @@ def leaked(
             real_dates = set(_iso_dates(real_cells, form, century))
             entry["description"] = len(real_dates & _printed_dates(texts))
         else:
+            persons = (
+                [f"{cell}" for cell in raw[table.person]]  # type: ignore[index]
+                if table.person and table.person != column and table.person in raw.columns else None  # type: ignore[attr-defined]
+            )
+            members = placeholders(real_cells, persons)
             real = {
                 _normal(cell) for cell in real_cells
-                if cell.strip() and not PLACEHOLDER.fullmatch(cell.strip()) and _normal(cell) not in MISSING_WORDS
+                if cell.strip() and cell.strip() not in members and _normal(cell) not in MISSING_WORDS
             }
             entry["description"] = len(real & set(said))
             normal_twin = [_normal(cell) for cell in twin_cells] if how == "values" else []
@@ -3725,9 +3740,33 @@ def leaked(
             # control's matches are recorded beside it, never subtracted.
             _drawn, chance = _by_chance(real, normal_twin)
             cells = sum(1 for cell in normal_twin if cell in in_twin)
-            entry.update({"twin": len(in_twin), "twin_cells": cells, "twin_by_chance": chance})
+            # ...and the placeholders at least the floor of people share, written as written, counted apart by name.
+            kept = {_normal(member) for member in members} & set(normal_twin)
+            entry.update({"twin": len(in_twin), "twin_cells": cells, "twin_by_chance": chance,
+                          "twin_placeholders": len(kept),
+                          "twin_placeholder_cells": sum(1 for cell in normal_twin if cell in kept)})
         found[_leak_key(column, how, stage)] = entry
     return found
+
+
+def placeholders(cells: "list[str]", persons: "list[str] | None" = None) -> "frozenset[str]":
+    """The placeholder members of a real column the twin may write as written (`PLACEHOLDER_PEOPLE`): each cell, read
+    trimmed, a minus sign and one to three figures that at least `PLACEHOLDER_PEOPLE` people hold -- rows, or the
+    distinct ``persons`` of their rows (the table's person column, where that is another column) -- and none where the
+    column writes more than `PLACEHOLDERS_MOST` such values. Written here, not the product's reading. A person written
+    several ways (`700001`, `0700001`) is one person: read by its merged key (release 39's outside review, item 10)."""
+    from synthtwin import parsing
+
+    holders: "dict[str, set[str]]" = {}
+    for row, cell in enumerate(cells):
+        text = cell.strip()
+        if not PLACEHOLDER.fullmatch(text):
+            continue
+        person = parsing.merged_key(persons[row]) if persons is not None and row < len(persons) else f"#{row}"
+        holders.setdefault(text, set()).add(person)
+    if len(holders) > PLACEHOLDERS_MOST:
+        return frozenset()
+    return frozenset(text for text, held in holders.items() if len(held) >= PLACEHOLDER_PEOPLE)
 
 
 def _by_chance(real: "set[str]", twin: "list[str]") -> "tuple[bool, int]":
@@ -4333,7 +4372,18 @@ def leak_measures(results: "list[dict]") -> "dict[str, object]":
                     f"{result['table']}.{column}: {found['description']} in the description, "
                     f"{found['twin']} in the twin ({found['twin_cells']} cells)"
                 ]
-    return {"real_values_published": published, "real_values_published_named": "; ".join(named) or "none"}
+    # ...and, apart and never folded into it, the placeholders the floor of people share that a twin writes as written
+    # (the owner's ruling of 2026-11-28, `placeholders`).
+    kept = 0
+    kept_named: "list[str]" = []
+    for result in results:
+        for column, found in sorted(result.get("leaks", {}).items()):
+            if found.get("twin_placeholders"):
+                kept += found["twin_placeholders"]
+                kept_named += [f"{result['table']}.{column}: {found['twin_placeholders']} placeholder(s) in the twin "
+                               f"({found['twin_placeholder_cells']} cells)"]
+    return {"real_values_published": published, "real_values_published_named": "; ".join(named) or "none",
+            "placeholders_kept_as_written": kept, "placeholders_kept_as_written_named": "; ".join(kept_named) or "none"}
 
 
 def zoo_measures(results: "list[dict]") -> "dict[str, dict]":

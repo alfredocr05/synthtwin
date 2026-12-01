@@ -188,6 +188,17 @@ CASES: "dict[str, tuple[object, ...]]" = {
                                     "8.0 GB", "6.0 GB", "12.0 GB", "Nothing was written."),
     "what_this_run_needs": ("/data/table.csv", 2_000_000, 50, False,
                             [("describing the table", "about 3.6 hours", "2.9 GB")], "4.0 GB"),
+    # ...and its caution where the run may not fit (lane WIDE-2), driven through the check in
+    # `tests/test_start_check.py`.
+    "may_not_fit_this_computer": ("/data/table.csv", 120_000, 300, True, "describing the table", "4.0 GB",
+                                  "6.9 GB", "6.0 GB", "9.2 GB", True, True),
+    # ...and lane MEM's two cautions before a run: it fits only with the other programs closed, and this
+    # computer's memory cannot be read (Windows), each driven through the check in
+    # `tests/test_start_check_words.py`.
+    "close_other_programs": ("/data/table.csv", 2_000_000, 50, True, "building the twin", "5.4 GB", "8.0 GB",
+                             "4.0 GB", "9.5 GB", "16 GB"),
+    "memory_not_read": ("/data/table.csv", 2_000_000, 50, True, "building the twin", "5.4 GB",
+                        ((8, "fits-if-others-closed"), (16, "fits"), (24, "fits")), "7.3 GB", "9.5 GB"),
     # Any step nesting past Python's own limit (plan P4-D380), on the
     # file the person typed; driven through the command in
     # `tests/test_stage3b_full_precision.py`.

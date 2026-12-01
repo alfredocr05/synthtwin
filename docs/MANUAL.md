@@ -91,7 +91,11 @@ measurement on invented tables, not a promise about yours.
   13.05 hours (9.8 without the round of answered questions) and used
   about 4.1 GB of memory at the most, half of an 8 GB computer. Close
   other programs, keep the computer plugged in, and choose a day without
-  a planned restart.
+  a planned restart. The page `memory-and-time.md`, beside this one,
+  gives the memory and hours of each table size on 8, 16 and 24 GB
+  computers, and what to do when a table does not fit; before a run on
+  a delimited file synthtwin estimates what this table needs and, where
+  it can read this computer's memory, whether this computer holds it.
 
 ## 3. Install
 

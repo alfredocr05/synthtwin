@@ -734,43 +734,262 @@ def _sized(path: str, rows: int, columns: int, glanced: bool) -> str:
     return f"The description {path} is of a table of {rows:,} rows and {columns:,} columns."
 
 
+def _hours_said(whole: str, covered: "tuple[str, ...]") -> str:
+    """The start-of-run check's sentence of hours (lane MEM): what the steps weighed take together, or '' where no hours are given.
+
+    ``whole`` is a duration in words (`sizing.hours`); ``covered`` the
+    steps' words, in the order a person runs them: one step is "this step",
+    several are named.
+    """
+    if not whole:
+        return ""
+    if len(covered) > 1:
+        named = ""
+        for place, words in enumerate(covered):
+            between = "" if place == 0 else (" and " if place == len(covered) - 1 else ", ")
+            named = f"{named}{between}{words}"
+        return (
+            f" All its steps together -- {named} -- would take {whole} on a computer as fast as "
+            f"the one synthtwin was measured on (a slower one takes longer)."
+        )
+    return (
+        f" This step would take {whole} on a computer as fast as the one synthtwin was measured "
+        f"on (a slower one takes longer)."
+    )
+
+
+# What each answer of the start-of-run check is called in words (lane MEM),
+# under the words `sizing.room_of` gives it (`sizing.ROOM_FITS`,
+# `ROOM_CLOSE_OTHERS`, `ROOM_DOES_NOT_FIT`; the two are held equal by
+# `tests/test_start_check_words.py`).
+ROOM_WORDS = {
+    "fits": "it fits",
+    "fits-if-others-closed": "it fits only if other programs are closed",
+    "does-not-fit": "it does not fit",
+}
+
+
+def _rooms_said(rooms: "tuple[tuple[int, str], ...]") -> str:
+    """What a run meets on computers of each memory, in one sentence (lane MEM): 'On a computer of 8 GB it does not fit; on 16 GB ...'.
+
+    ``rooms`` holds (a memory in GB, its answer's word, `ROOM_WORDS`), the
+    memories rising (`sizing.rooms_on_sold`). Neighbours of the same answer
+    are said together ('8 or 16 GB', '8 to 64 GB'); the last, where the run
+    fits there, is said with 'or more'. '' for no memory.
+    """
+    groups: "list[tuple[int, int, int, str]]" = []
+    for size, room in rooms:
+        if groups and groups[-1][3] == room:
+            first, _last, many, _same = groups[-1]
+            groups[-1] = (first, size, many + 1, room)
+        else:
+            groups += [(size, size, 1, room)]
+    said = ""
+    for place, (first, last, many, room) in enumerate(groups):
+        if place == len(groups) - 1 and room == "fits":
+            memory = f"{first} GB or more"
+        elif many == 1:
+            memory = f"{first} GB"
+        elif many == 2:
+            memory = f"{first} or {last} GB"
+        else:
+            memory = f"{first} to {last} GB"
+        words = ROOM_WORDS[room] if room in ROOM_WORDS else "it is not known whether it fits"
+        said = f"{said}; on {memory} {words}" if said else f"On a computer of {memory} {words}"
+    return f"{said}." if said else ""
+
+
 def too_large_for_this_computer(
     path: str, rows: int, columns: int, glanced: bool, doing: str,
     needed: str, installed: str, budget: str, least: str, written: str,
+    short: str = "", whole: str = "", covered: "tuple[str, ...]" = (), fewer: int = -1,
+    open_least: str = "", sold: str = "",
 ) -> str:
-    """Message for a run whose predicted memory passes this computer's limit, before any work (lane SCALE).
+    """Message for a run whose predicted memory passes this computer's limit, before any work (lanes SCALE and MEM).
 
-    WHAT HAPPENED, THE SIZES, WHAT TO DO. The start-of-run check
-    (`sizing`) predicts a step's peak memory from the table's rows and
-    columns and stops a run whose step would pass the share of this
-    computer's installed memory one step may take, before the hours of
-    work rather than after them. ``path`` is the path as `cli._shown`
-    shows it; ``glanced`` says the rows and columns were read from the
-    file's first lines and its size on disk (so they are said as
-    estimates), otherwise they are the description's; ``doing`` is the
-    step in words; ``needed``, ``installed``, ``budget`` and ``least``
-    are sizes in words (`sizing.gigabytes`); ``written`` says what stands
-    on disk. It carries no cell of the table: a path the person typed,
+    WHAT IT NEEDS, WHAT THIS COMPUTER HAS, WHAT HAPPENS, WHAT TO DO. The
+    start-of-run check (`sizing`) predicts a step's peak memory from the
+    table's rows, columns and cells and stops a run whose step would pass
+    the share of this computer's installed memory one step may take, before
+    the hours of work rather than after them: the run would really fail.
+    ``path`` is the path as `cli._shown` shows it; ``glanced`` says the rows
+    and columns were read from the file's first lines and its size on disk
+    (so they are said as estimates), otherwise they are the description's;
+    ``doing`` is the step in words; ``needed``, ``installed``, ``budget``
+    and ``least`` are sizes in words (`sizing.gigabytes`); ``written`` says
+    what stands on disk. Lane MEM's numbers, each said only where given:
+    ``short``, how much memory is missing; ``whole`` and ``covered``, the
+    hours of the steps weighed and their words (`_hours_said`); ``fewer``,
+    how many of the ``columns`` fit this computer at this many rows (0: not
+    one; -1: not given, `sizing.columns_that_fit`); ``open_least``, the
+    memory on which the run fits with the usual programs open; ``sold``,
+    the least memory computers are sold with that holds it. It names the
+    planned low-memory mode as planned and not built, and promises it no
+    date. It carries no cell of the table: a path the person typed, and
+    counts.
+    """
+    if not isinstance(doing, str):
+        raise TypeError("internal check: a step's words were not text")
+    missing = f": about {short} too little" if short else ""
+    computer = f" (that is, a computer sold with {sold})" if sold else ""
+    open_too = (
+        f", or one of at least {open_least} to keep other programs open beside it"
+        if open_least and open_least != least else ""
+    )
+    if fewer > 0:
+        columns_said = (
+            f" At this many rows about {fewer:,} of its {columns:,} columns fit this computer: keep only "
+            f"the columns your analysis needs, saved as a table of their own, and describe that."
+        )
+    elif fewer == 0:
+        columns_said = " At this many rows even one column would not fit this computer, so fewer columns alone will not do."
+    else:
+        columns_said = " Or keep only the columns your analysis needs, saved as a table of their own, and describe that."
+    return (
+        f"{_sized(path, rows, columns, glanced)} {doing[:1].upper()}{doing[1:]} would need "
+        f"about {needed} of memory at its peak.{_hours_said(whole, covered)} It does not fit on "
+        f"this computer: this computer has {installed} in all, of which synthtwin lets one step "
+        f"take at most {budget}, leaving the rest to the computer itself{missing}. So it stops "
+        f"here, before the work starts, rather than run for hours and fail. {written} Please run "
+        f"it on a computer with at least {least} of memory{computer}{open_too}.{columns_said} Or "
+        f"describe a random sample of the rows -- not the first rows, which describe only one part "
+        f"of a sorted table -- knowing that the twin then has the sample's number of rows. A "
+        f"low-memory mode, which would read the table from the disk in pieces so that a computer "
+        f"like this one could hold it, is planned but does not exist yet: no setting today makes "
+        f"this run fit this computer."
+    )
+
+
+def close_other_programs(
+    path: str, rows: int, columns: int, glanced: bool, doing: str,
+    needed: str, installed: str, usual: str, open_least: str, sold: str,
+    whole: str = "", covered: "tuple[str, ...]" = (),
+) -> str:
+    """Caution for a run that fits this computer only with the other programs closed, before any work (lane MEM).
+
+    WHAT IT NEEDS, WHAT THIS COMPUTER HAS, WHAT HAPPENS, WHAT TO DO. The
+    step's expected peak (`sizing`) is within the share of the installed
+    memory one step may take, and past what is left once the computer
+    itself and the programs people keep open beside a long run hold
+    ``usual`` (`sizing.USUAL_PROGRAMS_BYTES`, `sizing.open_room_of`). The
+    run starts, as before; the person is told to close those programs and
+    how to stop. ``doing`` is the step in words; ``needed``, ``installed``,
+    ``usual`` and ``open_least`` are sizes in words (`sizing.gigabytes`,
+    `sizing.gigabytes_up`); ``sold`` the memory computers are sold with
+    that holds the run with those programs open ('' past the largest);
+    ``whole`` and ``covered`` as `_hours_said`. It carries no cell of the
+    table: a path the person typed, and counts.
+    """
+    if not isinstance(doing, str):
+        raise TypeError("internal check: a step's words were not text")
+    computer = f" (that is, a computer sold with {sold})" if sold else ""
+    return (
+        f"{_sized(path, rows, columns, glanced)} {doing[:1].upper()}{doing[1:]} needs about "
+        f"{needed} of memory at its peak.{_hours_said(whole, covered)} This computer has "
+        f"{installed} in all, so it fits only if other programs are closed: the computer itself "
+        f"and the programs people keep open beside a long run (a web browser, e-mail, office "
+        f"programs) take about {usual} of their own. The run starts now. Please close the other "
+        f"programs now and keep them closed until the run ends. If the computer still slows to a "
+        f"crawl, stop the run (press Ctrl+C) and run it on a computer with at least {open_least} "
+        f"of memory{computer}, or keep only the columns your analysis needs, saved as a table of "
+        f"their own, and describe that."
+    )
+
+
+def memory_not_read(
+    path: str, rows: int, columns: int, glanced: bool, doing: str,
+    needed: str, rooms: "tuple[tuple[int, str], ...]", least: str, open_least: str,
+    most: str = "", whole: str = "", covered: "tuple[str, ...]" = (),
+) -> str:
+    """Caution for a run whose computer's memory cannot be read and which an ordinary 8 GB computer cannot hold with its programs open, before any work (lane MEM).
+
+    WHAT IT NEEDS, HOW TO READ WHAT THIS COMPUTER HAS, WHAT HAPPENS ON EACH,
+    WHAT TO DO. synthtwin cannot read the installed memory on Windows
+    (`computer.installed_memory`), so nothing is decided and the run starts;
+    the person is told the need, where Windows shows the memory, and what a
+    computer of each common memory does with the run (``rooms``,
+    `sizing.rooms_on_sold`, said by `_rooms_said`): below ``least`` it
+    does not fit, below ``open_least`` only with other programs closed.
+    ``most``, where given, is the peak at most (what a table's first lines
+    cannot show, or a size never measured). ``doing`` is the step in
+    words; the sizes are in words (`sizing.gigabytes`, `sizing.gigabytes_up`);
+    ``whole`` and ``covered`` as `_hours_said`. It names the planned
+    low-memory mode as planned and not built. It carries no cell of the
+    table: a path the person typed, and counts.
+    """
+    if not isinstance(doing, str):
+        raise TypeError("internal check: a step's words were not text")
+    could = (
+        f" It could need up to {most}: a table's first lines cannot show everything that costs "
+        f"memory, and a size never measured is an extrapolation."
+    ) if most else ""
+    return (
+        f"{_sized(path, rows, columns, glanced)} {doing[:1].upper()}{doing[1:]} needs about "
+        f"{needed} of memory at its peak.{could}{_hours_said(whole, covered)} synthtwin cannot read "
+        f"how much memory this computer has (on Windows it cannot); to see it, open Settings, then "
+        f"System, then About, and read Installed RAM. {_rooms_said(rooms)} The run starts now. If "
+        f"this computer has less than {least} of memory, please stop it now (press Ctrl+C) and run "
+        f"it on a computer with more, or keep only the columns your analysis needs, saved as a "
+        f"table of their own, and describe that; a low-memory mode, which would read the table from "
+        f"the disk in pieces, is planned but does not exist yet. If it has less than {open_least}, "
+        f"close the other programs now and keep them closed until the run ends."
+    )
+
+
+def may_not_fit_this_computer(
+    path: str, rows: int, columns: int, glanced: bool, doing: str,
+    expected: str, most: str, budget: str, least: str, unshown: bool, measured: bool,
+    crowded: bool = False,
+) -> str:
+    """Caution for a run whose expected peak fits this computer and whose peak at most does not, before any work (lane WIDE-2).
+
+    WHAT IS KNOWN, WHAT IS NOT, WHAT TO DO. The start-of-run check
+    (`sizing`) predicts a step's peak from what the table's opening shows;
+    its peak AT MOST also counts what the opening cannot show (``unshown``:
+    more columns whose cells all differ than the first lines show, or each
+    person's rows typed by a key) and, past the sizes measured
+    (``measured`` False), a wider margin; that peak passes this computer's
+    limit. The run starts, and the person is told it may not fit and how
+    to stop it. ``doing`` is the step in words; ``expected``, ``most``,
+    ``budget`` and ``least`` are sizes in words (`sizing.gigabytes`).
+    ``crowded`` (lane MEM): even the expected peak fits only with the other
+    programs closed (`sizing.ROOM_CLOSE_OTHERS`), and the person is told to
+    close them. It carries no cell of the table: a path the person typed,
     and counts.
     """
     if not isinstance(doing, str):
         raise TypeError("internal check: a step's words were not text")
+    reasons = ""
+    if unshown:
+        reasons = (
+            "if more of its columns hold a different value on nearly every row than its first "
+            "lines show, or if it holds each person's rows typed by a key (an item, a test), it "
+            f"could need up to {most}"
+        )
+    if not measured:
+        reasons = (
+            reasons + ("; and " if unshown else "")
+            + "no table of this size was ever measured, so the figures are an extrapolation"
+            + ("" if unshown else f", and it could need up to {most}")
+        )
+    closed = (
+        " Even as expected it fits this computer only with the other programs closed: please close "
+        "them now and keep them closed until the run ends."
+    ) if crowded else ""
     return (
-        f"{_sized(path, rows, columns, glanced)} {doing[:1].upper()}{doing[1:]} would need "
-        f"about {needed} of memory at its peak, and this computer has {installed} in all, of "
-        f"which synthtwin lets one step take at most {budget}, leaving the rest to the "
-        f"computer itself. So it stops here, before the work starts, rather than run for "
-        f"hours and fail. {written} Please run it on a computer with at least {least} of "
-        f"memory; or keep only the columns your analysis needs, saved as a table of their "
-        f"own, and describe that; or describe a random sample of the rows -- not the first "
-        f"rows, which describe only one part of a sorted table -- knowing that the twin "
-        f"then has the sample's number of rows."
+        f"{_sized(path, rows, columns, glanced)} {doing[:1].upper()}{doing[1:]} is expected to "
+        f"need about {expected} of memory at its peak, within the {budget} synthtwin lets one "
+        f"step take on this computer. But it MAY NOT FIT: {reasons}.{closed} The run "
+        f"starts now. If the computer slows to a crawl, please stop it (press Ctrl+C) and run it "
+        f"on a computer with at least {least} of memory; or keep only the columns your analysis "
+        f"needs, saved as a table of their own, and describe that; or describe a random sample "
+        f"of the rows, not the first rows."
     )
 
 
 def what_this_run_needs(
     path: str, rows: int, columns: int, glanced: bool, steps: "list[tuple[str, str, str]]",
-    unread: str,
+    unread: str, installed: str = "", total: str = "",
 ) -> str:
     """The words a terminal shows before a long run (lane SCALE): each step's time and peak memory, predicted.
 
@@ -778,15 +997,23 @@ def what_this_run_needs(
     step's words, its time and its peak memory in words (`sizing.hours`,
     `sizing.gigabytes`); ``unread`` is '' where this computer's memory
     was read, else the memory to compare it with: the person is then
-    asked to stop a run their computer cannot hold.
+    asked to stop a run their computer cannot hold. Lane MEM: ``total``,
+    where given, is the steps' time together; ``installed``, where given,
+    is this computer's memory in words, given where the run fits with the
+    usual programs open (`sizing.ROOM_FITS`), and the person is told so.
     """
     parts = ""
     for words, time, memory in steps:
         parts = parts + ("; " if parts else "") + f"{words}, {time} and up to {memory} of memory"
+    together = f"; {total} in all" if total else ""
+    fits = (
+        f" This computer has {installed} of memory: the run fits, with room left for other programs "
+        f"beside it."
+    ) if installed else ""
     said = (
         f"{_sized(path, rows, columns, glanced)} Expected on a computer as fast as the one "
-        f"synthtwin was measured on (a slower one takes longer): {parts}. Please leave this "
-        f"window open until the run ends."
+        f"synthtwin was measured on (a slower one takes longer): {parts}{together}.{fits} Please "
+        f"leave this window open until the run ends."
     )
     if unread:
         said = (

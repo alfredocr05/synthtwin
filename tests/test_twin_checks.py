@@ -219,6 +219,74 @@ def test_c4_catches_a_leaked_record_number(tmp_path: pathlib.Path, real, clean) 
     assert "Identifier column record_no: 1 twin cells equal a real one." in identifiers.lines
 
 
+def _with_placeholder(rows: "list[list[str]]", people: int) -> "list[list[str]]":
+    """The rows with the record number of the first row of each of ``people`` patients written `-1`."""
+    out = _copy(rows)
+    seen: "list[str]" = []
+    for row in out:
+        if row[0] not in seen and len(seen) < people:
+            seen += [row[0]]
+            row[7] = "-1"
+    return out
+
+
+def test_c4_counts_a_placeholder_more_than_ten_people_share_apart(tmp_path: pathlib.Path, real, clean) -> None:
+    """Lane CAT-D, the owner's ruling of 2026-11-28: a record number's `-1` that 15 patients hold in the real table and
+    the twin writes as written names nobody: C4 counts its cells apart and passes. Red on: no placeholder read."""
+    outcome = _checked(tmp_path, _with_placeholder(real, 15), _with_placeholder(clean, 15))
+    identifiers = outcome.checks[3]
+    assert identifiers.passed is True
+    assert "Identifier column record_no: 0 twin cells equal a real one." in identifiers.lines
+    assert any(line.startswith("Identifier column record_no: 15 twin cells hold a placeholder")
+               for line in identifiers.lines)
+
+
+def test_c4_counts_a_placeholder_ten_people_hold_as_a_real_identifier(tmp_path: pathlib.Path, real, clean) -> None:
+    """The same `-1` held by ten patients, on every row of each (fifty rows and more), is a real record number like any
+    other: C4 counts it and fails. Red on: its holders counted by rows."""
+    held = _copy(real)
+    patients: "list[str]" = []
+    for row in held:
+        if row[0] not in patients and len(patients) < 10:
+            patients += [row[0]]
+        if row[0] in patients:
+            row[7] = "-1"
+    outcome = _checked(tmp_path, held, _with_placeholder(clean, 3))
+    identifiers = outcome.checks[3]
+    assert identifiers.passed is False
+    assert "Identifier column record_no: 3 twin cells equal a real one." in identifiers.lines
+
+
+def test_mutant_no_placeholder_read_fails_c4(tmp_path: pathlib.Path, real, clean,
+                                            monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(twin_checks, "_placeholders", lambda cells, units: set())
+    with pytest.raises(AssertionError):
+        test_c4_counts_a_placeholder_more_than_ten_people_share_apart(tmp_path, real, clean)
+
+
+def test_c4_counts_a_real_key_spelled_as_a_placeholder_s_other_form_as_a_real_identifier(
+        tmp_path: pathlib.Path, real, clean) -> None:
+    """Release 39's outside review, item 9: `-1` that 15 patients hold is a placeholder, but `-0001` -- the same merged
+    key -- that ONE patient holds is a real record number: three twin cells written `-0001` are three real identifiers,
+    and only cells written exactly `-1` are counted apart. Red on: the placeholder exempted by its merged key."""
+    held = _with_placeholder(real, 15)
+    taken = {row[0] for row in held if row[7] == "-1"}
+    lone = [row for row in held if row[0] not in taken][0][0]
+    for row in held:
+        if row[0] == lone:
+            row[7] = "-0001"
+    twin = _with_placeholder(clean, 15)
+    written = 0
+    for row in twin:
+        if row[7] != "-1" and written < 3:
+            row[7] = "-0001"
+            written = written + 1
+    outcome = _checked(tmp_path, held, twin)
+    identifiers = outcome.checks[3]
+    assert identifiers.passed is False
+    assert "Identifier column record_no: 3 twin cells equal a real one." in identifiers.lines
+
+
 def test_c4_reads_a_person_key_written_another_way(tmp_path: pathlib.Path, real, clean) -> None:
     """A twin person key `p-000012` where the real table writes `P000012`: one key, so C4 fails. Red on: keys compared as folded text rather than by `parsing.merged_key`."""
     twin = [["p-000012"] + row[1:] if row[0] == "Q000012" else row for row in clean]

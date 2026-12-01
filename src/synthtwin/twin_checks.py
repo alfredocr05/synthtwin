@@ -34,7 +34,10 @@ THE FIVE CHECKS.
   (`_dealt_again`).
 - C4, identifiers and dates: a twin cell of an identifier column equal
   to a real one of that column, read as one key (`parsing.merged_key`),
-  a short list of persons' names among them (`a_listed_detail`); an
+  a short list of persons' names among them (`a_listed_detail`) -- but
+  a placeholder more than ten people share (a minus sign and at most
+  three figures, a data warehouse's `-1`: the owner's ruling of
+  2026-11-28, `_placeholders`), whose twin cells are counted apart; an
   age past 90 in a column named as an age; a text cell holding a
   person's details (the product's readers of names, telephone numbers,
   record numbers and addresses) equal to a real cell that 1 to 10
@@ -154,6 +157,13 @@ _CHANCE_TERMS_MOST = 1000
 AGE_TOP = 90
 # C4: a real date held by at most this many people is a rare one.
 RARE_HOLDERS_MOST = 10
+# C4: A PLACEHOLDER OF AN IDENTIFIER COLUMN (lane CAT-D, the owner's ruling of 2026-11-28): a cell written as a minus
+# sign and one to `PLACEHOLDER_FIGURES` figures (a data warehouse's `-1` unknown) that more than `RARE_HOLDERS_MOST`
+# people hold -- rows, in the person's own column and where none names one -- names no person; the twin may write it
+# as written, and C4 counts its cells apart, never as a real identifier. A column writing more than
+# `PLACEHOLDERS_MOST` such values holds none.
+PLACEHOLDER_FIGURES = 3
+PLACEHOLDERS_MOST = 5
 # C2: the twin rows, and the real rows, whose nearest record is sought.
 QUERY_ROWS = 20000
 # C2: the rows read on each side of a row's place in one sorted probe,
@@ -1193,6 +1203,8 @@ class _Real:
     # A text column's identifier elements of its cells holding a
     # person's details, as digests (`elements`, held).
     element_sets: "dict[int, set[int]]"
+    # An identifier column's placeholders more than `RARE_HOLDERS_MOST` people hold, as written (`_placeholders`).
+    placeholder_sets: "dict[int, set[str]]" = dataclasses.field(default_factory=dict)
 
 
 @dataclasses.dataclass
@@ -1209,6 +1221,34 @@ class _Twin:
     # Each text column's twin cells holding an element a real cell
     # holding a person's details holds (`elements`).
     elements: "list[tuple[str, int]]"
+    # Each identifier column's twin cells holding one of its real placeholders (`_placeholders`), counted apart.
+    placeholders: "list[tuple[str, int]]" = dataclasses.field(default_factory=list)
+
+
+def _placeholders(cells: "list[str]", units: "list[int] | None") -> "set[str]":
+    """An identifier column's placeholders, as written: each cell written as a minus sign and one to
+    `PLACEHOLDER_FIGURES` figures that more than `RARE_HOLDERS_MOST` people hold (``units``, each row's person, where
+    another column names the person; each row its own where it is None); none where the column writes more than
+    `PLACEHOLDERS_MOST` such values (its keys are then negative numbers). Every row is read. Only a twin cell written
+    exactly so is counted apart; another spelling of the same key (`-0001` beside `-1`) is an identifier as before
+    (release 39's outside review, item 9)."""
+    holders: "dict[str, list[int]]" = {}
+    for row in range(len(cells)):
+        cell = cells[row]
+        if not isinstance(cell, str):
+            raise TypeError(_NOT_TEXT)
+        if len(cell) < 2 or len(cell) > PLACEHOLDER_FIGURES + 1 or cell[:1] != "-" \
+                or [character for character in cell[1:] if not "0" <= character <= "9"]:
+            continue
+        if cell not in holders:
+            if len(holders) >= PLACEHOLDERS_MOST:
+                return set()
+            holders[cell] = []
+        person = units[row] if units is not None and row < len(units) else row
+        known = holders[cell]
+        if len(known) <= RARE_HOLDERS_MOST and person not in known:
+            holders[cell] = known + [person]
+    return {cell for cell in holders if len(holders[cell]) > RARE_HOLDERS_MOST}
 
 
 def _number_people(side: _Side, cells: "list[str]") -> int:
@@ -1472,6 +1512,7 @@ def _walk_real(table: reading.Table, plan: "Plan | None", person: str, seed: int
                 real.date_rare[at] = rare
                 real.date_fresh[at] = _fresh_dates(read, side.unit, halves, rare)
             if column.kind == KIND_IDENTIFIER:
+                real.placeholder_sets[at] = _placeholders(cells, None if at == person_at else side.unit)
                 real.identifier_sets[at] = set(digest for digest in read.digests if digest != _MISSING_DIGEST)
             if column.kind == KIND_TEXT:
                 every_detail, rare_details = _details_held(cells, read, side.unit)
@@ -1517,8 +1558,14 @@ def _walk_twin(table: reading.Table, real: _Real, chosen: "list[int]") -> "tuple
                 found.dates += [(column.name, tally)]
             if column.kind == KIND_IDENTIFIER:
                 held = real.identifier_sets[at]
-                equal = sum(1 for digest in read.digests if digest != _MISSING_DIGEST and digest in held)
+                kept = real.placeholder_sets[at] if at in real.placeholder_sets else set()
+                # ...a twin cell written exactly as a placeholder the floor of people share is counted apart; every
+                # other cell whose key a real cell holds is an identifier met (release 39's outside review, item 9).
+                equal = sum(1 for row in range(len(read.digests)) if read.digests[row] != _MISSING_DIGEST
+                            and read.digests[row] in held and not (kept and cells[row] in kept))
                 found.identifiers += [(column.name, equal)]
+                if kept:
+                    found.placeholders += [(column.name, sum(1 for cell in cells if cell in kept))]
             if column.kind == KIND_TEXT:
                 held = real.detail_sets[at]
                 equal = sum(1 for digest in read.digests if digest != _MISSING_DIGEST and digest in held)
@@ -1817,6 +1864,11 @@ def _check_identifiers(real: _Real, twin: _Twin) -> Check:
         measured = True
         passed = passed and equal == 0
         lines += [f"Identifier column {name}: {equal} twin cells equal a real one."]
+    for name, kept in twin.placeholders:
+        # ...apart, and judged by no bound: a placeholder more than `RARE_HOLDERS_MOST` people share names nobody.
+        lines += [f"Identifier column {name}: {kept} twin cells hold a placeholder (a minus sign and at most "
+                  f"{PLACEHOLDER_FIGURES} figures) that more than {RARE_HOLDERS_MOST} people share in the real "
+                  f"column; it names no person and is not counted above."]
     for name, equal in twin.details:
         measured = True
         passed = passed and equal == 0

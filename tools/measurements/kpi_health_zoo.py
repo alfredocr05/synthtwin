@@ -221,6 +221,10 @@ def main() -> None:
         "failures_needing_owner_20000_rows": large_second["failures_needing_owner"],
         "real_values_published_20000_rows": large_second["real_values_published"],
         "real_values_published_20000_rows_named": large_second["real_values_published_named"],
+        # Context, judged by no bound and never folded into the line above (lane CAT-D): the placeholders such as a
+        # warehouse key's -1 that the floor of people share, which the twin writes as written (the owner's ruling).
+        "placeholders_kept_as_written_20000_rows": large_second["placeholders_kept_as_written"],
+        "placeholders_kept_as_written_20000_rows_named": large_second["placeholders_kept_as_written_named"],
         "per_kind_20000_rows": _per_kind(measured_large["kinds"]),
     }
     if whole:

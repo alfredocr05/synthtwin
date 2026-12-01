@@ -267,9 +267,13 @@ def test_the_census_keeps_dates_and_labels_each_value_one_object() -> None:
     assert sorted(gathered.days_of) == ["when"] and sorted(gathered.seconds_of) == ["when"]
     assert sorted(gathered.labels) == ["unit"], sorted(gathered.labels)
     assert gathered.keys is not None and len(gathered.keys) == rows
-    for held in (gathered.days_of["when"], gathered.seconds_of["when"], gathered.labels["unit"], gathered.keys):
+    for held in (gathered.days_of["when"], gathered.seconds_of["when"], gathered.keys):
         objects = len(set(id(value) for value in held))
         assert objects == len(set(held)), f"{objects} objects for {len(set(held))} values"
+    # ...and a label of few words a byte a row (lane WIDE-3: `inside_dates.CensusWords`), its words read back as written.
+    words = gathered.labels["unit"]
+    assert isinstance(words, inside_dates.CensusWords) and len(words.codes) == rows and len(words.spellings) == 3
+    assert inside_dates._label_words(gathered.labels, "unit", list(range(rows))) == columns["unit"]
     zone = inside_dates.zone_of(gathered)
     assert zone == inside_dates.build_zone(columns, "pid", None, ("code",))
     assert zone["order"] == ["when"]

@@ -64,9 +64,16 @@ from synthtwin import chain_walk, inside_relations, parsing
 
 ZONE = "links"
 ZONE_VERSION = 1
-# The bins of the fit's linear predictor, and the quantiles of a person's place kept in each.
+# The bins of the fit's linear predictor, and the quantiles of a person's place kept in each. POINTS was 41 (lane
+# STATS-G): a person draws its place between two of its bin's quantiles and is clamped at the two outermost, so a bin
+# where one person in ten holds rows kept about four points above its persons of none, and its persons never stood
+# past the bin's 98.8th place: the battery's orders (the count of orders by the cohort's diabetes) gave the persons of
+# low bins too few orders and those of high bins too many -- with orders, the young without diabetes held 3.8 to 4.0
+# orders against a real 5.0, and the Poisson model's diabetes term read 0.83 to 0.87 against a real 0.74 (five of its
+# errors) on the zone alone at 100,000 rows (0.80 to 0.82 on the shipped twins). A record written with 41 points is
+# read as it was (`zone_of`).
 BINS = 20
-POINTS = 41
+POINTS = 401
 # The persons of the linked table a fit reads: every one up to this many, else a fixed hashed choice of about as many.
 FIT_CAP = 50_000
 # A column of numbers: at least this share of its present cells read as one number.
@@ -561,7 +568,7 @@ def zone_of(record: object) -> "Zone | None":
     if not isinstance(rows, list) or len(rows) != BINS or len(cuts) != BINS - 1 or len(beta) != len(terms) + 1:
         raise LinksError("The inside record's links zone holds a fit it cannot read.")
     bins = [_reals(each) for each in rows]
-    if any([len(each) != POINTS for each in bins]):
+    if any([len(each) < 2 or len(each) != len(bins[0]) for each in bins]):
         raise LinksError("The inside record's links zone holds a bin it cannot read.")
     repeats = _get(linked, "repeats")
     return Zone(_word(_get(zone, "key")), _word(_get(linked, "file")), repeats is True,
@@ -601,11 +608,14 @@ def _uniform(seed: int, salt: int, at: int) -> float:
 
 
 def _quantile(points: "list[float]", share: float) -> float:
-    spot = share * POINTS - 0.5
+    """A bin's place at `share`, read between its two nearest quantiles (each quantile at (k + 1/2) / its number of
+    points, `_places`), its two outermost held past them."""
+    count = len(points)
+    spot = share * count - 0.5
     if spot <= 0.0:
         return points[0]
-    if spot >= POINTS - 1:
-        return points[POINTS - 1]
+    if spot >= count - 1:
+        return points[count - 1]
     low = int(spot)
     return points[low] + (spot - low) * (points[low + 1] - points[low])
 
@@ -708,7 +718,8 @@ def link(zone: Zone, cells: "list[str]", linked: "dict[str, list[str]]", seed: i
          table: str = "", other_bound: int = 0, real_here: "dict[str, object] | None" = None,
          real_there: "dict[str, object] | None" = None,
          guards_here: "typing.Sequence[dict[str, object]]" = (),
-         guards_there: "typing.Sequence[dict[str, object]]" = ()) -> Linked:
+         guards_there: "typing.Sequence[dict[str, object]]" = (),
+         members_here: "typing.Sequence[str]" = (), members_there: "typing.Sequence[str]" = ()) -> Linked:
     """This twin's key cells written over the linked twin's persons (the module's docstring, THE LINK).
 
     ``cells`` is this twin's key column, ``linked`` the linked twin's
@@ -744,6 +755,14 @@ def link(zone: Zone, cells: "list[str]", linked: "dict[str, list[str]]", seed: i
     person whose key one of this table's may hold is never taken (a child's
     encounter numbers in the range the cohort's twin drew its persons in),
     and a key a block keeps or takes anew clears every one of both.
+
+    PLACEHOLDER MEMBERS (lane CAT-D). ``members_here`` and ``members_there``
+    are the placeholder members each table's record keeps for its key column
+    (`inside_text.members_of`: a `-1` that the floor of people share, which
+    each twin writes as its real column does): a block of this twin holding
+    one keeps it as written and is linked to no person, and a linked person
+    holding one is never taken, so the twins join on it as the real tables
+    do. Without members every rule above stands, byte for byte.
     """
     stream = inside_relations.mixed(
         (seed + int(inside_relations.digest_of(bytes(table, "utf-8", "surrogatepass")), 16)) & _MASK64)
@@ -759,8 +778,17 @@ def link(zone: Zone, cells: "list[str]", linked: "dict[str, list[str]]", seed: i
     if not parents.keys or not mine.keys:
         return Linked(list(cells), len(mine.keys), 0, 0, REFUSED_NO_PERSONS)
     blocked: "dict[int, bool]" = {}
+    placeholders_here: "dict[str, bool]" = {}
+    placeholders_there: "dict[str, bool]" = {}
+    for member in members_here:
+        placeholders_here[member] = True
+    for member in members_there:
+        placeholders_there[member] = True
     for at in range(len(parents.keys)):
         key = parents.keys[at]
+        if key in placeholders_there:
+            blocked[at] = True
+            continue
         if bound > 0 and len(parsing.merged_key(key)) >= bound:
             continue
         if real_here is None:
@@ -797,6 +825,10 @@ def link(zone: Zone, cells: "list[str]", linked: "dict[str, list[str]]", seed: i
     left: "dict[int, bool]" = {}
     for _word_at, at in by_hash[: blocks - wanted]:
         left[at] = True
+    # ...and a block holding one of this table's placeholder members is left, its key kept as written below.
+    for at in range(blocks):
+        if mine.keys[at] in placeholders_here:
+            left[at] = True
     found_blocks = sorted([(-mine.rows[at], _uniform(stream, 2, at), at) for at in range(blocks) if at not in left])
     new_key: "dict[str, str]" = {}
     spellings: "dict[str, bool]" = {}
@@ -810,6 +842,12 @@ def link(zone: Zone, cells: "list[str]", linked: "dict[str, list[str]]", seed: i
     own = 0
     for at in range(blocks):
         if at not in left:
+            continue
+        if mine.keys[at] in placeholders_here:
+            own += 1
+            new_key[mine.keys[at]] = mine.keys[at]
+            spellings[mine.keys[at]] = True
+            merged[parsing.merged_key(mine.keys[at])] = True
             continue
         key = _own_key(mine.keys[at], bound, stream, at, spellings, merged, other_bound, real_here, real_there,
                        tuple(guards_here) + tuple(guards_there))

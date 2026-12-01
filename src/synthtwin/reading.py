@@ -1968,11 +1968,43 @@ class Glance:
     ``rows`` and ``columns`` are estimates read from the first lines alone
     (`glance`), never a count of the file: the start-of-run check weighs
     what a run will need from them before any hour of work.
+
+    WHAT ITS CELLS COST TO HOLD (lane WIDE-2; the outside review of release
+    38, item 5), read from the same records after the first: ``cell_bytes``
+    the mean bytes a cell (its quotation marks, the delimiters and the
+    line's ending left out); ``character_bytes`` 1 where every byte read
+    was ASCII, else the most bytes Python can hold one of the text's
+    characters in (4 where a byte opening a character past the Basic
+    Multilingual Plane was read, else 2); ``unique_share`` the share of
+    columns of which no spelling came twice in the records read (an empty
+    cell is no spelling: Python holds one empty text for all of them), and
+    ``unique_cell_bytes`` their mean bytes a cell; ``column_cells`` each
+    column's estimated count of different spellings over the whole table
+    and its mean bytes a cell (`_spellings_estimated`: without bound,
+    every row its own, where no spelling repeated; nought for a column whose cells read were all
+    empty; else Chao's estimate
+    from the spellings met once and twice, at most ``rows``). Where fewer than
+    `_GLANCE_RECORDS_FOR_REPEATS` records were read, no repeat can be
+    told and every column counts as unique (the side the check errs on).
+    ``column_numbers`` says, a column, whether every cell read that is not
+    empty was one plain finite number (and one was): the describing step
+    holds such a column's working copies as their values, never as their
+    texts (lane WIDE-3), so its count of spellings costs no text.
+    An opening of a SORTED table shows few of a sorted column's spellings,
+    which no reading of the first lines can mend: the start check counts
+    that case only in its peak at most. Counts and means only: no cell is
+    kept.
     """
 
     file_bytes: int
     rows: int
     columns: int
+    cell_bytes: float = 0.0
+    character_bytes: int = 1
+    unique_share: float = 1.0
+    unique_cell_bytes: float = 0.0
+    column_cells: "tuple[tuple[float, float], ...]" = ()
+    column_numbers: "tuple[bool, ...]" = ()
 
 
 # How many characters of a file's opening `glance` reads: enough lines of
@@ -1984,8 +2016,14 @@ _GLANCE_CHARACTERS = 262_144
 _GLANCE_DELIMITERS = (",", "\t", ";", "|")
 
 
-def _fields_glanced(line: str) -> int:
-    """How many fields a first line holds by its most frequent delimiter outside quotation marks (one where none)."""
+# How many records after the first `glance` must read before it tells a
+# column whose spellings repeat from one whose cells all differ (lane
+# WIDE-2): under it every column counts as all different.
+_GLANCE_RECORDS_FOR_REPEATS = 20
+
+
+def _delimiter_counts(line: str) -> "list[int]":
+    """How often each of `_GLANCE_DELIMITERS` stands in a first line outside quotation marks."""
     counts = [0 for _delimiter in _GLANCE_DELIMITERS]
     quoted = False
     for character in line:
@@ -1997,7 +2035,178 @@ def _fields_glanced(line: str) -> int:
         for at in range(len(_GLANCE_DELIMITERS)):
             if character == _GLANCE_DELIMITERS[at]:
                 counts[at] = counts[at] + 1
-    return max(counts) + 1
+    return counts
+
+
+def _fields_glanced(line: str) -> int:
+    """How many fields a first line holds by its most frequent delimiter outside quotation marks (one where none)."""
+    return max(_delimiter_counts(line)) + 1
+
+
+def _delimiter_glanced(line: str) -> str:
+    """The delimiter `_fields_glanced` counts a first line's fields by: its most frequent, the first listed on a tie."""
+    counts = _delimiter_counts(line)
+    best = 0
+    for at in range(1, len(counts)):
+        if counts[at] > counts[best]:
+            best = at
+    return _GLANCE_DELIMITERS[best]
+
+
+def _cells_glanced(record: str, delimiter: str) -> "list[str]":
+    """A record's cells by ``delimiter`` outside quotation marks, as a reader holds them: the line's ending left out, a
+    quoted cell's marks left out and a doubled mark inside it read once (lane WIDE-2; the size check's guess alone)."""
+    if not isinstance(record, str):
+        raise TypeError("internal check: a record was not text")
+    text = record.rstrip("\r\n")
+    cells: "list[str]" = []
+    start = 0
+    quoted = False
+    for at in range(len(text) + 1):
+        if at < len(text) and text[at] == '"':
+            quoted = not quoted
+            continue
+        if at < len(text) and (text[at] != delimiter or quoted):
+            continue
+        piece = text[start:at]
+        if len(piece) >= 2 and piece[0] == '"' and piece[-1] == '"':
+            piece = piece[1:-1].replace('""', '"')
+        cells += [piece]
+        start = at + 1
+    return cells
+
+
+@dataclasses.dataclass
+class _CellTally:
+    """What `glance` finds of the cells of the records it reads (lane WIDE-2): a column's bytes, cells and repeats.
+
+    ``seen`` holds, a column, how often each non-empty spelling came
+    (``repeated``: one came twice), and is let go with the glance: no cell
+    leaves it. ``numbers`` counts, a column, its non-empty cells read as
+    one plain finite number (lane WIDE-3), and ``filled`` its non-empty
+    cells.
+    """
+
+    columns: int
+    delimiter: str
+    records: int
+    widest: int
+    total: "list[int]"
+    count: "list[int]"
+    repeated: "list[bool]"
+    seen: "list[dict[str, int]]"
+    numbers: "list[int]" = dataclasses.field(default_factory=list)
+    filled: "list[int]" = dataclasses.field(default_factory=list)
+
+
+def _tally_begun(columns: int, delimiter: str) -> _CellTally:
+    """An empty tally of ``columns`` columns split by ``delimiter``."""
+    return _CellTally(columns, delimiter, 0, 0, [0 for _place in range(columns)], [0 for _place in range(columns)],
+                      [False for _place in range(columns)], [{} for _place in range(columns)],
+                      [0 for _place in range(columns)], [0 for _place in range(columns)])
+
+
+def _plain_number_cell(cell: str) -> bool:
+    """Whether a cell is one plain finite number, spaces aside: how the describing step's ties and fit read a number's
+    cell as a value (lane WIDE-3)."""
+    if not isinstance(cell, str):
+        raise TypeError("internal check: a cell was not text")
+    try:
+        value = float(cell.strip())
+    except ValueError:
+        return False
+    return value - value == 0.0
+
+
+def _widest_of(text: str, widest: int) -> int:
+    """The largest character code among ``text``'s and ``widest``."""
+    if not isinstance(text, str):
+        raise TypeError("internal check: a line was not text")
+    for character in text:
+        if ord(character) > widest:
+            widest = ord(character)
+    return widest
+
+
+def _tally_taken(tally: _CellTally, record: str) -> None:
+    """One record after the first, its cells tallied: bytes and count a column, a non-empty spelling met twice, its widest character."""
+    tally.records = tally.records + 1
+    tally.widest = _widest_of(record, tally.widest)
+    cells = _cells_glanced(record, tally.delimiter)
+    for place in range(min(len(cells), tally.columns)):
+        cell = cells[place]
+        tally.total[place] = tally.total[place] + len(cell)
+        tally.count[place] = tally.count[place] + 1
+        # ...an empty cell is no spelling held (Python holds one empty text for all of them).
+        if cell:
+            tally.filled[place] = tally.filled[place] + 1
+            if _plain_number_cell(cell):
+                tally.numbers[place] = tally.numbers[place] + 1
+            if cell in tally.seen[place]:
+                tally.repeated[place] = True
+                tally.seen[place][cell] = tally.seen[place][cell] + 1
+            else:
+                tally.seen[place][cell] = 1
+
+
+def _character_bytes(widest: int) -> int:
+    """The most bytes Python can hold a character in, for text whose largest character code (read as Latin-1, a byte) is ``widest``: 1 for ASCII, 4 where a byte opens a character past the Basic Multilingual Plane, else 2."""
+    if widest < 0x80:
+        return 1
+    return 4 if widest >= 0xF0 else 2
+
+
+def _spellings_estimated(seen: "dict[str, int]", records: int, rows: int) -> float:
+    """How many different spellings a column holds over a table of ``rows`` rows, from the ``records`` read (lane WIDE-2).
+
+    Without bound (infinity: a spelling of its own on every row, at any
+    size) where too few records were read (`_GLANCE_RECORDS_FOR_REPEATS`)
+    or where no spelling came twice; nought where every cell read was
+    empty; otherwise Chao's bias-corrected
+    estimate from the spellings met once (f1) and twice (f2), D + f1 (f1 -
+    1) / (2 (f2 + 1)), D the spellings met; never more than ``rows``,
+    never fewer than D. A fixed function of the counts; no I/O.
+    """
+    met = len(seen)
+    once = 0
+    twice = 0
+    for spelling in seen:
+        if seen[spelling] == 1:
+            once = once + 1
+        elif seen[spelling] == 2:
+            twice = twice + 1
+    if records < _GLANCE_RECORDS_FOR_REPEATS:
+        return float("inf")
+    # ...a column whose cells read were all empty holds no spelling (Python holds one empty text for all of them):
+    # nought, not a spelling of its own on every row (release 39's outside review, item 4: 299 empty columns beside
+    # one of two words refused a 200,000-row table on 8 GB that fits).
+    if met == 0:
+        return 0.0
+    if once == met:
+        return float("inf")
+    estimate = met + once * (once - 1) / (2.0 * (twice + 1))
+    return float(min(max(estimate, float(met)), float(rows)))
+
+
+def _tally_columns(tally: _CellTally, rows: int) -> "tuple[tuple[float, float], ...]":
+    """Each column's estimated different spellings over ``rows`` rows (`_spellings_estimated`) and its mean bytes a cell."""
+    found: "list[tuple[float, float]]" = []
+    for place in range(tally.columns):
+        mean = tally.total[place] / tally.count[place] if tally.count[place] else 0.0
+        found += [(_spellings_estimated(tally.seen[place], tally.records, rows), mean)]
+    return tuple(found)
+
+
+def _tally_means(tally: _CellTally) -> "tuple[float, float, float]":
+    """The mean bytes a cell, the share of columns of no repeated spelling, and their mean bytes a cell."""
+    cells = sum(tally.count)
+    mean = sum(tally.total) / cells if cells else 0.0
+    if tally.records < _GLANCE_RECORDS_FOR_REPEATS:
+        return (mean, 1.0, mean)
+    unique = [place for place in range(tally.columns) if tally.count[place] and not tally.repeated[place]]
+    unique_cells = sum(tally.count[place] for place in unique)
+    unique_mean = sum(tally.total[place] for place in unique) / unique_cells if unique_cells else 0.0
+    return (mean, len(unique) / tally.columns if tally.columns else 0.0, unique_mean)
 
 
 def glance(raw_path: str) -> "Glance | None":
@@ -2014,7 +2223,11 @@ def glance(raw_path: str) -> "Glance | None":
     ends a record only where the quotation marks read so far are paired,
     so a quoted cell spanning lines (a note of many lines) is one record;
     counted by lines, a table of 20,000 rows each holding a note of a
-    thousand lines read as 19,999,707 rows and was refused on 8 GB.
+    thousand lines read as 19,999,707 rows and was refused on 8 GB. THE
+    CELLS (lane WIDE-2): each record read after the first is split into
+    its cells by that delimiter outside quotation marks
+    (`_cells_glanced`), and their bytes, repeats and widest character are
+    tallied (`_tally_taken`; `Glance`'s last five figures).
 
     Guarantees: the path passes the locality gate before anything is
     opened; nothing of a cell is kept or returned. None where the path is
@@ -2039,6 +2252,8 @@ def glance(raw_path: str) -> "Glance | None":
         quoted = False
         later = 0
         characters = 0
+        tally: "_CellTally | None" = None
+        record = ""
         # ...the file closed as `_opening_of` leaves it: the reader's own
         # generator, let go when the loop is left, ends its `with`.
         for line in _opened_lines(table_path, "latin-1", run):
@@ -2051,18 +2266,29 @@ def glance(raw_path: str) -> "Glance | None":
                 if not first_ended and len(first) >= _GLANCE_CHARACTERS:
                     # ...a first record still open past the opening: no size can be said.
                     return None
+                if first_ended:
+                    tally = _tally_begun(_fields_glanced(first), _delimiter_glanced(first))
                 continue
             characters = characters + len(line)
+            record = record + line
             if not quoted:
                 later = later + 1
+                if tally is not None:
+                    _tally_taken(tally, record)
+                record = ""
             if len(first) + characters >= _GLANCE_CHARACTERS:
                 break
     except (ValueError, OSError):
         return None
-    if not first or not later or not characters:
+    if not first or not later or not characters or tally is None:
         return None
     rows = -((len(first) - file_bytes) * later // characters)
-    return Glance(file_bytes, max(rows, later), _fields_glanced(first))
+    mean, unique_share, unique_mean = _tally_means(tally)
+    counted = max(rows, later)
+    numbers = tuple(bool(tally.filled[place]) and tally.numbers[place] == tally.filled[place]
+                    for place in range(tally.columns))
+    return Glance(file_bytes, counted, tally.columns, mean, _character_bytes(_widest_of(first, tally.widest)),
+                  unique_share, unique_mean, _tally_columns(tally, counted), numbers)
 
 
 def opened_workbook(table_path: str, shown: str) -> "dict[str, bytes]":

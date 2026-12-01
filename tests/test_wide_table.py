@@ -445,7 +445,8 @@ def test_the_fit_lets_each_number_go_once_its_frame_holds_it() -> None:
     relations.fit_zone(encoded, len(sample), len(table), [persons.person[row] for row in sample], W.PERSON, frames)
     numbers = [column for column in encoded if column.entry["kind"] == relations.NUMBER]
     assert numbers and all(column.positions == [] for column in numbers)
-    assert all(len(frames[str(column.entry["name"])].scores) == len(sample) for column in numbers)
+    # ...and each frame holds a score a fit row (lane WIDE-3: held compactly, read back by `_numbers_of`).
+    assert all(len(relations._numbers_of(frames[str(column.entry["name"])].scores)) == len(sample) for column in numbers)
 
 
 def _listed(column: str, order: int) -> results.Asked:

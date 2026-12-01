@@ -510,6 +510,13 @@ def test_no_fourth_governing_document_can_appear_unsealed() -> None:
         # The plan of record, sealed since the governance pass of stage
         # 3's review. Nothing else may stand beside it unsealed.
         "STATE.md",
+        # The page of memory and hours for each table size (lane MEM): what
+        # a person reads before choosing a computer for a run. It decides
+        # nothing the code owes, so it is not a governing document and not
+        # sealed; it is listed here in the commit that adds it, as this
+        # guard forces, and its sentences are read by the claim inventory,
+        # whose SURFACES name it.
+        "memory-and-time.md",
         # The how-to for the ready folder on Windows (plan P4-D483, lane
         # WIN): the page a physician follows on the protected computer.
         # It decides nothing the code owes, so it is not a governing
