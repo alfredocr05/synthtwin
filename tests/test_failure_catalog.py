@@ -199,6 +199,15 @@ CASES: "dict[str, tuple[object, ...]]" = {
                              "4.0 GB", "9.5 GB", "16 GB"),
     "memory_not_read": ("/data/table.csv", 2_000_000, 50, True, "building the twin", "5.4 GB",
                         ((8, "fits-if-others-closed"), (16, "fits"), (24, "fits")), "7.3 GB", "9.5 GB"),
+    # Lane NET's caution, at the start of describe, where the private folder is on a network drive: a caution and
+    # never a refusal (the owner's decision of 2026-12-01; the guard's network refusal it replaces was never a
+    # builder here). Driven through the shipped command in `tests/test_record_on_a_network_drive.py`.
+    "private_record_on_a_network_drive": ("/home/you/.local/share/synthtwin/inside",
+                                          "this computer's list of drives names '/home' a network drive, of the "
+                                          "kind nfs4", True),
+    # ...and its sibling for a table or output folder on a Windows mapped network drive, which the locality gate lets
+    # through since the same decision (`paths.network_share`); driven in the same file.
+    "data_on_a_network_drive": ("table", "Z:\\research\\table.csv", "\\\\fileserver\\research"),
     # Any step nesting past Python's own limit (plan P4-D380), on the
     # file the person typed; driven through the command in
     # `tests/test_stage3b_full_precision.py`.
@@ -1473,6 +1482,19 @@ DRIVEN = (
 )
 
 
+# EVERY CASE ON THIS COMPUTER AND ON A SMALL ONE (lane CIFIX2). The start
+# check weighs a run against the memory `computer.installed_memory` reads,
+# so a refusal it puts first is a fact of the host: release 39's battery
+# passed on a 24 GB laptop and on Windows (whose memory is not read) and
+# failed on GitHub's 16 GB Linux and 7 GB Mac machines, where a checked
+# file holding one value past the reader's limit was weighed as too large
+# before the reader could refuse the value. Each case runs its condition
+# twice, each in a folder of its own: on the memory this computer has, and
+# on a computer of 4 GB, smaller than any machine CI runs on and than the
+# 8 GB the owner names as standard.
+COMPUTERS = (("this-computer", None), ("4GB", 4 * 1024**3))
+
+
 @pytest.mark.parametrize(
     "name,phrase,needs_a_twin,build",
     DRIVEN,
@@ -1485,6 +1507,7 @@ def test_a_p3d6_refusal_is_reached_by_running_the_command(
     build: object,
     tmp_path: pathlib.Path,
     capsys: "pytest.CaptureFixture[str]",
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The refusal, produced by the shipped command at a real condition.
 
@@ -1492,41 +1515,51 @@ def test_a_p3d6_refusal_is_reached_by_running_the_command(
     itself in the mechanism its host has, and says so if it cannot; a
     test body that reached for a POSIX-only call to decide whether to
     run was what stopped the whole Windows matrix executing (round 5
-    item 10).
+    item 10). Nor does the answer depend on the host's memory: the
+    condition is reached as this computer reads its memory and again on
+    a computer of 4 GB (`COMPUTERS`).
     """
+    from synthtwin import computer
     from synthtwin.cli import main
 
-    with contextlib.ExitStack() as undo:
-        description = (
-            _with_a_twin(tmp_path)
-            if needs_a_twin
-            else _a_described_table(tmp_path)
+    for computer_name, memory in COMPUTERS:
+        folder = tmp_path / computer_name
+        folder.mkdir()
+        if memory is not None:
+            monkeypatch.setattr(computer, "installed_memory", lambda size=memory: size)
+        with contextlib.ExitStack() as undo:
+            description = (
+                _with_a_twin(folder)
+                if needs_a_twin
+                else _a_described_table(folder)
+            )
+            capsys.readouterr()
+            fired: set[str] = set()
+            builders = _builders_recording(fired)
+            try:
+                argv = build(folder, description, undo)  # type: ignore[operator]
+                code = main(argv)
+            finally:
+                _put_the_builders_back(builders)
+            printed = capsys.readouterr()
+        said = printed.out + printed.err
+        assert code == 1, (
+            f"on {computer_name}, the command returned {code} where 1 is the "
+            f"code for a run that could not be made at all. A condition that "
+            f"ends in a traceback or in a verdict is not this refusal being "
+            f"reached"
         )
-        capsys.readouterr()
-        fired: set[str] = set()
-        builders = _builders_recording(fired)
-        try:
-            argv = build(tmp_path, description, undo)  # type: ignore[operator]
-            code = main(argv)
-        finally:
-            _put_the_builders_back(builders)
-        printed = capsys.readouterr()
-    said = printed.out + printed.err
-    assert code == 1, (
-        f"the command returned {code} where 1 is the code for a run that "
-        f"could not be made at all. A condition that ends in a traceback "
-        f"or in a verdict is not this refusal being reached"
-    )
-    assert name in fired, (
-        f"{name} did not fire; what did was {sorted(fired)}. Either the "
-        f"condition no longer produces this refusal -- in which case the "
-        f"catalog's claim that it is reachable is what is wrong -- or "
-        f"the condition here has stopped being the one it names"
-    )
-    assert phrase in said, (
-        f"{name} was composed and no part of it reached the person: "
-        f"{said!r}"
-    )
+        assert name in fired, (
+            f"on {computer_name}, {name} did not fire; what did was "
+            f"{sorted(fired)}. Either the condition no longer produces this "
+            f"refusal -- in which case the catalog's claim that it is "
+            f"reachable is what is wrong -- or the condition here has stopped "
+            f"being the one it names"
+        )
+        assert phrase in said, (
+            f"on {computer_name}, {name} was composed and no part of it "
+            f"reached the person: {said!r}"
+        )
 
 
 def test_the_driven_battery_covers_the_refusals_the_plan_names() -> None:

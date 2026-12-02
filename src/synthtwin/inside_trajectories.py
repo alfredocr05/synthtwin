@@ -42,8 +42,8 @@ resolution, never as data:
   (the bivariate normal by its Hermite series, so a pair's joint chance
   needs no special function);
 * `keys`, on a KEYED LONG TABLE (a label of three levels or more moving
-  within patients, the one that fixes the most other labels: an item, a
-  test): each key level's value column (the first of the row's content
+  within patients, the one that fixes the most other labels, and at least
+  one: an item, a test): each key level's value column (the first of the row's content
   numeric on nine tenths of the level's cells), the label that sets its
   scale where one does (a unit: groups whose typical values stand
   `SCALE_RATIO` times apart), and the same two-level model read on the
@@ -116,6 +116,21 @@ GATE_Z = 1.96
 PATIENTS_AT_LEAST = 50
 # A label sets a key's scale (a unit) where its groups' typical values stand this many times apart.
 SCALE_RATIO = 3.0
+# A keyed long table's row content is dealt among rows whose patients hold the same fixed labels (lane STATS-H). Dealt
+# across them, only the key's value column carried a fixed label, through its trajectory: on an invented keyed table
+# (an item key that fixes its unit), a yes/no held once a patient moved a row's dose by 4.85 real and by 0.04 after
+# the dealing across the yes/no.
+KEYED_BY_FIXED_LABELS = True
+# ...and each number held once a patient by the tenth of the patients its value stands in: on an invented keyed table,
+# a patient's score at entry moved a row's dose by 0.30 a point real and by 0.00 after the dealing across scores.
+KEYED_BY_FIXED_NUMBER_BANDS = 10
+# A key is a label that fixes another (an item its unit, a test its reference range, a drug its route); a label of
+# three levels or more that fixes none (a ward, a department) is no key, and the table's row content stays where the
+# relations zone drew it (lane STATS-H). Read as a key, such a label had each row's content dealt among its level's
+# rows by the first content number's trajectory alone, across patients: on an invented intensive-care table keyed so
+# by its ward, a patient's own creatinine level (one-way intraclass correlation 0.64 real, 0.63 on the relations
+# zone's draw) came back 0.00, and bilirubin's 0.34 came back 0.00.
+KEYED_ONLY_WHERE_THE_KEY_FIXES = True
 # The rounds that set a date anchor's gaps to their shape and its moments to the real calendar in turn.
 CALENDAR_ROUNDS = 4
 # The fits of a table read at most this many rows, of whole patients.
@@ -1884,7 +1899,7 @@ def _cells_of_patients(columns: "dict[str, list[str]]", patient_columns: "list[P
 
 
 def _key_column(columns: "dict[str, list[str]]", candidates: "list[str]") -> str:
-    """The key of a keyed long table: the label of 3 to 100 levels that fixes the most other labels (each other label equal to its commonest value within the key's level on 90 per cent of the rows); the first in the table's order on a tie."""
+    """The key of a keyed long table: the label of 3 to 100 levels that fixes the most other labels (each other label equal to its commonest value within the key's level on 90 per cent of the rows); the first in the table's order on a tie; '' where no label fixes another (`KEYED_ONLY_WHERE_THE_KEY_FIXES`)."""
     labels: "list[str]" = []
     level_count: "dict[str, int]" = {}
     for name in candidates:
@@ -1920,6 +1935,8 @@ def _key_column(columns: "dict[str, list[str]]", candidates: "list[str]") -> str
         if fixed > best_fixed:
             best_fixed = fixed
             best = key
+    if KEYED_ONLY_WHERE_THE_KEY_FIXES and best_fixed < 1:
+        return ""
     return best
 
 
@@ -2412,7 +2429,16 @@ def applied(zone_given: object, names: "list[str]", cells_of: "dict[str, list[st
 
 def _keys_dealt(zone: "dict[str, object]", work: "dict[str, list[str]]", members: "list[list[int]]", anchor_name: str,
                 seed: int, held: "frozenset[str]" = frozenset()) -> None:
-    """Each key level's rows: their latent scores under the level's trajectory, and the rows' content (the value and every cell that stands with it) dealt to them in that order, inside each group of the level's scale label.
+    """Each key level's rows: their latent scores under the level's trajectory, and the rows' content (the value and every cell that stands with it) dealt to them in that order, inside each group of the level's scale label and of the patient's fixed labels.
+
+    THE PATIENT'S FIXED COLUMNS (lane STATS-H, `KEYED_BY_FIXED_LABELS`): a
+    row's content moves only among rows whose patients hold the same fixed
+    labels (an arm, a yes/no held once a patient) and whose fixed numbers
+    (a score at entry) stand in the same tenth of the patients
+    (`KEYED_BY_FIXED_NUMBER_BANDS`), so every relation the relations zone
+    drew between such a column and the row's content stands as drawn, to
+    within a tenth for a number; the key level's trajectory still decides
+    which patient of those columns holds which content.
 
     A column `held` names stays on its row (lane W5-PL): a date the dates
     zone wrote, or a label its clocks are drawn by (on a charting table, the
@@ -2430,6 +2456,7 @@ def _keys_dealt(zone: "dict[str, object]", work: "dict[str, list[str]]", members
     patient_columns = _patient_columns_of(zone)
     patient_cells = _patient_cells(patient_columns, work, members)
     rows_scores = mid_scores([float(len(rows_of)) for rows_of in members])
+    fixed_groups = _fixed_groups(patient_columns, patient_cells) if KEYED_BY_FIXED_LABELS else [() for _p in members]
     for entry in entries:
         if not isinstance(entry, dict):
             continue
@@ -2460,12 +2487,16 @@ def _keys_dealt(zone: "dict[str, object]", work: "dict[str, list[str]]", members
                 t = _key_time(entry, work, first_moment, rows_of, place, anchor_name)
                 line = design_row(patient_columns, patient_cells[p], t, rows_scores[p], True)
                 latent[row] = fitted_value(read.coefficients, line) + level_draw + slope_draw * t + read.noise_sd * noise
-        groups: "dict[str, list[int]]" = {}
-        for row in sorted(latent):
-            group = _bare(work[unit][row]) if unit else ""
-            if group not in groups:
-                groups[group] = []
-            groups[group] += [row]
+        # ...dealt inside each group of the scale label and of the patient's fixed columns (`KEYED_BY_FIXED_LABELS`).
+        groups: "dict[tuple[str, ...], list[int]]" = {}
+        for p in range(len(members)):
+            for row in members[p]:
+                if row not in latent:
+                    continue
+                group = tuple([_bare(work[unit][row]) if unit else ""] + list(fixed_groups[p]))
+                if group not in groups:
+                    groups[group] = []
+                groups[group] += [row]
         moved: "dict[str, list[str]]" = {}
         for name in content:
             moved[name] = list(work[name])
@@ -2478,6 +2509,33 @@ def _keys_dealt(zone: "dict[str, object]", work: "dict[str, list[str]]", members
                     moved[name][takers[rank]] = work[name][sources[rank]]
         for name in content:
             work[name] = moved[name]
+
+
+def _fixed_groups(patient_columns: "list[PatientColumn]", patient_cells: "list[list[str]]") -> "list[tuple[str, ...]]":
+    """Each patient's group of fixed columns (lane STATS-H): each fixed label as written, and each fixed number the tenth
+    of the patients its value stands in (`KEYED_BY_FIXED_NUMBER_BANDS` of them, by rank, ties by the patients' order;
+    '' where it holds none). A fixed function of the cells."""
+    count = len(patient_cells)
+    parts: "list[list[str]]" = [[] for _p in range(count)]
+    for at in range(len(patient_columns)):
+        if patient_columns[at].kind == "label":
+            for p in range(count):
+                parts[p] += [patient_cells[p][at]]
+            continue
+        if KEYED_BY_FIXED_NUMBER_BANDS <= 0:
+            continue
+        valued: "list[tuple[float, int]]" = []
+        for p in range(count):
+            value = _number(patient_cells[p][at])
+            if value is not None:
+                valued += [(value, p)]
+        valued = sorted(valued)
+        band = ["" for _p in range(count)]
+        for rank in range(len(valued)):
+            band[valued[rank][1]] = f"{rank * KEYED_BY_FIXED_NUMBER_BANDS // len(valued)}"
+        for p in range(count):
+            parts[p] += [band[p]]
+    return [tuple(part) for part in parts]
 
 
 def _first_moment(work: "dict[str, list[str]]", rows_all: "list[int]", anchor_name: str) -> "int | None":

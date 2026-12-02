@@ -282,6 +282,66 @@ def words_folder_open(path: str) -> str:
     )
 
 
+# THE SAME TWO, ON A NETWORK DRIVE (lane NET, the owner's decision of
+# 2026-12-01: warn, never block, on a network drive). A share attached with
+# fixed permissions shows every folder and file open whatever is asked of
+# it, so the refusals above would stop every run there and the person could
+# not cure them. On a network drive synthtwin sets the folder 0700 and the
+# key 0600 where the drive allows it, and where the drive still shows them
+# open these words are a caution given at the start of the run, which goes on.
+_ON_A_SHARE_ADVICE = (
+    "This is best avoided: ask whoever looks after the drive to make your folder private to you, or point the "
+    "variable XDG_DATA_HOME (on Windows, LOCALAPPDATA) at a private folder on this computer's own disk and run again. The run goes on."
+)
+
+
+def words_folder_open_on_a_share(path: str) -> str:
+    return (
+        f"WARNING: synthtwin's data folder at {path} is on a network drive that shows it open to other accounts, "
+        "and synthtwin could not make it yours alone there. Other people on that drive may be able to change the "
+        "record of earlier descriptions in it and to read your private record of each table. " + _ON_A_SHARE_ADVICE
+    )
+
+
+def words_key_open_on_a_share(path: str) -> str:
+    return (
+        f"WARNING: synthtwin's private key at {path} is on a network drive that shows it readable by other "
+        "accounts, and synthtwin could not make it yours alone there. Other people on that drive may be able to "
+        "read it. " + _ON_A_SHARE_ADVICE
+    )
+
+
+def shows_open(folder: pathlib.Path, os_name: "str | None" = None) -> bool:
+    """Whether the data folder stands and other accounts may change it, or its key stands and they may read it (POSIX; lane NET).
+
+    What `open_installation` refuses off a network drive and cautions on
+    one, read without opening anything: the doctor's note says it before
+    any work. False on Windows. Reads two modes; writes nothing; raises
+    nothing.
+    """
+    name = os_name if os_name is not None else system_name()
+    if name == "nt":
+        return False
+    try:
+        here = pathlib.Path(f"{folder}")
+        if here.is_dir() and not _folder_is_private(here, name):
+            return True
+        key_file = pathlib.Path(key_path(here))
+        return key_file.is_file() and not _mode_is_private(key_file, name)
+    except OSError:
+        return False
+
+
+def _private_where_allowed(path: pathlib.Path, mode: int, os_name: str) -> None:
+    """On a network drive, set `path` to `mode` where the drive allows it; a drive that refuses is let be (lane NET)."""
+    if os_name == "nt":
+        return
+    try:
+        pathlib.Path(f"{path}").chmod(mode)
+    except OSError:
+        return
+
+
 # -- THE KEY ---------------------------------------------------------------
 
 
@@ -295,6 +355,11 @@ class Opened:
     first folder of the data folder's path the run made ('' where it made
     none), so a run that reaches the chain and then writes no description
     takes back what it left (`withdraw`, `remove_made_folder`).
+
+    `shared` says the data folder lies on a network drive (lane NET: the
+    caller reads it, `inside.folder_on_a_network_drive`), where the folder
+    and key that show open to other accounts are `cautions` (said at the
+    run's start, the run going on) rather than refusals.
     """
 
     folder: pathlib.Path
@@ -306,6 +371,8 @@ class Opened:
     had_ledger: bool = True
     key_made: bool = False
     made_folder: str = ""
+    shared: bool = False
+    cautions: "tuple[str, ...]" = ()
 
 
 def _mode_is_private(path: pathlib.Path, os_name: str) -> bool:
@@ -355,6 +422,7 @@ def open_installation(
     new_key: bool = False,
     os_name: "str | None" = None,
     key_now: bool = True,
+    shared: bool = False,
 ) -> Opened:
     """Open the data folder before anything is read: take the lock, read the key and the ledger.
 
@@ -374,6 +442,15 @@ def open_installation(
     not made and no lock is taken in it, and a key is not made -- until
     the run reaches the chain (`with_key`), so a run refused before that
     leaves no new key, folder or ledger entry behind.
+
+    ``shared`` True (lane NET, the owner's decision of 2026-12-01: warn,
+    never block, on a network drive): the data folder lies on a network
+    drive (the caller reads it). There synthtwin sets the folder 0700 and
+    the key 0600 where the drive allows it, and a folder or key the drive
+    still shows open to other accounts is a caution in `Opened.cautions`
+    (`words_folder_open_on_a_share`, `words_key_open_on_a_share`), said at
+    the run's start, not a refusal. Off a network drive (False) both
+    refuse exactly as before.
     """
     name = os_name if os_name is not None else system_name()
     here = pathlib.Path(folder)
@@ -383,11 +460,14 @@ def open_installation(
         # is refused here as it would be beside an empty folder.
         if new_key:
             return Opened(folder, b"", (), (), words_new_key_refused(), False)
-        return Opened(folder, b"", (), (), "", False)
+        return Opened(folder, b"", (), (), "", False, shared=shared)
     here.mkdir(mode=0o700, parents=True, exist_ok=True)
     # An existing folder keeps the mode it had: one other accounts can
     # change lets them swap the ledger (Codex's item 11 on repair 1).
-    if not _folder_is_private(here, name):
+    # ...but on a network drive it is made private where the drive allows
+    # it, and said where the drive does not (lane NET).
+    said = _folder_said(here, name, shared)
+    if said is None:
         return Opened(folder, b"", (), (), words_folder_open(f"{here}"), False)
     lock = pathlib.Path(folder, LOCK_FILE)
     try:
@@ -395,7 +475,7 @@ def open_installation(
     except FileExistsError:
         return Opened(folder, b"", (), (), words_locked(f"{lock}"), False)
     try:
-        return _opened_under_lock(folder, new_key, name, key_now)
+        return _with_cautions(_opened_under_lock(folder, new_key, name, key_now, shared), said, shared)
     except BaseException:
         # Codex's item 13 on repair 1: a failure here left the lock behind.
         if lock.exists():
@@ -419,10 +499,13 @@ def with_key(opened: Opened, new_key: bool = False, os_name: "str | None" = None
         return opened
     name = os_name if os_name is not None else system_name()
     here = pathlib.Path(opened.folder)
+    shared = opened.shared
     if not opened.locked:
         made = first_missing(here)
         here.mkdir(mode=0o700, parents=True, exist_ok=True)
-        if not _folder_is_private(here, name):
+        # ...on a network drive (lane NET, `opened.shared`) a folder the drive shows open is said, not refused.
+        said = _folder_said(here, name, shared)
+        if said is None:
             return Opened(opened.folder, b"", (), (), words_folder_open(f"{here}"), False)
         lock = pathlib.Path(opened.folder, LOCK_FILE)
         try:
@@ -430,12 +513,39 @@ def with_key(opened: Opened, new_key: bool = False, os_name: "str | None" = None
         except FileExistsError:
             return Opened(opened.folder, b"", (), (), words_locked(f"{lock}"), False)
         try:
-            return dataclasses.replace(_opened_under_lock(opened.folder, new_key, name, True), made_folder=made)
+            return dataclasses.replace(
+                _with_cautions(_opened_under_lock(opened.folder, new_key, name, True, shared), said, shared),
+                made_folder=made)
         except BaseException:
             if lock.exists():
                 lock.unlink()
             raise
-    return _opened_under_lock(opened.folder, new_key, name, True)
+    return _with_cautions(_opened_under_lock(opened.folder, new_key, name, True, shared), (), shared)
+
+
+def _folder_said(here: pathlib.Path, name: str, shared: bool) -> "tuple[str, ...] | None":
+    """The data folder's own permission: () where it is private, None where it refuses, its caution on a network drive (lane NET).
+
+    Off a network drive a folder other accounts may change refuses (None),
+    as before. On one (``shared``) it is first set 0700 where the drive
+    allows it, and where the drive still shows it open the caution is
+    returned, the run going on.
+    """
+    if _folder_is_private(here, name):
+        return ()
+    if not shared:
+        return None
+    _private_where_allowed(here, 0o700, name)
+    if _folder_is_private(here, name):
+        return ()
+    return (words_folder_open_on_a_share(f"{here}"),)
+
+
+def _with_cautions(opened: Opened, said: "tuple[str, ...]", shared: bool) -> Opened:
+    """`opened` with the folder's caution before the key's, and whether it lies on a network drive (lane NET)."""
+    if opened.refusal:
+        return opened
+    return dataclasses.replace(opened, shared=shared, cautions=said + opened.cautions)
 
 
 def first_missing(folder: pathlib.Path) -> str:
@@ -451,8 +561,16 @@ def first_missing(folder: pathlib.Path) -> str:
     return missing
 
 
-def _opened_under_lock(folder: pathlib.Path, new_key: bool, name: str, key_now: bool = True) -> Opened:
-    """`open_installation`'s reading of the key and the ledger, the lock held; the key made only where ``key_now``."""
+def _opened_under_lock(folder: pathlib.Path, new_key: bool, name: str, key_now: bool = True,
+                       shared: bool = False) -> Opened:
+    """`open_installation`'s reading of the key and the ledger, the lock held; the key made only where ``key_now``.
+
+    On a network drive (``shared``, lane NET) a key the drive shows open to
+    other accounts is first set 0600 where the drive allows it and, where
+    it still shows open, read all the same with its caution in `cautions`;
+    off one it refuses as before. A key made on a network drive that the
+    drive shows open is said the same way.
+    """
     key_file = pathlib.Path(key_path(folder))
     ledger_file = pathlib.Path(folder, LEDGER_FILE)
     lines: "list[str]" = []
@@ -467,8 +585,13 @@ def _opened_under_lock(folder: pathlib.Path, new_key: bool, name: str, key_now: 
             return Opened(folder, b"", (), (), words_ledger_unreadable(f"{ledger_file}"), True)
         entries = read
     key = b""
+    cautions: "tuple[str, ...]" = ()
     if has_key:
-        if not _mode_is_private(key_file, name):
+        if not _mode_is_private(key_file, name) and shared:
+            _private_where_allowed(key_file, 0o600, name)
+            if not _mode_is_private(key_file, name):
+                cautions = (words_key_open_on_a_share(f"{key_file}"),)
+        if not _mode_is_private(key_file, name) and not shared:
             return Opened(folder, b"", (), (), words_key_open(f"{key_file}"), True)
         try:
             key = key_file.read_bytes()
@@ -489,7 +612,10 @@ def _opened_under_lock(folder: pathlib.Path, new_key: bool, name: str, key_now: 
         key = secrets.token_bytes(KEY_BYTES)
         key_file.touch(mode=0o600, exist_ok=False)
         try:
-            if name != "nt":
+            if shared:
+                # ...on a network drive where the drive allows it (lane NET), said below where it does not.
+                _private_where_allowed(key_file, 0o600, name)
+            elif name != "nt":
                 key_file.chmod(0o600)
             key_file.write_bytes(key)
         except BaseException:
@@ -498,9 +624,11 @@ def _opened_under_lock(folder: pathlib.Path, new_key: bool, name: str, key_now: 
             raise
         key_made = True
         lines += [words_key_made(f"{key_file}")]
+        if shared and not _mode_is_private(key_file, name):
+            cautions = (words_key_open_on_a_share(f"{key_file}"),)
     if has_key and not has_ledger:
         lines += [words_ledger_started(f"{key_file}")]
-    return Opened(folder, key, entries, tuple(lines), "", True, has_ledger, key_made)
+    return Opened(folder, key, entries, tuple(lines), "", True, has_ledger, key_made, cautions=cautions)
 
 
 def release(opened: Opened) -> None:

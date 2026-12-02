@@ -181,6 +181,21 @@ def test_one_table_runs_every_step_below_the_floor_and_its_twin_is_checked(tmp_p
     assert sorted(checks["checks"]) == ["C1", "C2", "C3", "C4", "C5"]
 
 
+def test_the_long_table_is_answered_keyed_as_it_truly_is_and_its_pulse_readings_stay_numbers(tmp_path: pathlib.Path) -> None:
+    """Lane TYPES-25: the battery's flowsheet failed on the zoo's own wrong answer to question Q-KEYED (`keep`, as for a
+    column of one measurement): at 20,000 rows 102 pulse readings were written as rhythm words and 269 rhythm readings
+    as numbers, and validate missed the reading's counts. Unanswered the product reads the pair keyed; the zoo now
+    answers as the column truly is. Red on the mutant that drops the table from `health_zoo.KEYED_VALUES`."""
+    battery = {(table.name, column) for table in types.TABLES for columns in table.kinds.values() for column in columns}
+    assert types.TYPED_BY_A_KEY <= zoo.KEYED_VALUES
+    assert {pair for pair in zoo.KEYED_VALUES if pair in battery} == set(types.TYPED_BY_A_KEY)
+    result = types.run_type_table(types.FLOWSHEET_TABLE, tmp_path / "flow", SMALL, False)
+    given = [entry["given"] for entry in result["asked"] if entry["column"] == "reading" and "keyed" in entry["offered"]]  # type: ignore[union-attr,index]
+    assert given == ["keyed"], result["asked"]
+    named = [name for _kind, name, _why in result["analyst"]]  # type: ignore[union-attr,misc]
+    assert "a pulse reading is a number of beats" not in named, result["analyst"]
+
+
 def test_the_build_is_random_enough_to_hold_rare_levels() -> None:
     table = types.FLAG_TABLE
     header, rows = table.build(SMALL, types.seed_of(table))

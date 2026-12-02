@@ -1589,6 +1589,11 @@ TABLES: "tuple[Table, ...]" = (
 TYPES: "tuple[str, ...]" = tuple(
     kind for table in TABLES for kind in table.kinds if kind != "several_rows_a_person"
 )
+# The value columns of the battery that truly are typed by a key column (a long table's reading, its kind and scale
+# the measure's: lane TYPES-25). The zoo answers question Q-KEYED `keyed` on these (`health_zoo.KEYED_VALUES`) and
+# `keep` on any other column it is put to -- `epoch_seconds` of the dates table, read keyed by its scale, holds one
+# measurement.
+TYPED_BY_A_KEY: "frozenset[tuple[str, str]]" = frozenset({("typed_flowsheet", "reading")})
 # The date columns each table holds for the owner's date rule.
 TABLE_DATES: "dict[str, dict[str, tuple[str, bool]]]" = {
     "typed_dates": DATED,

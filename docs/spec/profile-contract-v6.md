@@ -4610,6 +4610,8 @@ shared report or the private report; the private report names only the
 key file's path. The tests use a fixed test key, and no fixture's
 expected output depends on any other.
 
+*Amended 2026-12-01 (release 40, lane NET, plan P4-D564; the owner's decision of 2026-12-01): "A key file another account can read or write is refused" holds on the computer's own disk. On a network file system the mount table names, or a Windows mapped share, where synthtwin cannot make the data folder or the key private (a share attached with fixed permissions), the run goes on with a loud warning at its start, before the table is read (result key `key-open-on-a-network-drive`), and the doctor says it; the key is still never written into any output.*
+
 *Amended Monday 2026-11-09 (plan P4-D464; LANE CHON RULINGS 1 (3) and (4)): WHEN THE
 KEY IS MADE.* "Made by the first `synthtwin profile` on the
 installation" reads: made by the first `synthtwin profile` run on the

@@ -322,7 +322,8 @@ def _built_select(target: R.Target, candidates: "list[R.Block]", frames: "dict[s
         design = R._design(target, chosen, frames, rows)
         fits = _built_fits(target, design)
     # Lane STATS-B's conditional pass as built (merged in batch 4zz after this lane froze `select`).
-    if chosen and len(chosen) < R.PARENT_CAP:
+    # ...and lane STATS-H's: a full screen read again too, up to `PARENT_LATE` parents past the cap.
+    if chosen and len(chosen) < R.PARENT_CAP + R.PARENT_LATE:
         again: "list[tuple[float, int]]" = []
         taken = [False for _place in range(len(candidates))]
         for _negative, place in sorted(ranked)[:R.PARENT_CAP]:
@@ -336,7 +337,7 @@ def _built_select(target: R.Target, candidates: "list[R.Block]", frames: "dict[s
             if freedom > 0 and statistic >= R.critical(freedom):
                 again += [(-R._standardised(statistic, freedom), place)]
         if again:
-            for _negative, place in sorted(again)[:R.PARENT_CAP - len(chosen)]:
+            for _negative, place in sorted(again)[:R.PARENT_CAP + R.PARENT_LATE - len(chosen)]:
                 chosen += [candidates[place]]
             design = R._design(target, chosen, frames, rows)
             fits = _built_fits(target, design)
@@ -350,13 +351,16 @@ def _built_select(target: R.Target, candidates: "list[R.Block]", frames: "dict[s
     for a in range(len(chosen)):
         for b in range(a + 1, len(chosen)):
             first, second = chosen[a], chosen[b]
+            # ...lane STATS-H: a parent past the cap is offered no product with a number.
+            if b >= R.PARENT_CAP and (frames[first.parent].kind == R.NUMBER or frames[second.parent].kind == R.NUMBER):
+                continue
             if frames[first.parent].kind == R.NUMBER and frames[second.parent].kind == R.LABEL:
                 first, second = second, first
             joined = R._interactions(first, second, frames)
             if joined is not None:
                 extras += [joined]
     # Lane STATS-F's empty-state slopes as built (`inside_relations.ABSENT_SLOPES`), offered after the interactions.
-    extras += R._absent_blocks(chosen, frames)
+    extras += R._absent_blocks(chosen[:R.PARENT_CAP], frames)
     for _step in range(R.EXTRA_CAP):
         best = -math.inf
         best_place = -1

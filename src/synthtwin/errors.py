@@ -799,11 +799,28 @@ def _rooms_said(rooms: "tuple[tuple[int, str], ...]") -> str:
     return f"{said}." if said else ""
 
 
+# THE MEMORY A LIMIT GRANTS (lane ENV). On a shared computer -- a notebook
+# session, a batch job, a container -- the start-of-run check weighs a run
+# against the limit that system sets on this run (`computer.memory_limit`)
+# where it is smaller than the computer's own memory, and its words say so:
+# what the run may use, who sets it, what the computer has, and to ask for
+# more memory for the session or job rather than to buy a computer.
+LIMIT_SETTERS = "a notebook session, a batch job or a container"
+
+
+def _limit_said(allowed: str, bound: str) -> str:
+    """The phrase naming a limit (lane ENV): '6.0 GB of memory, a limit the system it runs under sets (...); the computer itself has 384.0 GB'."""
+    return (
+        f"{allowed} of memory, a limit the system it runs under sets ({LIMIT_SETTERS}); the computer "
+        f"itself has {bound}"
+    )
+
+
 def too_large_for_this_computer(
     path: str, rows: int, columns: int, glanced: bool, doing: str,
     needed: str, installed: str, budget: str, least: str, written: str,
     short: str = "", whole: str = "", covered: "tuple[str, ...]" = (), fewer: int = -1,
-    open_least: str = "", sold: str = "",
+    open_least: str = "", sold: str = "", bound: str = "",
 ) -> str:
     """Message for a run whose predicted memory passes this computer's limit, before any work (lanes SCALE and MEM).
 
@@ -823,13 +840,22 @@ def too_large_for_this_computer(
     how many of the ``columns`` fit this computer at this many rows (0: not
     one; -1: not given, `sizing.columns_that_fit`); ``open_least``, the
     memory on which the run fits with the usual programs open; ``sold``,
-    the least memory computers are sold with that holds it. It names the
-    planned low-memory mode as planned and not built, and promises it no
-    date. It carries no cell of the table: a path the person typed, and
-    counts.
+    the least memory computers are sold with that holds it. Lane ENV:
+    ``bound``, where given, is the computer's own memory and ``installed``
+    the smaller limit the system running this process sets on it (a
+    notebook session, a batch job, a container): the words say the run may
+    use ``installed``, who sets it and what the computer has, and ask for a
+    session or job with at least ``least``. It names the planned
+    low-memory mode as planned and not built, and promises it no date. It
+    carries no cell of the table: a path the person typed, and counts.
     """
     if not isinstance(doing, str):
         raise TypeError("internal check: a step's words were not text")
+    if bound:
+        return _too_large_for_the_limit(
+            path, rows, columns, glanced, doing, needed, installed, budget, least, written,
+            short, whole, covered, fewer, bound,
+        )
     missing = f": about {short} too little" if short else ""
     computer = f" (that is, a computer sold with {sold})" if sold else ""
     open_too = (
@@ -857,6 +883,39 @@ def too_large_for_this_computer(
         f"low-memory mode, which would read the table from the disk in pieces so that a computer "
         f"like this one could hold it, is planned but does not exist yet: no setting today makes "
         f"this run fit this computer."
+    )
+
+
+def _too_large_for_the_limit(
+    path: str, rows: int, columns: int, glanced: bool, doing: str,
+    needed: str, allowed: str, budget: str, least: str, written: str,
+    short: str, whole: str, covered: "tuple[str, ...]", fewer: int, bound: str,
+) -> str:
+    """`too_large_for_this_computer` where the memory weighed is a limit set on this run alone (lane ENV): ``allowed`` of a computer of ``bound``."""
+    if not isinstance(doing, str):
+        raise TypeError("internal check: a step's words were not text")
+    missing = f": about {short} too little" if short else ""
+    if fewer > 0:
+        columns_said = (
+            f" At this many rows about {fewer:,} of its {columns:,} columns fit in {allowed}: keep only "
+            f"the columns your analysis needs, saved as a table of their own, and describe that."
+        )
+    elif fewer == 0:
+        columns_said = f" At this many rows even one column would not fit in {allowed}, so fewer columns alone will not do."
+    else:
+        columns_said = " Or keep only the columns your analysis needs, saved as a table of their own, and describe that."
+    return (
+        f"{_sized(path, rows, columns, glanced)} {doing[:1].upper()}{doing[1:]} would need "
+        f"about {needed} of memory at its peak.{_hours_said(whole, covered)} It does not fit: this "
+        f"run may use {_limit_said(allowed, bound)}. synthtwin lets one step take at most {budget} "
+        f"of the {allowed}, leaving the rest to the programs beside it{missing}. So it stops here, "
+        f"before the work starts, rather than run for hours and be stopped by that system. {written} "
+        f"Please ask for a session or a job with at least {least} of memory, and run it there.{columns_said} "
+        f"Or describe a random sample of the rows -- not the first rows, which describe only one part "
+        f"of a sorted table -- knowing that the twin then has the sample's number of rows. A "
+        f"low-memory mode, which would read the table from the disk in pieces so that less memory "
+        f"could hold it, is planned but does not exist yet: no setting today makes this run fit in "
+        f"{allowed}."
     )
 
 
@@ -936,10 +995,69 @@ def memory_not_read(
     )
 
 
+def private_record_on_a_network_drive(folder: str, why: str, open_now: bool) -> str:
+    """Caution, before any work, for a private folder on a network drive or another disk (lane NET).
+
+    WHERE IT IS, THAT THE RUN GOES ON, WHY IT IS BEST AVOIDED, WHAT TO
+    CHECK, WHAT TO DO. The owner's decision of 2026-12-01: a network drive
+    is never refused. The inside record is written there all the same and
+    the twin is drawn from it as from a record on this computer's own
+    disk; the describe step says this at its start, before the table is
+    read, and never only at its end. ``folder`` is the private folder as
+    shown; ``why`` the reason (`inside.place_caution`); ``open_now``
+    whether that folder shows open to other accounts
+    (`inside.open_to_others`), which on a network drive is said here
+    rather than refused. It names a folder and a reason, never a value of
+    the table or of the record.
+    """
+    if not isinstance(why, str):
+        raise TypeError("internal check: the reason was not text")
+    shown = (
+        " WARNING: the drive shows this folder, or synthtwin's private key beside it, open to other accounts "
+        "now, so other people on that drive may be able to read them: synthtwin sets them to yours alone where "
+        "the drive allows it, and some network drives do not allow it."
+    ) if open_now else ""
+    return (
+        f"Your private synthtwin folder, {folder}, is on a network drive or another disk: {why}. The private "
+        f"record of this table, the detailed model the twin is drawn from, will be written there, and the "
+        f"run goes on as it would on this computer's own disk. A network drive is best avoided for it all "
+        f"the same: the record describes your real table in detail and must stay inside the protected data "
+        f"area, and a network drive may be seen by other people or kept in copies (backups, snapshots) "
+        f"beyond this computer.{shown} Please check that this folder is yours alone and lies inside the "
+        f"protected data area. To keep the record on this computer's own disk instead, stop now (press "
+        f"Ctrl+C), point the variable XDG_DATA_HOME (on Windows, LOCALAPPDATA) at a private folder on that disk, and run the command "
+        f"again; the manual says how."
+    )
+
+
+def data_on_a_network_drive(what: str, path: str, share: str) -> str:
+    r"""Caution, before any work, for a table or folder on a Windows mapped network drive (lane NET).
+
+    The owner's rule of 2026-12-01: warn, never block, on a network drive.
+    The locality gate lets a drive letter Windows resolves to its share
+    through (`paths.network_share`), and the run goes on; this says so at
+    its start: where the data is, that a network drive is best avoided,
+    and what to check. ``what`` is "table" or "output folder", ``path`` the
+    path as shown, ``share`` its ``\\server\share``. It names a path and a
+    share, never a value of the table.
+    """
+    if not isinstance(share, str):
+        raise TypeError("internal check: the share was not text")
+    return (
+        f"The {what} {path} is on a network drive: Windows reaches it over the network, on the share {share}. "
+        f"synthtwin reads and writes it there as on this computer's own disk, and the run goes on. A network drive "
+        f"is best avoided for real data and for the files synthtwin writes from it: they must stay inside the "
+        f"protected data area, and a network drive may be seen by other people or kept in copies (backups, "
+        f"snapshots) beyond this computer. Please check that the share is private to you and lies inside the "
+        f"protected data area; if you can, copy the table into a folder on this computer's own disk (for example "
+        f"C:\\Users\\YOU\\twin-work) and run it there."
+    )
+
+
 def may_not_fit_this_computer(
     path: str, rows: int, columns: int, glanced: bool, doing: str,
     expected: str, most: str, budget: str, least: str, unshown: bool, measured: bool,
-    crowded: bool = False,
+    crowded: bool = False, allowed: str = "", bound: str = "",
 ) -> str:
     """Caution for a run whose expected peak fits this computer and whose peak at most does not, before any work (lane WIDE-2).
 
@@ -954,8 +1072,11 @@ def may_not_fit_this_computer(
     ``budget`` and ``least`` are sizes in words (`sizing.gigabytes`).
     ``crowded`` (lane MEM): even the expected peak fits only with the other
     programs closed (`sizing.ROOM_CLOSE_OTHERS`), and the person is told to
-    close them. It carries no cell of the table: a path the person typed,
-    and counts.
+    close them. Lane ENV: ``allowed`` and ``bound``, where given, are the
+    limit the system running this process sets on it and the computer's own
+    memory (`_limit_said`): the budget is said as a share of the limit, and
+    the person is asked for a session or job with at least ``least``. It
+    carries no cell of the table: a path the person typed, and counts.
     """
     if not isinstance(doing, str):
         raise TypeError("internal check: a step's words were not text")
@@ -976,6 +1097,16 @@ def may_not_fit_this_computer(
         " Even as expected it fits this computer only with the other programs closed: please close "
         "them now and keep them closed until the run ends."
     ) if crowded else ""
+    if allowed and bound:
+        return (
+            f"{_sized(path, rows, columns, glanced)} {doing[:1].upper()}{doing[1:]} is expected to "
+            f"need about {expected} of memory at its peak, within the {budget} synthtwin lets one "
+            f"step take of what this run may use: {_limit_said(allowed, bound)}. But it MAY NOT FIT: "
+            f"{reasons}.{closed} The run starts now. If that system stops it, or it slows to a crawl, "
+            f"please ask for a session or a job with at least {least} of memory and run it there; or "
+            f"keep only the columns your analysis needs, saved as a table of their own, and describe "
+            f"that; or describe a random sample of the rows, not the first rows."
+        )
     return (
         f"{_sized(path, rows, columns, glanced)} {doing[:1].upper()}{doing[1:]} is expected to "
         f"need about {expected} of memory at its peak, within the {budget} synthtwin lets one "
@@ -989,7 +1120,7 @@ def may_not_fit_this_computer(
 
 def what_this_run_needs(
     path: str, rows: int, columns: int, glanced: bool, steps: "list[tuple[str, str, str]]",
-    unread: str, installed: str = "", total: str = "",
+    unread: str, installed: str = "", total: str = "", bound: str = "",
 ) -> str:
     """The words a terminal shows before a long run (lane SCALE): each step's time and peak memory, predicted.
 
@@ -1001,6 +1132,9 @@ def what_this_run_needs(
     where given, is the steps' time together; ``installed``, where given,
     is this computer's memory in words, given where the run fits with the
     usual programs open (`sizing.ROOM_FITS`), and the person is told so.
+    Lane ENV: ``bound``, where given beside ``installed``, is the computer's
+    own memory, ``installed`` being the smaller limit set on this run
+    (`_limit_said`).
     """
     parts = ""
     for words, time, memory in steps:
@@ -1010,6 +1144,8 @@ def what_this_run_needs(
         f" This computer has {installed} of memory: the run fits, with room left for other programs "
         f"beside it."
     ) if installed else ""
+    if installed and bound:
+        fits = f" This run may use {_limit_said(installed, bound)}: the run fits."
     said = (
         f"{_sized(path, rows, columns, glanced)} Expected on a computer as fast as the one "
         f"synthtwin was measured on (a slower one takes longer): {parts}{together}.{fits} Please "

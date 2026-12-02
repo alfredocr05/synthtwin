@@ -38,13 +38,22 @@ and never a correctness surface. The order is a pure function of the
 file names and that table, so two runs of this tool, on any platform
 and any Python, produce the same plan.
 
+LANES, A SPLIT INSIDE A SHARD. A job's runner has several processors
+and the suite uses one, so a CI job may run its shard as several pytest
+processes at once (`tools/ci/lanes.py`, the LANES of
+.github/workflows/ci.yml). The lanes of a shard are made by the same
+packing over that shard's files (`lanes_of`), so every file is in
+exactly one lane of exactly one shard, and `--prove --lanes N` holds
+that for every lane count CI declares, against the same collection.
+
 USAGE
 
     python tools/ci/shards.py --of 5 --shard 3      # that shard's files
     python tools/ci/shards.py --of 5 --plan         # every shard, with
                                                     # its projected seconds
     python -m pytest --collect-only -q > collected.txt
-    python tools/ci/shards.py --of 5 --prove --collected collected.txt
+    python tools/ci/shards.py --of 5 --prove --collected collected.txt \\
+        --lanes 4 --lanes 1                         # and each shard's lanes
 
 No network and no subprocess: it reads the test folder, the weight
 table beside it, and -- for `--prove` -- the file pytest's own
@@ -112,6 +121,50 @@ def plan(files, seconds, default, count):
         shards[lightest] = shards[lightest] + [name]
         load[lightest] = load[lightest] + weight
     return [sorted(shard) for shard in shards]
+
+
+def lanes_of(shard, seconds, default, count):
+    """``count`` disjoint lists whose union is ``shard``: the lanes of one job.
+
+    The same longest-first packing as `plan`, over one shard's files.
+    Each list is handed to its own pytest process and the processes run
+    side by side on the job's runner, so the job takes as long as its
+    heaviest lane rather than as the whole shard. A pure function of its
+    arguments, so the coverage job proves the very split the jobs run.
+    """
+    return plan(shard, seconds, default, count)
+
+
+def lane_problems(shard, lanes):
+    """Every way ``lanes`` fails to be a partition of ``shard`` into lanes that each hold a file.
+
+    An EMPTY LANE IS A PROBLEM, not a lane with nothing to do: a lane is
+    handed to pytest as its list of files, and pytest handed no file
+    runs the whole suite.
+    """
+    problems = []
+    seen = {}
+    for index, lane in enumerate(lanes):
+        if not lane:
+            problems = problems + [
+                f"lane {index + 1} of {len(lanes)} holds no file: pytest handed "
+                "no file runs the whole suite"
+            ]
+        for name in lane:
+            if name in seen:
+                problems = problems + [
+                    f"{name} is in lane {seen[name] + 1} and in lane {index + 1}: "
+                    "a file is paid for twice"
+                ]
+            else:
+                seen[name] = index
+    for name in sorted(set(shard) - set(seen)):
+        problems = problems + [
+            f"{name} is in the shard and in none of its {len(lanes)} lanes: it would not run"
+        ]
+    for name in sorted(set(seen) - set(shard)):
+        problems = problems + [f"{name} is in a lane but not in the shard"]
+    return problems
 
 
 def projected(shard, seconds, default):
@@ -246,6 +299,14 @@ def main(argv=None):
         "--collected",
         help="the output of `pytest --collect-only -q`, for --prove",
     )
+    parser.add_argument(
+        "--lanes",
+        type=int,
+        action="append",
+        default=[],
+        help="for --prove: also check every shard's split into this many lanes "
+        "(may be given more than once)",
+    )
     arguments = parser.parse_args(argv)
     seconds, default = load_weights()
     files = collected_test_files()
@@ -274,6 +335,24 @@ def main(argv=None):
             f"{len(collected)} collected test files, {arguments.of} shards, "
             "every file in exactly one"
         )
+        for count in arguments.lanes:
+            if count < 1:
+                print(f"--lanes {count}: a shard is run in one lane or more")
+                return 2
+            split = []
+            for index, shard in enumerate(shards):
+                for entry in lane_problems(shard, lanes_of(shard, seconds, default, count)):
+                    split = split + [f"shard {index + 1}: {entry}"]
+            if split:
+                print(f"the shards' splits into {count} lanes are not partitions of them:")
+                for entry in split:
+                    print(" -", entry)
+                print("Fix tools/ci/shards.py or the lane counts in .github/workflows/ci.yml.")
+                return 1
+            print(
+                f"each of the {arguments.of} shards in {count} lane(s): every file "
+                "of the shard in exactly one lane, and no lane empty"
+            )
         stale = state_page_problems(
             text, STATE_PAGE.read_text(encoding="utf-8")
         )

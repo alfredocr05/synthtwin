@@ -219,6 +219,9 @@ SURFACES = (
     # The page of memory and hours for each table size (lane MEM): what a
     # person reads before choosing a computer for a run.
     "docs/memory-and-time.md",
+    # The page for a shared Linux research computer (lane ENV), which the
+    # Linux bundle carries: it tells a person what may leave that computer.
+    "docs/running-on-a-shared-linux-computer.md",
 )
 
 # THE SURFACES THE WITHDRAWN-DEFENCE BAN WALKS, which is every one of

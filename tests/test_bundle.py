@@ -149,6 +149,13 @@ def _stub(tmp_path: pathlib.Path) -> "dict[str, pathlib.Path]":
         repo / "tools" / "bundle" / "check_bundle.py",
     )
     shutil.copyfile(REPO / "LICENSE", repo / "LICENSE")
+    # Lane ENV: the page and the two scripts for a shared Linux research computer.
+    (repo / "docs").mkdir()
+    (repo / "scripts" / "linux").mkdir()
+    shutil.copyfile(REPO / "docs" / "running-on-a-shared-linux-computer.md",
+                    repo / "docs" / "running-on-a-shared-linux-computer.md")
+    for name in ("run-journey.sh", "job_script.py"):
+        shutil.copyfile(SCRIPTS / "linux" / name, repo / "scripts" / "linux" / name)
     (repo / "requirements-install.lock").write_text(
         "--only-binary :all:\n"
         "stubdep==1.0 \\\n"
@@ -211,6 +218,9 @@ def test_a_whole_bundle_passes_its_check_and_lists_every_file(tmp_path: pathlib.
         "scripts/install.sh",
         "scripts/install.bat",
         "scripts/check_bundle.py",
+        "SHARED-LINUX-COMPUTER.md",
+        "scripts/run-journey.sh",
+        "scripts/job_script.py",
         "wheelhouse/stubdep-1.0-py3-none-any.whl",
         "wheelhouse/synthtwin-0.0.1-py3-none-any.whl",
     } == on_disk
@@ -375,6 +385,39 @@ def _with_wheels(bundle: pathlib.Path, project: str, tags: "list[str]") -> None:
     _resum(bundle)
 
 
+def test_on_linux_the_python_advice_names_whoever_looks_after_the_computer(tmp_path: pathlib.Path) -> None:
+    """Lane ENV: python.org has no installer for Linux, so a Linux computer is never sent there for its Python."""
+    bundle = _bundle(tmp_path)
+    linux = {"system": "Linux", "machine": "x86_64", "glibc": (2, 35), "libc": "glibc", "macos": None}
+    _with_wheels(bundle, "stubnative", [f"cp3{minor}-cp3{minor}-manylinux_2_28_x86_64" for minor in (11, 12, 13)])
+    assert CHECK.check(str(bundle), version=(3, 13), computer=linux) == []
+    found = CHECK.check(str(bundle), version=(3, 14), computer=linux)
+    said = " ".join(found)
+    assert "holds the libraries for Python 3.11, 3.12 and 3.13, and the Python found is 3.14. Ask whoever looks after " \
+        "this computer for Python 3.11, 3.12 and 3.13 (many shared Linux computers offer one as a module" in said, said
+    assert "SYNTHTWIN_PYTHON=" in said and "python.org" not in said
+    found = CHECK.check(str(bundle), version=(3, 10), computer=linux)
+    assert found and "python.org" not in " ".join(found) and "module avail python" in " ".join(found)
+
+
+def test_the_rehearsal_resolves_every_library_from_the_bundle_alone(tmp_path: pathlib.Path) -> None:
+    """Lane ENV: tools/bundle/rehearse_offline_install.py's step 3 -- pip, told the target's platform and Python, finds
+    every requirement of the lock in the bundle's wheelhouse with its hash, the network refused; one missing, it fails."""
+    sys.path.insert(0, str(REPO / "tools" / "bundle"))
+    import rehearse_offline_install as rehearsal
+
+    pip = [_base_python(), "-m", "pip"]
+    if subprocess.run(pip + ["--version"], capture_output=True, check=False).returncode != 0:
+        pytest.skip("no pip beside a Python outside a private environment")
+    bundle = _bundle(tmp_path)
+    passed, said = rehearsal.resolve_offline(pip, bundle, "linux_x86_64", (3, 11), (2, 28))
+    assert passed, said
+    assert said.startswith("1 libraries and synthtwin")
+    (bundle / "wheelhouse" / "stubdep-1.0-py3-none-any.whl").unlink()
+    passed, said = rehearsal.resolve_offline(pip, bundle, "linux_x86_64", (3, 11), (2, 28))
+    assert not passed and "could not resolve the libraries from the bundle alone" in said
+
+
 def test_the_check_refuses_a_wrong_python(tmp_path: pathlib.Path) -> None:
     """Older than 3.11 or newer than 3.14 always; another Python than the wheels serve.
 
@@ -388,6 +431,16 @@ def test_the_check_refuses_a_wrong_python(tmp_path: pathlib.Path) -> None:
             f"this computer's Python is {version[0]}.{version[1]}, and this synthtwin bundle "
             "serves Python 3.11, 3.12, 3.13 and 3.14. Install Python 3.14 from python.org",
             version=version,
+            system="macOS",
+        )
+        # Lane ENV: python.org has no installer for Linux; a shared Linux computer's Python comes from its staff.
+        _refused(
+            bundle,
+            f"this computer's Python is {version[0]}.{version[1]}, and this synthtwin bundle "
+            "serves Python 3.11, 3.12, 3.13 and 3.14. Ask whoever looks after this computer for "
+            "Python 3.11, 3.12, 3.13 and 3.14 (many shared Linux computers offer one as a module",
+            version=version,
+            system="Linux",
         )
     for minor in (11, 12, 13, 14):
         assert CHECK.check(str(bundle), version=(3, minor)) == []
@@ -933,6 +986,27 @@ def test_install_sh_takes_a_served_python_beside_another(tmp_path: pathlib.Path,
 
 
 @posix_only
+@pytest.mark.parametrize("system, advice", [
+    ("Linux", "Ask whoever looks after this computer for Python 3.11, 3.12, 3.13 or 3.14 (many shared Linux computers "
+              "offer one as a module: type module avail python"),
+    ("Darwin", "Install Python 3.14 from python.org"),
+])
+def test_install_sh_s_python_advice_follows_the_system(tmp_path: pathlib.Path, system: str, advice: str) -> None:
+    """Lane ENV: install.sh on Linux (its own uname says so) sends the person to whoever looks after the computer."""
+    bundle = _bundle(tmp_path)
+    path = _pythons(tmp_path / "pythons", python3="3.9", python="3.9")
+    told = pathlib.Path(path) / "uname"
+    told.unlink()
+    told.write_text(f"#!/bin/sh\necho {system}\n", encoding="utf-8", newline="\n")
+    told.chmod(0o755)
+    ran = _install(bundle, SYNTHTWIN_PYTHON="", PATH=path)
+    flowing = " ".join(ran.stdout.split())
+    assert ran.returncode == 1 and advice in flowing, flowing
+    assert ("python.org" in flowing) is (system != "Linux")
+    assert not (bundle / ".venv").exists()
+
+
+@posix_only
 @pytest.mark.parametrize("version", ["3.9", "3.15", "3.14t"])
 def test_install_sh_names_the_python_to_install(tmp_path: pathlib.Path, version: str) -> None:
     """No Python the bundle serves: it names the one found and Python 3.14, before any change."""
@@ -942,9 +1016,14 @@ def test_install_sh_names_the_python_to_install(tmp_path: pathlib.Path, version:
     assert ran.returncode == 1, ran.stdout
     flowing = " ".join(ran.stdout.split())
     named = version.replace("t", " (free-threaded)")
+    # Lane ENV: on Linux, where python.org has no installer, the script sends the person to whoever looks after it.
+    advice = (
+        "Ask whoever looks after this computer for Python 3.11, 3.12, 3.13 or 3.14 (many shared Linux computers "
+        "offer one as a module" if sys.platform.startswith("linux") else "Install Python 3.14 from python.org"
+    )
     assert (
         f"this computer's Python is {named}, and this synthtwin bundle serves Python 3.11, "
-        "3.12, 3.13 and 3.14. Install Python 3.14 from python.org"
+        f"3.12, 3.13 and 3.14. {advice}"
     ) in flowing, flowing
     assert "INSTALL.txt" in flowing
     assert not (bundle / ".venv").exists()

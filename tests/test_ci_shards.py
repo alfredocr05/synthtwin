@@ -41,17 +41,32 @@ list into a repository that is otherwise strict about what enters it.
 
     REINSTATE=D-SHARD-ARTEFACTS python -m pytest tests/test_ci_shards.py
 
+THE LANES (lane CISHARD). A job now runs its shard as several pytest
+processes at once (`tools/ci/lanes.py`, LANES_PER_JOB and
+LANES_PER_MACOS_JOB in the workflow), so a file could also stop running
+by falling out of a shard's split into lanes, or by a lane's failure
+not reaching the job. Two more reproductions, folded into the cases
+below so the suite's count does not move:
+
+    REINSTATE=D-CI-LANES-DROP python -m pytest tests/test_ci_shards.py
+    REINSTATE=D-CI-LANE-EXIT python -m pytest tests/test_ci_shards.py
+
+The first loses a file from every shard's last lane; the second has
+the runner report every lane as passed.
+
 No table and no fixture data is involved: this file reads the test
 folder, the workflow and one weight table.
 """
 
 import importlib.util
+import json
 import os
 import pathlib
 import random
 import re
 import subprocess
 import sys
+import tempfile
 import typing
 
 import pytest
@@ -76,6 +91,19 @@ shards = _load_tool("tools/ci/shards.py", "ci_shards_under_test")
 _PLAN = shards.plan  # type: ignore[attr-defined]
 
 
+def _LANES_OF(
+    shard: "list[str]", seconds: "dict[str, float]", default: float, count: int
+) -> "list[list[str]]":
+    """The real split of a shard into lanes, on the real packing, whatever a mutant has patched."""
+    return _PLAN(shard, seconds, default, count)
+
+
+# The runner. It imports the shard tool under its own name, so the
+# mutants below patch that module too.
+lanes = _load_tool("tools/ci/lanes.py", "ci_lanes_under_test")
+_RUN_LANES = lanes.run_lanes  # type: ignore[attr-defined]
+
+
 def _one_file_dropped(
     files: "list[str]", seconds: "dict[str, float]", default: float, count: int
 ) -> "list[list[str]]":
@@ -94,10 +122,33 @@ def _one_file_dropped(
     return built
 
 
+def _one_lane_file_dropped(
+    shard: "list[str]", seconds: "dict[str, float]", default: float, count: int
+) -> "list[list[str]]":
+    """A shard's lanes with the last file of its last non-empty lane left out."""
+    built = _LANES_OF(shard, seconds, default, count)
+    for index in range(len(built) - 1, -1, -1):
+        if built[index]:
+            return built[:index] + [built[index][:-1]] + built[index + 1 :]
+    return built
+
+
+def _every_lane_passed(
+    options: "list[str]", split: "list[list[str]]", folder: pathlib.Path
+) -> "list[tuple[int, float, pathlib.Path]]":
+    """The runner with every lane's exit code read as 0: a failure that never reaches the job."""
+    return [(0, took, log) for _code, took, log in _RUN_LANES(options, split, folder)]
+
+
 @pytest.fixture(autouse=True)
 def _reinstated(monkeypatch: pytest.MonkeyPatch) -> None:
     if os.environ.get("REINSTATE") == "D-CI-SHARDS-DROP":
         monkeypatch.setattr(shards, "plan", _one_file_dropped)
+    if os.environ.get("REINSTATE") == "D-CI-LANES-DROP":
+        monkeypatch.setattr(shards, "lanes_of", _one_lane_file_dropped)
+        monkeypatch.setattr(lanes.shards, "lanes_of", _one_lane_file_dropped)  # type: ignore[attr-defined]
+    if os.environ.get("REINSTATE") == "D-CI-LANE-EXIT":
+        monkeypatch.setattr(lanes, "run_lanes", _every_lane_passed)
 
 
 def _count_in_workflow() -> int:
@@ -109,6 +160,29 @@ def _count_in_workflow() -> int:
         "the split has one count and it is written once"
     )
     return int(found[0])
+
+
+_LANE_NAMES = ("LANES_PER_JOB", "LANES_PER_MACOS_JOB")
+# The one way a job may choose its lane count: from the two declared
+# numbers, by the runner's system.
+_LANES_ENV = (
+    "LANES: ${{ runner.os == 'macOS' && env.LANES_PER_MACOS_JOB || env.LANES_PER_JOB }}"
+)
+
+
+def _lane_counts_in_workflow() -> "list[int]":
+    """The lane counts the workflow declares, each once: Linux and Windows jobs', then macOS jobs'."""
+    text = WORKFLOW.read_text(encoding="utf-8")
+    counts = []
+    for name in _LANE_NAMES:
+        found = re.findall(rf"^\s*{name}:\s*\"(\d+)\"\s*$", text, flags=re.MULTILINE)
+        assert len(found) == 1, (
+            f".github/workflows/ci.yml declares {name} {len(found)} times; each "
+            "lane count is written once"
+        )
+        assert int(found[0]) >= 1, f"{name} is {found[0]}: a shard runs in one lane or more"
+        counts = counts + [int(found[0])]
+    return counts
 
 
 def _matrix_shard_lists() -> "list[list[int]]":
@@ -186,6 +260,19 @@ def test_every_collected_test_file_is_in_exactly_one_shard(
     assert not sorted(set(placed) - set(collected_files)), (
         "these shard entries are not test files in this tree"
     )
+    # AND INSIDE EVERY SHARD, for every lane count the workflow declares:
+    # each file in exactly one lane, no lane empty. A job runs its lanes
+    # and nothing else, so a file that falls out of the split runs
+    # nowhere with every job green (REINSTATE=D-CI-LANES-DROP).
+    seconds, default = shards.load_weights()  # type: ignore[attr-defined]
+    for count in sorted(set(_lane_counts_in_workflow())):
+        for index, shard in enumerate(built):
+            split = shards.lanes_of(shard, seconds, default, count)  # type: ignore[attr-defined]
+            problems = shards.lane_problems(shard, split)  # type: ignore[attr-defined]
+            assert not problems, (
+                f"shard {index + 1} in {count} lanes is not a partition of it:\n  "
+                + "\n  ".join(problems)
+            )
 
 
 def test_the_prover_says_so_against_pytest_s_own_collection(
@@ -213,6 +300,12 @@ def test_a_file_left_out_of_every_shard_is_reported_by_name(
     built = _one_file_dropped(collected_files, *shards.load_weights(), count)  # type: ignore[attr-defined]
     problems = shards.coverage_problems(built, sorted(collected_files))  # type: ignore[attr-defined]
     assert len(problems) == 1 and "is in no shard" in problems[0]
+    # The same mistake one level down: a file left out of a shard's lanes.
+    shard = _PLAN(collected_files, *shards.load_weights(), count)[0]  # type: ignore[attr-defined]
+    for lanes_count in sorted(set(_lane_counts_in_workflow())):
+        split = _one_lane_file_dropped(shard, *shards.load_weights(), lanes_count)  # type: ignore[attr-defined]
+        problems = shards.lane_problems(shard, split)  # type: ignore[attr-defined]
+        assert len(problems) == 1 and "in none of its" in problems[0], problems
 
 
 def test_a_file_in_two_shards_is_reported_by_name(
@@ -229,6 +322,16 @@ def test_a_file_in_two_shards_is_reported_by_name(
     doubled = [built[0] + [built[1][0]]] + built[1:]
     problems = shards.coverage_problems(doubled, sorted(collected_files))  # type: ignore[attr-defined]
     assert len(problems) == 1 and "paid for twice" in problems[0]
+    # One level down: a file in two lanes of its shard, and a lane left
+    # empty -- pytest handed no file runs the WHOLE suite, so an empty
+    # lane is refused rather than run.
+    split = _LANES_OF(built[0], seconds, default, 4)
+    twice = [split[0] + [split[1][0]]] + split[1:]
+    problems = shards.lane_problems(built[0], twice)  # type: ignore[attr-defined]
+    assert len(problems) == 1 and "paid for twice" in problems[0], problems
+    emptied = [split[0] + split[1], []] + split[2:]
+    problems = shards.lane_problems(built[0], emptied)  # type: ignore[attr-defined]
+    assert len(problems) == 1 and "holds no file" in problems[0], problems
 
 
 # -- the guard the split would otherwise have taken out of CI -----------
@@ -268,6 +371,12 @@ def _coverage_job_problems(workflow: str) -> "list[str]":
         problems.append("shard-coverage no longer collects the whole suite")
     if not re.search(r"tools/ci/shards\.py\b[^\n]*--prove[^\n]*--collected", body):
         problems.append("shard-coverage no longer runs tools/ci/shards.py --prove on it")
+    # The prover's whole command, its continued lines included, must
+    # prove the split into every lane count a job may run.
+    command = re.search(r"tools/ci/shards\.py\b(?:[^\n]*\\\n)*[^\n]*", body)
+    for name in _LANE_NAMES:
+        if command is None or f'--lanes "${name}"' not in command.group(0):
+            problems.append(f"shard-coverage no longer proves the shards' split into {name} lanes")
     if re.search(r"^\s+if:", body, re.MULTILINE):
         problems.append("shard-coverage runs only under a condition")
     return problems
@@ -291,6 +400,11 @@ def test_the_shard_coverage_job_still_holds_the_state_page_count() -> None:
     ]
     gated = text.replace("  shard-coverage:\n", "  shard-coverage:\n    if: false\n", 1)
     assert _coverage_job_problems(gated) == ["shard-coverage runs only under a condition"]
+    unproved = text.replace(' --lanes "$LANES_PER_MACOS_JOB"', "")
+    assert unproved != text, "the prover's lane counts are no longer spelled as this test expects"
+    assert _coverage_job_problems(unproved) == [
+        "shard-coverage no longer proves the shards' split into LANES_PER_MACOS_JOB lanes"
+    ]
     assert _coverage_job_problems(text.replace("  shard-coverage:\n", "  renamed:\n", 1)) == [
         "ci.yml has no shard-coverage job"
     ]
@@ -349,12 +463,34 @@ def test_the_workflow_asks_the_tool_for_the_count_it_declares() -> None:
         for line in WORKFLOW.read_text(encoding="utf-8").splitlines()
         if not line.lstrip().startswith("#")
     )
-    calls = re.findall(r"tools/ci/shards\.py\s+--of\s+(\S+)", steps)
+    calls = re.findall(r"tools/ci/(?:shards|lanes)\.py\s+--of\s+(\S+)", steps)
     assert calls, "no CI job calls tools/ci/shards.py"
     for argument in calls:
         assert argument == '"$SHARD_COUNT"', (
             f"a CI job asks tools/ci/shards.py for --of {argument}; it must ask for "
             'the declared "$SHARD_COUNT", so the count cannot drift in one place'
+        )
+    # THE TWO SHARDED JOBS RUN THEIR SHARD THROUGH THE LANE RUNNER, and
+    # through nothing else: it is what checks the split before pytest
+    # starts and what turns one lane's failure into the job's. Each asks
+    # it for the lane count the step chose from the two declared numbers.
+    _lane_counts_in_workflow()
+    text = WORKFLOW.read_text(encoding="utf-8")
+    for job in ("tests", "minimums"):
+        found = re.search(rf"^  {job}:\n(?P<body>(?:(?!  \S).*\n?)*)", text, re.MULTILINE)
+        assert found is not None, f"ci.yml has no {job} job"
+        body = found.group("body")
+        runs = re.findall(r"tools/ci/lanes\.py\s+--of\s+\S+\s+--shard\s+[^\n]*?\s--lanes\s+(\S+)", body)
+        assert runs == ['"$LANES"'], (
+            f"the {job} job runs its shard through tools/ci/lanes.py {len(runs)} time(s), "
+            f"with lane counts {runs}; it must run it once, with the step's \"$LANES\""
+        )
+        assert body.count(_LANES_ENV) == 1, (
+            f"the {job} job's shard step does not choose LANES from "
+            "LANES_PER_JOB and LANES_PER_MACOS_JOB by the runner's system"
+        )
+        assert not re.search(r"pytest\s+\$\(cat", body), (
+            f"the {job} job hands pytest a file list of its own beside the lane runner"
         )
 
 
@@ -445,15 +581,91 @@ def test_the_tool_refuses_a_collection_file_that_names_no_test(
     assert code == 2
 
 
-def test_the_tool_prints_one_shard_and_nothing_else(
-    capsys: "typing.Any", collected_files: "list[str]"
+# A stand-in for one lane's pytest: it records the arguments it was
+# handed and exits 1 when it was handed the file named by
+# SYNTHTWIN_LANE_STUB_FAILS, so the runner below is exercised as CI runs
+# it -- real processes started side by side -- without running a test.
+_LANE_STUB = """
+import json, os, pathlib, sys, uuid
+
+folder = pathlib.Path(sys.argv[1])
+handed = sys.argv[2:]
+(folder / (uuid.uuid4().hex + ".json")).write_text(json.dumps(handed), encoding="utf-8")
+print("stub lane ran", len(handed), "arguments")
+failing = os.environ.get("SYNTHTWIN_LANE_STUB_FAILS", "")
+sys.exit(1 if failing and failing in handed else 0)
+"""
+
+
+def test_one_shard_reaches_pytest_as_its_names_and_once_through_its_lanes(
+    capsys: "typing.Any",
+    collected_files: "list[str]",
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """`--shard N` is what the CI step passes to pytest, so it is only names."""
+    """`--shard N` prints only names, and the lane runner hands each file to exactly one lane.
+
+    THE RUNNER (`tools/ci/lanes.py`), which is what the CI jobs run: the
+    shard's files reach the lanes' processes once each and in no other
+    process, every lane gets the options and a temporary folder of its
+    own, one lane's failure fails the job (REINSTATE=D-CI-LANE-EXIT
+    hides it and turns this red), and a shard in one lane is one process
+    holding the whole shard, as before the lanes.
+    """
     count = _count_in_workflow()
     code = shards.main(["--of", str(count), "--shard", "1"])  # type: ignore[attr-defined]
     assert code == 0
     printed = capsys.readouterr().out.splitlines()
     assert printed == _plan(count, collected_files)[0]
+
+    shard = _plan(count, collected_files)[0]
+    records = tmp_path / "records"
+    folders = tmp_path / "lanes"
+    records.mkdir()
+    folders.mkdir()
+    monkeypatch.setattr(lanes, "pytest_command", lambda: [sys.executable, "-c", _LANE_STUB, str(records)])
+    monkeypatch.setattr(lanes, "POLL_SECONDS", 0.05)
+    monkeypatch.setattr(lanes, "lanes_folder", lambda _shard: pathlib.Path(tempfile.mkdtemp(dir=str(folders))))
+
+    def handed() -> "list[list[str]]":
+        runs = [json.loads(path.read_text(encoding="utf-8")) for path in sorted(records.glob("*.json"))]
+        for path in records.glob("*.json"):
+            path.unlink()
+        return runs
+
+    for lane_count in sorted(set(_lane_counts_in_workflow()) | {4}):
+        options = ["-p", "no:cacheprovider", "-q"]
+        code = lanes.main(["--of", str(count), "--shard", "1", "--lanes", str(lane_count), "--", *options])  # type: ignore[attr-defined]
+        assert code == 0, capsys.readouterr().out
+        runs = handed()
+        assert len(runs) == lane_count, f"{len(runs)} pytest processes for {lane_count} lanes"
+        files: list[str] = []
+        temporaries: list[str] = []
+        for run in runs:
+            assert run[: len(options)] == options, run[:5]
+            rest = run[len(options) :]
+            if lane_count > 1:
+                assert rest[0] == "--basetemp", rest[:2]
+                temporaries = temporaries + [rest[1]]
+                rest = rest[2:]
+            files = files + rest
+        assert sorted(files) == sorted(shard) and len(files) == len(set(files)), (
+            f"in {lane_count} lanes the shard's files were not each handed to exactly one process"
+        )
+        assert len(set(temporaries)) == len(temporaries) == (lane_count if lane_count > 1 else 0)
+        capsys.readouterr()
+
+    # One lane fails: the job fails, and says which lane.
+    failing = shard[0]
+    monkeypatch.setenv("SYNTHTWIN_LANE_STUB_FAILS", failing)
+    code = lanes.main(["--of", str(count), "--shard", "1", "--lanes", "4", "--", "-q"])  # type: ignore[attr-defined]
+    out = capsys.readouterr().out
+    handed()
+    assert code == 1, (
+        f"a lane handed {failing} exited 1 and the runner returned {code}: "
+        "a failing case would not fail its job"
+    )
+    assert "failed" in out.splitlines()[-1]
 
 
 # -- the bytes the CI step redirects into a file ------------------------

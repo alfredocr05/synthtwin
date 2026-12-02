@@ -568,10 +568,68 @@ def test_each_way_the_cross_check_reader_can_be_absent_has_its_own_reason() -> N
 BATTERY_FITTERS = ("statsmodels", "sklearn")
 
 
-def test_a_missing_fitter_is_red_wherever_the_development_lock_is_installed() -> None:
-    """mypy importable (the development lock) while statsmodels or scikit-learn is not: red; the floors-only cell skips."""
+def _top_level_imports(tree: ast.Module) -> "list[tuple[int, str]]":
+    """Each module a file's top level imports, with its line, in order."""
+    found: "list[tuple[int, str]]" = []
+    for node in tree.body:
+        if isinstance(node, ast.Import):
+            found += [(node.lineno, alias.name) for alias in node.names]
+        elif isinstance(node, ast.ImportFrom) and node.level == 0:
+            found += [(node.lineno, node.module or "")]
+    return found
+
+
+def _fitters_imported_before_a_skip() -> "list[str]":
+    """Each test file's top-level import of a fitter that no top-level `pytest.importorskip` of it comes before.
+
+    A helper of tests/ that imports a fitter at its top (`model_utility`)
+    counts as that fitter where a test file imports it.
+    """
+    carriers: "dict[str, set[str]]" = {}
+    for path in sorted((REPO / "tests").glob("*.py")):
+        if not path.name.startswith("test_"):
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            roots = {name.split(".")[0] for _line, name in _top_level_imports(tree)} & set(BATTERY_FITTERS)
+            if roots:
+                carriers[path.stem] = roots
+    bare: "list[str]" = []
+    for path in sorted((REPO / "tests").glob("test_*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        skipped: "list[tuple[int, str]]" = []
+        for node in tree.body:
+            if isinstance(node, (ast.Expr, ast.Assign)):
+                for call in ast.walk(node):
+                    if (isinstance(call, ast.Call) and ast.unparse(call.func).endswith("importorskip")
+                            and call.args and isinstance(call.args[0], ast.Constant)):
+                        skipped += [(node.lineno, f"{call.args[0].value}".split(".")[0])]
+        for line, name in _top_level_imports(tree):
+            needed = {name.split(".")[0]} & set(BATTERY_FITTERS) | carriers.get(name.split(".")[0], set())
+            unskipped = sorted(root for root in needed if not any(at < line and root == skip for at, skip in skipped))
+            if unskipped:
+                bare += [f"tests/{path.name}:{line} imports {name} ({', '.join(unskipped)}) before skipping without it"]
+    return bare
+
+
+def test_a_fitter_is_asked_for_with_a_skip_and_a_missing_one_is_red_wherever_the_development_lock_is_installed() -> None:
+    """A bare top-level import of a fitter in a test file: red on every cell. mypy importable (the development lock) while statsmodels or scikit-learn is not: red; the floors-only cell skips that half.
+
+    THE FIRST HALF, LANE CIFIX2 (GitHub's run of release 39): one bare
+    `import statsmodels.api` at the top of a new gate file stopped the
+    `minimums` cell's fourth shard at collection, so not one of its 3,572
+    cases ran on the declared floors. That cell is the only one without
+    the fitters, so this is what says it on every cell: a test file's
+    top-level import of statsmodels or scikit-learn follows a top-level
+    `pytest.importorskip` of it; inside a case the way is
+    `pytest.importorskip`.
+    """
     import importlib.util
 
+    bare = _fitters_imported_before_a_skip()
+    assert not bare, (
+        "a test file imports a test-only fitter at its top with no `pytest.importorskip` of it before: on CI's "
+        "`minimums` cell, which installs the declared floors alone, the file fails to collect and stops its whole "
+        f"shard. Ask for it with `pytest.importorskip` inside the case that needs it: {bare}"
+    )
     if importlib.util.find_spec("mypy") is None:
         pytest.skip("mypy is absent: the floors-only cell (CI's minimums), where the test-only fitters are absent by design")
     missing = [name for name in BATTERY_FITTERS if importlib.util.find_spec(name) is None]

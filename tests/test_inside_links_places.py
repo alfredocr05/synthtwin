@@ -23,9 +23,10 @@ Every table here is drawn by the standard library's `random` from a seed, at run
 from __future__ import annotations
 
 import functools
+import types
 
 import numpy as np
-import statsmodels.api as sm
+import pytest
 
 import reliability_tables as T
 from synthtwin import inside_links
@@ -58,8 +59,8 @@ def _read(zone: "dict[str, object]") -> inside_links.Zone:
     return read
 
 
-def _scored(cohort: "dict[str, list[str]]", keys: "list[str]") -> "tuple[float, float]":
-    """f14's Poisson model's diabetes term, and the mean orders of the young without diabetes who hold any."""
+def _scored(sm: types.ModuleType, cohort: "dict[str, list[str]]", keys: "list[str]") -> "tuple[float, float]":
+    """f14's Poisson model's diabetes term (statsmodels, ``sm``), and the mean orders of the young without diabetes who hold any."""
     counts: "dict[str, int]" = {}
     for key in keys:
         counts[key] = counts.get(key, 0) + 1
@@ -72,14 +73,16 @@ def _scored(cohort: "dict[str, list[str]]", keys: "list[str]") -> "tuple[float, 
 
 
 def test_a_linked_person_s_rows_follow_its_columns_as_the_real_ones_do() -> None:
+    # ...statsmodels is test-only (requirements-dev.in): absent from CI's minimums cell, where this case skips first.
+    sm = pytest.importorskip("statsmodels.api", reason="a test-only library: CI's minimums cell installs the declared floors only")
     cohort, orders = _tables()
     zone = _read(_zone(cohort, orders))
-    real = _scored(cohort, orders[_PERSON])
+    real = _scored(sm, cohort, orders[_PERSON])
     drawn = []
     for seed in (0, 1):
         linked = inside_links.link(zone, list(orders[_PERSON]), dict(cohort), seed, 1, "orders.csv")
         assert not linked.refused, linked.refused
-        drawn += [_scored(cohort, linked.cells)]
+        drawn += [_scored(sm, cohort, linked.cells)]
     term = sum(one[0] for one in drawn) / len(drawn)
     young = sum(one[1] for one in drawn) / len(drawn)
     assert abs(term - real[0]) <= 0.07, (drawn, real)

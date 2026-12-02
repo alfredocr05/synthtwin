@@ -195,6 +195,7 @@ network-isolated environment.
    - (iii) POSIX: symlinks are permitted; the resolved real path is
      re-validated against the lexical rules (UNC/device forms do not
      exist on POSIX; network mounts are the named residual below).
+   - *Amended 2026-12-01 (release 40, lane NET, plan P4-D564 of the Phase 4 plan; the owner's decision of 2026-12-01): (iv) Windows: the resolved string is re-validated against the lexical rules as on POSIX, with one form accepted -- a drive letter the person typed that Windows resolves to the share it is mapped to (`\\server\share`), a mapped network drive the operating system presents as a local path; it is returned as the drive letter typed, made absolute, and the commands name it before any work (result key `data-on-a-network-drive`). A share typed as such, every URL, device and namespace forms, and a link or junction on the way are refused exactly as (i) and (ii) say; synthtwin opens the path as a file and speaks no network protocol. The boundary's "accepts only local filesystem paths" is kept in its letter: a mapped drive is a path the operating system presents as local, and its network reach is the named residual of OS-transparent network mounts.*
    - Tests: per-platform units for every rejected form; the Windows link
      test **asserts resolution is never invoked** on link-containing input
      (mock/spy on the resolution call), not merely that rejection is the

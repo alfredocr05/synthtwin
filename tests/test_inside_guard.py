@@ -4,14 +4,17 @@ ONE CASE A REFUSED PLACE: a network or web form; a link or junction the
 Windows walk of the locality gate refuses; a temporary folder; a
 downloads folder; a folder a cloud service keeps in step (OneDrive,
 Dropbox, iCloud Drive, Google Drive, Box, by name); a folder under
-version control; a mounted network share or another disk on the way
-(POSIX); any path outside the private data folder, the folder itself
-included; and, on POSIX, a private folder other accounts may enter.
-ONE CASE AN ACCEPTED PLACE: a record in the private folder, in a
+version control; any path outside the private data folder, the folder
+itself included; and, on POSIX, a private folder other accounts may
+enter. ONE CASE AN ACCEPTED PLACE: a record in the private folder, in a
 sub-folder of it, and written again over itself; it is created 0600 in
-a 0700 folder (POSIX). Every place is injected (`inside.Places`): no
-case reads or writes the account's own folders. Each clause is red on
-its mutant (lane IN-0's report).
+a 0700 folder (POSIX). A PRIVATE FOLDER ON A NETWORK DRIVE OR ANOTHER
+DISK (POSIX: the mount table, a mounted-volume root) is ACCEPTED with a
+caution's reason since the owner's decision of 2026-12-01 (lane NET;
+its own gate file is `tests/test_record_on_a_network_drive.py`). Every
+place is injected (`inside.Places`): no case reads or writes the
+account's own folders. Each clause is red on its mutant (lane IN-0's
+report; lane NET's for the network drive).
 """
 
 from __future__ import annotations
@@ -97,17 +100,25 @@ def test_a_folder_under_version_control_is_refused(tmp_path: pathlib.Path, mark:
 
 
 @pytest.mark.skipif(not POSIX, reason="the mount table and mount roots are the POSIX side of the guard (lane IN-8 rehearses Windows)")
-def test_a_network_share_in_the_mount_table_is_refused(tmp_path: pathlib.Path) -> None:
+def test_a_network_drive_in_the_mount_table_takes_the_record_with_a_caution(tmp_path: pathlib.Path) -> None:
+    """Lane NET (the owner's decision of 2026-12-01): written, 0600 in a 0700 folder, and the caution's reason given."""
     places = _places(tmp_path)
     shared = _places(tmp_path, mounts=((str(pathlib.Path(places.private).resolve().parent), "nfs4"),))
-    _refused(pathlib.Path(places.private, "cohort" + inside.SUFFIX), shared, "network file system")
+    target = pathlib.Path(places.private, "cohort" + inside.SUFFIX)
+    assert inside.place_refusal(target, shared) == ""
+    assert "a network drive, of the kind nfs4" in inside.place_caution(target, shared)
+    written = inside.write_record(RECORD, target, shared)
+    assert inside.load_record(written.path) == RECORD
+    assert written.path.stat().st_mode & 0o777 == 0o600
+    assert places.private.stat().st_mode & 0o777 == 0o700
 
 
 @pytest.mark.skipif(not POSIX, reason="the mount table and mount roots are the POSIX side of the guard (lane IN-8 rehearses Windows)")
-def test_a_private_folder_under_a_mount_root_is_refused(tmp_path: pathlib.Path) -> None:
+def test_a_private_folder_under_a_mount_root_is_not_refused_and_is_cautioned(tmp_path: pathlib.Path) -> None:
     mounted = _places(tmp_path, private=pathlib.Path("/Volumes/share/synthtwin/inside"))
-    reason = inside.place_refusal("/Volumes/share/synthtwin/inside/cohort" + inside.SUFFIX, mounted)
-    assert "network share or another disk" in reason
+    target = "/Volumes/share/synthtwin/inside/cohort" + inside.SUFFIX
+    assert inside.place_refusal(target, mounted) == ""
+    assert "lies under /Volumes, where network drives and other disks are attached" in inside.place_caution(target, mounted)
 
 
 @pytest.mark.parametrize("where", ["elsewhere", "the folder itself", "beside it"])

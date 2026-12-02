@@ -2084,7 +2084,8 @@ class _CellTally:
     (``repeated``: one came twice), and is let go with the glance: no cell
     leaves it. ``numbers`` counts, a column, its non-empty cells read as
     one plain finite number (lane WIDE-3), and ``filled`` its non-empty
-    cells.
+    cells. ``overlong``: a cell read holds more characters than the reader
+    reads in one value (`_more_than_the_reader_reads`; lane CIFIX2).
     """
 
     columns: int
@@ -2097,6 +2098,7 @@ class _CellTally:
     seen: "list[dict[str, int]]"
     numbers: "list[int]" = dataclasses.field(default_factory=list)
     filled: "list[int]" = dataclasses.field(default_factory=list)
+    overlong: bool = False
 
 
 def _tally_begun(columns: int, delimiter: str) -> _CellTally:
@@ -2128,11 +2130,35 @@ def _widest_of(text: str, widest: int) -> int:
     return widest
 
 
+def _more_than_the_reader_reads(cell: str) -> bool:
+    """Whether a cell the glance read (as Latin-1: a character a byte) holds more characters than the reader reads in one value, `FIELD_SIZE_LIMIT` (lane CIFIX2).
+
+    Its characters are counted as its bytes less those that only continue a
+    UTF-8 character: exactly its characters in UTF-8, and never more than
+    them in Latin-1 or Windows-1252, so where this says yes of a cell as the
+    reader splits it, the reader, whichever of those three it reads the
+    file in, stops on the value with `errors.field_too_long`. The cell is
+    the glance's (`_cells_glanced`: the delimiter it found, the ordinary
+    quoting), the reader's own for an ordinary file; where the two part,
+    all that follows is that the start check says nothing of that file.
+    UTF-16 is not counted here (`glance` leaves such a file to its own
+    figures). A fixed function of the text; no I/O.
+    """
+    if not isinstance(cell, str):
+        raise TypeError("internal check: a cell was not text")
+    if len(cell) <= FIELD_SIZE_LIMIT:
+        return False
+    # ...the bytes that only continue a UTF-8 character (0x80 to 0xBF), as the glance's Latin-1 reading holds them.
+    continuing = sum(1 for character in cell if "\x80" <= character <= "\xbf")
+    return len(cell) - continuing > FIELD_SIZE_LIMIT
+
+
 def _tally_taken(tally: _CellTally, record: str) -> None:
     """One record after the first, its cells tallied: bytes and count a column, a non-empty spelling met twice, its widest character."""
     tally.records = tally.records + 1
     tally.widest = _widest_of(record, tally.widest)
     cells = _cells_glanced(record, tally.delimiter)
+    tally.overlong = tally.overlong or any(_more_than_the_reader_reads(cell) for cell in cells)
     for place in range(min(len(cells), tally.columns)):
         cell = cells[place]
         tally.total[place] = tally.total[place] + len(cell)
@@ -2234,7 +2260,14 @@ def glance(raw_path: str) -> "Glance | None":
     refused, the file is not there or cannot be opened, is a workbook or a
     file of another system (whose size on disk does not say how large its
     table is), or holds no line after its first in the characters read.
-    Raises nothing.
+    None too where a cell read holds more characters than the reader reads
+    in one value (`_more_than_the_reader_reads`; a file not opening with
+    UTF-16's mark, lane CIFIX2): the reader refuses that file on the value
+    (`errors.field_too_long`) whatever this computer's memory, so no size
+    is said of it and the start check refuses nothing for it; weighed, a
+    cell of twenty million characters on a hundred rows was predicted at
+    12.6 GB and a 16 GB computer was told to find more memory. Raises
+    nothing.
     """
     try:
         validated = validate_local_path(raw_path, purpose="input")
@@ -2268,6 +2301,9 @@ def glance(raw_path: str) -> "Glance | None":
                     return None
                 if first_ended:
                     tally = _tally_begun(_fields_glanced(first), _delimiter_glanced(first))
+                    # ...the names too, UTF-8's mark left out as the reader leaves it out.
+                    tally.overlong = any(_more_than_the_reader_reads(cell) for cell in _cells_glanced(
+                        first[3:] if first[:3] == "\xef\xbb\xbf" else first, tally.delimiter))
                 continue
             characters = characters + len(line)
             record = record + line
@@ -2281,6 +2317,9 @@ def glance(raw_path: str) -> "Glance | None":
     except (ValueError, OSError):
         return None
     if not first or not later or not characters or tally is None:
+        return None
+    # ...a value the reader will not read: its refusal comes first, whatever this computer's memory (lane CIFIX2).
+    if tally.overlong and first[:2] not in ("\xff\xfe", "\xfe\xff"):
         return None
     rows = -((len(first) - file_bytes) * later // characters)
     mean, unique_share, unique_mean = _tally_means(tally)

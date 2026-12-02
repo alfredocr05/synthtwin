@@ -38,15 +38,29 @@ THE CONTRACT.
   a folder a cloud service keeps in step with other computers
   (OneDrive, Dropbox, iCloud Drive, Google Drive, Box, by the folder's
   name); a folder under version control (git, Mercurial, Subversion);
-  a mounted share or another disk on the way (on Linux the mount table
-  names a network file system; on macOS and Linux a mount point between
-  the private folder and the record, or a private folder under a
-  mounted-volume root); any path outside the private folder; and, on
-  macOS and Linux, a private folder or record folder other accounts may
-  read or enter. The record is created with mode 0600 in a folder of
-  mode 0700. On Windows the record inherits the account's own local
-  application data folder (no POSIX mode); the Windows rehearsal of
-  the guard is lane IN-8's.
+  any path outside the private folder; and, on macOS and Linux, a
+  private folder or record folder other accounts may read or enter,
+  except on a network drive (below). The record is created with mode
+  0600 in a folder of mode 0700. On Windows the record inherits the
+  account's own local application data folder (no POSIX mode); the
+  Windows rehearsal of the guard is lane IN-8's.
+* A NETWORK DRIVE IS NEVER REFUSED (the owner's decision of 2026-12-01,
+  lane NET): a private folder on a network drive or another disk (on
+  Linux the mount table names a network or cluster file system,
+  `NETWORK_TYPES`; on macOS and Linux a mount point between the private
+  folder and the record, or a private folder under a mounted-volume
+  root, `MOUNT_ROOTS`; on Windows a mapped network drive, which the
+  locality gate lets through and Windows resolves to its share,
+  `_windows_share`) takes the record, and `place_caution` gives the
+  reason for the caution the describe step and the doctor say BEFORE
+  any work. On such a drive the folder's permissions are the drive's
+  as much as the person's (some drives show every folder open whatever
+  is asked of them), so a folder that shows open to other accounts is
+  said in that caution (`open_to_others`) rather than refused, and the
+  writer sets 0700 and 0600 where the drive allows it and goes on where
+  it does not. Nothing else changes there: the record is written in the
+  private folder alone and never copied by synthtwin, and the twin
+  holds none of its contents.
 * Nothing of it is printed. Every message of this module names a path,
   a size or a reason, never a value from a record; a damaged record is
   refused without quoting it.
@@ -76,7 +90,7 @@ import sys
 import typing
 
 from synthtwin import installation
-from synthtwin.paths import PathValidationError, validate_local_path
+from synthtwin.paths import PathValidationError, share_head, validate_local_path
 
 MARKER = "SYNTHTWIN PROTECTED INSIDE RECORD 1 -- describes a real table; it stays on this computer, never shared, synced, printed or committed"
 # The marker's bytes, written out (its text is ASCII; the gate file holds the two equal).
@@ -106,9 +120,12 @@ CLOUD_NAMES = ("onedrive", "dropbox", "icloud drive", "iclouddrive", "mobile doc
 CLOUD_PREFIXES = ("onedrive -", "onedrive-", "dropbox (", "dropbox-", "googledrive-", "box-")
 VERSION_CONTROL = (".git", ".hg", ".svn")
 DOWNLOADS = ("downloads",)
-# Network file systems in a Linux mount table.
+# Network file systems in a Linux mount table: a record on one is written, with a caution said before the run
+# (`place_caution`), never refused (the owner's decision of 2026-12-01, lane NET). The cluster file systems a shared
+# research computer attaches its large disks with are network drives too, and an automounter's own point names one.
 NETWORK_TYPES = ("nfs", "nfs4", "cifs", "smb3", "smbfs", "sshfs", "fuse.sshfs", "afpfs", "davfs", "fuse.rclone",
-                 "9p", "afs", "glusterfs", "ceph", "fuse.s3fs", "webdav")
+                 "9p", "afs", "glusterfs", "ceph", "fuse.s3fs", "webdav",
+                 "gpfs", "lustre", "beegfs", "panfs", "wekafs", "fuse.glusterfs", "autofs")
 # Where a POSIX system mounts other disks and shares.
 MOUNT_ROOTS = ("/Volumes", "/net", "/Network", "/mnt", "/media", "/run/media")
 _DIGITS = "0123456789"
@@ -413,28 +430,70 @@ def _version_control(path: object, places: Places) -> str:
     return ""
 
 
-def _network_mount(path: object, places: Places) -> str:
-    """Why `path` may sit on a mounted share or another disk ('' where it does not), on macOS and Linux."""
-    if places.os_name == "nt":
+def _windows_share(path: object, places: Places) -> str:
+    r"""On Windows, why `path` lies on a mapped network drive ('' where it does not): Windows resolves it to its share.
+
+    Lane NET (the owner's decision of 2026-12-01): the locality gate lets a
+    mapped drive through (`paths.network_share`), and this names it for the
+    caution. '' off Windows and on a rehearsal of a Windows computer, which
+    asks this computer's file system nothing (`_rehearsed`).
+    """
+    if places.os_name != "nt" or _rehearsed(places):
         return ""
-    here = f"{_resolved(path)}"
+    share = share_head(f"{_resolved(path)}")
+    return f"Windows reaches it over the network, on the share {share}" if share else ""
+
+
+def _mounted_kind(text: str, places: Places) -> str:
+    """Why the resolved path `text` lies on a network drive by the mount table ('' where the table says not)."""
     best, kind = "", ""
     for point, fs_type in places.mounts:
-        if _under(here, point) and len(f"{point}") >= len(best):
+        if _under(text, point) and len(f"{point}") >= len(best):
             best, kind = f"{point}", f"{fs_type}"
     if _low(kind) in NETWORK_TYPES:
-        return f"the mount table says {best!r} is a network file system ({kind})"
+        return f"this computer's list of drives names {best!r} a network drive, of the kind {kind}"
+    return ""
+
+
+def _network_file_system(path: object, places: Places) -> str:
+    """Why `path` lies on a network FILE SYSTEM ('' where it does not): on macOS and Linux the mount table naming its
+    mount a kind of `NETWORK_TYPES`, on Windows a mapped network drive (`_windows_share`).
+
+    The one reading under which a folder's permissions, as the drive shows them, are said rather than refused
+    (release 40's outside review, item 6): a folder under a mounted-volume root such as `/mnt`, or on another disk,
+    can be this computer's own disk, where a folder open to other accounts is refused as before.
+    """
+    if places.os_name == "nt":
+        return _windows_share(path, places)
+    return _mounted_kind(f"{_resolved(path)}", places)
+
+
+def _network_mount(path: object, places: Places) -> str:
+    """Why `path` may sit on a network drive or another disk ('' where it does not).
+
+    A reason for the caution `place_caution` gives, never for a refusal
+    (lane NET). On macOS and Linux: the mount table, a mounted-volume root,
+    a mount point on the way. On Windows: a mapped network drive
+    (`_windows_share`); a rehearsal of a Windows computer answers '' before
+    any path is resolved.
+    """
+    if places.os_name == "nt":
+        return _windows_share(path, places)
+    here = f"{_resolved(path)}"
+    mounted = _mounted_kind(here, places)
+    if mounted:
+        return mounted
     private = f"{_resolved(places.private)}"
     for root in MOUNT_ROOTS:
         if _under(private, root) or _inside(private, root, places):
-            return f"the private folder itself lies under {root}, where other disks and network shares are mounted"
+            return f"the private folder lies under {root}, where network drives and other disks are attached"
     folder = _resolved(path)
     stop = _resolved(places.private)
     for part in [folder, *folder.parents]:
         if f"{part}" == f"{stop}" or len(pathlib.Path(f"{part}").parts) <= len(stop.parts):
             break
         if os.path.ismount(f"{part}"):
-            return f"{f'{part}'!r} is a mount point between the private folder and the record"
+            return f"another drive or disk is attached at {f'{part}'!r}, between the private folder and the record"
     return ""
 
 
@@ -447,7 +506,21 @@ def _open_to_others(folder: object, os_name: str) -> bool:
 
 
 def place_refusal(target: "str | pathlib.Path", places: "Places | None" = None) -> str:
-    """Why a record may not be written at `target` ('' where it may), checked before anything is written."""
+    """Why a record may not be written at `target` ('' where it may), checked before anything is written.
+
+    A NETWORK DRIVE IS NOT A REASON (the owner's decision of 2026-12-01,
+    lane NET): a private folder on one, or on another disk, takes the
+    record, and `place_caution` says why it is best avoided. On a
+    network FILE SYSTEM the mount table names (`_network_file_system`)
+    a folder that shows open to other accounts is not refused either
+    (its permissions may be the drive's to set, not the person's):
+    `open_to_others` says it in the same caution; on this computer's own
+    disk -- under a mounted-volume root or on another disk too -- it is
+    refused as before (release 40's outside review, item 6). Every other
+    reason stands as it was. Reads the file system (the locality gate,
+    the folders' identities and modes, version control marks, mount
+    points); writes nothing; raises nothing of its own.
+    """
     here = places if places is not None else default_places()
     try:
         checked = validate_local_path(f"{target}", purpose="inside record")
@@ -477,18 +550,87 @@ def place_refusal(target: "str | pathlib.Path", places: "Places | None" = None) 
     if held:
         return (f"The inside record was not written: {f'{validated}'!r} lies in a folder under version control "
                 f"({held!r}), from which files are committed and shared.")
-    mounted = _network_mount(validated, here)
-    if mounted:
-        return (f"The inside record was not written: {f'{validated}'!r} may lie on a network share or another disk: "
-                f"{mounted}. Keep it on this computer's own disk, in your private data folder.")
     if not _inside(validated, here.private, here) or _one_place(validated, here.private, here):
         return (f"The inside record was not written: {f'{validated}'!r} lies outside your private data folder "
                 f"({f'{here.private}'!r}), the one place an inside record is kept.")
+    # ...a network drive is said, never refused (lane NET), and on a network FILE SYSTEM the folder's permissions are
+    # said with it; on this computer's own disk -- under `/mnt` or on another disk too -- an open folder is refused.
+    if _network_file_system(validated, here):
+        return ""
     for folder in (here.private, validated.parent):
         if _open_to_others(folder, here.os_name):
             return (f"The inside record was not written: the folder {f'{folder}'!r} can be read or entered by other "
                     f"accounts on this computer. Make it yours alone (on macOS or Linux: chmod 700 '{folder}').")
     return ""
+
+
+def place_caution(target: "str | pathlib.Path", places: "Places | None" = None) -> str:
+    """Why the record's place at `target` may be a network drive or another disk ('' where it is not): a caution's reason, never a refusal.
+
+    The owner's decision of 2026-12-01 (lane NET): the record is written
+    there all the same, and the describe step and the doctor say BEFORE
+    any work that it is best kept off such a drive, why, and what to
+    check. On Windows a mapped network drive (`_windows_share`); '' on a
+    rehearsal of a Windows computer, which asks this computer's file
+    system nothing, and where the locality gate refuses the path
+    (`place_refusal` says that). Reads the mount table the places hold
+    and the file system's mount points; writes nothing; raises nothing of
+    its own.
+    """
+    here = places if places is not None else default_places()
+    if _rehearsed(here):
+        return ""
+    try:
+        checked = validate_local_path(f"{target}", purpose="inside record")
+    except PathValidationError:
+        return ""
+    return _network_mount(checked, here)
+
+
+def folder_on_a_network_drive(folder: "str | pathlib.Path", places: "Places | None" = None) -> str:
+    """Why the folder `folder` lies on a network drive ('' where it does not): the installation's data folder, a private report's (lane NET).
+
+    By the mount table alone, of the folder itself: on macOS and Linux the
+    mount table the places hold naming a network kind (`NETWORK_TYPES`); on
+    Windows a mapped network drive -- never a mounted-volume root read from
+    the path's letters, which can be this computer's own disk (release 40's
+    outside review, item 6). A caution's reason, never a refusal's: where it names one, the
+    installation's own permission refusals become cautions
+    (`installation.open_installation`'s ``shared``). '' on a rehearsal of
+    a Windows computer and where the locality gate refuses the path.
+    Reads the file system's identities of the folder and the roots; writes
+    nothing; raises nothing of its own.
+    """
+    here = places if places is not None else default_places()
+    if _rehearsed(here):
+        return ""
+    try:
+        checked = validate_local_path(f"{folder}", purpose="data folder")
+    except PathValidationError:
+        return ""
+    return _network_file_system(checked, here)
+
+
+def open_to_others(target: "str | pathlib.Path", places: "Places | None" = None) -> bool:
+    """Whether the private folder or the folder of the record at `target` stands and shows open to other accounts (POSIX).
+
+    What `place_refusal` refuses off a network drive and `place_caution`'s
+    caution says on one (lane NET): the folder's mode, read as the drive
+    shows it. False on Windows and where the locality gate refuses the
+    path. Reads two folders' modes; writes nothing; raises nothing of its
+    own.
+    """
+    here = places if places is not None else default_places()
+    if here.os_name == "nt":
+        return False
+    try:
+        checked = validate_local_path(f"{target}", purpose="inside record")
+    except PathValidationError:
+        return False
+    for folder in (here.private, checked.parent):
+        if _open_to_others(folder, here.os_name):
+            return True
+    return False
 
 
 def record_path(stem: str, places: "Places | None" = None) -> pathlib.Path:
@@ -531,6 +673,13 @@ def write_record(record: "dict[str, object]", target: "str | pathlib.Path", plac
     THE WRITER HOLDS THE LOADER'S BOUND (the batch 4w Codex review, item
     8): a record whose text is past `SIZE_CAP` bytes is refused before
     anything is written, so every record written can be loaded again.
+
+    ON A NETWORK FILE SYSTEM (lane NET; `_network_file_system`) the folders and the
+    file are set to 0700 and 0600 where the drive allows it; a drive that
+    refuses the change (some keep the permissions they were attached
+    with) leaves them as it shows them, and the record is written all the
+    same, as the caution said before the run. Off such a drive a refused
+    change raises, as before.
     """
     checked = _validate_record(record)
     text = _record_text(checked)
@@ -548,22 +697,32 @@ def write_record(record: "dict[str, object]", target: "str | pathlib.Path", plac
         raise InsideError(
             f"The inside record was not written: {f'{path}'!r} already holds a file that is not an inside record, "
             "and synthtwin never writes over it.")
+    shared = bool(_network_file_system(path, here))
     private = pathlib.Path(f"{here.private}")
     private.mkdir(mode=0o700, parents=True, exist_ok=True)
     folder = pathlib.Path(f"{path.parent}")
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     if here.os_name != "nt":
-        private.chmod(0o700)
-        folder.chmod(0o700)
+        _made_private(private, 0o700, shared)
+        _made_private(folder, 0o700, shared)
     temporary = pathlib.Path(f"{folder}", f"{path.name}.new")
     if temporary.exists():
         temporary.unlink()
     temporary.touch(mode=0o600, exist_ok=False)
     if here.os_name != "nt":
-        temporary.chmod(0o600)
+        _made_private(temporary, 0o600, shared)
     temporary.write_text(text, encoding="utf-8", newline="\n")
     temporary.replace(path)
     return Written(path, path.stat().st_size)
+
+
+def _made_private(path: pathlib.Path, mode: int, shared: bool) -> None:
+    """Set `path` to `mode`; on a network drive (`shared`) a change the drive refuses is let be (lane NET), elsewhere it raises."""
+    try:
+        pathlib.Path(f"{path}").chmod(mode)
+    except OSError:
+        if not shared:
+            raise
 
 
 def carries_marker(path: "str | pathlib.Path") -> bool:

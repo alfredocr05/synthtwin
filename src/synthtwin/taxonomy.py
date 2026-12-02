@@ -37259,6 +37259,175 @@ def ages_named_in_cells(cells: "list[str]", comma: bool, absent: "frozenset[str]
     return False
 
 
+def _numbers_written(text: str) -> "list[float]":
+    """Every number a text writes in ASCII figures, a point between two figures read as its decimal point (`89.9986`);
+    any other mark, a comma among them, ends a number (`1,100` is 1 and 100). A fixed function of the text."""
+    found: "list[float]" = []
+    run = ""
+    for place in range(len(text) + 1):
+        character = text[place] if place < len(text) else " "
+        if "0" <= character <= "9":
+            run = run + character
+            continue
+        following = text[place + 1] if place + 1 < len(text) else ""
+        if character == "." and run and "." not in run and "0" <= following <= "9":
+            run = run + character
+            continue
+        if run:
+            found += [float(run)]
+        run = ""
+    return found
+
+
+# The stems of a unit longer than a year, in the languages the date readers read: a number under 90 counted in one
+# (`9 decades old`, `4 score and 10 years`) can be an age past 89 (lane TYPES-25).
+_UNITS_PAST_A_YEAR = ("decad", "decenn", "centur", "score", "siecle", "siglo", "secol", "seculo", "jahrzehnt",
+                      "jahrhundert", "eeuw")
+
+
+def _a_unit_past_a_year(cell: str) -> bool:
+    """Whether a text writes a word opening with a stem of `_UNITS_PAST_A_YEAR`, folded, or `dec` alone. Raises
+    TypeError for a text that is not text. No I/O."""
+    if not isinstance(cell, str):
+        raise TypeError(_NOT_TEXT_HERE)
+    word = ""
+    for character in parsing.folded(cell) + " ":
+        if "a" <= character <= "z":
+            word = word + character
+            continue
+        if word == "dec":
+            return True
+        for stem in _UNITS_PAST_A_YEAR:
+            if word[: len(stem)] == stem:
+                return True
+        word = ""
+    return False
+
+
+# The marks two runs of figures are read joined across (`9 5`, `9_5`, `9'5`): a space of any width, a mark that writes
+# nothing (a zero-width space or joiner, a soft hyphen, a byte-order mark), an underscore, an apostrophe or a quote.
+_FIGURE_JOINERS = (" \t\n\r\x0b\x0c             "
+                   "​‌‍    ⁠　﻿­_'\"‘’“”`")
+
+
+def _joined_past(cell: str, least_past: float) -> bool:
+    """Whether figures a text writes apart only by `_FIGURE_JOINERS` read joined as a number at or past ``least_past``
+    (`9 5 years` is 95; a point between two figures stays a decimal point, so `89.5` is 89.5). A fixed function of the
+    text."""
+    joined = ""
+    point = ""
+    points = 0
+    pending = False
+    for character in cell + "|":
+        if "0" <= character <= "9":
+            joined = joined + point + character
+            point = ""
+            pending = False
+            continue
+        if joined and character in _FIGURE_JOINERS:
+            pending = True
+            continue
+        if joined and not pending and not point and character == ".":
+            point = "."
+            points += 1
+            continue
+        if joined and points <= 1 and float(joined) >= least_past:
+            return True
+        joined = ""
+        point = ""
+        points = 0
+        pending = False
+    return False
+
+
+def _compound_past(cell: str, least_past: float) -> bool:
+    """Whether numbers a text writes one after another with a word, a unit letter, a comma, a semicolon, a plus or an
+    ampersand between each two (`89 years 12 months`, `89y24m`, `89, 12 months`) add up to at least ``least_past``:
+    counted in units of a year or less, an age written so is at most the sum of its numbers. Numbers apart only by a
+    dash, a slash or a space are a band or a list (`85-89 y`) and are not added. Raises TypeError for a text that is
+    not text. A fixed function of the text."""
+    if not isinstance(cell, str):
+        raise TypeError(_NOT_TEXT_HERE)
+    chain = 0.0
+    run = ""
+    joins = False
+    started = False
+    for place in range(len(cell) + 1):
+        character = cell[place] if place < len(cell) else "|"
+        if "0" <= character <= "9":
+            run = run + character
+            continue
+        following = cell[place + 1] if place + 1 < len(cell) else ""
+        if character == "." and run and "." not in run and "0" <= following <= "9":
+            run = run + character
+            continue
+        if run:
+            chain = (chain if started and joins else 0.0) + float(run)
+            if chain >= least_past:
+                return True
+            started = True
+            joins = False
+            run = ""
+        # ...a letter of any script (a cased one, or any mark past ASCII that is not a space) joins two numbers.
+        if character.lower() != character.upper() or character in ",;+&" or (
+                not character.isascii() and character not in _FIGURE_JOINERS):
+            joins = True
+    return False
+
+
+def could_name_an_age_past_89(cell: str) -> bool:
+    """Whether a spelling that names an age (`ages_named_in_cells`) could name one past 89 years, the only age Safe
+    Harbor keeps from a shared file (lane TYPES-25).
+
+    The inside record's screen of a label's rare spellings (`inside_holds.held_spelling`) held EVERY spelling naming an
+    age, and an age's unit letters are a duration's and a score's too: `PT10H42M` (its M), `25w3d` (weeks and days),
+    `E1V1M1` (a coma score's M). Measured on the data-type battery's clinical table at 20,000 rows (release 39): the
+    rare spellings of the three columns were never carried, so their rows took the published spellings -- an ISO
+    duration lost every value past six hours (a mean of 87.6 minutes against the real 100.7, a spread of 70.9 against
+    95.5), a gestational age its rarest weeks, a coma score its rarest parts.
+
+    Such a spelling could name an age past 89 -- and stays held -- where it writes NO figure (an age in words, which no
+    reader here places below 90); where ANY number it writes is at or past the smallest reading of 90 years
+    (`AGE_DECIMAL_CUTS`: 89.9959 years; a number of months, weeks or days at or past it is at least 90 in any unit of a
+    year or less, and `95M` -- ninety-five and a man's letter -- is held by its 95); where its numbers read as ONE age
+    reach that reading (release 40's outside review, item 1): added where a word, a unit letter or a comma stands
+    between them (`89 years 12 months`, `89y24m`; `_compound_past`), or joined where only a space or a mark that
+    writes nothing does (`9 5 years`; `_joined_past`); where a figure stands against an
+    `o` or `O` (a nought written as a letter, `9O`); where a figure in another script is written (no number of it is
+    read here); where an age past 89 or a date is written in words (`_a_date_or_an_age_in_words`); or where the
+    reach's own reader reads one (`_past_89_unread`: a band `90+`, `>89`); and where it writes a unit longer than a
+    year (`_a_unit_past_a_year`: `9 decades old`, `4 score and 10 years`). Every other spelling naming an age writes
+    only numbers under 90 counted in a year or less, and so names an age under 90. Guarantees: a fixed function of
+    the cell. Raises TypeError for a cell that is not text. No I/O.
+    """
+    if not isinstance(cell, str):
+        raise TypeError(_NOT_TEXT_HERE)
+    numbers = _numbers_written(cell)
+    if not numbers:
+        return True
+    least_past = AGE_DECIMAL_CUTS[TOP_CODE]
+    for value in numbers:
+        if value >= least_past:
+            return True
+    # ...an age written in several numbers (release 40's outside review, item 1): `89 years 12 months`, `89y24m` --
+    # counted in units of a year or less, such an age is at most the sum of its numbers (`_compound_past`) -- and
+    # figures split by a space or a mark that joins nothing (`9 5 years`), read joined (a power of ten, `9e1`, is the
+    # reach's own reader's, `_past_89_unread`).
+    if _compound_past(cell, least_past) or _joined_past(cell, least_past):
+        return True
+    if _a_unit_past_a_year(cell):
+        return True
+    for place in range(len(cell)):
+        character = cell[place]
+        if character.isdigit() and not "0" <= character <= "9":
+            return True
+        if character in "oO" and (
+            (place > 0 and "0" <= cell[place - 1] <= "9") or (place + 1 < len(cell) and "0" <= cell[place + 1] <= "9")
+        ):
+            return True
+    return _a_date_or_an_age_in_words(cell) or _past_89_unread(cell)
+
+
 def _past_89_with_no_unit_of_the_list(cell: str, comma: bool) -> bool:
     """Whether a cell that writes no unit of `NO_AGE_UNITS` reads as one number from 90 to 125, as the age reach reads a cell (`safe_harbor_number`, the cell whole): an age past 89 the reach must keep (plan P4-D486, R; lane HB3-a2's repair 1). Raises TypeError for a cell that is not text. No I/O."""
     if not isinstance(cell, str):

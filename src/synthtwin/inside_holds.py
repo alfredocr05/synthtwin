@@ -18,8 +18,10 @@ WHAT IT NARROWS.
   label: not an identifier, no Safe Harbor top code, no key) carries
   every real spelling of its `LEVEL_CAP` commonest that the product's
   readers let through (`held_spelling`): not a person's details, a date,
-  an age, a run of `FIGURE_RUN` figures or more (a record number, a ZIP
-  code); the description's published spellings stay carried as before.
+  an age that could be past 89 (lane TYPES-25: an age under 90 is no
+  Safe Harbor element), a run of `FIGURE_RUN` figures or more (a record
+  number, a ZIP code); the description's published spellings stay
+  carried as before.
   The relations zone may then model any of them as a level and draws
   the rest from their real counts (`inside_relations.encode_label`).
   A column whose name says it holds an identifier element carries
@@ -74,7 +76,16 @@ def _figure_run(text: str) -> int:
 
 
 def held_spelling(text: object) -> bool:
-    """Whether a real spelling of an ordinary label stays held: it reads as a person's details, a date, an age, or a long run of figures."""
+    """Whether a real spelling of an ordinary label stays held: it reads as a person's details, a date, an age that
+    could be past 89, or a long run of figures.
+
+    AN AGE UNDER 90 IS NO SAFE HARBOR ELEMENT (lane TYPES-25): a spelling naming an age is held only where it could
+    name one past 89 years (`taxonomy.could_name_an_age_past_89`: no figure, a number at or past 89.9959, a nought
+    written as a letter, an age past 89 in words, a band past 89). An age's unit letters are a duration's and a
+    score's too (`PT10H42M`, `25w3d`, `E1V1M1`), and holding every one of them left those columns' rare spellings
+    uncarried, their rows written as the published spellings: the longest durations, the earliest gestational ages and
+    the rarest coma scores were missing from the twin.
+    """
     bare = _bare(text)
     if not bare:
         return False
@@ -82,7 +93,7 @@ def held_spelling(text: object) -> bool:
         return True
     if twin_checks.read_date(bare) is not None or twin_checks.a_persons_detail(bare):
         return True
-    return taxonomy.ages_named_in_cells([bare], False, frozenset())
+    return taxonomy.ages_named_in_cells([bare], False, frozenset()) and taxonomy.could_name_an_age_past_89(bare)
 
 
 def carried_spec(spec: inside_relations.ColumnSpec, block: object, cells: "list[str]",

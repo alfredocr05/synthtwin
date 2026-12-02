@@ -77504,6 +77504,37 @@ def _sorted_by_the_record(finished: "list[twinstore.HeldColumn]", zone: "dict[st
     return out
 
 
+def bounds_held_again(zone: "dict[str, object]", finished: "list[twinstore.HeldColumn]",
+                      places: "dict[str, int]", leave: "frozenset[str]" = frozenset()) -> None:
+    """Each bound the relations zone holds between two numbers of a row held once more on the finished twin (lane
+    GATE-1, called by `cli` after every pass that writes a column's cells): the later column of each, in the zone's
+    order, trades its cells (`inside_relations.held_in_bounds`), so its cells, their spellings and counts are the same
+    multiset. `finished` (the twin's held columns, `places` each column's place) gains the traded columns in place.
+    A column of ``leave`` is never traded: one another zone has held by its own rule since (lane CLOCK-1's bounds
+    zone and stored durations; release 40's outside review, item 8). An addition: a zone whose bounds cannot be
+    read leaves every column as it stands. No random draw."""
+    from synthtwin import inside_relations
+
+    try:
+        partners_of = inside_relations.bounded_partners(zone)
+    except inside_relations.RelationsError:
+        return
+    for name in inside_relations.modelled_names(zone):
+        if name not in partners_of or name not in places or name in leave:
+            continue
+        partners: "list[tuple[list[str], bool, float]]" = []
+        for earlier, lower, offset in partners_of[name]:
+            if earlier in places:
+                partners += [(twinstore.column_cells(finished[places[earlier]]), lower, offset)]
+        cells: "list[str | None]" = [cell for cell in twinstore.column_cells(finished[places[name]])]
+        drawn = inside_relations.Drawn(cells, inside_relations.Frame(inside_relations.NUMBER, [], [], []))
+        try:
+            inside_relations.held_in_bounds(drawn, partners)
+        except inside_relations.RelationsError:
+            continue
+        finished[places[name]] = twinstore.held_column([cell if cell is not None else "" for cell in drawn.cells])
+
+
 def generate_inside(profile: contract.Profile, record: "dict[str, object]", seed: int) -> Twin:
     """Build the twin from the inside record (lane IN-2, plan P4-D496): the description's twin, its modelled columns drawn anew.
 

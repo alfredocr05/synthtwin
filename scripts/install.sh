@@ -84,6 +84,18 @@ served() {
 too_old_advice="Install Python 3.14 from python.org (choose Downloads, then the \
 newest Python 3.14 release; INSTALL.txt in this folder says how), open a new \
 terminal window, and run this script again."
+case "$(uname -s 2>/dev/null)" in
+    Linux)
+        # python.org has no installer for Linux: a shared Linux computer's
+        # Python comes from whoever looks after it, often as a module (lane ENV).
+        too_old_advice="Ask whoever looks after this computer for Python 3.11, \
+3.12, 3.13 or 3.14 (many shared Linux computers offer one as a module: type \
+module avail python, then module load and a name it lists), and run this \
+script again; to name the Python it is to use, type SYNTHTWIN_PYTHON= and \
+that Python's full path before sh scripts/install.sh (INSTALL.txt in this \
+folder says more)."
+        ;;
+esac
 
 python=""
 found=""

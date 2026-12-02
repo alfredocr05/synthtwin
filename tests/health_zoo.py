@@ -177,6 +177,11 @@ KEYED_VALUES = frozenset({
     ("flowsheet", "flo_value"), ("omop_measurement", "value_as_number"),
     ("fhir_observations", "value_quantity_value"), ("hl7_obx", "obx_5"),
     ("answers_long", "answer_value"), ("flow_values", "result_value"), ("results_dated", "result_value"),
+    # ...and the data-type battery's long table (`tests/types_zoo.py`, lane ZOO-Y), whose reading is a pulse, a
+    # saturation, a temperature, a pain score or a rhythm word as its `measure` names (lane TYPES-25: answered `keep`,
+    # the battery's flowsheet type failed on its own wrong answer -- 102 pulse readings written as words on the twin --
+    # where unanswered, and answered as the column truly is, it passes).
+    ("typed_flowsheet", "reading"),
 })
 # The units the Safe Harbor question offers beside `no` and `yes` for a
 # column of ages that states none (lane SH3, plan P4-D454).

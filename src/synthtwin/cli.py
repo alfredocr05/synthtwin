@@ -1144,6 +1144,11 @@ class _Session:
     # weighed against this computer's memory, so a later round of the same
     # run (its answers) does not weigh and say it again.
     weighed: bool = False
+    # THE PRIVATE FOLDER ON A NETWORK DRIVE (lane NET): whether this run has
+    # said so, at its start, so a later round of the same run does not.
+    record_place_said: bool = False
+    # ...and the table or output folder on a Windows mapped network drive.
+    data_place_said: bool = False
 
 
 @dataclasses.dataclass
@@ -6957,6 +6962,9 @@ def _chained_description(
         if reached.refusal:
             _warn(reached.refusal, step=results.STEP_ENVIRONMENT)
             return published
+        # ...a key made on a network drive that the drive shows open (lane NET): said, the run going on.
+        for words in reached.cautions:
+            _warn(words, caution=results.CAUTION_KEY_OPEN_ON_A_NETWORK_DRIVE)
         for line in reached.lines:
             _say(line)
     # Lane BT3a's repair 2 (LANE BT3 RULINGS 6 (2)): the reader reads a
@@ -7419,11 +7427,13 @@ def _hold_paragraph(waiting: str, questions: str, columns: "tuple[str, ...]" = (
     return "\n" + head + questions + tail + " " + _HOLD_LEDGER
 
 
-def _private_folder_refusal(folder: pathlib.Path, profile_path: pathlib.Path, os_name: str) -> str:
+def _private_folder_refusal(folder: pathlib.Path, profile_path: pathlib.Path, os_name: str, shared: bool = False) -> str:
     """Why the private report may not go in `folder` ('' where it may): beside or inside the description's folder, beside a twin, or open.
 
     `os_name` is `installation.system_name()`: on POSIX a folder that
-    already stands is refused where any group or other bit is set. Every
+    already stands is refused where any group or other bit is set, except
+    on a network drive (``shared``, lane NET: the drive's permissions may
+    not be the person's to set, and the run's start has said so). Every
     look at the folder here may raise `OSError` (a folder no one may read):
     the caller holds that inside the report's own handler.
     """
@@ -7450,7 +7460,7 @@ def _private_folder_refusal(folder: pathlib.Path, profile_path: pathlib.Path, os
         # A folder that already stands is the person's own only where no
         # other account may read or change it (LANE ST RULINGS 3 (1)(a)),
         # as the installation asks of its own data folder.
-        if os_name != "nt" and here.stat().st_mode & 0o077 != 0:
+        if os_name != "nt" and not shared and here.stat().st_mode & 0o077 != 0:
             return (
                 "The private report was not written: the folder named for it, "
                 f"{_shown(str(folder))}, can be read or changed by other accounts on this computer, and the "
@@ -7575,7 +7585,8 @@ def _private_report(
         )
         return
     try:
-        refusal = _private_folder_refusal(folder, profile_path, installation.system_name())
+        refusal = _private_folder_refusal(folder, profile_path, installation.system_name(),
+                                          _on_a_network_drive(folder))
     except (OSError, RuntimeError) as failed:
         _warn(
             "The private report was not written: the folder named for it, "
@@ -7690,6 +7701,34 @@ def _inside_record_at(description: "str | pathlib.Path", private: pathlib.Path) 
 _FITS_SUFFIX = "-fits"
 
 
+
+
+def _tie_numbers_by_name(sources: "list[typing.Any]") -> "dict[str, typing.Any]":
+    """The ties' sources the record's pass holds (`inside_dates.TieSource`, lane STATS-B) that hold a number, by name,
+    for `_tie_numbers` (lane GATE-1's bounds). Reads the sources alone."""
+    by_name: "dict[str, typing.Any]" = {}
+    for source in sources:
+        if source.kind == "number":
+            by_name[source.name] = source
+    return by_name
+
+
+def _tie_numbers(by_name: "dict[str, typing.Any]", name: str) -> "list[float | None] | None":
+    """One number column's plain values on the ties' rows, from its tie source (`_tie_numbers_by_name`), for
+    `inside_relations.pair_bounds` (lane GATE-1): None for a column no source holds as a number. Each call makes one
+    column's list."""
+    from synthtwin import inside_dates, inside_relations
+
+    source = by_name[name] if name in by_name else None
+    if source is None:
+        return None
+    cells = source.cells
+    if isinstance(cells, inside_dates.TieHeld):
+        return inside_dates.tie_values(cells, list(range(cells.rows)))
+    values: "list[float | None]" = []
+    for cell in cells:
+        values += [inside_relations.number_of(cell)]
+    return values
 
 
 def _fits_kept_read(record: pathlib.Path) -> "typing.Any":
@@ -7834,7 +7873,10 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
     Where the guard refuses the private folder, the record is not written
     and the twin is built from the description alone; the refusal is said
     as a caution, except where the folder is a temporary one (a test's or
-    a throwaway installation), where nothing is said. Raises TypeError on
+    a throwaway installation), where nothing is said. A NETWORK DRIVE IS
+    NO REFUSAL (the owner's decision of 2026-12-01, lane NET): the record
+    is written there as anywhere else, the run's start having said so
+    (`_record_place_said`), and the line naming it recalls that. Raises TypeError on
     an internal mismatch; what `reading.column_values` raises; nothing
     else (a refused write is said, never raised).
     """
@@ -7951,6 +7993,12 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
     order_finder = (
         inside_order.Finder(person, _row_sequences_of(published)) if _publishes_no_row_order(published) else None
     )
+    # THE ROWS WITHIN GROUPS (lane ROWS-1, `inside_groups`), read in the same pass on the relations fit's rows (whole
+    # persons): a key nested inside the person, a group's line numbers, its one flagged row, a pointer to the same
+    # person's previous row; rules and counts, never a value.
+    from synthtwin import inside_groups
+
+    groups_finder = inside_groups.finder(person, [persons.person[row] for row in sample]) if persons is not None else None
     try:
         for place, name in enumerate(read.column_names):
             if specs[place].name != name:
@@ -7962,6 +8010,13 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
                     inside_order.see(order_finder, name, cells)
                 except (ValueError, ArithmeticError, IndexError, KeyError, TypeError, MemoryError):
                     order_finder = None
+            if groups_finder is not None:
+                try:
+                    inside_groups.see(groups_finder, name, cells, sample,
+                                      specs[place].why_kept in inside_relations.RECORD_NUMBERS,
+                                      inside_groups.hole_spellings(blocks[place] if place < len(blocks) else None))
+                except (ValueError, ArithmeticError, IndexError, KeyError, TypeError, MemoryError):
+                    groups_finder = None
             if link_key and name == link_key:
                 key_cells = cells
             marginals[name] = inside.column_entry(cells, specs[place].why_kept in inside_relations.RECORD_NUMBERS)
@@ -8069,6 +8124,26 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
     # whole persons hashed under it (`_keyed_rows_of`).
     keyed_rows = _keyed_rows_of(rows, persons)
     persons = None
+    # THE BOUNDS BETWEEN TWO NUMBERS OF A ROW (lane GATE-1, `inside_relations.bounds_of`), read on the ties' rows from
+    # the values the ties' sources hold (the fit let its own go): an addition, so a read that stops leaves the zone
+    # without them and the twin's numbers as their fits draw them.
+    try:
+        numbers_by_name = _tie_numbers_by_name(tie_sources)
+        bounds: "list[list[object]]" = []
+        for bounded_name, bound_parents in inside_relations.bound_pairs(zone):
+            mine = _tie_numbers(numbers_by_name, bounded_name)
+            if mine is None:
+                continue
+            for bound_parent in bound_parents:
+                theirs = _tie_numbers(numbers_by_name, bound_parent)
+                if theirs is not None:
+                    bounds += inside_relations.pair_bounds(bounded_name, mine, bound_parent, theirs)
+                del theirs
+            del mine
+        if bounds:
+            zone["bounds"] = bounds
+    except (ValueError, ArithmeticError, IndexError, KeyError, TypeError):
+        pass
     encoded = []
     # THE MISSING-VALUES ZONE (lane IN-7, plan P4-D501): each kept column's
     # emptiness fitted on every modelled column and the kept ones before it.
@@ -8098,6 +8173,14 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
                 inside_dates.tie_chains(built, gathered, tie_at, tie_sources)
             except (ValueError, ArithmeticError, IndexError, KeyError, TypeError, MemoryError):
                 pass
+            # ...and each number stored as the gap between two of its dates (lane CLOCK-1): an addition, so a search
+            # that stops leaves the zone as it was built.
+            try:
+                durations = inside_dates.durations_of(built, gathered, tie_at, tie_sources)
+                if durations:
+                    built["durations"] = durations
+            except (ValueError, ArithmeticError, IndexError, KeyError, TypeError, MemoryError):
+                pass
             # ...and a zone holding no date column of its own is kept where it
             # counted dates the description holds (lane ZOO-Y, plan P4-D517).
             if built["order"] or inside_dates.held_columns(built):
@@ -8105,6 +8188,16 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
         except (ValueError, ArithmeticError, IndexError, KeyError, TypeError, MemoryError):
             dates_zone = None
     gathered = None
+    # THE BOUNDS BETWEEN NUMBERS (lane CLOCK-1, `inside_bounds`): a number never past another on any row, and a count
+    # above nought exactly on one side of a number's cut, read on the ties' sources. An addition: a search that stops
+    # leaves the record without it.
+    bounds_zone: "dict[str, object] | None" = None
+    try:
+        from synthtwin import inside_bounds
+
+        bounds_zone = inside_bounds.zone_of(tie_sources, len(tie_at))
+    except (ValueError, ArithmeticError, IndexError, KeyError, TypeError, MemoryError):
+        bounds_zone = None
     # THE IDENTITIES (lane STATS-B): a record-number column equal to another on the rows of some levels of a label.
     identities: "list[dict[str, object]]" = []
     if len(numbered_cells) >= 2:
@@ -8167,10 +8260,23 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
         record["zones"]["keyed"] = keyed_zone  # type: ignore[index]
     if identities:
         record["zones"][inside_relations.IDENTITIES] = {"version": 1, "rules": identities}  # type: ignore[index]
+    if bounds_zone is not None:
+        record["zones"]["bounds"] = bounds_zone  # type: ignore[index]
+    bounds_zone = None
     order_zone = inside_order.finished(order_finder) if order_finder is not None else None
     order_finder = None
     if order_zone is not None:
         record["zones"][inside_order.ZONE] = order_zone  # type: ignore[index]
+    # ...and the rows within groups (lane ROWS-1): an addition, so a read that stops leaves the record without it.
+    groups_zone: "dict[str, object] | None" = None
+    if groups_finder is not None:
+        try:
+            groups_zone = inside_groups.finished(groups_finder)
+        except (ValueError, ArithmeticError, IndexError, KeyError, TypeError, MemoryError):
+            groups_zone = None
+    groups_finder = None
+    if groups_zone is not None:
+        record["zones"][inside_groups.ZONE] = groups_zone  # type: ignore[index]
     # THE LINKS ZONE (lane W5-F14): how this table joins the study's other
     # table `--linked-to` named, fitted on both real tables here.
     links_zone: "dict[str, object] | None" = None
@@ -8197,7 +8303,10 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
         )
         return
     _fits_kept_written(kept_fits, target, places)
-    _say(f"The {inside.describe(made.path)}. synthtwin generate builds the twin from it.")
+    # ...on a network drive (lane NET) the record is written as anywhere else, and the line recalls the start's caution.
+    drive = (" It is on a network drive or another disk, as the caution at the start of this run said: check that its "
+             "folder is yours alone." if inside.place_caution(made.path, places) else "")
+    _say(f"The {inside.describe(made.path)}. synthtwin generate builds the twin from it.{drive}")
     if links_zone is not None:
         _say(
             f"It also holds how this table's {_shown(link_key)} joins {_shown(linking)}. To make the two twins join "
@@ -9561,6 +9670,15 @@ def _weighed_before_starting(
     `results.CAUTION_MEMORY_NOT_READ`). The two lines that decide whether a
     run starts are the ones above, unmoved.
 
+    THE MEMORY WEIGHED (lane ENV): `_total_memory`, the smaller of the
+    computer's installed memory and the limit the system running this
+    process sets on it (a notebook session, a batch job, a container:
+    `computer.memory_limit`). Where it is that limit (`_memory_bound`), the
+    words say so -- what the run may use, who sets it, what the computer
+    has -- and ask for a session or job with more memory; the usual
+    programs are not inside such a limit, so the close-other-programs
+    answer is never given there (`sizing.room_of`'s ``limited``).
+
     Otherwise, where the steps together are predicted to take
     `_LONG_RUN_SECONDS` or more and the screen is a terminal, one line says
     what each step will take and all of them together
@@ -9579,6 +9697,11 @@ def _weighed_before_starting(
     if not needs:
         return True
     memory = _total_memory()
+    # Lane ENV: where the memory weighed is a limit set on this run alone, the words name it, and the usual programs
+    # (the person's browser, e-mail and office programs) are not inside it.
+    bound = _memory_bound(memory)
+    limited = bound is not None
+    bound_words = sizing.gigabytes(bound) if bound is not None else ""
     total = 0.0
     highest = 0
     largest = needs[0]
@@ -9603,12 +9726,12 @@ def _weighed_before_starting(
                 short=sizing.gigabytes_up(max(0, over.peak_bytes - held)), whole=whole, covered=covered,
                 fewer=fewer if fewer is not None else -1,
                 open_least=sizing.gigabytes_up(sizing.least_installed_open(over.peak_bytes)),
-                sold=sizing.sold_size(sizing.least_installed(over.peak_bytes)),
+                sold=sizing.sold_size(sizing.least_installed(over.peak_bytes)), bound=bound_words,
             ),
             step=results.STEP_MEMORY,
         )
         return False
-    room = sizing.room_of(largest.peak_bytes, memory)
+    room = sizing.room_of(largest.peak_bytes, memory, limited)
     maybe = sizing.first_maybe_over(needs, memory)
     if maybe is not None and memory is not None:
         budget = sizing.budget_of(memory)
@@ -9620,6 +9743,7 @@ def _weighed_before_starting(
                 sizing.gigabytes(maybe.peak_bytes), sizing.gigabytes(most),
                 sizing.gigabytes(budget if budget is not None else memory), sizing.gigabytes(least),
                 maybe.unshown, maybe.measured, crowded=room == sizing.ROOM_CLOSE_OTHERS,
+                allowed=sizing.gigabytes(memory) if limited else "", bound=bound_words,
             ),
             caution=results.CAUTION_MAY_NOT_FIT,
         )
@@ -9659,6 +9783,7 @@ def _weighed_before_starting(
                 _shown(path), rows, columns, glanced,
                 [(one.step.words, sizing.hours(one.seconds), sizing.gigabytes(one.peak_bytes)) for one in needs],
                 unread, installed=sizing.gigabytes(memory) if fits and memory is not None else "", total=whole,
+                bound=bound_words,
             )
         )
     return True
@@ -9720,6 +9845,128 @@ def _profile_weighed(table: str) -> bool:
     if glanced is None:
         return True
     return _weighed_before_starting(table, glanced.rows, glanced.columns, True, _JOURNEY_STEPS, _cells_glanced(glanced))
+
+
+def _record_on_a_network_drive() -> "tuple[str, str, bool] | None":
+    """Where the private record would go on a network drive or another disk: the folder, the reason, whether it shows open (lane NET).
+
+    THE OWNER'S DECISION OF 2026-12-01: a network drive is never refused.
+    None where the inside record's sub-switch is off, where the guard
+    refuses the private folder for another reason (`inside.place_refusal`:
+    a temporary, downloads, cloud-kept or version-controlled folder, said
+    at the record's write as before, or nothing in a temporary one), and
+    where the folder is on no network drive (`inside.place_caution`).
+    Read for a record of any name in the private folder: the reason
+    depends on the folder alone. Reads the file system (the places, the
+    folders' modes); writes nothing; prints nothing; raises nothing.
+    """
+    from synthtwin import inside
+
+    if not _inside_record_switched_on():
+        return None
+    try:
+        places = inside.default_places()
+        target = pathlib.Path(f"{places.private}", f"record{inside.SUFFIX}")
+        if inside.place_refusal(target, places):
+            return None
+        why = inside.place_caution(target, places)
+        if not why:
+            return None
+        # ...open as the drive shows it: the private folder, or the data folder and key beside it (lane NET).
+        from synthtwin import installation
+
+        shown = inside.open_to_others(target, places) or installation.shows_open(
+            pathlib.Path(f"{places.private}").parent, places.os_name)
+        return f"{places.private}", why, shown
+    except (OSError, ValueError, TypeError):
+        return None
+
+
+def _data_on_a_network_drive(table: "str | None", out_dir: "str | None") -> "list[tuple[str, str, str]]":
+    """The table and the output folder that lie on a Windows mapped network drive: (what, path, share) each (lane NET).
+
+    THE OWNER'S RULE OF 2026-12-01: warn, never block, on a network drive.
+    The locality gate lets a mapped drive through (`paths.network_share`);
+    each path is validated as the run validates it, and a path the gate
+    refuses is the run's own refusal to say, not this. The output folder
+    is named only where ``out_dir`` gives one (else it is the table's).
+    Reads the file system as the gate does; writes nothing; raises nothing.
+    """
+    from synthtwin import paths
+
+    found: "list[tuple[str, str, str]]" = []
+    for what, raw in (("table", table), ("output folder", out_dir)):
+        if raw is None:
+            continue
+        try:
+            share = paths.network_share(validate_local_path(f"{raw}", purpose=what))
+        except (PathValidationError, OSError, ValueError):
+            continue
+        if share:
+            found += [(what, f"{raw}", share)]
+    return found
+
+
+def _data_place_said(table: str, out_dir: "str | None") -> None:
+    """THE TABLE OR OUTPUT FOLDER ON A WINDOWS MAPPED NETWORK DRIVE, SAID AT THE START OF DESCRIBE (lane NET): once a run.
+
+    A caution for each (`errors.data_on_a_network_drive`, recorded under
+    `results.CAUTION_DATA_ON_A_NETWORK_DRIVE`) before the table is read:
+    where the data is, that a network drive is best avoided, and what to
+    check. It never stops the run and never changes what it writes. Said
+    once a run (`_Session.data_place_said`). Raises nothing.
+    """
+    session = _current()
+    if session is not None:
+        if session.data_place_said:
+            return
+        session.data_place_said = True
+    for what, raw, share in _data_on_a_network_drive(table, out_dir):
+        _warn(errors.data_on_a_network_drive(what, _shown(raw), _shown(share)),
+              caution=results.CAUTION_DATA_ON_A_NETWORK_DRIVE)
+
+
+def _on_a_network_drive(folder: object) -> bool:
+    """Whether a folder of synthtwin's own (the data folder, a private report's) lies on a network drive (lane NET).
+
+    `inside.folder_on_a_network_drive` on this computer's places. Where it
+    does, the folder's and the key's permission refusals become cautions
+    (`installation.open_installation`'s ``shared``, `_private_folder_refusal`).
+    Reads the file system; writes nothing; raises nothing.
+    """
+    from synthtwin import inside
+
+    try:
+        return bool(inside.folder_on_a_network_drive(f"{folder}", inside.default_places()))
+    except (OSError, ValueError, TypeError):
+        return False
+
+
+def _record_place_said() -> None:
+    """THE PRIVATE FOLDER ON A NETWORK DRIVE, SAID AT THE START OF DESCRIBE (lane NET): once a run, before the table is read.
+
+    Where `_record_on_a_network_drive` finds one, a caution
+    (`errors.private_record_on_a_network_drive`, recorded under
+    `results.CAUTION_RECORD_ON_A_NETWORK_DRIVE`) says where the record
+    goes, that the run goes on, why a network drive is best avoided and
+    what to check. It never stops the run and never changes what it
+    writes: the record is written there and the twin drawn from it as on
+    this computer's own disk. Said once a run (`_Session.record_place_said`),
+    so a later round of answers does not say it again. Raises nothing.
+    """
+    session = _current()
+    if session is not None:
+        if session.record_place_said:
+            return
+        session.record_place_said = True
+    found = _record_on_a_network_drive()
+    if found is None:
+        return
+    folder, why, open_now = found
+    _warn(
+        errors.private_record_on_a_network_drive(_shown(folder), why, open_now),
+        caution=results.CAUTION_RECORD_ON_A_NETWORK_DRIVE,
+    )
 
 
 def _run_profile(
@@ -9960,7 +10207,10 @@ def _described_once(
     if beside:
         _warn(beside, step=results.STEP_ENVIRONMENT)
         return results.REFUSED
-    opened = installation.open_installation(folder, new_key=chain.new_key, key_now=False)
+    # ...ON A NETWORK DRIVE (lane NET, the owner's decision of 2026-12-01): a data folder or key the drive shows open
+    # to other accounts is a caution said here, before the table is read, and the run goes on (`Opened.cautions`).
+    opened = installation.open_installation(folder, new_key=chain.new_key, key_now=False,
+                                            shared=_on_a_network_drive(folder))
     state = _ChainState(chain, opened)
     try:
         if opened.refusal:
@@ -9968,6 +10218,8 @@ def _described_once(
             # is read or written, exit status 1 (plan P4-D464).
             _warn(opened.refusal, step=results.STEP_ENVIRONMENT)
             return results.REFUSED
+        for words in opened.cautions:
+            _warn(words, caution=results.CAUTION_KEY_OPEN_ON_A_NETWORK_DRIVE)
         for line in opened.lines:
             _say(line)
         return _run_profile_body(
@@ -13071,6 +13323,11 @@ def _run_profile_body(
     # against this computer's memory once a run, before it is read.
     if not _profile_weighed(table):
         return results.REFUSED
+    # ...and where the private record will be kept, said before the table is read where that is a network drive
+    # (lane NET): a caution, never a refusal.
+    _record_place_said()
+    # ...and the table and the output folder on a Windows mapped network drive (lane NET): likewise.
+    _data_place_said(table, out_dir)
     read = reading.read_table(
         table, first_row, sheet=sheet, metadata_rows=metadata_rows,
         # ...and whether the person confirmed a declaration the file
@@ -15949,6 +16206,22 @@ def _twin_drawn(description: str, loaded: "typing.Any", record: "dict[str, objec
     P4-D498). What `synthtwin generate` builds, and what a twin linked to
     this description builds again (lane W5-F14). Raises what the
     generator raises.
+
+    THE FINISHING ORDER, one and fixed (release 40; pinned by
+    tests/test_review_40.py): after the draw and the trajectories zone,
+    the rows within groups (`_groups_held`), the dates zone's ties
+    (`_gaps_tied_again`), the identities (`_identities_held`), the bounds
+    zone's orders and cuts (`_bounds_held`), the stored durations
+    (`_durations_placed`), the published top category, the placeholder
+    members (`_members_written`) and, last, the relations zone's bounds
+    held once more on the finished twin (`_relation_bounds_held`). Every
+    hold of an order between numbers runs after the ties, which deal a
+    chained gap's numbers again; the durations follow the bounds zone, so
+    a date is placed by its number as the exchanges left it; the last hold
+    never trades a column the bounds zone or a stored duration holds
+    (release 40's outside review, item 8); and no step writes a number of
+    its own into a column the description top-codes under Safe Harbor
+    (`_top_coded_columns`; items 2 and 3).
     """
     from synthtwin import generation
 
@@ -15990,9 +16263,20 @@ def _twin_drawn(description: str, loaded: "typing.Any", record: "dict[str, objec
     # THE TIES OF THE DATES ZONE, LAST (lane STATS-B): each chained gap dealt again within its cells by the other
     # columns of its row as the twin now holds them, after every zone that writes or moves them.
     if record is not None:
+        # THE ROWS WITHIN GROUPS (lane ROWS-1), after every zone that moves a person's rows, before the ties and the
+        # identities read the rows as they then stand.
+        twin = _groups_held(twin, loaded, record, seed)
         twin = _gaps_tied_again(twin, loaded, record, seed)
         if _identities_switched_on():
             twin = _identities_held(twin, loaded, record)
+        # THE BOUNDS BETWEEN NUMBERS, AFTER THE TIES (lane CLOCK-1): a summary's first and last inside its lowest and
+        # highest, its minutes under a threshold on exactly the rows whose lowest is under it, by cells exchanged
+        # between rows...
+        twin = _bounds_held(twin, loaded, record)
+        # ...THEN THE STORED DURATIONS (lane CLOCK-1): each number the real table writes as the gap between two of its
+        # dates holds it on the twin, the later date placed by the twin's own number as the bounds left it (release
+        # 40's outside review, item 8: a number exchanged after its date was placed broke the gap).
+        twin = _durations_placed(twin, loaded, record, seed)
     # THE PUBLISHED TOP CATEGORY HELD BY ITS FLOOR'S PEOPLE, LAST (lane LEDGER): after every zone that writes or moves
     # a column's cells or its people, so validate's description of the twin keeps a top-coded column's published mark
     # (`generation.top_category_held`; the 2,000,000-row proof's two columns one value short).
@@ -16004,7 +16288,75 @@ def _twin_drawn(description: str, loaded: "typing.Any", record: "dict[str, objec
     # each member the record keeps is written as the real column writes it (`_members_written`).
     if record is not None:
         twin = _members_written(twin, loaded, record)
+    # THE BOUNDS BETWEEN TWO NUMBERS OF A ROW HELD ON THE FINISHED TWIN, LAST (lane GATE-1): the real range draws a cell
+    # past a column's ends again, the text zone writes a measurement's real spellings by rank and the published top
+    # category is held by its people, each column on its own, so a row the relations draw held can break its bound
+    # again (years smoked past the age less twelve on 26 of 5,963 smokers, days in a care unit past the stay on 135 of
+    # 6,899 stays, a lowest pressure above the first or last on 658 of 20,000 cases): each bound's later column trades
+    # its cells once more, the same cells, so every count the passes above made stands.
+    if record is not None:
+        twin = _relation_bounds_held(twin, record)
     return twin, drawn_inside
+
+
+def _relation_bounds_held(twin: "typing.Any", record: "dict[str, object]") -> "typing.Any":
+    """The twin with each bound the inside record's relations zone holds between two numbers of a row held once more
+    (`generation.bounds_held_again`, lane GATE-1): the same cells in each column, traded between rows. A twin held as a
+    workbook, a record without a relations zone or a zone that cannot be read leaves the twin as it stands.
+    Deterministic: a fixed function of the twin and the record (no draw). Raises nothing of its own."""
+    from synthtwin import generation, inside_relations
+
+    if twin.held_columns is None:
+        return twin
+    try:
+        zone = inside_relations.zone_of(record)
+    except (inside_relations.RelationsError, KeyError, TypeError, ValueError):
+        return twin
+    if "bounds" not in zone:
+        return twin
+    held = list(twin.held_columns)
+    places: "dict[str, int]" = {}
+    for place, name in enumerate(twin.names):
+        places[name] = place
+    generation.bounds_held_again(zone, held, places, _held_by_the_clock_zones(record, set(places)))
+    return dataclasses.replace(twin, held_columns=tuple(held))
+
+
+def _held_by_the_clock_zones(record: "dict[str, object]", every: "set[str]") -> "frozenset[str]":
+    """The columns the record's bounds zone cuts on (each cut's count and number) and the dates zone's stored durations
+    read (lane CLOCK-1), which the relations zone's last hold leaves as they stand (release 40's outside review, item
+    8: trading one broke a gap already placed by it, or a cut already held on it); ``every`` column where a zone
+    cannot be read. A column of the bounds zone's ORDERS stays the last hold's to trade: the two lanes read the same
+    orders where both find one, and the relations zone's offsets (years smoked within the age less twelve) are
+    stronger than an order of the bounds zone, which a trade keeping them keeps. Raises nothing of its own."""
+    from synthtwin import inside_bounds, inside_dates
+
+    zones = record["zones"] if "zones" in record else None
+    if not isinstance(zones, dict):
+        return frozenset()
+    out: "set[str]" = set()
+    try:
+        if inside_bounds.ZONE in zones and isinstance(zones[inside_bounds.ZONE], dict):
+            out |= set(inside_bounds.cut_columns(typing.cast("dict[str, object]", zones[inside_bounds.ZONE])))
+        if "dates" in zones and isinstance(zones["dates"], dict):
+            out |= set(inside_dates.duration_columns(typing.cast("dict[str, object]", zones["dates"])))
+    except (inside_bounds.BoundsError, inside_dates.DatesError, ArithmeticError, IndexError, KeyError, TypeError,
+            ValueError):
+        return frozenset(every)
+    return frozenset(out)
+
+
+def _top_coded_columns(loaded: "typing.Any") -> "set[str]":
+    """The columns the description writes under a Safe Harbor top code -- an age's 90, a year's, an age in words, a
+    band's ends -- into which no finishing step of the twin writes a number of its own (release 40's outside review,
+    items 2 and 3: a row's place within its person, or another column's cell at a bound, had written ages past 89).
+    A fixed function of the loaded description."""
+    out: "set[str]" = set()
+    for column in loaded.columns:
+        if (column.top_coded or column.top_coded_year or column.top_coded_words or column.top_coded_ends is not None
+                or column.top_coded_band_values is not None):
+            out |= {f"{column.name}"}
+    return out
 
 
 def _members_written(twin: "typing.Any", loaded: "typing.Any", record: "dict[str, object]") -> "typing.Any":
@@ -16133,6 +16485,176 @@ def _identities_held(twin: "typing.Any", loaded: "typing.Any", record: "dict[str
     return dataclasses.replace(twin, held_columns=tuple(held), outcomes=tuple(outcomes))
 
 
+def _groups_held(twin: "typing.Any", loaded: "typing.Any", record: "dict[str, object]", seed: int) -> "typing.Any":
+    """The twin with the record's rows within groups held (`inside_groups`, lane ROWS-1).
+
+    Each twin person's rows parted into the nested key's groups by the
+    real census of shapes, the rows' contents dealt so each group's line
+    numbers run from their start and each group holds its one flagged row
+    (`inside_groups.plan_of`), the rows sorted again as the record's order
+    says where contents crossed persons with no nested key, then a
+    person's row sequence and each pointer written (`inside_groups.
+    finishing`). THE CONTENT OF A ROW MOVES WHOLE: every column but the
+    person, the nested key, the pointers, a column held once a person in
+    the twin, a date or a clock and, where a key is nested, the columns the
+    rows are sorted by -- so every relation inside a row stands, and every
+    moved column keeps its cells, so its counts. A content crosses persons
+    only to give a group its flagged row or its distinct values, and then to
+    the person nearest in its own level of the measurements that carry
+    their person. A pointer is written as a key
+    the twin already holds (made up, never a real one). Each changed
+    column's counts are taken again from its cells. A record without the
+    zone, a twin held as a workbook or a zone that cannot be read leaves
+    the twin as it stands. Deterministic: a fixed function of the twin,
+    the record and the seed. Raises nothing of its own.
+    """
+    from synthtwin import contract, generation, inside_groups, inside_order, twinstore
+
+    zones = record["zones"] if "zones" in record else None
+    names = [f"{each}" for each in twin.names]
+    zone = inside_groups.read_zone(
+        zones[inside_groups.ZONE] if isinstance(zones, dict) and inside_groups.ZONE in zones else None, names)
+    if twin.held_columns is None or zone is None:
+        return twin
+    # ...never a row's place written into a column the description top-codes under Safe Harbor (release 40's outside
+    # review, item 2: ages numbered 0 to 100 within each person had been written as their places, past 89).
+    capped = _top_coded_columns(loaded)
+    if capped:
+        zone = dict(zone)
+        zone["sequences"] = [rule for rule in inside_groups.typing_list(zone["sequences"])
+                             if f"{rule['column']}" not in capped]
+    place_of: "dict[str, int]" = {}
+    for at in range(len(names)):
+        place_of[names[at]] = at
+    held = list(twin.held_columns)
+    try:
+        read: "dict[str, list[str]]" = {}
+        for name in inside_groups.columns_read(zone):
+            read[name] = twinstore.column_cells(held[place_of[name]])
+        # ...the group's census of how many values hold each number of rows kept where the description publishes it.
+        published = False
+        parent_published = False
+        for column in loaded.columns:
+            facts = column.facts
+            if isinstance(facts, (contract.IdentifierFacts, contract.TextFacts, contract.UnrepresentableFacts)):
+                if f"{column.name}" == f"{zone['group']}":
+                    published = bool(facts.n_distinct_by_occurrences)
+                if f"{column.name}" == f"{zone['parent']}":
+                    parent_published = bool(facts.n_distinct_by_occurrences)
+        person = f"{zone['person']}"
+        owners = inside_groups.owners_of(read[person])
+        # ...AND EACH PERSON'S OWN LEVEL of the measurements and yes or no columns the rules do not deal that carry
+        # their person (`inside_groups.levels_of`): a content that must cross persons goes to the nearest.
+        ruled = inside_groups.rule_columns(zone)
+        nearness: "list[float]" = []
+        if inside_groups.crosses_persons(zone):
+            levels = [0.0 for _row in range(len(owners))]
+            used = False
+            for column in loaded.columns:
+                if (f"{column.name}" in place_of and f"{column.name}" not in ruled
+                        and column.role in (contract.ROLE_COUNT, contract.ROLE_CONTINUOUS, contract.ROLE_AFFIXED,
+                                            contract.ROLE_COMPOUND, contract.ROLE_BINARY)):
+                    # ...one column's cells at a time.
+                    used = inside_groups.level_added(levels, twinstore.column_cells(held[place_of[f"{column.name}"]]),
+                                                     owners) or used
+            nearness = levels if used else []
+            levels = []
+        dated = {f"{column.name}" for column in loaded.columns
+                 if column.role in (contract.ROLE_DATETIME, contract.ROLE_CLOCK)}
+        # ...and the group's and its parent's spellings the description counts absent (a `.` for no key): no value.
+        every_hole = generation.every_hole_spelling(loaded)
+        holes: "dict[str, frozenset[str]]" = {}
+        for column in loaded.columns:
+            if f"{column.name}" in (f"{zone['group']}", f"{zone['parent']}"):
+                holes[f"{column.name}"] = frozenset(generation.holes_reserved(column, every_hole))
+        plan = inside_groups.plan_of(zone, read, seed, published, nearness, dated, parent_published, holes)
+        read = {}
+        group = f"{zone['group']}"
+        kept_order = inside_order.read_zone(
+            zones[inside_order.ZONE] if isinstance(zones, dict) and inside_order.ZONE in zones else None, names)
+        sorted_by: "list[str]" = []
+        for key in kept_order["keys"] if kept_order is not None and isinstance(kept_order["keys"], list) else []:
+            if isinstance(key, dict) and "column" in key:
+                sorted_by += [f"{key['column']}"]
+        staying = inside_groups.staying_columns(zone, dated, sorted_by)
+        changed: "set[str]" = set()
+        # ...the columns whose cells, not only their rows, change: their counts are taken again (a moved column keeps
+        # its cells, so its counts).
+        recount: "set[str]" = set(plan.written)
+        moving = any(plan.source[row] != row for row in range(len(plan.source)))
+        for at in range(len(names)):
+            name = names[at]
+            if name in staying:
+                # ...a column staying on its rows the plan writes once a group (a visit's day) takes its cells anew.
+                if name in plan.written and plan.written[name]:
+                    cells = twinstore.column_cells(held[at])
+                    for row in plan.written[name]:
+                        cells[row] = plan.written[name][row]
+                    held[at] = twinstore.held_column(cells)
+                    changed |= {name}
+                    recount |= {name}
+                    del cells
+                continue
+            if not moving and name not in plan.written:
+                continue
+            moved = inside_groups.moved_cells(plan, name, twinstore.column_cells(held[at]), owners)
+            if moved is not None:
+                held[at] = twinstore.held_column(moved)
+                changed |= {name}
+        if plan.group_cells is not None:
+            held[place_of[group]] = twinstore.held_column(plan.group_cells)
+            changed |= {group}
+            recount |= {group}
+        if plan.parent_cells is not None:
+            held[place_of[f"{zone['parent']}"]] = twinstore.held_column(plan.parent_cells)
+            changed |= {f"{zone['parent']}"}
+            recount |= {f"{zone['parent']}"}
+        # ...THE ROWS SORTED AGAIN where contents crossed persons with no nested key (a dose row moved to its subject
+        # stands where its time puts it), by the record's order, the rows of a blank person left where they stand.
+        if not group and plan.across > 0 and changed and kept_order is not None:
+            keyed: "dict[str, list[str]]" = {}
+            for name in sorted_by:
+                keyed[name] = twinstore.column_cells(held[place_of[name]])
+            free, placed = inside_groups.resorted(kept_order, keyed, owners)
+            keyed = {}
+            if placed != free:
+                for at in range(len(names)):
+                    cells = twinstore.column_cells(held[at])
+                    moved = [cell for cell in cells]
+                    for index in range(len(free)):
+                        moved[free[index]] = cells[placed[index]]
+                    held[at] = twinstore.held_column(moved)
+                    changed |= {names[at]}
+        finishing: "dict[str, list[str]]" = {}
+        for name in inside_groups.finishing_columns(zone):
+            finishing[name] = twinstore.column_cells(held[place_of[name]])
+        last = inside_groups.finishing(zone, finishing, seed)
+        finishing = {}
+        for name in last:
+            held[place_of[name]] = twinstore.held_column(last[name])
+            changed |= {name}
+            recount |= {name}
+    except (ValueError, ArithmeticError, IndexError, KeyError, TypeError):
+        return twin
+    if not changed:
+        return twin
+    every_hole = generation.every_hole_spelling(loaded)
+    blocks: "dict[str, typing.Any]" = {}
+    for column in loaded.columns:
+        blocks[f"{column.name}"] = column
+    outcomes = list(twin.outcomes)
+    for name in sorted(recount & changed):
+        at = place_of[name]
+        if name in blocks and at < len(outcomes):
+            counted = generation.recounted(
+                twinstore.column_cells(held[at]), tuple(generation.holes_reserved(blocks[name], every_hole)),
+                generation.declared_a_decimal_comma(blocks[name], loaded),
+            )
+            outcomes[at] = dataclasses.replace(outcomes[at], n_present=counted[0], n_missing=counted[1],
+                                               n_distinct=counted[2], n_distinct_folded=counted[3])
+    return dataclasses.replace(twin, held_columns=tuple(held), outcomes=tuple(outcomes))
+
+
 def _gaps_tied_again(twin: "typing.Any", loaded: "typing.Any", record: "dict[str, object]", seed: int) -> "typing.Any":
     """The twin with each tied chain's gaps dealt again by the dates zone's ties (`inside_dates.tied_again`, lane STATS-B).
 
@@ -16221,6 +16743,175 @@ def _gaps_tied_again(twin: "typing.Any", loaded: "typing.Any", record: "dict[str
     # back with 8,987 adjacent pairs out of order; its rows move whole to their places by that column again, as the
     # draw sorts them (`generation.sorted_again`: the all-empty records kept where they stand, a row-sequence column
     # written again in row order).
+    order = loaded.source.dialect.row_order
+    if order.column and order.column <= len(held) and names[order.column - 1] in moved:
+        held = generation.sorted_again(held, order, generation.all_empty_rows(tuple(held), int(twin.n_rows)), loaded)
+    return dataclasses.replace(twin, held_columns=tuple(held), outcomes=tuple(outcomes))
+
+
+def _durations_placed(twin: "typing.Any", loaded: "typing.Any", record: "dict[str, object]", seed: int) -> "typing.Any":
+    """The twin with each stored duration of the dates zone held (`inside_dates.durations_held`, lane CLOCK-1): the later
+    of its two dates placed so the gap between them is the twin's own number on the row.
+
+    Only the date columns a duration moves are written again, each with its
+    counts taken again from its cells, as the ties do (`_gaps_tied_again`);
+    a record without a stored duration, a twin held as a workbook, or a zone
+    that cannot be read leaves the twin as it stands. Where a moved column
+    is the one the real rows are sorted by, the rows are sorted again as the
+    ties sort them. Deterministic: a fixed function of the twin, the record
+    and the seed. Raises nothing of its own.
+    """
+    from synthtwin import generation, inside_dates, twinstore
+
+    zones = record["zones"] if "zones" in record else None
+    dates_zone = zones["dates"] if isinstance(zones, dict) and "dates" in zones else None
+    if twin.held_columns is None or not isinstance(dates_zone, dict):
+        return twin
+    zone = typing.cast("dict[str, object]", dates_zone)
+    try:
+        wanted = inside_dates.duration_columns(zone)
+    except (inside_dates.DatesError, ArithmeticError, IndexError, KeyError, TypeError, ValueError):
+        return twin
+    if not wanted:
+        return twin
+    names = list(twin.names)
+    place_of: "dict[str, int]" = {}
+    for at in range(len(names)):
+        place_of[names[at]] = at
+    cells: "dict[str, list[str]]" = {}
+    for name in wanted:
+        if name in place_of and name not in cells:
+            cells[name] = twinstore.column_cells(twin.held_columns[place_of[name]])
+    every_hole_first = generation.every_hole_spelling(loaded)
+    holes_of: "dict[str, tuple[str, ...]]" = {}
+    for dated_block in loaded.columns:
+        if f"{dated_block.name}" in cells:
+            holes_of[f"{dated_block.name}"] = tuple(generation.holes_reserved(dated_block, every_hole_first))
+    # ...never a date another zone writes by its own rule (a keyed table's clocks, a trajectory's fixed fields), as the
+    # ties leave them.
+    exclude = _written_by_other_zones(record, set(place_of)) | _top_coded_columns(loaded)
+    try:
+        moved = inside_dates.durations_held(zone, cells, int(twin.n_rows), seed,
+                                            generation.published_windows(loaded), holes_of, exclude)
+    except (inside_dates.DatesError, ArithmeticError, IndexError, KeyError, TypeError, ValueError):
+        return twin
+    cells = {}
+    if not moved:
+        return twin
+    blocks: "dict[str, typing.Any]" = {}
+    for column in loaded.columns:
+        blocks[f"{column.name}"] = column
+    held = list(twin.held_columns)
+    outcomes = list(twin.outcomes)
+    for name in moved:
+        at = place_of[name]
+        written = moved[name]
+        held[at] = twinstore.held_column(written)
+        if name in blocks and at < len(outcomes):
+            counted = generation.recounted(
+                written, tuple(generation.holes_reserved(blocks[name], every_hole_first)),
+                generation.declared_a_decimal_comma(blocks[name], loaded),
+            )
+            outcomes[at] = dataclasses.replace(outcomes[at], n_present=counted[0], n_missing=counted[1],
+                                               n_distinct=counted[2], n_distinct_folded=counted[3])
+    order = loaded.source.dialect.row_order
+    if order.column and order.column <= len(held) and names[order.column - 1] in moved:
+        held = generation.sorted_again(held, order, generation.all_empty_rows(tuple(held), int(twin.n_rows)), loaded)
+    return dataclasses.replace(twin, held_columns=tuple(held), outcomes=tuple(outcomes))
+
+
+def _written_by_other_zones(record: "dict[str, object]", every: "set[str]") -> "set[str]":
+    """The columns the record's keyed zone or trajectories zone writes by its own rule (each keyed column and its key, a
+    trajectory's numbers, binaries and fixed fields), as `_gaps_tied_again` reads them; `every` where a zone cannot be
+    read. Raises nothing of its own."""
+    from synthtwin import inside_keyed, inside_trajectories
+
+    zones = record["zones"] if "zones" in record else None
+    out: "set[str]" = set()
+    if not isinstance(zones, dict):
+        return out
+    try:
+        if "keyed" in zones:
+            keyed_zone = inside_keyed.zone_of_record(record)
+            if keyed_zone is not None:
+                out |= set(inside_keyed.written_columns(keyed_zone)) | {str(keyed_zone["key"])}
+        trajectories = (inside_trajectories.checked_zone(zones[inside_trajectories.ZONE])
+                        if inside_trajectories.ZONE in zones else None)
+        if trajectories is not None:
+            for entry in (list(typing.cast("list[object]", trajectories["numbers"]))
+                          + list(typing.cast("list[object]", trajectories["binaries"]))):
+                if isinstance(entry, dict) and isinstance(entry["column"], str):
+                    out |= {entry["column"]}
+            for fixed in typing.cast("list[object]", trajectories["fixed"]):
+                if isinstance(fixed, str):
+                    out |= {fixed}
+    except (inside_keyed.KeyedError, ArithmeticError, IndexError, KeyError, TypeError, ValueError):
+        return set(every)
+    return out
+
+
+# The relations zone's level of a column that varies by row (`inside_relations.ROW`).
+_ROW_LEVEL = "row"
+
+
+def _bounds_held(twin: "typing.Any", loaded: "typing.Any", record: "dict[str, object]") -> "typing.Any":
+    """The twin with the record's bounds between numbers held (`inside_bounds.held`, lane CLOCK-1): each order and cut
+    by cells exchanged between rows, so every column keeps every cell it had.
+
+    Each changed column's counts are taken again from its cells (they are
+    the same cells on other rows); a record without the zone, a twin held as
+    a workbook, or a zone that cannot be read leaves the twin as it stands.
+    Where a changed column is the one the real rows are sorted by, the rows
+    are sorted again. Deterministic: a fixed function of the twin and the
+    record (no draw). Raises nothing of its own.
+    """
+    from synthtwin import generation, inside_bounds, inside_relations, twinstore
+
+    zones = record["zones"] if "zones" in record else None
+    zone = zones[inside_bounds.ZONE] if isinstance(zones, dict) and inside_bounds.ZONE in zones else None
+    if twin.held_columns is None or not isinstance(zone, dict):
+        return twin
+    names = list(twin.names)
+    place_of: "dict[str, int]" = {}
+    for at in range(len(names)):
+        place_of[names[at]] = at
+    try:
+        wanted = inside_bounds.columns_of(typing.cast("dict[str, object]", zone))
+        cells: "dict[str, list[str]]" = {}
+        for name in wanted:
+            if name in place_of:
+                cells[name] = twinstore.column_cells(twin.held_columns[place_of[name]])
+        # ...never moving a column each person holds one value of (the relations zone's level other than a row's,
+        # `inside_relations.level_of`), nor one another zone writes by its own rule: exchanged between two persons'
+        # rows, its cells would break that rule.
+        exclude = _written_by_other_zones(record, set(place_of)) | _top_coded_columns(loaded)
+        relations = zones[inside_relations.ZONE] if isinstance(zones, dict) and inside_relations.ZONE in zones else None
+        for entry in relations["columns"] if isinstance(relations, dict) and isinstance(relations["columns"], list) else []:
+            if isinstance(entry, dict) and entry["level"] != _ROW_LEVEL and isinstance(entry["name"], str):
+                exclude |= {entry["name"]}
+        moved = inside_bounds.held(typing.cast("dict[str, object]", zone), cells, int(twin.n_rows), exclude)
+    except (inside_bounds.BoundsError, ArithmeticError, IndexError, KeyError, TypeError, ValueError):
+        return twin
+    cells = {}
+    if not moved:
+        return twin
+    blocks: "dict[str, typing.Any]" = {}
+    for column in loaded.columns:
+        blocks[f"{column.name}"] = column
+    every_hole = generation.every_hole_spelling(loaded)
+    held = list(twin.held_columns)
+    outcomes = list(twin.outcomes)
+    for name in moved:
+        at = place_of[name]
+        written = moved[name]
+        held[at] = twinstore.held_column(written)
+        if name in blocks and at < len(outcomes):
+            counted = generation.recounted(
+                written, tuple(generation.holes_reserved(blocks[name], every_hole)),
+                generation.declared_a_decimal_comma(blocks[name], loaded),
+            )
+            outcomes[at] = dataclasses.replace(outcomes[at], n_present=counted[0], n_missing=counted[1],
+                                               n_distinct=counted[2], n_distinct_folded=counted[3])
     order = loaded.source.dialect.row_order
     if order.column and order.column <= len(held) and names[order.column - 1] in moved:
         held = generation.sorted_again(held, order, generation.all_empty_rows(tuple(held), int(twin.n_rows)), loaded)
@@ -17144,12 +17835,16 @@ class _Check:
 
     A check that could not be made -- this computer's memory where the
     standard library cannot read it -- is a note: no failure, and no
-    pass either, so the closing line does not claim it.
+    pass either, so the closing line does not claim it. A check made that
+    passes with a caution (``cautioned``: lane NET's private folder on a
+    network drive) is a note too, counted passed, and the closing line
+    points to it.
     """
 
     passed: bool
     made: bool
     line: str
+    cautioned: bool = False
 
 
 def _passed(line: str) -> _Check:
@@ -17162,6 +17857,11 @@ def _noted(line: str) -> _Check:
 
 def _failed(line: str) -> _Check:
     return _Check(False, True, f"  PROBLEM  {line}")
+
+
+def _cautioned(line: str) -> _Check:
+    """A check made that passes with a caution (lane NET): marked as a note, counted passed, never a PROBLEM."""
+    return _Check(True, True, f"  note     {line}", True)
 
 
 def _python_version() -> "tuple[int, int, int]":
@@ -17295,8 +17995,31 @@ def _check_pyreadstat() -> _Check:
 
 
 def _total_memory() -> "int | None":
-    """This computer's installed memory in bytes, or None where it cannot be read (`computer.installed_memory`, plan P4-D466)."""
-    return computer.installed_memory()
+    """The memory a run may use, in bytes, or None where it cannot be read (`computer.usable_memory`, plan P4-D466).
+
+    This computer's installed memory, or, where the system running this
+    process sets it a smaller limit (lane ENV: a notebook session, a batch
+    job, a container; `computer.memory_limit`), that limit. The doctor and
+    the start-of-run check weigh a run against it; `_memory_bound` says
+    which of the two it is.
+    """
+    return computer.usable_memory()
+
+
+def _memory_bound(memory: "int | None") -> "int | None":
+    """The computer's own installed memory where ``memory`` is a limit set on this process below it (lane ENV), else None.
+
+    The words of the doctor and the start-of-run check then name the limit
+    as one, who sets it and what the computer has. A fixed function of
+    ``memory`` and the computer's reader; raises nothing.
+    """
+    if memory is None:
+        return None
+    limit = computer.memory_limit()
+    installed = computer.installed_memory()
+    if limit is None or installed is None or limit != memory or limit >= installed:
+        return None
+    return installed
 
 
 def _size_words(size: int) -> str:
@@ -17312,12 +18035,40 @@ def _size_words(size: int) -> str:
 
 
 def _check_memory(memory: "int | None") -> _Check:
+    """The doctor's line of the memory (and, where a limit holds them, the processors) a run may use (lane ENV).
+
+    ``memory`` is `_total_memory()`. Where it is a limit set on this
+    process below the computer's own memory (`_memory_bound`), or the
+    processors this process may use are fewer than the computer has
+    (`computer.usable_processors`), the line names the limit, who sets it
+    and what the computer has; otherwise it is the line it always was.
+    """
     if memory is None:
         # A note, not a failure: Windows simply does not say, and
         # nothing the person does changes that.
         return _noted(
             "This computer's memory could not be read here, so a table's "
             "size cannot be weighed against it"
+        )
+    bound = _memory_bound(memory)
+    count = computer.processor_count()
+    usable = computer.usable_processors()
+    fewer = count is not None and usable is not None and usable < count
+    processors = (
+        f"; it may use {usable} of the computer's {count} processors (synthtwin runs each step on one)"
+        if fewer else ""
+    )
+    if bound is not None:
+        return _passed(
+            f"This session or job may use {_size_words(memory)} of memory, a limit the system it runs "
+            f"under sets ({errors.LIMIT_SETTERS}), and synthtwin weighs a run against it; the computer "
+            f"itself has {_size_words(bound)}{processors}"
+        )
+    if fewer:
+        return _passed(
+            f"This computer has {_size_words(memory)} of memory; this session or job may use {usable} of "
+            f"its {count} processors, a limit the system it runs under sets ({errors.LIMIT_SETTERS}; "
+            f"synthtwin runs each step on one)"
         )
     return _passed(f"This computer has {_size_words(memory)} of memory")
 
@@ -17491,6 +18242,17 @@ def _weighed(size: int, workbook: bool, memory: "int | None") -> _Check:
             f"{said}. This computer's memory could not be read, so that "
             f"could not be weighed against it"
         )
+    if _memory_bound(memory) is not None:
+        # Lane ENV: the memory is a limit set on this session or job.
+        if needed > memory // 2:
+            return _failed(
+                f"{said}, which is large for the {_size_words(memory)} this "
+                f"session or job may use. synthtwin may run out of memory on "
+                f"it. Ask for a session or a job with more memory, or "
+                f"describe a smaller extract of rows taken from the whole "
+                f"table first."
+            )
+        return _passed(f"{said}, which fits the {_size_words(memory)} this session or job may use")
     if needed > memory // 2:
         return _failed(
             f"{said}, which is large for this computer's "
@@ -17502,8 +18264,57 @@ def _weighed(size: int, workbook: bool, memory: "int | None") -> _Check:
     return _passed(f"{said}, which fits this computer's {_size_words(memory)}")
 
 
+def _check_private_record() -> "_Check | None":
+    """The doctor's line where the private folder is on a network drive or another disk (lane NET); None elsewhere.
+
+    THE OWNER'S DECISION OF 2026-12-01: never refused, said before any
+    hour of work. A note counted passed (`_cautioned`): it says where the
+    folder is, that a run works there, why a network drive is best avoided
+    and what to check or do. No line where the folder is on this
+    computer's own disk, so the doctor's other lines and counts are as
+    they were. Reads the places and the folders' modes; writes nothing.
+    """
+    found = _record_on_a_network_drive()
+    if found is None:
+        return None
+    folder, why, open_now = found
+    shown = (
+        "; WARNING: the drive shows this folder, or synthtwin's private key beside it, open to other accounts now, "
+        "so other people on that drive may be able to read them, and synthtwin sets them to yours alone where the "
+        "drive allows it" if open_now else ""
+    )
+    return _cautioned(
+        f"Your private synthtwin folder, {_shown(folder)}, is on a network drive or another disk ({why}). A run works "
+        f"there: the private record is written in it and the twin is drawn from it as on this computer's own "
+        f"disk{shown}. A network drive is best avoided for the record, which describes your real table in detail "
+        f"and must stay inside the protected data area: check that this folder is yours alone and lies inside the "
+        f"protected data area, or point the variable XDG_DATA_HOME (on Windows, LOCALAPPDATA) at a private folder on this computer's own "
+        f"disk (the manual says how)"
+    )
+
+
+def _check_data_on_a_network_drive(table: "str | None", folder: str) -> "list[_Check]":
+    """The doctor's notes for the table and the output folder on a Windows mapped network drive (lane NET); none elsewhere.
+
+    The owner's rule of 2026-12-01: warn, never block. Each a note counted
+    passed (`_cautioned`), never a PROBLEM. Reads the file system as the
+    locality gate does; writes nothing.
+    """
+    notes: "list[_Check]" = []
+    for what, raw, share in _data_on_a_network_drive(table, folder):
+        notes += [_cautioned(
+            f"The {what} {_shown(raw)} is on a network drive (Windows reaches it over the network, on the share "
+            f"{_shown(share)}). A run works there, but a network drive is best avoided for real data and for what "
+            f"synthtwin writes from it: check that the share is private to you and lies inside the protected data "
+            f"area, or copy the table into a folder on this computer's own disk"
+        )]
+    return notes
+
+
 # THE KEY OF EACH OF DOCTOR'S CHECKS, in `_doctor_checks`' order: what
-# names a check not made in a run's result (plan P4-D395 part 1).
+# names a check not made in a run's result (plan P4-D395 part 1). The
+# private folder's line (lane NET) comes last and only where it has a
+# caution to give; it is always made, so its key is never looked up.
 _DOCTOR_CHECK_KEYS = (
     "python",
     "numpy",
@@ -17514,6 +18325,7 @@ _DOCTOR_CHECK_KEYS = (
     "output-folder",
     "memory",
     "table",
+    "private-record",
 )
 
 
@@ -17541,6 +18353,12 @@ def _doctor_checks(table: "str | None", out_dir: "str | None") -> "list[_Check]"
     checks += [_check_output_folder(folder), _check_memory(memory)]
     if table is not None:
         checks += [_check_table(table, memory)]
+    # ...and, last, where the private record would go, where that is a network drive (lane NET), and the table and the
+    # output folder where either is on a Windows mapped network drive.
+    record = _check_private_record()
+    if record is not None:
+        checks += [record]
+    checks += _check_data_on_a_network_drive(table, folder)
     return checks
 
 
@@ -17592,6 +18410,9 @@ def _run_doctor(table: "str | None", out_dir: "str | None") -> str:
         )
         return results.REFUSED
     passed = "Every check that could be made passed." if unmade else "Every check passed."
+    if any(check.cautioned for check in checks):
+        # Lane NET: a caution the person should read before a long run, said beside the verdict.
+        passed = f"{passed[:-1]}; read the note about the network drive above before a long run."
     _say(f"\n{passed} {_teaching_profile(table, out_dir)}")
     return results.NO_MISS
 
@@ -19004,6 +19825,9 @@ _CHECKS_SAID = (
     ("C4", "no real identifier, age past 90 or rare real date is in the twin"),
     ("C5", "no twin row holds a combination only one real row holds"),
 )
+# A failed C2's words name at most this many of the columns written with the age top code while their question is
+# open, then how many more (lane C2W).
+_CAPPED_NAMED = 5
 
 
 def _check_said(code: str) -> str:
@@ -19137,6 +19961,37 @@ def _run_check(options: _Options, small_tables_refused: bool = True) -> str:
         check_again += _option_words("--out-dir", options.out_dir)
     if options.twin is not None:
         check_again += _option_words("--twin", options.twin)
+    # C2 FAILED ON COLUMNS WRITTEN WITH THE AGE TOP CODE WHILE THEIR QUESTION IS OPEN (lane C2W): every value from 90
+    # up written as 90 draws the twin's rows toward the middle of the real rows, which C2 reads as nearness, and every
+    # seed writes the same 90s, so another seed is never the advice here (`twin_checks.ages_capped_open`). Words only:
+    # the check, its verdict and the top code stand as they are.
+    capped = twin_checks.ages_capped_open(f"{questions}", f"{description}", source.name) if "C2" in failed else ()
+    if capped:
+        named = ""
+        for column_name in capped[:_CAPPED_NAMED]:
+            named = f"{named}, {column_name}" if named else f"{column_name}"
+        if len(capped) > _CAPPED_NAMED:
+            named = f"{named} and {len(capped) - _CAPPED_NAMED} more"
+        answered = ["synthtwin", _TWIN, table if table[:1] != "-" else os.path.join(".", table)]
+        if options.out_dir is not None:
+            answered += _option_words("--out-dir", options.out_dir)
+        answered += _option_words("--answers", f"{questions}") + ["--replace"]
+        _next(results.PURPOSE_ANSWER_QUESTIONS, *answered)
+        _say(
+            f"\nRESULT: FAIL ({listed}). Do not let this twin leave this computer.\n"
+            f"Another seed will not help here. {len(capped)} column(s) ({named}) are written, in the "
+            f"description and in the twin, with every value from 90 up as 90, because nobody has said yet "
+            f"whether they hold ages: an age over 89 is never published (the Safe Harbor rule of HIPAA). With so "
+            f"many values on one figure, the twin's rows sit nearer the middle of your rows, which C2 reads as "
+            f"twin rows lying too close to real ones, and every seed writes the same 90s.\n"
+            f"If these columns are measurements and not ages, write no beside 'your_answer' for each of them "
+            f"in {_shown(questions)}, then make the twin again and check it:\n"
+            f"  {_typed_words(answered)}\n"
+            f"  {_typed_words(check_again)}\n"
+            f"If they do hold ages, leave their answers as they are: keep every twin of this table on this "
+            f"computer and ask the project, naming the check that failed."
+        )
+        return results.MISSED
     _next(results.PURPOSE_TWIN, *again)
     _say(
         f"\nRESULT: FAIL ({listed}). Do not let this twin leave this computer.\n"

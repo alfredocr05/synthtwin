@@ -15,7 +15,8 @@ response of its emptiness is fitted inside, on the real table, by the
 relations zone's own machinery (`inside_relations.select` through
 `fit_label`: main blocks, curves, interactions, each past the
 chi-square gate at 0.001, at most `inside_relations.PARENT_CAP`
-parents) on every modelled column (a number's score and its states, a
+parents by the screen and `inside_relations.PARENT_LATE` more by the
+conditional pass) on every modelled column (a number's score and its states, a
 label's levels, an empty cell among them) and on the emptiness of the
 kept columns before it. So WHICH COLUMNS ARE EMPTY TOGETHER and HOW A
 COLUMN'S EMPTINESS DEPENDS ON THE OTHERS are carried as fitted

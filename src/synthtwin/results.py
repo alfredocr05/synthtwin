@@ -165,6 +165,16 @@ CAUTION_MAY_NOT_FIT = "may-not-fit"
 # open, each told so before it starts.
 CAUTION_CLOSE_OTHER_PROGRAMS = "close-other-programs"
 CAUTION_MEMORY_NOT_READ = "memory-not-read"
+# ...and lane NET's: the private folder, where the inside record is written,
+# lies on a network drive or another disk; said before the table is read,
+# never a refusal (the owner's decision of 2026-12-01).
+CAUTION_RECORD_ON_A_NETWORK_DRIVE = "record-on-a-network-drive"
+# ...and its two siblings (the owner's rule of 2026-12-01: warn, never block,
+# on a network drive): the data folder or private key a network drive shows
+# open to other accounts, and the table or output folder on a Windows mapped
+# network drive; each said at the start, the run going on.
+CAUTION_KEY_OPEN_ON_A_NETWORK_DRIVE = "key-open-on-a-network-drive"
+CAUTION_DATA_ON_A_NETWORK_DRIVE = "data-on-a-network-drive"
 CAUTIONS = (
     CAUTION_MADE_UP_COLUMNS,
     CAUTION_LOWERED_FLOOR,
@@ -187,6 +197,9 @@ CAUTIONS = (
     CAUTION_MAY_NOT_FIT,
     CAUTION_CLOSE_OTHER_PROGRAMS,
     CAUTION_MEMORY_NOT_READ,
+    CAUTION_RECORD_ON_A_NETWORK_DRIVE,
+    CAUTION_KEY_OPEN_ON_A_NETWORK_DRIVE,
+    CAUTION_DATA_ON_A_NETWORK_DRIVE,
 )
 
 # -- the kinds of file a run writes (part 1, `files`) -----------------

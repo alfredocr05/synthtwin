@@ -66,7 +66,7 @@ number on every row.
 
 ### The largest table each computer holds
 
-The most rows the start check lets start, by the number of columns (ordinary cells; ESTIMATED 2026-11-30, release 39). On 8 GB the first figure is the most that fits with other programs open, the second the most that fits once they are closed.
+The most rows the start check lets start, by the number of columns (ordinary cells; ESTIMATED 2026-12-02, release 40). On 8 GB the first figure is the most that fits with other programs open, the second the most that fits once they are closed.
 
 | Columns | On 8 GB | On 16 GB | On 24 GB |
 | ---: | --- | --- | --- |
@@ -80,13 +80,13 @@ The most rows the start check lets start, by the number of columns (ordinary cel
 | Rows | Memory at the peak | Hours | On 8 GB | On 16 GB | On 24 GB | How we know |
 | ---: | --- | ---: | --- | --- | --- | --- |
 | 20,000 | 0.3 GB (check: 0.5 GB) | 2 min | fits | fits | fits | MEASURED 2026-11-30, release 38 |
-| 100,000 | 1.1 GB | 21 min | fits | fits | fits | ESTIMATED 2026-11-30, release 39 |
-| 250,000 | 2.0 GB | 47 min | fits | fits | fits | ESTIMATED 2026-11-30, release 39 |
-| 500,000 | 2.0 GB | 1.4 | fits | fits | fits | ESTIMATED 2026-11-30, release 39 |
-| 1,000,000 | 2.0 GB | 2.7 | fits | fits | fits | ESTIMATED 2026-11-30, release 39 |
-| 2,000,000 | 2.7 GB | 5.3 | fits | fits | fits | ESTIMATED 2026-11-30, release 39 |
-| 4,000,000 | 4.5 GB | 12 | close other programs | fits | fits | ESTIMATED 2026-11-30, release 39 |
-| 6,000,000 | 6.3 GB | 18 | does not fit | fits | fits | ESTIMATED 2026-11-30, release 39 |
+| 100,000 | 1.1 GB | 21 min | fits | fits | fits | ESTIMATED 2026-12-02, release 40 |
+| 250,000 | 2.0 GB | 47 min | fits | fits | fits | ESTIMATED 2026-12-02, release 40 |
+| 500,000 | 2.0 GB | 1.4 | fits | fits | fits | ESTIMATED 2026-12-02, release 40 |
+| 1,000,000 | 2.0 GB | 2.7 | fits | fits | fits | ESTIMATED 2026-12-02, release 40 |
+| 2,000,000 | 2.7 GB | 5.3 | fits | fits | fits | ESTIMATED 2026-12-02, release 40 |
+| 4,000,000 | 4.5 GB | 12 | close other programs | fits | fits | ESTIMATED 2026-12-02, release 40 |
+| 6,000,000 | 6.3 GB | 18 | does not fit | fits | fits | ESTIMATED 2026-12-02, release 40 |
 
 ### Tables of 50 columns
 
@@ -94,38 +94,38 @@ The most rows the start check lets start, by the number of columns (ordinary cel
 | ---: | --- | ---: | --- | --- | --- | --- |
 | 20,000 | 0.5 GB (check: 0.8 GB) | 7 min | fits | fits | fits | MEASURED 2026-11-30, release 38 |
 | 100,000 | 0.8 GB (check: 1.3 GB) | 35 min | fits | fits | fits | MEASURED 2026-11-26, release 36 |
-| 250,000 | 2.2 GB | 2.3 | fits | fits | fits | ESTIMATED 2026-11-30, release 39 |
+| 250,000 | 2.2 GB | 2.3 | fits | fits | fits | ESTIMATED 2026-12-02, release 40 |
 | 500,000 | 1.4 GB (check: 2.2 GB) | 2.7 | fits | fits | fits | MEASURED 2026-11-26, release 36 |
-| 1,000,000 | 3.1 GB | 7.1 | fits | fits | fits | ESTIMATED 2026-11-30, release 39 |
+| 1,000,000 | 3.1 GB | 7.1 | fits | fits | fits | ESTIMATED 2026-12-02, release 40 |
 | 2,000,000 | 3.9 GB (check: 5.4 GB) | 14 | close other programs | fits | fits | MEASURED 2026-11-28, release 36 |
-| 4,000,000 | 9.9 GB | 29 | does not fit | fits | fits | ESTIMATED 2026-11-30, release 39 |
-| 6,000,000 | 14.5 GB | 46 | does not fit | does not fit | fits | ESTIMATED 2026-11-30, release 39 |
+| 4,000,000 | 9.9 GB | 29 | does not fit | fits | fits | ESTIMATED 2026-12-02, release 40 |
+| 6,000,000 | 14.5 GB | 46 | does not fit | does not fit | fits | ESTIMATED 2026-12-02, release 40 |
 
 ### Tables of 100 columns
 
 | Rows | Memory at the peak | Hours | On 8 GB | On 16 GB | On 24 GB | How we know |
 | ---: | --- | ---: | --- | --- | --- | --- |
-| 20,000 | 1.0 GB | 37 min | fits | fits | fits | ESTIMATED 2026-11-30, release 39 |
-| 100,000 | 1.5 GB | 2.9 | fits | fits | fits | ESTIMATED 2026-11-30, release 39 |
-| 250,000 | 2.6 GB | 6.6 | fits | fits | fits | ESTIMATED 2026-11-30, release 39 |
-| 500,000 | 3.2 GB | 11 | fits | fits | fits | ESTIMATED 2026-11-30, release 39 |
-| 1,000,000 | 5.4 GB | 19 | close other programs | fits | fits | ESTIMATED 2026-11-30, release 39 |
-| 2,000,000 | 10.0 GB | 35 | does not fit | fits | fits | ESTIMATED 2026-11-30, release 39 |
-| 4,000,000 | 19.1 GB | 74 | does not fit | does not fit | does not fit | ESTIMATED 2026-11-30, release 39 |
-| 6,000,000 | 28.2 GB | 116 | does not fit | does not fit | does not fit | ESTIMATED 2026-11-30, release 39 |
+| 20,000 | 1.0 GB | 37 min | fits | fits | fits | ESTIMATED 2026-12-02, release 40 |
+| 100,000 | 1.5 GB | 2.9 | fits | fits | fits | ESTIMATED 2026-12-02, release 40 |
+| 250,000 | 2.6 GB | 6.6 | fits | fits | fits | ESTIMATED 2026-12-02, release 40 |
+| 500,000 | 3.2 GB | 11 | fits | fits | fits | ESTIMATED 2026-12-02, release 40 |
+| 1,000,000 | 5.4 GB | 19 | close other programs | fits | fits | ESTIMATED 2026-12-02, release 40 |
+| 2,000,000 | 10.0 GB | 35 | does not fit | fits | fits | ESTIMATED 2026-12-02, release 40 |
+| 4,000,000 | 19.1 GB | 74 | does not fit | does not fit | does not fit | ESTIMATED 2026-12-02, release 40 |
+| 6,000,000 | 28.2 GB | 116 | does not fit | does not fit | does not fit | ESTIMATED 2026-12-02, release 40 |
 
 ### Tables of 300 columns
 
 | Rows | Memory at the peak | Hours | On 8 GB | On 16 GB | On 24 GB | How we know |
 | ---: | --- | ---: | --- | --- | --- | --- |
-| 20,000 | 1.6 GB | 3.7 | fits | fits | fits | ESTIMATED 2026-11-30, release 39 |
-| 100,000 | 2.5 GB | 19 | fits | fits | fits | ESTIMATED 2026-11-30, release 39 |
-| 250,000 | 4.5 GB | 41 | close other programs | fits | fits | ESTIMATED 2026-11-30, release 39 |
-| 500,000 | 7.9 GB | 59 | does not fit | fits | fits | ESTIMATED 2026-11-30, release 39 |
-| 1,000,000 | 14.7 GB | 95 | does not fit | does not fit | fits | ESTIMATED 2026-11-30, release 39 |
-| 2,000,000 | 28.3 GB | 168 | does not fit | does not fit | does not fit | ESTIMATED 2026-11-30, release 39 |
-| 4,000,000 | 55.6 GB | 339 | does not fit | does not fit | does not fit | ESTIMATED 2026-11-30, release 39 |
-| 6,000,000 | 82.8 GB | 520 | does not fit | does not fit | does not fit | ESTIMATED 2026-11-30, release 39 |
+| 20,000 | 1.6 GB | 3.7 | fits | fits | fits | ESTIMATED 2026-12-02, release 40 |
+| 100,000 | 2.5 GB | 19 | fits | fits | fits | ESTIMATED 2026-12-02, release 40 |
+| 250,000 | 4.5 GB | 41 | close other programs | fits | fits | ESTIMATED 2026-12-02, release 40 |
+| 500,000 | 7.9 GB | 59 | does not fit | fits | fits | ESTIMATED 2026-12-02, release 40 |
+| 1,000,000 | 14.7 GB | 95 | does not fit | does not fit | fits | ESTIMATED 2026-12-02, release 40 |
+| 2,000,000 | 28.3 GB | 168 | does not fit | does not fit | does not fit | ESTIMATED 2026-12-02, release 40 |
+| 4,000,000 | 55.6 GB | 339 | does not fit | does not fit | does not fit | ESTIMATED 2026-12-02, release 40 |
+| 6,000,000 | 82.8 GB | 520 | does not fit | does not fit | does not fit | ESTIMATED 2026-12-02, release 40 |
 
 ### Other tables measured
 

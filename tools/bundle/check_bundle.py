@@ -117,12 +117,26 @@ def _served_range():
     return [(3, minor) for minor in range(FLOOR[1], NEWEST[1] + 1)]
 
 
-def _python_advice():
+def _python_advice(system=None):
+    """What to do for a Python the bundle serves. On Linux python.org has no installer (lane ENV): a shared Linux
+    computer's Python comes from whoever looks after it, often as a module."""
+    if system == "Linux":
+        return _linux_python_advice(_in_words(_served_range()))
     label = _dotted(NEWEST)
     return (
         "Install Python " + label + " from python.org (choose Downloads, then "
         "the newest Python " + label + " release; INSTALL.txt in this folder "
         "says how), open a new terminal window, and run the install script again."
+    )
+
+
+def _linux_python_advice(versions):
+    return (
+        "Ask whoever looks after this computer for Python " + versions + " (many shared "
+        "Linux computers offer one as a module: type module avail python, then module "
+        "load and a name it lists), and run the install script again; to name the Python "
+        "it is to use, type SYNTHTWIN_PYTHON= and that Python's full path before sh "
+        "scripts/install.sh (INSTALL.txt in this folder says more)."
     )
 
 
@@ -682,13 +696,13 @@ def _check(folder, version, computer, python, real):
         return [
             "this computer's Python is " + _dotted(version) + ", and this "
             "synthtwin bundle serves Python " + _in_words(_served_range()) + ". "
-            + _python_advice()
+            + _python_advice(system)
         ]
     if python.get("implementation") != "cpython":
         return [
             "the Python found is " + str(python.get("implementation")) + " " + _dotted(version)
             + ", and this synthtwin bundle serves the usual Python, CPython, from "
-            "python.org. " + _python_advice()
+            "python.org. " + _python_advice(system)
         ]
     sums_path = os.path.join(folder, "SHA256SUMS")
     if not os.path.isfile(sums_path):
@@ -806,6 +820,12 @@ def _check(folder, version, computer, python, real):
     unfit = _platform_problem(wheels, computer)
     if unfit is not None:
         return [unfit]
+    if pythons and version not in pythons and system == "Linux":
+        return [
+            "this bundle holds the libraries for Python " + _in_words(pythons)
+            + ", and the Python found is " + _dotted(version) + ". "
+            + _linux_python_advice(_in_words(pythons))
+        ]
     if pythons and version not in pythons:
         return [
             "this bundle holds the libraries for Python " + _in_words(pythons)

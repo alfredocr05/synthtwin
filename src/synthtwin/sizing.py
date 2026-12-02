@@ -27,7 +27,8 @@ columns:
   and, for the description, the relations fit's part, a part a fitted row
   (at most `FIT_SAMPLE_ROWS`, the fit's own sample) a SQUARE of the
   columns (lane WIDE): every column is screened against every column
-  before it, and each column's own fit is held to `PARENT_CAP` parents, so
+  before it, and each column's own fit is held to `PARENT_CAP` parents (and
+  `PARENT_LATE` more its conditional pass may add), so
   past the widths where the cap binds the fit grows as the square of its
   columns. MEASURED (lane WIDE, the fit alone at 4,000 rows): 2.0 to 2.1
   from 50 to 100 columns and 1.4 to 1.8 from 100 to 150 on two invented
@@ -680,7 +681,11 @@ def hours(seconds: float) -> str:
 # the budget, FITS ONLY IF THE OTHER PROGRAMS ARE CLOSED: it starts, and the
 # person is told so before it does. The two lines that decide whether a
 # run starts are not moved: `first_over` stops exactly what it stopped, and
-# a run it lets start is the run it was.
+# a run it lets start is the run it was. Where the memory is a limit set
+# on this process alone (lane ENV: a notebook session, a batch job, a
+# container, `computer.memory_limit`), those programs are not inside it --
+# a notebook's browser runs on the person's own computer -- so the third
+# answer is never given there (`open_room_of`'s ``limited``).
 USUAL_PROGRAMS_BYTES = 4 * 1024 * MEBIBYTE
 
 # The three answers (`room_of`), and the fourth where the memory cannot be
@@ -704,31 +709,40 @@ ORDINARY_INSTALLED_BYTES = 8 * 1024 * MEBIBYTE
 GIBIBYTE = 1024 * MEBIBYTE
 
 
-def open_room_of(installed: "int | None") -> "int | None":
+def open_room_of(installed: "int | None", limited: bool = False) -> "int | None":
     """The memory one step may take on a computer of ``installed`` bytes while the usual programs stay open, or None where the memory was not read.
 
     The smaller of the budget (`budget_of`) and what is left once
-    `USUAL_PROGRAMS_BYTES` are held (never under nought). Raises TypeError
-    for an installed memory that is not a whole number of nought or more.
+    `USUAL_PROGRAMS_BYTES` are held (never under nought). Where
+    ``limited`` (lane ENV), ``installed`` is a limit the system running
+    this process sets on it alone -- a notebook session, a batch job, a
+    container (`computer.memory_limit`) -- which the person's browser,
+    e-mail and office programs are not inside: the budget itself. Raises
+    TypeError for an installed memory that is not a whole number of
+    nought or more.
     """
     budget = budget_of(installed)
     if budget is None or installed is None:
         return None
+    if limited:
+        return budget
     return min(budget, max(0, installed - USUAL_PROGRAMS_BYTES))
 
 
-def room_of(peak: int, installed: "int | None") -> str:
+def room_of(peak: int, installed: "int | None", limited: bool = False) -> str:
     """What a step of expected peak ``peak`` bytes meets on a computer of ``installed`` bytes: one of the `ROOM_` words.
 
     `ROOM_DOES_NOT_FIT` past the budget (`budget_of`: the line `first_over`
     stops a run at); `ROOM_CLOSE_OTHERS` past `open_room_of` and within the
     budget; `ROOM_FITS` within `open_room_of`; `ROOM_UNREAD` where the memory
-    was not read (None). A fixed function of its two arguments. Raises
-    TypeError for a size that is not a whole number of nought or more.
+    was not read (None). Where ``limited`` (``installed`` is a limit set on
+    this process alone, `open_room_of`), never `ROOM_CLOSE_OTHERS`. A fixed
+    function of its arguments. Raises TypeError for a size that is not a
+    whole number of nought or more.
     """
     peak = _whole(peak, "a size")
     budget = budget_of(installed)
-    room = open_room_of(installed)
+    room = open_room_of(installed, limited)
     if budget is None or room is None:
         return ROOM_UNREAD
     if peak > budget:

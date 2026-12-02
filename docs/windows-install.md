@@ -102,12 +102,21 @@ Make a folder named `twin-work` in your own folder,
 its files beside the table, so they all stay together there.
 
 **Not Documents, Desktop, Pictures, OneDrive or a network drive.**
-synthtwin reads only from this computer's own disk: it refuses a path
-that leads through a link or to a network location, and on many
+synthtwin refuses a path that leads through a link, and on many
 computers Documents and Desktop are folders that OneDrive keeps in step
 with the cloud, which Windows marks as links. Those folders may also be
 protected against programs writing in them ("controlled folder
 access"). `C:\Users\YOU\twin-work` avoids all of that.
+
+A table on a **network drive** that has a drive letter (a mapped drive,
+such as `Z:`) is read where it is: synthtwin never refuses it, but it
+says at the start of the run and in its computer check that the data is
+on a network drive, that this is best avoided (a network drive may be
+seen by other people or kept in copies you do not see), and what to
+check: that the share is private to you and lies inside the protected
+data area. If you can, copy the table into `C:\Users\YOU\twin-work`.
+A network place typed as `\\server\share`, a web address and a link are
+still refused.
 
 ## 4. Start synthtwin
 
@@ -256,8 +265,10 @@ so it is safe to correct and run again.
   & 'C:\synthtwin-0.1.0-win\python\python.exe' -I -B 'C:\synthtwin-0.1.0-win\scripts\check_folder.py' --start 'C:\synthtwin-0.1.0-win'
   ```
 - **"was not accepted ... is a link" or "... a network location".** The
-  table is in a synced, linked or network folder: copy it into
-  `C:\Users\YOU\twin-work` (section 3).
+  table is in a synced or linked folder, or its path was typed as a
+  network place (`\\server\share`): copy it into
+  `C:\Users\YOU\twin-work` (section 3). A mapped network drive (`Z:`)
+  is read, with a warning at the start.
 - **"could not be written ... the file is not open in another
   program".** Close the file in Excel (or any other program) and run the
   command again.

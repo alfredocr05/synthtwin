@@ -1147,7 +1147,9 @@ def test_every_stop_of_the_install_scripts_says_what_to_do_next(name: str) -> No
         advice = re.findall(r'venv_advice="((?:[^"\\]|\\.)*)"', flat)
         assert len(advice) == 2 and all("again" in said for said in advice), advice
         older = re.findall(r'too_old_advice="((?:[^"\\]|\\.)*)"', flat)
-        assert len(older) == 1 and "again" in older[0] and "python.org" in older[0], older
+        # Lane ENV: a second advice, on Linux alone, where python.org has no installer.
+        assert len(older) == 2 and all("again" in said for said in older), older
+        assert "python.org" in older[0] and "python.org" not in older[1] and "module avail python" in older[1], older
     else:
         stops = re.findall(r"echo The installation stopped:(.*?)exit /b 1", text, re.S)
     assert len(stops) >= 8, stops

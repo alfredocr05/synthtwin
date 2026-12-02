@@ -64,7 +64,15 @@ The layers:
    following it; any link (symlink, junction, mount point) causes
    rejection, and the target is never read or resolved, so no remote
    traversal can occur. On POSIX, symlinks are permitted and the resolved
-   real path is re-checked against the lexical rules.
+   real path is re-checked against the lexical rules. On Windows the
+   resolved path is re-checked too, and since the owner's decision of
+   2026-12-01 one resolved form passes: a drive letter Windows resolves
+   to the share it is mapped to (a mapped network drive, which the
+   operating system presents as a local path and reads for synthtwin);
+   the commands say before any work that the data is on a network drive
+   and what to check. A share typed as such (`\\server\share`), a URL, a
+   device form and a link are refused exactly as before, and synthtwin
+   opens no network connection of its own.
 2. **Positive import allowlist.** Source under `src/` may use only an
    exact, enumerated list of standard-library APIs, plus a named surface
    of each runtime library (plans P1-D10, P2-D13, P4-D409 and P4-D410):
@@ -407,9 +415,14 @@ Stated here so that no reader has to discover them independently:
   from the inside record (plans P4-D495 to P4-D504): a model of the
   table fitted on its rows, holding none of them, written only in a
   private folder on the computer that holds the table (0600 in a 0700
-  folder; a temporary, downloads, cloud-synchronised, version-controlled,
-  network or shared place is refused), never printed, and never copied
-  by the export, which copies the twin and its report alone. The twin
+  folder; a temporary, downloads, cloud-synchronised or version-controlled
+  place is refused, and so is a folder other accounts may open on the
+  computer's own disk; a private folder on a network drive is not
+  refused, by the owner's decision of 2026-12-01, and the run says
+  before any work that it is best avoided and that the folder must be
+  the person's alone and inside the protected area, while the writer
+  sets 0600 and 0700 where the drive allows it), never printed, and
+  never copied by the export, which copies the twin and its report alone. The twin
   drawn from it carries how a number or a label depends on the columns
   before it, which cells are empty together and, where a column names
   the person, each person's rows in order with their dates as one

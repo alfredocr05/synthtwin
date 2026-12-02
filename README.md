@@ -117,9 +117,13 @@ computer: a model of your table fitted on its rows, holding none of
 them, from which the twin's relations between columns are drawn. The
 screen names its place and size; nothing of it is ever printed, and it
 is not meant to leave this computer. A folder synchronised to a cloud,
-under version control, on a network or open to other accounts is
-refused for it in plain words (a temporary folder without a word), and
-the twin is then built from the description alone.
+under version control or open to other accounts is refused for it in
+plain words (a temporary folder without a word), and the twin is then
+built from the description alone. A private folder on a network drive
+is never refused: the record is written there and the twin drawn from
+it as on this computer's own disk, and the run says before any work
+that a network drive is best avoided, why, and what to check (the
+manual's "Keep the private record off a network drive if you can").
 
 Years of birth are judged against a year written in synthtwin itself,
 not read from your computer's clock: 2027 in this release, so a year up
@@ -945,7 +949,13 @@ print `Python 3.14`.
 **On Linux.** Type `python3 --version` in a terminal. On Debian and
 Ubuntu the private environment the script makes needs one more package,
 which the person who looks after the computer can add with
-`sudo apt install python3-venv`.
+`sudo apt install python3-venv`. The Linux bundle needs a system library
+(glibc) of version 2.28 or later: `ldd --version` shows it. On a shared
+Linux research computer -- a notebook service, a batch job scheduler --
+[docs/running-on-a-shared-linux-computer.md](docs/running-on-a-shared-linux-computer.md)
+says how to install with no internet, run a long table as a batch job
+that goes on where it stopped, choose the memory to ask for, and where
+to keep the files.
 
 **Then get the synthtwin bundle for your computer.** synthtwin is
 installed from one file and nothing else: an offline bundle, one per

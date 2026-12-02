@@ -169,12 +169,45 @@ def test_the_glance_counts_a_quoted_delimiter_as_no_field(tmp_path):
     assert seen is not None and seen.columns == 2 and seen.rows == 2
 
 
-def test_the_glance_gives_nothing_for_a_workbook_a_missing_file_or_one_line(tmp_path):
+# A VALUE THE READER WILL NOT READ IS REFUSED FOR ITSELF, BEFORE ANY SIZE (lane CIFIX2; GitHub's run of release 39:
+# a checked file of one value of twenty million characters, on a description of a hundred rows, was weighed at 12.6 GB
+# and refused as too large on every 16 GB Linux and 7 GB Mac cell, where the reader's own refusal names the value).
+# The reader's limit is lowered to a thousand characters in these cases, for the glance and the reader alike (both read
+# `reading.FIELD_SIZE_LIMIT` when they run), so the files are small; the battery in tests/test_failure_catalog.py
+# drives the real limit.
+_SMALL_LIMIT = 1_000
+_ROWS_AFTER = "".join(f"{k},w{k}\n" for k in range(120))
+
+
+def test_the_glance_gives_nothing_for_a_workbook_a_missing_file_one_line_or_a_value_the_reader_will_not_read(
+        tmp_path, monkeypatch):
     package = tmp_path / "book.xlsx"
     package.write_bytes(b"PK\x03\x04,a,b\n1,2,3\n4,5,6\n")
     assert reading.glance(str(package)) is None
     assert reading.glance(str(tmp_path / "absent.csv")) is None
     assert reading.glance(str(fixtures.write(tmp_path, "one.csv", "a,b\n"))) is None
+    # ...a value of more characters than the reader reads in one (lane CIFIX2): first, later, quoted, or a name.
+    monkeypatch.setattr(reading, "FIELD_SIZE_LIMIT", _SMALL_LIMIT)
+    over = "x" * (_SMALL_LIMIT + 1)
+    for name, text in (("first.csv", f"a,b\n{over},1\n{_ROWS_AFTER}"),
+                       ("later.csv", f"a,b\n{_ROWS_AFTER}1,{over}\n"),
+                       ("quoted.csv", f'a,b\n"{over[2:]},,",1\n{_ROWS_AFTER}'),
+                       ("name.csv", f"{over},b\n{_ROWS_AFTER}")):
+        assert reading.glance(str(fixtures.write(tmp_path, name, text))) is None, name
+    # ...and what the reader does read is weighed as before: a value at the limit; accented text past it in UTF-8
+    # bytes and not in characters; UTF-16 text likewise; a name of the limit's length behind UTF-8's mark, which the
+    # reader leaves out of the name.
+    at = reading.glance(str(fixtures.write(tmp_path, "at.csv", f"a,b\n{over[1:]},1\n{_ROWS_AFTER}")))
+    assert at is not None and at.columns == 2 and at.cell_bytes > 0.0
+    accented = "é" * (_SMALL_LIMIT // 2 + 100)
+    assert len(accented.encode("utf-8")) > _SMALL_LIMIT >= len(accented)
+    seen = reading.glance(str(fixtures.write(tmp_path, "accented.csv", f"a,b\n{accented},1\n{_ROWS_AFTER}")))
+    assert seen is not None and seen.character_bytes == 2
+    sixteen = tmp_path / "sixteen.csv"
+    sixteen.write_bytes(("\ufeffa,b\n" + "x" * (_SMALL_LIMIT // 2 + 100) + f",1\n{_ROWS_AFTER}").encode("utf-16-le"))
+    assert reading.glance(str(sixteen)) is not None
+    marked = fixtures.write(tmp_path, "marked.csv", "\ufeff" + "n" * _SMALL_LIMIT + f",b\n{_ROWS_AFTER}")
+    assert reading.glance(str(marked)) is not None
 
 
 # -- the commands --------------------------------------------------------------------------------
@@ -185,7 +218,8 @@ def _tiny_memory(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(cli, "_total_memory", lambda: 1024 * 1024)
 
 
-def test_profile_stops_before_reading_on_a_computer_too_small_and_writes_nothing(tmp_path, monkeypatch, capsys):
+def test_profile_stops_before_reading_on_a_computer_too_small_and_writes_nothing_unless_a_value_stops_the_reader(
+        tmp_path, monkeypatch, capsys):
     table = fixtures.write(tmp_path, "clinic.csv", fixtures.every_role_table())
     out = tmp_path / "out"
     out.mkdir()
@@ -206,6 +240,21 @@ def test_profile_stops_before_reading_on_a_computer_too_small_and_writes_nothing
     assert "stops here, before the work starts" in said
     assert "would need about" in said and "this computer has 0.0 GB in all" in said
     assert "Nothing was written." in said
+    # ...but a table holding a value the reader will not read is refused for that value, which no memory changes,
+    # and not for its size (lane CIFIX2); accented text past the limit in bytes and not in characters is a value the
+    # reader reads, so that table is weighed and stopped here as before.
+    monkeypatch.setattr(reading, "read_table", real)
+    monkeypatch.setattr(reading, "FIELD_SIZE_LIMIT", _SMALL_LIMIT)
+    long = fixtures.write(tmp_path, "long.csv", "a,b\n" + "x" * (_SMALL_LIMIT + 1) + f",1\n{_ROWS_AFTER}")
+    assert main(["profile", str(long), "--out-dir", str(out)]) == 1
+    said = capsys.readouterr().err
+    assert "more text than synthtwin will read in a single value" in said, said
+    assert "stops here, before the work starts" not in said and "would need about" not in said
+    accented = fixtures.write(tmp_path, "accented.csv", "a,b\n" + "é" * (_SMALL_LIMIT // 2 + 100) + f",1\n{_ROWS_AFTER}")
+    assert main(["profile", str(accented), "--out-dir", str(out)]) == 1
+    said = capsys.readouterr().err
+    assert "stops here, before the work starts" in said and "more text than" not in said, said
+    assert sorted(place.name for place in out.iterdir()) == []
 
 
 def test_profile_runs_as_before_where_the_memory_is_enough(tmp_path, monkeypatch, capsys):

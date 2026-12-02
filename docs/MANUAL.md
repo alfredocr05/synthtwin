@@ -120,6 +120,16 @@ Each line marked PROBLEM says what to do. On Windows the memory line
 says `note`, because Windows does not let it read the memory: read it in
 Task Manager instead.
 
+**On a shared Linux research computer** (a notebook service, a batch
+job scheduler, a protected storage area) read
+`running-on-a-shared-linux-computer.md`, beside this page, first. The
+Linux bundle needs the computer's own Python 3.11 to 3.14 and a Linux
+whose system library is version 2.28 or later (`ldd --version` says
+which). A notebook session or a batch job may use only a share of the
+computer's memory; `synthtwin doctor` says how much this session or job
+may use, and synthtwin weighs every run against that share, never
+against the whole computer.
+
 ## 4. Make the twin: one command
 
 ```
@@ -145,9 +155,63 @@ beside the table; the screen names its place and size and never shows
 what it holds. The screen ends with the command that checks the twin
 against your table before it leaves (section 6).
 
+### Keep the private record off a network drive if you can; if you cannot, it still works
+
+The inside record is a detailed model of your table, so it belongs where
+the table is: inside the protected data area, in a folder only you can
+open. On a Mac or Linux computer the private folder is
+`.local/share/synthtwin` in your home folder (on a Mac,
+`Library/Application Support/synthtwin`), or `synthtwin` inside the
+folder the variable `XDG_DATA_HOME` names; on Windows it is in your
+account's own local application data folder. On shared research
+computers the home folder and the protected data area are often a
+**network drive**: a disk reached over the network and shared by many
+computers.
+
+- **If you can, keep it on the computer's own disk.** Ask whoever looks
+  after the computer for a private folder on its own disk that is kept,
+  and point synthtwin at it before every run, in every terminal and in a
+  batch job's script:
+  `export XDG_DATA_HOME=/that/folder` and then
+  `mkdir -p "$XDG_DATA_HOME" && chmod 700 "$XDG_DATA_HOME"`.
+- **If you cannot, it still works.** synthtwin never refuses a network
+  drive for it. It writes the inside record there and builds the twin
+  from it exactly as on the computer's own disk: the same description
+  and the same twin, byte for byte. It says so before any work, at the
+  start of the run and in `synthtwin doctor`, in a message that begins
+  "Your private synthtwin folder, ..., is on a network drive or another
+  disk".
+- **The precautions on a network drive.** (1) Check that the folder is
+  yours alone: no other account or group may open it. synthtwin makes it
+  so where the drive allows it; some drives do not, and the message then
+  says the folder shows open to other accounts: ask the staff to close
+  it. The same holds for synthtwin's private key beside the record: where
+  the drive shows it readable by others, the run starts with a line
+  beginning "WARNING: synthtwin's private key" and goes on. (2) Check that the folder lies inside the protected data area,
+  where your institution's rules for the real table apply. (3) A network
+  drive may be kept in copies you do not see (backups, snapshots): they
+  hold the inside record too, so they belong to the protected area as
+  the table does. (4) Never move or copy the inside record yourself;
+  synthtwin never copies it. Only the twin and its report leave, after
+  the checks of section 6.
+
 A large table can keep the screen still for hours: that is normal. Do
 not click inside a Windows window while it works (a click pauses it;
 press Esc if the title begins with "Select"). To stop, press Ctrl+C.
+
+### A long run
+
+A run goes in four steps -- describe, build the twin, measure it, the
+five checks -- and each writes its files whole when it finishes. A run
+stopped from outside (a closed session, a job past its hours, a restart)
+loses only the step it was in; that step starts again from its beginning
+next time. On a shared Linux computer the bundle's
+`scripts/run-journey.sh` runs the four steps one after another and,
+started again, goes on from the first step that did not finish, and
+`scripts/job_script.py` writes a batch job's script with the memory and
+hours synthtwin's own estimate asks for. Both are described in
+`running-on-a-shared-linux-computer.md`, section 5; their tested case is
+a delimited file whose first row names its columns.
 
 To make another twin of the same table, with nothing asked again:
 
@@ -276,8 +340,11 @@ again. The common ones:
 | --- | --- |
 | "synthtwin makes twins of large tables only" | The table has under 20,000 rows, or under 1,000 patients with several rows each. Describe the whole extract, not a sample; combine sites or years into one table. |
 | "something is already at one of the names it would write" | Add `--replace` to the same command, or move the old files away. |
-| "was not accepted ... is a link" or "... a network location" | Copy the table into a folder on this computer's own disk (on Windows, `C:\Users\YOU\twin-work`). |
+| "was not accepted ... is a link" or "... a network location" | Copy the table into a folder on this computer's own disk (on Windows, `C:\Users\YOU\twin-work`). A mapped network drive (on Windows a drive letter such as `Z:`) is read where it is, with a warning at the start: only a link, a web address and a network place typed as `\\server\share` are refused. |
+| "The table ... is on a network drive" | Nothing is refused and the run goes on. Check that the share is private to you and lies inside the protected data area; if you can, copy the table onto the computer's own disk. |
+| "WARNING: synthtwin's private key ..." or "WARNING: synthtwin's data folder ..." | Nothing is refused and the run goes on, but on that network drive other people may be able to read synthtwin's private key and private record. Ask whoever looks after the drive to make your folder private to you, or point `XDG_DATA_HOME` at a private folder on the computer's own disk. |
 | "The twin will be built from the description alone" | The inside record could not be written where it belongs, and the screen says why. Stop: a twin built this way carries nothing between columns. Ask whoever looks after the computer to make your account's own data folder a plain local folder, then run again. |
+| "Your private synthtwin folder ... is on a network drive or another disk" | Nothing is refused and the run goes on. Read "Keep the private record off a network drive if you can" in section 4: check that the folder is yours alone and inside the protected data area, or point `XDG_DATA_HOME` at a private folder on the computer's own disk and run again. |
 | a number under 11 after `--smallest-group` | 11 is the least: the number can be raised, never lowered. |
 | an answer the question did not offer | Use one of the answers the message lists. |
 | a file kind refused by name (Feather, ORC, SPSS portable) | Save the table as CSV, Parquet, Stata, SAS or SPSS (`.sav`) and run again. |

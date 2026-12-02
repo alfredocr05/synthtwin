@@ -102,9 +102,11 @@ These bind every phase that touches randomness or writes output files:
 - **The suite is split across CI jobs.** It is one hour of serial CPU in
   one process, so each matrix cell and the floors job run it in five
   jobs over disjoint lists of test FILES
-  (`python tools/ci/shards.py --of 5 --shard N`), and a
-  `shard-coverage` job proves those lists are exactly the set pytest
-  collects before the gate can go green. LOCALLY, run the whole suite:
+  (`python tools/ci/shards.py --of 5 --shard N`), each job on Linux and
+  Windows as four pytest processes at once over disjoint parts of its
+  list (`python tools/ci/lanes.py --of 5 --shard N --lanes 4`), and a
+  `shard-coverage` job proves those lists and parts are exactly the set
+  pytest collects before the gate can go green. LOCALLY, run the whole suite:
   `pytest` with no arguments is still the plain single-process run, and
   it is the run `K-P0-10` holds to its wall clock and its collected
   count. `tools/ci/shard_weights.py` only decides which shard a file

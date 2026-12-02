@@ -133,6 +133,18 @@ is glibc: Ubuntu, Debian, Fedora, Red Hat and most others. It does not
 install on Alpine Linux, and the script says so before it changes
 anything.
 
+On a shared Linux research computer (a notebook service, a batch job
+scheduler), Python 3.11 or later is often offered as a module: type
+module avail python, then module load and a name it lists, before
+sh scripts/install.sh. To name the Python the script is to use, type
+SYNTHTWIN_PYTHON= and its full path before it, on the same line:
+
+    SYNTHTWIN_PYTHON=/full/path/to/python3.11 sh scripts/install.sh
+
+SHARED-LINUX-COMPUTER.md, in this folder, says how to run synthtwin
+there: long runs, the memory and hours to ask for, and where to keep
+the files.
+
 
 If it stops
 -----------

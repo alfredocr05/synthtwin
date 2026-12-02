@@ -2280,6 +2280,64 @@ def person_answered(questions: str, description: str, table_name: str) -> str:
     return f"{column}" if answer and column else ""
 
 
+def ages_capped_open(questions: str, description: str, table_name: str) -> "tuple[str, ...]":
+    """The columns a twin's description writes with the age top code while nobody has said whether they hold ages (lane C2W).
+
+    WHY C2 CAN FAIL ON A TWIN THAT COPIES NOBODY. A column of numbers from 0
+    to 125, some past 89, whose name names no measurement, is read as a
+    possible age until its Safe Harbor question is answered, and the
+    description and its twin write every value from 90 up as 90. Where a
+    third of a column's values are 90 or more, so many cells on one figure
+    draw the twin's rows toward the middle of the real rows, and C2 reads
+    that as nearness. Measured on the scale harness's invented tables of
+    20,000 rows: 100 columns so read failed C2 at 40.00 per 10,000 against
+    21.33 allowed, the same table answered `no` passed at 2.00, and a fresh
+    draw that never met the table failed as soon as it was written with the
+    same top code; another seed writes the same 90s. This names those
+    columns so the command can say so. It changes no check and no verdict.
+
+    THE TWO FILES ARE TRUSTED ONLY TOGETHER AND ONLY ABOUT THIS TABLE, as in
+    `person_answered`: the questions file must be synthtwin's own about the
+    table named ``table_name``. A column is returned where the description
+    publishes `top_coded` for it, the questions file asks its Safe Harbor
+    question with the column read top-coded (`asking.SAFE_HARBOR_TOP_CODED`),
+    and no Safe Harbor answer of the file names it -- not `no`, not `yes`, not
+    a unit of age -- in this round or kept from one before (`answered_before`).
+    A reading declared for the column (`--measurement`, a code) is no answer to
+    whether it holds ages, and the description still writes it top-coded, so
+    it is named. Guarantees: reads
+    those two files at most, writes nothing, raises nothing; returns column
+    NAMES in the description's order, never a value of the table, and ()
+    where a file is not there, is another table's or cannot be read.
+    """
+    document = _own_file(questions)
+    if document is None or "table" not in document or document["table"] != table_name:
+        return ()
+    described = _own_file(description)
+    blocks = described["columns"] if described is not None and "columns" in described else None
+    if not isinstance(blocks, list):
+        return ()
+    try:
+        answers = asking.answers_in(document, questions)
+    except ValueError:
+        return ()
+    said = set(answers.safe_harbor_no) | set(answers.safe_harbor_yes)
+    asked = document["asked"] if "asked" in document else None
+    open_now: "set[str]" = set()
+    for entry in asked if isinstance(asked, list) else []:
+        if (isinstance(entry, dict) and "column" in entry and isinstance(entry["column"], str)
+                and "read_as_now" in entry and entry["read_as_now"] == asking.SAFE_HARBOR_TOP_CODED
+                and not ("your_answer" in entry and entry["your_answer"])):
+            open_now |= {f"{entry['column']}"}
+    capped: "list[str]" = []
+    for block in blocks:
+        if isinstance(block, dict) and "top_coded" in block and "name" in block and isinstance(block["name"], str):
+            name = f"{block['name']}"
+            if name in open_now and name not in said:
+                capped += [name]
+    return tuple(capped)
+
+
 def run_checks(
     real_path: str,
     twin_path: str,

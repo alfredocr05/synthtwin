@@ -214,8 +214,10 @@ def test_the_whole_record_keeps_its_size_when_the_rows_double(two_sizes) -> None
     # ...the trajectories zone among them: the table's person column repeats at the owner's floor, where the shipped
     # command draws the patient layer (lane W5-PL), and its size is held by the same bound; and the text zone of its
     # note column (lane TYPES-24), learned from at most its sample of rows; and the order zone (lane TOOLS, release 37:
-    # this visits table stands sorted by its person, then its visit's date), column names alone, the same at any size.
-    assert sorted(zones) == ["dates", "marginals", "order", "relations", "text", "trajectories"], sorted(zones)
+    # this visits table stands sorted by its person, then its visit's date), column names alone, the same at any size;
+    # and the bounds zone (lane CLOCK-1): at 40,000 rows its second number never above its first on any row, where
+    # values drawn apart would cross on more than fifty -- an order of the rows, kept as two names, the same at any size.
+    assert sorted(zones) == ["bounds", "dates", "marginals", "order", "relations", "text", "trajectories"], sorted(zones)
     # ...save the filters of real keys its record-number columns keep (lane CAT-C, release 38: 16 bits a key, a power of
     # two of bits, at most `inside_text.KEY_FILTER_MOST` a column), which grow as the different keys do and stop at
     # their cap: here the person's column and the code column, 131,072 hexadecimal figures each at 20,000 rows and

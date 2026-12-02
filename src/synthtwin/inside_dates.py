@@ -1941,6 +1941,9 @@ class Census:
     read: "dict[str, Reading]" = dataclasses.field(default_factory=dict)
     days_of: "dict[str, list[int]]" = dataclasses.field(default_factory=dict)
     seconds_of: "dict[str, list[int]]" = dataclasses.field(default_factory=dict)
+    # Each date column written with offsets from UTC, its offset a row in seconds (lane CLOCK-1: a stored count of
+    # calendar days is read on the days as written, not on the instants' days); a column with none keeps no list.
+    offsets_of: "dict[str, list[int]]" = dataclasses.field(default_factory=dict)
     spelled: "dict[str, dict[str, object]]" = dataclasses.field(default_factory=dict)
     # Each label column of two to ten words a byte a row (lane WIDE-3, `CensusWords`), read by `_label_words`.
     labels: "dict[str, CensusWords | list[str]]" = dataclasses.field(default_factory=dict)
@@ -2066,19 +2069,31 @@ def take_column(gathered: Census, name: str, cells: "list[str]") -> None:
     if reading is not None:
         days: "list[int]" = []
         seconds: "list[int]" = []
+        offsets: "list[int]" = []
         for cell in texts:
-            found = _moment(cell, reading)
-            if found is None:
+            # ...each cell's instant as `_moment` reads it, and the offset it writes (kept for a column that writes one).
+            wall = _wall_of(cell, reading)
+            if wall is None:
                 days += [_ABSENT]
                 seconds += [-1]
+                offsets += [0]
+                continue
+            day, tick, offset = wall
+            offsets += [offset]
+            if tick < 0 or offset == 0:
+                days += [day]
+                seconds += [tick]
             else:
-                days += [found[0]]
-                seconds += [found[1]]
+                instant = day * DAY_TICKS + tick - offset * TICKS
+                days += [instant // DAY_TICKS]
+                seconds += [instant % DAY_TICKS]
         if not all(day == _ABSENT for day in days):
             gathered.read[name] = reading
             gathered.days_of[name] = _shared_numbers(days)
             gathered.seconds_of[name] = _shared_numbers(seconds)
             gathered.spelled[name] = _spellings(texts, reading)
+            if [offset for offset in offsets if offset != 0]:
+                gathered.offsets_of[name] = _shared_numbers(offsets)
             return
     if _is_label(cells):
         gathered.labels[name] = census_words(cells)
@@ -4586,6 +4601,23 @@ def tie_grid(grid: "list[float]") -> "list[float]":
     return [float(grid[(k * last) // (TIE_GRID - 1)]) for k in range(TIE_GRID)]
 
 
+def plain_value(cell: object) -> "float | None":
+    """A cell's number where the whole cell is one plain finite number, else None (the ties' reading, for another
+    zone's writer: lane CLOCK-1's bounds)."""
+    return _plain_value(cell)
+
+
+def source_values(source: TieSource, rows: "list[int]") -> "list[float | None]":
+    """A tie source's plain value at each of `rows` (its cells' places), held or as texts (for lane CLOCK-1's bounds)."""
+    return _source_values(source, rows)
+
+
+def source_spellings(source: TieSource, rows: "list[int]") -> "list[str]":
+    """A tie source's bare spelling at each of `rows` (its cells' places), held or as texts (for lane CLOCK-1's
+    bounds)."""
+    return _source_spellings(source, rows)
+
+
 def _plain_value(cell: object) -> "float | None":
     """A cell's number where the whole cell is one plain finite number, else None."""
     bare = _bare(cell)
@@ -5450,3 +5482,780 @@ def _one_a_person(values: "list[str]", persons: "list[str]") -> bool:
         else:
             seen[who] = values[row]
     return repeated
+
+
+# -- THE STORED DURATIONS (lane CLOCK-1): a number of the row equal to the gap between two of its dates --------------
+#
+# WHAT WAS LOST. An anaesthesia record writes its clocks (in room, anaesthesia start, incision, closure, out of room)
+# and beside them the minutes it computed from two of them (the case's length, out of room less in room). The zone
+# chained each clock to the one before it and the relations zone drew the minutes on the other numbers of the row, so
+# the twin's case length equalled its own out of room less in room on 2 % of the rows where the real table's does on
+# every row (lane COVER, the case_clocks table at 20,000 rows): code that trusts the stored length and code that
+# recomputes it from the clocks disagreed on the twin and agree on the real table.
+#
+# WHAT THE ZONE KEEPS (`durations_of`, on the ties' rows). A number column is a STORED DURATION of two date columns
+# where at least `DURATION_LEAST_SHARE` of the rows holding all three write it as the gap between them in one unit
+# (`DURATION_UNITS`: minutes, seconds, hours, days; or calendar days, the dates' days apart whatever their clocks),
+# rounded one way (to its own decimals, down or up: `DURATION_MODES`), plus nought or one for a count of days (a stay
+# counted with both its ends), and at least `DURATION_LEAST_VALUES` different numbers hold it. Kept: the three names,
+# the unit, the rounding, the decimals, the one, the share of rows that hold it, the path of chained dates from the
+# earlier date to the one placed, and the link that takes the difference. It is a rule, never data: no row, no value
+# of a row.
+#
+# HOW THE TWIN HOLDS IT (`durations_held`, after the ties). On the share of rows the real table holds it on, the date
+# chained after the other is PLACED so that its gap to the other is the twin's own number in the rule's unit and
+# rounding: the number is never changed, so its distribution and every relation the relations zone gave it stand. Where
+# the placed date is chained to the other through dates between them, the difference goes to the link whose real gaps
+# spread most (the operation itself, between incision and closure), and only what would take that link past its real
+# range is spread over the path's other links within theirs (`_duration_gaps`); a link another, shorter duration holds
+# is never moved. Every date chained after a moved one moves with it, its own gap kept. A row where an ordering the
+# real table never breaks would break, or a moved date would leave its column's months or its description's window,
+# keeps its dates. Nothing else of the twin moves.
+DURATIONS_HELD = True
+DURATION_LEAST_SHARE = 0.5
+DURATION_LEAST_VALUES = 3
+# The rows each candidate is first read on (spread over the ties' rows), the misses that drop it there, and the most
+# candidates (number by pair of dates by unit) a table is screened for, so a wide table costs a bounded time.
+DURATION_SCREEN = 256
+DURATION_SCREEN_MISSES = 6
+DURATION_CANDIDATES_MOST = 6_000_000
+DURATION_UNITS = (("minute", 60 * TICKS), ("second", TICKS), ("hour", 3600 * TICKS), ("day", DAY_TICKS),
+                  ("calendar", 1))
+DURATION_MODES = ("round", "floor", "ceil")
+_DECIMALS_MOST = 6
+
+
+def _decimals_of(values: "list[float]") -> int:
+    """The fewest decimals, 0 to `_DECIMALS_MOST`, that write every value (each one times ten to them a whole number
+    within a millionth): a number of whole minutes 0, of hours to the quarter 2."""
+    for places in range(_DECIMALS_MOST + 1):
+        scale = float(10 ** places)
+        fits = True
+        for value in values:
+            scaled = value * scale
+            if abs(scaled - round(scaled)) > 1e-6 * max(1.0, abs(scaled)):
+                fits = False
+                break
+        if fits:
+            return places
+    return _DECIMALS_MOST
+
+
+def _held_as(value: float, gap: float, mode: str, places: int, offset: int) -> bool:
+    """Whether a number is a gap (already in the rule's unit) rounded by `mode` to `places` decimals, plus `offset`."""
+    step = 1.0 / float(10 ** places)
+    wanted = value - offset
+    slack = 1e-9 * max(1.0, abs(gap))
+    if mode == "round":
+        return abs(wanted - gap) <= step / 2.0 + slack
+    if mode == "floor":
+        return wanted - slack <= gap < wanted + step - slack
+    return wanted - step + slack < gap <= wanted + slack
+
+
+def _wall_day(day: int, tick: int, offset: int) -> int:
+    """The day a date is written on: its instant's day moved by the offset from UTC it writes (seconds east)."""
+    if tick < 0 or offset == 0:
+        return day
+    return (day * DAY_TICKS + tick + offset * TICKS) // DAY_TICKS
+
+
+def _unit_gap(days_s: int, ticks_s: int, days_e: int, ticks_e: int, unit: int, offset_s: int = 0,
+              offset_e: int = 0) -> "float | None":
+    """The gap from the first date to the second in a unit of `DURATION_UNITS`: calendar days (`unit` 1) as the days
+    they are written on apart (each instant's day moved by the offset it writes), any other unit as the instants' ticks
+    apart over the unit's ticks (a date with no clock at its midnight). None where either date is absent, or a clocked
+    unit meets a date written with no clock."""
+    if days_s == _ABSENT or days_e == _ABSENT:
+        return None
+    if unit == 1:
+        return float(_wall_day(days_e, ticks_e, offset_e) - _wall_day(days_s, ticks_s, offset_s))
+    if (ticks_s < 0 or ticks_e < 0) and unit < DAY_TICKS:
+        return None
+    return (_instant(days_e, ticks_e) - _instant(days_s, ticks_s)) / unit
+
+
+def _spread_places(count: int, most: int) -> "list[int]":
+    """At most `most` places spread evenly over `count` (all of them where they are fewer)."""
+    if count <= most:
+        return list(range(count))
+    return [(k * count) // most for k in range(most)]
+
+
+def _chain_reference(entries: "dict[str, object]", name: str) -> str:
+    """The date column a column is chained to in the zone, "" where it stands alone."""
+    chain = _object(entries[name])["chain"]
+    if not isinstance(chain, dict):
+        return ""
+    return _word(_object(chain)["reference"])
+
+
+def _chain_path(entries: "dict[str, object]", start: str, end: str) -> "list[str]":
+    """The chained dates from `start` down to `end` (both included) where `end` is chained to `start` at some depth,
+    else []."""
+    path = [end]
+    seen = {end}
+    at = end
+    while at != start:
+        at = _chain_reference(entries, at)
+        if not at or at in seen:
+            return []
+        seen = seen | {at}
+        path = [at] + path
+    return path
+
+
+def _link_range(entries: "dict[str, object]", name: str) -> "tuple[int, int, int]":
+    """A chained column's gap to its reference as the zone draws it, in ticks: its quantile function's first and last
+    points and its middle half's width (the spread a link is chosen by). (0, 0, 0) for a column standing alone."""
+    chain = _object(entries[name])["chain"]
+    if not isinstance(chain, dict):
+        return 0, 0, 0
+    found = _object(chain)
+    grid = _numbers(found["grid"])
+    if not grid:
+        return 0, 0, 0
+    scale = 1 if found["scale"] == "minute" else DAY_TICKS
+    last = len(grid) - 1
+    return grid[0] * scale, grid[last] * scale, (grid[(3 * last) // 4] - grid[last // 4]) * scale
+
+
+def _step_of(gathered: Census, names: "list[str]", rows: "list[int]") -> int:
+    """The finest whole step every date of `names` on `rows` stands on: a minute, a second, a tick, or a day where a
+    column writes no clock."""
+    minute, second = 60 * TICKS, TICKS
+    step = minute
+    for name in names:
+        days, ticks = gathered.days_of[name], gathered.seconds_of[name]
+        for row in rows:
+            if days[row] == _ABSENT:
+                continue
+            tick = ticks[row]
+            if tick < 0:
+                continue
+            if step == minute and tick % minute != 0:
+                step = second
+            if step == second and tick % second != 0:
+                return 1
+    clocked = False
+    for name in names:
+        days, ticks = gathered.days_of[name], gathered.seconds_of[name]
+        for row in rows:
+            if days[row] != _ABSENT and ticks[row] >= 0:
+                clocked = True
+                break
+        if clocked:
+            break
+    return step if clocked else DAY_TICKS
+
+
+def durations_of(zone: "dict[str, object]", gathered: Census, rows_used: "list[int]",
+                 sources: "list[TieSource]") -> "list[dict[str, object]]":
+    """Each number column of the ties' sources stored as the gap between two date columns of the zone (a rule each).
+
+    `zone` is the dates zone `zone_of` built from `gathered`, `rows_used` the rows the sources' cells stand on
+    (`tie_rows`), `sources` the modelled columns' cells there (`TieSource`). A number is read on each ordered pair of
+    the zone's date columns in each unit of `DURATION_UNITS`, first on at most `DURATION_SCREEN` spread rows (dropped
+    after `DURATION_SCREEN_MISSES` misses outnumbering its holds), then on every row; it is a rule where its best
+    rounding and one hold it on at least `DURATION_LEAST_SHARE` of the rows holding all three and on at least
+    `DURATION_LEAST_VALUES` different numbers. A number keeps its best pair (the largest share, the zone's order on a
+    tie). Each rule names the date placed (`end`: the one chained after the other, else the later in the zone's order),
+    the other (`start`), the chained path between them and the link that takes the difference (`_duration_links`).
+    Returns the rules, shortest path first; [] where the zone holds fewer than two date columns, no source is a
+    number, or the candidates pass `DURATION_CANDIDATES_MOST`. Deterministic: a fixed function of its inputs. Raises
+    DatesError on a damaged zone.
+    """
+    if not DURATIONS_HELD:
+        return []
+    found = _object(zone)
+    entries = _object(found["columns"])
+    order = [_word(each) for each in typing.cast("list[object]", found["order"])]
+    dated = [name for name in order if name in gathered.days_of]
+    numbers = [source for source in sources if source.kind == "number" and source.name not in gathered.days_of]
+    if len(dated) < 2 or not numbers or not rows_used:
+        return []
+    if len(numbers) * len(dated) * (len(dated) - 1) * len(DURATION_UNITS) > DURATION_CANDIDATES_MOST:
+        return []
+    places = list(range(len(rows_used)))
+    screen = _spread_places(len(rows_used), DURATION_SCREEN)
+    screen_values: "dict[str, list[float | None]]" = {}
+    for source in numbers:
+        screen_values[source.name] = _source_values(source, screen)
+    pairs = [(first, second) for first in dated for second in dated if first != second]
+    dated_place: "dict[str, int]" = {}
+    for at_dated in range(len(dated)):
+        dated_place[dated[at_dated]] = at_dated
+    best_of: "dict[str, tuple[float, int, dict[str, object]]]" = {}
+    # ...each number's values on every row, read once it passes a screen and kept while it may pass another.
+    whole_of: "dict[str, list[float | None]]" = {}
+    for first, second in pairs:
+        days_s, ticks_s = gathered.days_of[first], gathered.seconds_of[first]
+        days_e, ticks_e = gathered.days_of[second], gathered.seconds_of[second]
+        offsets_s = gathered.offsets_of[first] if first in gathered.offsets_of else None
+        offsets_e = gathered.offsets_of[second] if second in gathered.offsets_of else None
+        for unit_called, unit in DURATION_UNITS:
+            offsets = (0, 1) if unit >= DAY_TICKS or unit == 1 else (0,)
+            # ...the pair's gaps in this unit on the screen's rows, read once for every number.
+            screen_gaps: "list[float | None]" = []
+            for at in range(len(screen)):
+                row = rows_used[screen[at]]
+                screen_gaps += [_unit_gap(days_s[row], ticks_s[row], days_e[row], ticks_e[row], unit,
+                                          offsets_s[row] if offsets_s is not None else 0,
+                                          offsets_e[row] if offsets_e is not None else 0)]
+            whole_gaps: "list[float | None] | None" = None
+            for source in numbers:
+                # ...the screen: a number that misses more rows than it holds is dropped, and so is one whole number
+                # holding them on fewer than `DURATION_LEAST_VALUES` different whole gaps (a count most rows hold nought
+                # or one of, against a gap of hours read in days); a number written with decimals (hours to the
+                # quarter) needs as many different numbers.
+                values_screen = screen_values[source.name]
+                holds = misses = 0
+                screened_values: "list[float]" = []
+                different: "set[int]" = set()
+                different_values: "set[float]" = set()
+                fractional = False
+                for at in range(len(screen)):
+                    value, gap = values_screen[at], screen_gaps[at]
+                    if value is None or gap is None:
+                        continue
+                    slack = 1.0 + 1e-9 * max(1.0, abs(gap))
+                    if abs(value - gap) <= slack or (len(offsets) > 1 and abs(value - 1 - gap) <= slack):
+                        holds += 1
+                        screened_values += [value]
+                        fractional = fractional or value != int(value)
+                        if len(different) < DURATION_LEAST_VALUES:
+                            different = different | {round(gap)}
+                        if len(different_values) < DURATION_LEAST_VALUES:
+                            different_values = different_values | {value}
+                    else:
+                        misses += 1
+                        if misses >= DURATION_SCREEN_MISSES and misses > holds:
+                            break
+                varied = len(different) >= DURATION_LEAST_VALUES or (
+                    fractional and len(different_values) >= DURATION_LEAST_VALUES)
+                if holds == 0 or misses > holds or not varied:
+                    continue
+                # ...every row: each rounding and one counted.
+                if source.name not in whole_of:
+                    whole_of[source.name] = _source_values(source, places)
+                whole = whole_of[source.name]
+                if whole_gaps is None:
+                    whole_gaps = []
+                    for at in places:
+                        row = rows_used[at]
+                        whole_gaps += [_unit_gap(days_s[row], ticks_s[row], days_e[row], ticks_e[row], unit,
+                                                 offsets_s[row] if offsets_s is not None else 0,
+                                                 offsets_e[row] if offsets_e is not None else 0)]
+                decimals = _decimals_of(screened_values)
+                counts: "dict[tuple[str, int], int]" = {}
+                held_values: "dict[tuple[str, int], set[float]]" = {}
+                read = 0
+                for at in places:
+                    value, gap = whole[at], whole_gaps[at]
+                    if value is None or gap is None:
+                        continue
+                    read += 1
+                    for mode in DURATION_MODES:
+                        for offset in offsets:
+                            if _held_as(value, gap, mode, decimals, offset):
+                                key = (mode, offset)
+                                counts[key] = (counts[key] if key in counts else 0) + 1
+                                kept = held_values[key] if key in held_values else set()
+                                if len(kept) < DURATION_LEAST_VALUES:
+                                    held_values[key] = kept | {value}
+                if read < TIE_LEAST_ROWS:
+                    continue
+                best = best_of[source.name] if source.name in best_of else None
+                for mode in DURATION_MODES:
+                    for offset in offsets:
+                        key = (mode, offset)
+                        count = counts[key] if key in counts else 0
+                        if (count < DURATION_LEAST_SHARE * read or key not in held_values
+                                or len(held_values[key]) < DURATION_LEAST_VALUES):
+                            continue
+                        share = count / read
+                        # ...the largest share; on a tie the pair whose earlier date stands later in the zone's order
+                        # (the nearest date the number is counted from: a stay's days from its admission's day, not
+                        # from a booking made the same day).
+                        if best is None or share > best[0] or (share == best[0] and dated_place[first] > best[1]):
+                            best = (share, dated_place[first], {"column": source.name, "first": first, "second": second,
+                                                     "unit": unit_called, "mode": mode, "places": decimals,
+                                                     "offset": offset, "share": _per_million([count, read - count])[0]})
+                if best is not None:
+                    best_of[source.name] = best
+            whole_gaps = None
+        # ...a number's values let go once no later pair can read it (every pair is read for every number: keep only
+        # the few that passed a screen).
+    whole_of = {}
+    found_rules = [best_of[source.name][2] for source in numbers if source.name in best_of]
+    return _duration_links(entries, order, gathered, rows_used, found_rules)
+
+
+def _duration_links(entries: "dict[str, object]", order: "list[str]", gathered: Census, rows_used: "list[int]",
+                    found: "list[dict[str, object]]") -> "list[dict[str, object]]":
+    """Each found rule with the date it places (`end`), the other (`start`), the sign (+1 where the number reads end
+    less start), the chained path from start to end ([start, ..., end]; [end's reference, end] or [end] where end is
+    not chained to start), each link's range (`floors`, `ceilings`, from the zone's own quantile points), the link
+    that takes the difference (`absorber`: the free link of the widest middle half; -1 where every link is held by a
+    shorter rule), the free links, and the step the dates stand on. Rules sorted by their path's length, the zone's
+    order of their end on a tie, so a shorter rule's links are held before a longer rule is placed."""
+    place_of: "dict[str, int]" = {}
+    for at_order in range(len(order)):
+        place_of[order[at_order]] = at_order
+    staged: "list[tuple[int, int, dict[str, object]]]" = []
+    for rule in found:
+        first, second = _word(rule["first"]), _word(rule["second"])
+        path = _chain_path(entries, first, second)
+        start, end, sign = first, second, 1
+        if not path:
+            back = _chain_path(entries, second, first)
+            if back:
+                path, start, end, sign = back, second, first, -1
+        if not path:
+            if place_of[first] > place_of[second]:
+                start, end, sign = second, first, -1
+            reference = _chain_reference(entries, end)
+            path = [reference, end] if reference else [end]
+        staged += [(len(path), place_of[end], {"column": rule["column"], "start": start, "end": end, "sign": sign,
+                                                  "unit": rule["unit"], "mode": rule["mode"], "places": rule["places"],
+                                                  "offset": rule["offset"], "share": rule["share"], "path": path})]
+    out: "list[dict[str, object]]" = []
+    held: "set[tuple[str, str]]" = set()
+    for _length, _place, at_staged in sorted([(staged[k][0], staged[k][1], k) for k in range(len(staged))]):
+        rule = staged[at_staged][2]
+        path = typing.cast("list[str]", rule["path"])
+        links = [(path[at], path[at + 1]) for at in range(len(path) - 1)]
+        floors: "list[int]" = []
+        ceilings: "list[int]" = []
+        spreads: "list[int]" = []
+        for _earlier, later in links:
+            low, high, spread = _link_range(entries, later)
+            floors += [low]
+            ceilings += [high]
+            spreads += [spread]
+        free = [at for at in range(len(links)) if links[at] not in held]
+        absorber = -1
+        for at in free:
+            if absorber < 0 or spreads[at] > spreads[absorber]:
+                absorber = at
+        held = held | set(links)
+        rule["floors"] = floors
+        rule["ceilings"] = ceilings
+        rule["free"] = free
+        rule["absorber"] = absorber
+        rule["step"] = _step_of(gathered, [name for name in path if name in gathered.days_of]
+                                + ([_word(rule["start"])] if _word(rule["start"]) not in path else []), rows_used)
+        out += [rule]
+    return out
+
+
+def _unit_ticks(name: str) -> int:
+    """The ticks of a unit of `DURATION_UNITS` by its name (1 for calendar days, read as days apart)."""
+    for unit_called, unit in DURATION_UNITS:
+        if unit_called == name:
+            return unit
+    raise DatesError("The dates zone is damaged: a stored duration names a unit the zone does not know.")
+
+
+def _duration_target(value: float, rule: "dict[str, object]", start: "tuple[int, int]", end: "tuple[int, int]",
+                     least: float = -float("inf"), most: float = float("inf"), offset_start: int = 0,
+                     offset_end: int = 0) -> "int | None":
+    """The ticks the placed date must stand after the other on a row for the rule to hold the twin's number `value`.
+
+    The gaps the rule's unit and rounding read back as the number form one
+    stretch (for calendar days, the placed date anywhere on the day the
+    number names, read on the days the two dates are written on with their
+    offsets from UTC, `offset_start` and `offset_end` in seconds); the gap
+    chosen is the one nearest the number itself (for calendar days, the
+    placed date's own time of day kept) inside that
+    stretch and, where the two meet, inside [`least`, `most`] (the path's
+    links' ranges summed), on the rule's step. None where no gap on a step
+    is inside the stretch (a number between two steps)."""
+    unit = _unit_ticks(_word(rule["unit"]))
+    mode = _word(rule["mode"])
+    places = int(typing.cast(int, rule["places"]))
+    offset = int(typing.cast(int, rule["offset"]))
+    sign = int(typing.cast(int, rule["sign"]))
+    step = max(1, int(typing.cast(int, rule["step"])))
+    wanted = value - offset
+    origin = _instant(start[0], start[1])
+    shift = offset_end * TICKS if end[1] >= 0 else 0
+    if unit == 1:
+        days = round(wanted)
+        if abs(wanted - days) > 1e-9:
+            return None
+        placed_day = _wall_day(start[0], start[1], offset_start) + sign * days
+        low = float(placed_day * DAY_TICKS - shift - origin)
+        high = float((placed_day + 1) * DAY_TICKS - step - shift - origin)
+        wall_tick = (_instant(end[0], end[1]) + shift) % DAY_TICKS if end[1] >= 0 else 0
+        preferred = float(placed_day * DAY_TICKS + wall_tick - shift - origin)
+    else:
+        width = 1.0 / float(10 ** places)
+        if mode == "round":
+            near, far = wanted - width / 2.0, wanted + width / 2.0
+        elif mode == "floor":
+            near, far = wanted, wanted + width
+        else:
+            near, far = wanted - width, wanted
+        low, high = (near * unit, far * unit) if sign > 0 else (-far * unit, -near * unit)
+        preferred = sign * wanted * unit
+    # ...inside the path's reach where the stretch meets it; else the stretch alone (the links' ranges are a quarter cell
+    # inside the real gaps' own, and the orderings decide the row).
+    if max(low, least) <= min(high, most):
+        low, high = max(low, least), min(high, most)
+    chosen = min(max(preferred, low), high)
+    middle = round(chosen / step)
+    for k in (middle, middle + 1, middle - 1):
+        ticks = k * step
+        if not low - 1e-6 * step <= ticks <= high + 1e-6 * step:
+            continue
+        if unit == 1:
+            if (origin + ticks + shift) // DAY_TICKS == _wall_day(start[0], start[1], offset_start) + sign * round(wanted):
+                return ticks
+        elif _held_as(value, sign * ticks / unit, mode, places, offset):
+            return ticks
+    return None
+
+
+def _duration_gaps(gaps: "list[int]", needed: int, rule: "dict[str, object]") -> "list[int] | None":
+    """The path's links after the difference `needed` (ticks) is placed: all of it on the rule's absorbing link where
+    that keeps the link inside its range (`floors`, `ceilings`, each read on the rule's step), else that link at the
+    end of its range and the rest spread over the rule's other free links by the room each has left, in whole steps;
+    where they have too little room, all of it on the absorbing link (the orderings then decide the row). None where
+    the rule has no free link."""
+    absorber = int(typing.cast(int, rule["absorber"]))
+    if absorber < 0 or absorber >= len(gaps):
+        return None
+    step = max(1, int(typing.cast(int, rule["step"])))
+    floors = [-((-low) // step) * step for low in _numbers(rule["floors"])]
+    ceilings = [(high // step) * step for high in _numbers(rule["ceilings"])]
+    free = _numbers(rule["free"])
+    out = list(gaps)
+    wanted = gaps[absorber] + needed
+    if floors[absorber] <= wanted <= ceilings[absorber]:
+        out[absorber] = wanted
+        return out
+    kept = min(max(wanted, floors[absorber]), ceilings[absorber])
+    rest = wanted - kept
+    others = [at for at in free if at != absorber and 0 <= at < len(gaps)]
+    rooms: "list[int]" = []
+    for at in others:
+        room = ceilings[at] - gaps[at] if rest > 0 else gaps[at] - floors[at]
+        rooms += [max(0, room) // step]
+    total = sum(rooms)
+    steps = abs(rest) // step
+    if total < steps or abs(rest) % step != 0:
+        out[absorber] = wanted
+        return out
+    out[absorber] = kept
+    given = [(steps * rooms[k]) // total if total > 0 else 0 for k in range(len(others))]
+    left = steps - sum(given)
+    remainders = sorted([(-((steps * rooms[k]) % total if total > 0 else 0), k) for k in range(len(others))])
+    for _remainder, k in remainders:
+        if left <= 0:
+            break
+        if given[k] < rooms[k]:
+            given[k] += 1
+            left -= 1
+    direction = 1 if rest > 0 else -1
+    for k in range(len(others)):
+        out[others[k]] = gaps[others[k]] + direction * given[k] * step
+    return out
+
+
+def duration_columns(zone: "dict[str, object]") -> "list[str]":
+    """Every column `durations_held` reads, once each: each stored duration's number, its two dates and the dates of its
+    path, every date chained after one of them, and every date an ordering of the real table ties to one of those
+    (a twin's other columns are never read). [] for a zone holding no stored duration."""
+    found = _object(zone)
+    if "durations" not in found or not DURATIONS_HELD:
+        return []
+    entries = _object(found["columns"])
+    order = [_word(each) for each in typing.cast("list[object]", found["order"])]
+    out: "list[str]" = []
+    dated: "set[str]" = set()
+    for rule in typing.cast("list[object]", found["durations"]):
+        entry = _object(rule)
+        number = _word(entry["column"])
+        if number not in out:
+            out += [number]
+        dated = dated | {_word(entry["start"]), _word(entry["end"])} | set(_word(name) for name in
+                                                                            typing.cast("list[object]", entry["path"]))
+    grew = True
+    while grew:
+        grew = False
+        for name in order:
+            if name not in dated and _chain_reference(entries, name) in dated:
+                dated = dated | {name}
+                grew = True
+    for pair in typing.cast("list[list[object]]", found["orders"]) if "orders" in found else []:
+        if isinstance(pair, list) and len(pair) == 2:
+            first, second = _word(pair[0]), _word(pair[1])
+            if first in dated or second in dated:
+                dated = dated | {first, second}
+    return out + [name for name in order if name in dated]
+
+
+def durations_held(zone: "dict[str, object]", cells: "dict[str, list[str]]", rows: int, seed: int,
+                   windows: "dict[str, tuple[int, int]] | None" = None,
+                   holes: "dict[str, tuple[str, ...]] | None" = None,
+                   exclude: "typing.Collection[str]" = ()) -> "dict[str, list[str]]":
+    """The twin's date columns a stored duration places, written again so each duration equals the gap it was computed
+    from on the share of rows the real table holds it on (lane CLOCK-1); only the columns that move.
+
+    `cells` holds the twin's cells of every column `duration_columns` names; a rule whose number or dates are missing
+    from it is left as it stands. Rules are placed in the zone's order (the shortest path first). On each row the rule
+    draws (one draw a row of a stream of the seed and the number's name, kept where it falls under the rule's share) and
+    whose number and dates are present, the placed date is moved so its gap to the other is the number in the rule's
+    unit and rounding (`_duration_target`), the difference taken by the rule's absorbing link and spread as
+    `_duration_gaps` says; every date chained after a moved one moves with it. A row where an ordering of the zone's
+    `orders` would break, or whose moved date would leave its column's months or its description's window (`windows`,
+    as `tied_again` reads them), keeps its dates for that rule. `holes`, as `tied_again` reads it. `exclude` names the
+    columns another zone writes by its own rule (a keyed table's clocks, a trajectory's fixed fields): a rule that would
+    move one of them is left as it stands. The number is never written. A moved date is spelled by `_spelled_column` with the column's own cells as given. Same zone, cells and
+    seed, same cells. Raises DatesError on a damaged zone.
+    """
+    found = _object(zone)
+    _versioned(found)
+    if not DURATIONS_HELD or "durations" not in found:
+        return {}
+    rules = [_object(rule) for rule in typing.cast("list[object]", found["durations"])]
+    entries = _object(found["columns"])
+    order = [_word(each) for each in typing.cast("list[object]", found["order"])]
+    seen = _holes_unread(cells, holes) or cells
+    original: "dict[str, tuple[list[int], list[int]]]" = {}
+    # ...and each date's offset from UTC as written (seconds), for a column that writes one: a count of calendar days
+    # is read and placed on the days as written.
+    offsets_of: "dict[str, list[int]]" = {}
+    for name in order:
+        if name not in cells or len(cells[name]) != rows:
+            continue
+        reading_entry = _object(_object(entries[name])["reading"])
+        reading = Reading(_word(reading_entry["kind"]), _word(reading_entry["member"]))
+        days = [_ABSENT] * rows
+        ticks = [-1] * rows
+        offsets = [0] * rows
+        for row in range(rows):
+            wall = _wall_of(seen[name][row], reading) if _bare(seen[name][row]) else None
+            if wall is None:
+                continue
+            day, tick, offset = wall
+            offsets[row] = offset
+            if tick < 0 or offset == 0:
+                days[row], ticks[row] = day, tick
+            else:
+                instant = day * DAY_TICKS + tick - offset * TICKS
+                days[row], ticks[row] = instant // DAY_TICKS, instant % DAY_TICKS
+        # ...each value held once (a pointer a row: a table of millions of rows holds a few thousand days and clocks).
+        original[name] = (_shared_numbers(days), _shared_numbers(ticks))
+        if [offset for offset in offsets if offset != 0]:
+            offsets_of[name] = _shared_numbers(offsets)
+    # ...and a copy to move only of a date some rule may move (a date chained after one of a rule's path).
+    movable: "set[str]" = set()
+    for rule in rules:
+        movable = movable | set(_word(name) for name in typing.cast("list[object]", rule["path"])[1:])
+        movable = movable | {_word(rule["end"])}
+    grew = True
+    while grew:
+        grew = False
+        for name in order:
+            if name not in movable and _chain_reference(entries, name) in movable:
+                movable = movable | {name}
+                grew = True
+    current: "dict[str, tuple[list[int], list[int]]]" = {}
+    for name in original:
+        current[name] = (list(original[name][0]), list(original[name][1])) if name in movable else original[name]
+    rooms = _rooms(entries, list(original), windows)
+    pairs = [(_word(pair[0]), _word(pair[1])) for pair in typing.cast("list[list[object]]", found["orders"])
+             if isinstance(pair, list) and len(pair) == 2] if "orders" in found else []
+    for rule in rules:
+        number = _word(rule["column"])
+        start, end = _word(rule["start"]), _word(rule["end"])
+        path = [_word(name) for name in typing.cast("list[object]", rule["path"])]
+        if number not in cells or len(cells[number]) != rows or start not in current or end not in current:
+            continue
+        if [name for name in path if name not in current]:
+            continue
+        chained = len(path) >= 2 and path[0] == start
+        movers = path[1:] if chained else path[len(path) - 1:]
+        # ...every date chained after a mover, with the mover whose move it takes (its nearest mover above it).
+        follows: "list[tuple[str, str]]" = []
+        for name in order:
+            if name not in current or name in path or name == start:
+                continue
+            above = _chain_reference(entries, name)
+            while above and above not in movers and above != start and above not in path:
+                above = _chain_reference(entries, above)
+            if above in movers:
+                follows += [(name, above)]
+        moving = movers + [name for name, _mover in follows]
+        if [name for name in moving if name in exclude]:
+            continue
+        checked = [(first, second) for first, second in pairs
+                   if (first in moving or second in moving) and first in current and second in current]
+        unit = _unit_ticks(_word(rule["unit"]))
+        share = int(typing.cast(int, rule["share"]))
+        # ...the gaps the path can take: its links' ranges summed (on the rule's step), unbounded off a chained path.
+        step_of_rule = max(1, int(typing.cast(int, rule["step"])))
+        least, most = -float("inf"), float("inf")
+        if chained:
+            least = float(sum(-((-low) // step_of_rule) * step_of_rule for low in _numbers(rule["floors"])))
+            most = float(sum((high // step_of_rule) * step_of_rule for high in _numbers(rule["ceilings"])))
+        state = _stream(seed, number, "duration")
+        own = cells[number]
+        for row in range(rows):
+            drawn = _uniform(state)
+            if share < PER and drawn * PER >= share:
+                continue
+            value = _plain_value(own[row])
+            if value is None:
+                continue
+            start_at = (current[start][0][row], current[start][1][row])
+            end_at = (current[end][0][row], current[end][1][row])
+            if start_at[0] == _ABSENT or end_at[0] == _ABSENT:
+                continue
+            if unit != 1 and unit < DAY_TICKS and (start_at[1] < 0 or end_at[1] < 0):
+                continue
+            target = _duration_target(value, rule, start_at, end_at, least, most,
+                                      offsets_of[start][row] if start in offsets_of else 0,
+                                      offsets_of[end][row] if end in offsets_of else 0)
+            if target is None:
+                continue
+            shift_of: "dict[str, int]" = {}
+            if chained:
+                instants: "list[int]" = []
+                for name in path:
+                    day, tick = current[name][0][row], current[name][1][row]
+                    if day == _ABSENT:
+                        break
+                    instants += [_instant(day, tick)]
+                if len(instants) != len(path):
+                    continue
+                needed = target - (instants[len(path) - 1] - instants[0])
+                if needed == 0:
+                    continue
+                gaps = [instants[at + 1] - instants[at] for at in range(len(path) - 1)]
+                placed = _duration_gaps(gaps, needed, rule)
+                if placed is None:
+                    continue
+                total = 0
+                for at in range(len(gaps)):
+                    total += placed[at] - gaps[at]
+                    shift_of[path[at + 1]] = total
+            else:
+                needed = target - (_instant(end_at[0], end_at[1]) - _instant(start_at[0], start_at[1]))
+                if needed == 0:
+                    continue
+                shift_of[end] = needed
+            for name, mover in follows:
+                shift_of[name] = shift_of[mover] if mover in shift_of else 0
+            kept: "dict[str, tuple[int, int]]" = {}
+            broken = False
+            for name in moving:
+                shift = shift_of[name] if name in shift_of else 0
+                day, tick = current[name][0][row], current[name][1][row]
+                if shift == 0 or day == _ABSENT:
+                    continue
+                if tick < 0 and shift % DAY_TICKS != 0:
+                    broken = True
+                    break
+                kept[name] = (day, tick)
+                if tick < 0:
+                    current[name][0][row] = day + shift // DAY_TICKS
+                else:
+                    instant = _instant(day, tick) + shift
+                    current[name][0][row] = instant // DAY_TICKS
+                    current[name][1][row] = instant - (instant // DAY_TICKS) * DAY_TICKS
+                if not rooms[name][0] <= current[name][0][row] <= rooms[name][1]:
+                    broken = True
+                    break
+            for first, second in checked:
+                if broken:
+                    break
+                a_day, a_tick = current[first][0][row], current[first][1][row]
+                b_day, b_tick = current[second][0][row], current[second][1][row]
+                if a_day == _ABSENT or b_day == _ABSENT:
+                    continue
+                if a_tick >= 0 and b_tick >= 0:
+                    broken = _instant(a_day, a_tick) > _instant(b_day, b_tick)
+                else:
+                    broken = a_day > b_day
+            if broken:
+                for name in kept:
+                    current[name][0][row], current[name][1][row] = kept[name]
+    out: "dict[str, list[str]]" = {}
+    for name in order:
+        if name not in current or current[name] is original[name] or current[name] == original[name]:
+            continue
+        # ...a column written in one plain layout and no offset keeps every cell of a row that did not move and writes
+        # each moved one in that layout (`_moved_in_layout`: what `_spelled_column` writes there, without reading every
+        # cell again); any other column is spelled again whole.
+        fast = None if name in offsets_of else _moved_in_layout(cells[name], original[name], current[name])
+        out[name] = fast if fast is not None else _spelled_column(entries, name, current[name], rows, seed, cells[name],
+                                                                  seen[name])
+    return out
+
+
+def _plain_layout(cell: object) -> "tuple[int, str] | None":
+    """A cell's plain layout: its length (10 `YYYY-MM-DD`, 16 with ` HH:MM`, 19 with `:SS`) and the character between
+    its date and its clock ("" for a date alone); None for any other writing."""
+    if not isinstance(cell, str):
+        raise TypeError("synthtwin reads a table's cells as text only.")
+    size = len(cell)
+    if size not in (10, 16, 19) or cell[4:5] != "-" or cell[7:8] != "-":
+        return None
+    figures = cell[0:4] + cell[5:7] + cell[8:10]
+    if size > 10:
+        if cell[10:11] not in (" ", "T") or cell[13:14] != ":":
+            return None
+        figures += cell[11:13] + cell[14:16]
+        if size == 19:
+            if cell[16:17] != ":":
+                return None
+            figures += cell[17:19]
+    if not _figures(figures):
+        return None
+    return size, cell[10:11] if size > 10 else ""
+
+
+def _moved_in_layout(cells: "list[str]", original: "tuple[list[int], list[int]]",
+                     moved: "tuple[list[int], list[int]]") -> "list[str] | None":
+    """A date column's cells with each moved row written in the one plain layout every written cell of it shares
+    (`_plain_layout`), every other cell as it was; None where the cells share no one plain layout, a moved date falls
+    off the layout's resolution (a second on a column of minutes) or past the years it writes."""
+    layout: "tuple[int, str] | None" = None
+    for cell in cells:
+        if not cell:
+            continue
+        found = _plain_layout(cell)
+        if found is None or (layout is not None and found != layout):
+            return None
+        layout = found
+    if layout is None:
+        return None
+    size, between = layout
+    out = list(cells)
+    days, ticks = moved
+    cache: "dict[int, tuple[int, int, int]]" = {}
+    for row in range(len(cells)):
+        if days[row] == original[0][row] and ticks[row] == original[1][row]:
+            continue
+        if days[row] == _ABSENT or not cells[row]:
+            return None
+        year, month, date = _civil(days[row], cache)
+        if not 1000 <= year <= 9999:
+            return None
+        text = f"{year:04d}-{month:02d}-{date:02d}"
+        tick = ticks[row]
+        if size == 10:
+            if tick > 0:
+                return None
+        else:
+            if tick < 0 or tick % TICKS != 0 or (size == 16 and tick % (60 * TICKS) != 0):
+                return None
+            second = tick // TICKS
+            text += f"{between}{second // 3600:02d}:{(second // 60) % 60:02d}"
+            if size == 19:
+                text += f":{second % 60:02d}"
+        out[row] = text
+    return out

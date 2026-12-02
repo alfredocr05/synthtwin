@@ -24,6 +24,13 @@ The bundle folder holds:
     scripts/install.bat          the install script for Windows
     scripts/check_bundle.py      the check both scripts run first
                                  (tools/bundle/check_bundle.py)
+    SHARED-LINUX-COMPUTER.md     running it on a shared Linux research
+                                 computer (docs/running-on-a-shared-
+                                 linux-computer.md)
+    scripts/run-journey.sh       the whole journey, a step at a time,
+                                 going on where it stopped
+    scripts/job_script.py        a batch job script sized by the
+                                 start-of-run estimate
     wheelhouse/*.whl             every library wheel and synthtwin's own
     SHA256SUMS                   the SHA-256 of every file above
 
@@ -59,6 +66,13 @@ COPIED = {
     "scripts/install.sh": "scripts/install.sh",
     "scripts/install.bat": "scripts/install.bat",
     "scripts/check_bundle.py": "tools/bundle/check_bundle.py",
+    # Lane ENV: what a shared Linux research computer needs inside its
+    # protected area, where the repository cannot be read -- the page,
+    # the journey that goes on where it stopped, and the job script
+    # sized by the start-of-run estimate.
+    "SHARED-LINUX-COMPUTER.md": "docs/running-on-a-shared-linux-computer.md",
+    "scripts/run-journey.sh": "scripts/linux/run-journey.sh",
+    "scripts/job_script.py": "scripts/linux/job_script.py",
 }
 
 NOTICES = "THIRD-PARTY-NOTICES.txt"

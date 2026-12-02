@@ -284,14 +284,20 @@ def test_item_7_a_temporary_folder_under_other_capitals_is_refused(tmp_path: pat
 
 
 @pytest.mark.skipif(installation.system_name() == "nt", reason="the mount roots are the POSIX side of the guard")
-def test_item_7_a_mount_root_under_other_capitals_is_refused(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A private folder under a mount root spelled with capitals: refused on a case-blind volume as lying under a mount root. Red on b9165d2d on a case-blind volume and on the mutant reading the roots by their spelling alone (`or _inside(private, root)` dropped in `_network_mount`)."""
+def test_item_7_a_mount_root_under_other_capitals_is_cautioned(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A private folder under a mount root spelled with capitals: seen on a case-blind volume as lying under a mount root. Red on b9165d2d on a case-blind volume and on the mutant reading the roots by their spelling alone (`or _inside(private, root)` dropped in `_network_mount`).
+
+    Since lane NET (the owner's decision of 2026-12-01) such a folder is a
+    caution's reason (`inside.place_caution`), never a refusal: the item's
+    reading of the root is held there, and the guard refuses neither.
+    """
     pathlib.Path(tmp_path, "mnt").mkdir()
     monkeypatch.setattr(inside, "MOUNT_ROOTS", (str(pathlib.Path(tmp_path, "mnt").resolve()),))
     one_folder = pathlib.Path(tmp_path, "MNT").exists()
     private = pathlib.Path(tmp_path, "MNT", "share", "synthtwin", "inside")
-    reason = inside.place_refusal(pathlib.Path(private, "cohort" + inside.SUFFIX), _places(tmp_path, private))
-    assert ("network share or another disk" in reason) is one_folder
+    target = pathlib.Path(private, "cohort" + inside.SUFFIX)
+    assert inside.place_refusal(target, _places(tmp_path, private)) == ""
+    assert ("where network drives and other disks are attached" in inside.place_caution(target, _places(tmp_path, private))) is one_folder
 
 
 # -- item 8: the writer's bound and a marked file past it -------------------------------------------------

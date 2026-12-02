@@ -87,6 +87,12 @@ _CHI_SQUARE_999 = (
 # The normal quantile at 0.999, for the Wilson-Hilferty form past 40 degrees of freedom.
 _Z_999 = 3.090232
 PARENT_CAP = 12
+# THE PARENTS A FULL SCREEN MASKS (lane STATS-H): past the screen's `PARENT_CAP`, at most this many more parents enter
+# by the conditional pass, each only where its statistic given the chosen ones passes the gate. On a chain of numbers
+# the screen's twelve are all earlier numbers, each read against the intercept alone: a yes/no that moves a later
+# number directly reads weaker than they do and was left out with no second reading, so the twin lost its effect (an
+# invented table of 24 chained numbers: a row's flag on the 17th number 5.50 real, 0.44 twin, given the two before it).
+PARENT_LATE = 6
 EXTRA_CAP = 4
 # The candidates `select`'s conditional pass reads exactly, the strongest by their residuals' plain score (lane STATS-B).
 CONDITIONAL_EXACT = 6
@@ -868,9 +874,46 @@ def encode(spec: ColumnSpec, cells: "list[str]", rows: "list[int]", persons: "Pe
                  else encode_label(spec, described, [mapped[row] for row in rows]))
     else:
         found = encode_number(spec, cells, rows) if spec.kind == NUMBER else encode_label(spec, cells, rows)
+    if found is None and spec.kind == NUMBER:
+        # ...a number of too few values for a grid is read as a label of its spellings (lane GATE-1).
+        few = few_valued_spec(spec, cells)
+        return encode(few, cells, rows, persons) if few is not None else None
     if found is not None:
         found.entry["level"] = level
     return found
+
+
+# A FEW-VALUED NUMBER READ AS A LABEL OF ITS SPELLINGS (lane GATE-1). A number column holding fewer than three values
+# besides its spikes -- packs a day written 0.5, 1, 1.5 or 2; an item scored 0 to 3; a form's answer exported as its
+# code 1, 2 or 3 -- has no grid a score can be ranked onto, so `encode_number` declines it, and it was KEPT: its cells
+# the description's twin's, laid on rows with no regard to any other column. So neither its presence nor its values
+# followed the answer that asks it, and no column after it could follow it: on invented forms of 20,000 rows, packs a
+# day filled after "smokes: no" on 3,448 rows (22 % of them) and empty after "yes" on 3,448 (77 %); a smoking status
+# exported as 1, 2 or 3 left the cigarettes a day of its current smokers empty on 82 % of them; a pain item scored 0 to
+# 3 left its site and its minutes empty on half the rows that scored a pain (49.5 %). Such a column is now encoded as a
+# label whose levels are its own spellings that are numbers (each at least `MIN_ROWS` rows, an empty cell among them):
+# its presence and its values are fitted on the columns before it, the columns after it read its levels, and its twin
+# is written with the description's twin's own cells for it (`redeal_label`), so every cell and every count of that
+# twin stands. A column top-coded under Safe Harbor stays kept.
+
+
+def few_valued_spec(spec: ColumnSpec, cells: "list[str]") -> "ColumnSpec | None":
+    """A number column `encode_number` declines, read as a label of its own spellings that are numbers; None where it is
+    top-coded (its cells are kept on the description's twin).
+
+    Accepts a number column's spec and its cells (text); a fixed function
+    of them, in the order each spelling is first met. Reads no other column.
+    """
+    if spec.kind != NUMBER or spec.top:
+        return None
+    met: "dict[str, bool]" = {}
+    spellings: "list[str]" = []
+    for cell in cells:
+        if cell not in met:
+            met[cell] = True
+            if _number(cell) is not None:
+                spellings += [cell]
+    return ColumnSpec(spec.name, spec.place, LABEL, 0, tuple(spellings), "")
 
 
 # -- a count and the time it was counted over (lane STATS-C) -------------------------------------------
@@ -3141,6 +3184,10 @@ def select(target: Target, candidates: "list[Block]", frames: "dict[str, Frame]"
     """
     chosen, design, fits = _screen(target, candidates, frames, rows, None, "", {})
     chosen, design, fits = _conditional(target, candidates, chosen, frames, rows, design, fits, None, "", {})
+    if target.kind == NUMBER:
+        # ...a number's refinement makes its own sums (`_refine_number`), so the pass's design is let go before it
+        # (lane STATS-H): the same model, one design held at a time.
+        design, fits = None, None
     return _refine(target, chosen, frames, rows, design, fits)
 
 
@@ -3158,7 +3205,9 @@ def _conditional(target: Target, candidates: "list[Block]", chosen: "list[Block]
     methods table: -0.56 real, -0.06 twin, and with it the effect's change
     with age, the matched difference and the Cox model's). Each candidate
     the screen left out is read again given the chosen parents, by the
-    same gate, and the strongest enter up to `PARENT_CAP` in all.
+    same gate, and the strongest enter up to `PARENT_CAP` in all, or
+    `PARENT_LATE` past it (lane STATS-H): a full screen is read again too,
+    so a direct effect its twelve mask enters beside them.
 
     ``design`` and ``fits`` are the intercept alone's (None where the
     screen made none); the design and fits returned are those of the
@@ -3174,12 +3223,13 @@ def _conditional(target: Target, candidates: "list[Block]", chosen: "list[Block]
     chosen = [block for block in chosen]
     if not chosen:
         return chosen, design, fits
-    if len(chosen) >= PARENT_CAP:
+    room = _room(len(chosen))
+    if room <= 0:
         return chosen, None, None
     taken = [any(candidates[place] is block for block in chosen) for place in range(len(candidates))]
     key = _key_of(["conditional", target_key] + [keys[block.parent] for block in candidates]) if kept is not None else ""
     if kept is not None:
-        held = _kept_added(kept, key, taken, PARENT_CAP - len(chosen))
+        held = _kept_added(kept, key, taken, room)
         if held is not None:
             return chosen + [candidates[place] for place in held], None, None
     design = _design(target, chosen, frames, rows)
@@ -3196,14 +3246,21 @@ def _conditional(target: Target, candidates: "list[Block]", chosen: "list[Block]
         statistic, freedom = _block_statistic(target, fits, design, candidates[place], frames, rows)
         if freedom > 0 and statistic >= critical(freedom):
             again += [(-_standardised(statistic, freedom), place)]
-    added = [place for _negative, place in sorted(again)[:PARENT_CAP - len(chosen)]]
+    added = [place for _negative, place in sorted(again)[:room]]
     if kept is not None:
         kept.made_models[key] = {"added": [place for place in added]}
     if added:
         chosen += [candidates[place] for place in added]
+        design, fits = None, None
         design = _design(target, chosen, frames, rows)
         fits = _fits(target, design)
     return chosen, design, fits
+
+
+def _room(chosen: int) -> int:
+    """How many parents `_conditional` may add to ``chosen`` the screen took: up to `PARENT_CAP` and `PARENT_LATE`
+    more in all (lane STATS-H; with `PARENT_LATE` nought, a full screen's twelve are read no further)."""
+    return PARENT_CAP + PARENT_LATE - chosen
 
 
 def _kept_added(kept: "KeptFits", key: str, taken: "list[bool]", room: int) -> "list[int] | None":
@@ -3469,12 +3526,14 @@ def _refine_number(target: Target, chosen: "list[Block]", frames: "dict[str, Fra
     for a in range(len(mains)):
         for b in range(a + 1, len(mains)):
             first, second = mains[a], mains[b]
+            if _late_pair_left(b, first, second, frames):
+                continue
             if frames[first.parent].kind == NUMBER and frames[second.parent].kind == LABEL:
                 first, second = second, first
             joined = _interactions(first, second, frames)
             if joined is not None and joined.parent not in [block.parent for block in given]:
                 extras += [joined]
-    extras += _absent_blocks(mains, frames)
+    extras += _absent_blocks(mains[:PARENT_CAP], frames)
     # Each extra's place among them as first made: the key of its sums while the steps go on.
     numbers = [place for place in range(len(extras))]
     for _step in range(EXTRA_CAP):
@@ -3530,12 +3589,14 @@ def _refine(target: Target, chosen: "list[Block]", frames: "dict[str, Frame]", r
     for a in range(len(chosen)):
         for b in range(a + 1, len(chosen)):
             first, second = chosen[a], chosen[b]
+            if _late_pair_left(b, first, second, frames):
+                continue
             if frames[first.parent].kind == NUMBER and frames[second.parent].kind == LABEL:
                 first, second = second, first
             joined = _interactions(first, second, frames)
             if joined is not None:
                 extras += [joined]
-    extras += _absent_blocks(chosen, frames)
+    extras += _absent_blocks(chosen[:PARENT_CAP], frames)
     for _step in range(EXTRA_CAP):
         best = -_INFINITY
         best_place = -1
@@ -3551,6 +3612,15 @@ def _refine(target: Target, chosen: "list[Block]", frames: "dict[str, Frame]", r
         design = _design(target, chosen, frames, rows)
         fits = _fits(target, design)
     return chosen, fits
+
+
+def _late_pair_left(later: int, first: Block, second: Block, frames: "dict[str, Frame]") -> bool:
+    """Whether a pair of main blocks is left out of the refinement's interactions (lane STATS-H): the later of them
+    entered past `PARENT_CAP` (by `PARENT_LATE`) and one of the two is a number. A parent that enters past the screen's
+    twelve is offered its curve and its products with the labels, not its products with the numbers or its empty-state
+    slopes (`_absent_blocks` reads the first `PARENT_CAP` parents): offered whole, the refinement weighed every such
+    product at each of its steps and the relations fit of an invented 20,000 x 100 table took twice its time."""
+    return later >= PARENT_CAP and (frames[first.parent].kind == NUMBER or frames[second.parent].kind == NUMBER)
 
 
 def _residual_shape(fit: Fit) -> "list[float]":
@@ -3683,6 +3753,7 @@ def fit_number(target: Target, candidates: "list[Block]", frames: "dict[str, Fra
             picked, design, screen_fits = _conditional(target, candidates, picked, frames, rows, design, screen_fits,
                                                        None, "", {})
             picked = _with_forced(picked, forced)
+            design, screen_fits = None, None
             chosen, fits = _refine(target, picked, frames, rows, None, None, _held_products(taken, picked))
         return _number_model(target, chosen, _tied_refit(target, chosen, fits, frames, rows, owners), owners)
     picked, design, screen_fits = _screen(target, candidates, frames, rows, kept, target_key, keys)
@@ -3701,7 +3772,9 @@ def fit_number(target: Target, candidates: "list[Block]", frames: "dict[str, Fra
     held = _kept_model(kept, key)
     if held is not None:
         return held
-    chosen, fits = _refine(target, picked, frames, rows, design, screen_fits, products)
+    # ...the refinement makes its own sums (`_refine_number`): the pass's design let go first (lane STATS-H).
+    design, screen_fits = None, None
+    chosen, fits = _refine(target, picked, frames, rows, None, None, products)
     model = _number_model(target, chosen, _tied_refit(target, chosen, fits, frames, rows, owners), owners)
     _keep_model(kept, key, model)
     return model
@@ -3970,8 +4043,9 @@ def _number_model(target: Target, chosen: "list[Block]", fits: "list[Fit | None]
 # four levels beside its time fitted as its event label (`EVENT_STATUSES`). Version 12 (lane STATS-F): an event's
 # time's kinds of rows take the parents of its fit on every row (`STRATA_POOLED_PARENTS`). Version 13 (lane STATS-F):
 # a status read by its words (`_STATUS_WORDS`). Version 14 (lane STATS-F): an event's time's kinds of rows take the
-# parents of the event's label's own model too. Version 15 (lane STATS-G): and the products that model holds.
-FITS_VERSION = 15
+# parents of the event's label's own model too. Version 15 (lane STATS-G): and the products that model holds. Version
+# 16 (lane STATS-H): the conditional pass reads a full screen too, `PARENT_LATE` parents past `PARENT_CAP`.
+FITS_VERSION = 16
 
 
 @dataclasses.dataclass
@@ -5463,6 +5537,8 @@ def draw_columns(zone: "dict[str, object]", profile: contract.Profile, held: "di
         by_person = Dealing(rows, kept, rows_of)
     entries = _list(_get(zone, "columns"))
     last = _last_reads(entries)
+    # The bounds between two numbers of a row (lane GATE-1), each held as its later column is drawn.
+    partners_of = bounded_partners(zone)
     frames: "dict[str, Frame]" = {}
     out: "dict[str, twinstore.HeldColumn]" = {}
     generator = numpy.random.default_rng(seed)
@@ -5512,6 +5588,10 @@ def draw_columns(zone: "dict[str, object]", profile: contract.Profile, held: "di
                 drawn = redeal_label(entry, frames, words, strict, dealing)
             del strict
             del words
+            if kind == NUMBER and not held_once and name in partners_of:
+                # ...each bound with an earlier number held by trading cells within the column (lane GATE-1).
+                held_in_bounds(drawn, [(twinstore.column_cells(out[earlier]), lower, offset)
+                                       for earlier, lower, offset in partners_of[name] if earlier in out])
             out[name] = twinstore.held_column(_filled(drawn.cells, []))
             drawn.cells = []
         if (name in last and last[name] > place) or name in keep:
@@ -5550,6 +5630,372 @@ def _holds_a_cell(cells: "list[str]") -> bool:
 def held_cells(column: twinstore.HeldColumn) -> "list[str]":
     """A held column's cells (the description's twin), as a list."""
     return twinstore.column_cells(column)
+
+
+# -- bounds between two numbers of a row (lane GATE-1) ----------------------------------------------------------------
+
+# THE ORDER BETWEEN TWO NUMBERS OF A ROW (lane GATE-1). Each number is drawn from its fit on the columns before it, a
+# predictor and a residual, and nothing held it on the side of an earlier number that the real table never crosses: on
+# invented tables of 20,000 rows the twin's years smoked passed the age less twelve on 13 % of its smokers (542 rows),
+# its age at diagnosis passed the age on 7.5 %, its days in intensive care passed the stay on 17 %, its positive tests
+# passed the tests done on 1.4 % -- every one 0 in the real table. Where the real table keeps `lower - upper <= offset`
+# on every row both hold a number AND ROWS SIT ON THE LIMIT -- at least `MIN_ROWS` rows and `BOUND_ON_SHARE` of the rows
+# read hold the largest difference itself, the offset -- the zone records the bound (`bounds_of`) and the draw holds it
+# (`held_in_bounds`): years smoked at the age less twelve on 895 of 4,452 smokers, a diagnosis in the year of the age, a
+# first reading that is the lowest (on 1.6 to 2.9 % of the cases of a monitored series). A difference whose largest
+# value one row holds is the extreme of two columns that happen not to cross, not a rule: on the battery's cohort a stay
+# in days never passed the age in years (its largest difference, -1.2, held by 1 row of 20,000), nor the medicines the
+# age (1 row), and holding such an order truncates a tail an analysis reads (the owner's decision of 2026-12-01: an
+# order is held only where the real table's rows sit on the limit). A bound is read between a modelled number and each
+# modelled number its fits read (`_parents_of`), both varying by row and written plainly (no wrapper, no exponent, no
+# censoring atom kept). The difference is first read on at most `BOUND_SCREEN` rows spread over the rows both hold a
+# number, and on every such row only where that look leaves the bound possible, so the cost grows with the rows and the
+# fits' parents, never with the square of the columns. Two numbers whose ranges do not meet keep their order by their
+# ranges alone, and two held within a band each way (a column and its copy) are a computed column's (lane RD's):
+# neither is recorded.
+BOUND_ON_SHARE = 0.005
+BOUND_SCREEN = 2_000
+# A row breaking its bounds looks for a row to trade its number with among at most this many of the column's numbers
+# nearest the value its bounds ask (`held_in_bounds`), and a column's mending reads at most `BOUND_BUDGET` numbers in
+# all; a row no trade mends keeps its number.
+BOUND_LOOK = 4_000
+BOUND_BUDGET = 4_000_000
+
+
+def bound_columns(zone: "dict[str, object]") -> "list[str]":
+    """The zone's numbers a bound may read, in its order: modelled numbers varying by row, written plainly (no wrapper,
+    no exponent, no censoring atom kept), so a cell's number is its plain value at describe time and at draw time."""
+    found: "list[str]" = []
+    for entry_object in _list(_get(zone, "columns")):
+        entry = _dict(entry_object)
+        if _text(_get(entry, "kind")) != NUMBER or ("level" in entry and entry["level"] != ROW):
+            continue
+        if "wrapper" in entry or "exponent" in entry or ("atoms" in entry and _list(entry["atoms"])):
+            continue
+        found += [_text(_get(entry, "name"))]
+    return found
+
+
+def _bound_read(lower: "list[float | None]", upper: "list[float | None]", rows: "list[int]") -> "tuple[float, int, int]":
+    """The largest `lower - upper` over ``rows`` where both hold a number, the rows on it and the rows read."""
+    largest = -_INFINITY
+    on = 0
+    read = 0
+    for row in rows:
+        a = lower[row]
+        b = upper[row]
+        if a is None or b is None:
+            continue
+        read += 1
+        gap = a - b
+        if gap > largest:
+            largest, on = gap, 1
+        elif gap == largest:
+            on += 1
+    return largest, on, read
+
+
+def _bound_offset(largest: float, on: int, read: int, share: float = BOUND_ON_SHARE,
+                  least: int = MIN_ROWS) -> "float | None":
+    """The offset a read difference keeps -- the largest difference itself, where at least ``least`` rows and ``share``
+    of the rows read sit on it -- or None (a difference only its extreme rows reach is no rule). The first look reads
+    it with half the share and two rows (`bounds_of`)."""
+    if read < least:
+        return None
+    if on >= least and on >= share * read:
+        return largest
+    return None
+
+
+def _ranges_meet(lower: "list[float | None]", upper: "list[float | None]", rows: "list[int]", offset: float) -> bool:
+    """Whether the lower column's largest number over ``rows`` passes the upper's smallest by more than the offset: the
+    bound is then the two columns' own, not their ranges'."""
+    most = -_INFINITY
+    least = _INFINITY
+    for row in rows:
+        a = lower[row]
+        b = upper[row]
+        if a is not None and a > most:
+            most = a
+        if b is not None and b < least:
+            least = b
+    return most - least > offset
+
+
+def bound_pairs(zone: "dict[str, object]") -> "list[tuple[str, list[str]]]":
+    """Each `bound_columns` number of the zone, in its order, with the bound columns its fits read as parents (presence
+    or value): the pairs `pair_bounds` reads, both directions (release 40: the reading of each column's values is the
+    caller's, one column at a time, so no reader function is handed to this module)."""
+    eligible = set(bound_columns(zone))
+    out: "list[tuple[str, list[str]]]" = []
+    for entry_object in _list(_get(zone, "columns")):
+        entry = _dict(entry_object)
+        name = _text(_get(entry, "name"))
+        if name not in eligible:
+            continue
+        parents: "list[str]" = []
+        for key in ("presence", "value"):
+            model = entry[key] if key in entry else None
+            if isinstance(model, dict):
+                for parent in _parents_of(model):
+                    if parent in eligible and parent != name and parent not in parents:
+                        parents += [parent]
+        if parents:
+            out += [(name, parents)]
+    return out
+
+
+def pair_bounds(name: str, mine: "list[float | None]", parent: str,
+                theirs: "list[float | None]") -> "list[list[object]]":
+    """The bound one pair keeps on every row read, `[[lower, upper, offset]]`, or [] (see `bounds_of`): read both ways,
+    first on `BOUND_SCREEN` spread rows, then on every row holding both; one way only (a band held both ways is a
+    computed column's)."""
+    if len(theirs) != len(mine):
+        return []
+    both = [row for row in range(len(mine)) if mine[row] is not None and theirs[row] is not None]
+    look = _spread_rows(both, BOUND_SCREEN)
+    kept: "list[list[object]]" = []
+    for lower, upper, first, second in ((parent, name, theirs, mine), (name, parent, mine, theirs)):
+        largest, on, read = _bound_read(first, second, look)
+        possible = _bound_offset(largest, on, read, 0.5 * BOUND_ON_SHARE, 2) is not None
+        if not possible:
+            continue
+        largest, on, read = _bound_read(first, second, both)
+        offset = _bound_offset(largest, on, read)
+        if offset is not None and _ranges_meet(first, second, both, offset):
+            kept += [[lower, upper, offset]]
+    return kept if len(kept) == 1 else []
+
+
+def bounds_of(zone: "dict[str, object]", columns: "dict[str, list[float | None]]") -> "list[list[object]]":
+    """Every bound between two numbers of a row the real table keeps on each row read: `[lower, upper, offset]`.
+
+    Accepts the zone `fit_zone` made and each of its `bound_columns`'
+    plain values on one fixed set of the table's rows (None where a row
+    holds none; the ties' rows, `inside_dates.tie_rows`: every row up to
+    200,000), by name; a column missing from ``columns`` is read as none.
+    The describe step reads them one column at a time through
+    `bound_pairs` and `pair_bounds` (`cli`), so no more than two columns'
+    values stand at once; this composes the two over a mapping. A pair is
+    read only where one of the two is a parent of the other's fits, both
+    directions. A fixed function of them: binary64 subtraction and
+    comparison, pairs in the zone's order. Holds no row and no value but
+    the offset, the largest difference of the two columns where enough rows
+    sit on it; an order no row sits on (two columns that merely do not
+    cross) is not recorded.
+    """
+    found: "list[list[object]]" = []
+    for name, parents in bound_pairs(zone):
+        mine = columns[name] if name in columns else None
+        if mine is None:
+            continue
+        for parent in parents:
+            theirs = columns[parent] if parent in columns else None
+            if theirs is not None:
+                found += pair_bounds(name, mine, parent, theirs)
+    return found
+
+
+def _keeps(value: float, row: int, partners: "list[tuple[list[float | None], bool, float]]") -> bool:
+    """Whether a number on a row keeps every bound with the earlier columns (`lower - upper <= offset`)."""
+    for others, lower, offset in partners:
+        other = others[row]
+        if other is None:
+            continue
+        if (value - other if lower else other - value) > offset:
+            return False
+    return True
+
+
+def _side(value: float, row: int, partners: "list[tuple[list[float | None], bool, float]]") -> "tuple[int, float]":
+    """Which way a number breaks its bounds and the value it must reach: (-1, the floor) below a floor the earlier
+    columns set, (1, the ceiling) above a ceiling, (0, the value) where it breaks both ways or none."""
+    low = high = False
+    floor, ceiling = -_INFINITY, _INFINITY
+    for others, lower, offset in partners:
+        other = others[row]
+        if other is None:
+            continue
+        if lower:
+            ceiling = min(ceiling, other + offset)
+            high = high or value - other > offset
+        else:
+            floor = max(floor, other - offset)
+            low = low or other - value > offset
+    if low and not high:
+        return -1, floor
+    if high and not low:
+        return 1, ceiling
+    return 0, value
+
+
+def _first_at_least(ordered: "list[float]", value: float) -> int:
+    """The first place in a rising list holding at least ``value`` (its length where none does): a binary search."""
+    low, high = 0, len(ordered)
+    while low < high:
+        middle = (low + high) // 2
+        if ordered[middle] < value:
+            low = middle + 1
+        else:
+            high = middle
+    return low
+
+
+def _ranked(rows: "list[int]", values: "list[float | None]",
+            slot: "list[int]") -> "tuple[list[int], list[float], list[int]]":
+    """Rows (in rising row order) ranked by their numbers for `held_in_bounds`: (the row holding each place, the
+    numbers in rising order, each row's place in a list of the column's length that every list of the column shares --
+    each row is in one list a kind). The (value, row) pairs are sorted, so ties stand in row order."""
+    pairs = sorted([(typing.cast(float, values[row]), row) for row in rows])
+    holder = [row for _value, row in pairs]
+    ordered = [value for value, _row in pairs]
+    for at in range(len(holder)):
+        slot[holder[at]] = at
+    return holder, ordered, slot
+
+
+def _traded(ranked: "tuple[list[int], list[float], list[int]]", row: int, other: int) -> None:
+    """Two rows of a ranked list trade their numbers: each place's number stands, its holder changes."""
+    holder, _ordered, slot = ranked
+    first, second = slot[row], slot[other]
+    holder[first], holder[second] = other, row
+    slot[row], slot[other] = second, first
+
+
+def _look(ranked: "tuple[list[int], list[float], list[int]]", row: int, value: float, side: int, reach: float,
+          bounds: "list[tuple[list[float | None], bool, float]]", budget: "list[int]") -> int:
+    """The row whose number, nearest the floor (``side`` -1) or the ceiling (1) at ``reach``, keeps ``row``'s bounds
+    and with whose own bounds ``row``'s number keeps (-1 for none within `BOUND_LOOK` places and the budget)."""
+    holder, ordered, _slot = ranked
+    if not ordered:
+        return -1
+    step = 1 if side < 0 else -1
+    near = _first_at_least(ordered, reach)
+    # ...from a place or two before the floor or past the ceiling, so a sum rounded the other way is still read.
+    at = max(0, near - 2) if side < 0 else min(len(ordered) - 1, near + 1)
+    looked = 0
+    while 0 <= at < len(ordered) and looked < BOUND_LOOK and budget[0] > 0:
+        other = holder[at]
+        if other != row and _keeps(ordered[at], row, bounds) and _keeps(value, other, bounds):
+            return other
+        at += step
+        looked += 1
+        budget[0] -= 1
+    return -1
+
+
+def held_in_bounds(drawn: Drawn, partners: "list[tuple[list[str], bool, float]]") -> int:
+    """A drawn number column whose rows break a bound with an earlier column traded numbers until each keeps it.
+
+    `partners` holds each bound with an earlier column of the twin: that
+    column's cells, whether this column is the bound's lower number, and
+    the offset. A row breaking a bound takes, of the rows whose number
+    keeps the first row's bounds and which keep their own with the first
+    row's number, the one whose number is nearest the floor or ceiling the
+    bounds set -- looked for first among the rows whose earlier columns
+    hold a number where the first row's do (the smokers, where years smoked
+    bound an age: so the numbers within each gate's level stay that level's
+    and its mean stands), then among every row. The two rows trade their
+    cells, their states and their scores whole, so the column's cells,
+    spikes and counts are the same multiset and every row that kept its
+    bounds keeps them. Rows are mended in row order, each looking among at
+    most `BOUND_LOOK` numbers a list and the column among at most
+    `BOUND_BUDGET`. Returns the rows left breaking (none found to trade
+    with). A fixed function of the cells; binary64 subtraction and
+    comparison; no random source.
+    """
+    cells = drawn.cells
+    rows = len(cells)
+    values: "list[float | None]" = [_number(cell) if cell is not None else None for cell in cells]
+    bounds: "list[tuple[list[float | None], bool, float]]" = []
+    for others, lower, offset in partners:
+        if len(others) != rows:
+            raise RelationsError("The inside record's relations zone holds a bound between columns of another size.")
+        bounds += [([_number(cell) for cell in others], lower, offset)]
+    breaking = [row for row in range(rows) if values[row] is not None
+                and not _keeps(typing.cast(float, values[row]), row, bounds)]
+    if not breaking:
+        return 0
+    # Each row's pattern: which of its earlier columns hold a number (a bit a bound).
+    pattern = [0 for _row in range(rows)]
+    for bit in range(len(bounds)):
+        read = bounds[bit][0]
+        for row in range(rows):
+            if read[row] is not None:
+                pattern[row] = pattern[row] | (1 << bit)
+    numbered = [row for row in range(rows) if values[row] is not None]
+    every = _ranked(numbered, values, [0 for _row in range(rows)])
+    grouped: "dict[int, list[int]]" = {}
+    for row in numbered:
+        if pattern[row] not in grouped:
+            grouped[pattern[row]] = []
+        grouped[pattern[row]] += [row]
+    del numbered
+    shared = [0 for _row in range(rows)]
+    groups: "dict[int, tuple[list[int], list[float], list[int]]]" = {}
+    for key in sorted(grouped):
+        groups[key] = _ranked(grouped[key], values, shared)
+    del grouped
+    # A pattern's list stands until one of its rows trades with a row of another pattern; it is then read no more.
+    stale: "set[int]" = set()
+    frame = drawn.frame
+    # ...a frame's scores and states traded with the cells where it holds them (a finished twin's column has none).
+    scores = frame.scores if isinstance(frame.scores, list) and len(frame.scores) == rows else None
+    states = frame.states if isinstance(frame.states, list) and len(frame.states) == rows else None
+    left = 0
+    budget = [BOUND_BUDGET]
+    for row in breaking:
+        value = typing.cast(float, values[row])
+        if _keeps(value, row, bounds):
+            continue
+        side, reach = _side(value, row, bounds)
+        if side == 0:
+            left += 1
+            continue
+        mine = pattern[row]
+        other = _look(groups[mine], row, value, side, reach, bounds, budget) if mine not in stale else -1
+        if other < 0:
+            other = _look(every, row, value, side, reach, bounds, budget)
+        if other < 0:
+            left += 1
+            continue
+        cells[row], cells[other] = cells[other], cells[row]
+        values[row], values[other] = values[other], values[row]
+        _traded(every, row, other)
+        if pattern[other] == mine:
+            if mine not in stale:
+                _traded(groups[mine], row, other)
+        else:
+            stale = stale | {mine, pattern[other]}
+        if scores is not None:
+            scores[row], scores[other] = scores[other], scores[row]
+        if states is not None:
+            states[row], states[other] = states[other], states[row]
+    return left
+
+
+def bounded_partners(zone: "dict[str, object]") -> "dict[str, list[tuple[str, bool, float]]]":
+    """For each column a bound holds as the later of its two in the zone's order: (the earlier column, whether this
+    column is the lower number, the offset)."""
+    found: "dict[str, list[tuple[str, bool, float]]]" = {}
+    if "bounds" not in zone:
+        return found
+    place_of: "dict[str, int]" = {}
+    entries = _list(_get(zone, "columns"))
+    for place in range(len(entries)):
+        place_of[_text(_get(_dict(entries[place]), "name"))] = place
+    for bound in _list(zone["bounds"]):
+        parts = _list(bound)
+        if len(parts) != 3:
+            raise RelationsError("The inside record's relations zone holds a bound another way; describe the table again.")
+        lower, upper, offset = _text(parts[0]), _text(parts[1]), _float(parts[2])
+        if lower not in place_of or upper not in place_of or lower == upper:
+            raise RelationsError("The inside record's relations zone holds a bound on a column it does not draw.")
+        later, earlier = (lower, upper) if place_of[lower] > place_of[upper] else (upper, lower)
+        if later not in found:
+            found[later] = []
+        found[later] += [(earlier, later == lower, offset)]
+    return found
 
 
 # -- the fitting helpers another zone fits with (lane W5-F14's links zone) -------------------------------------------
