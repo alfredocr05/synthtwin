@@ -45,10 +45,11 @@ checks the zip against that value before anything in it runs.
   reads a CSV file, an Excel workbook, or a Parquet, SAS (`.sas7bdat`,
   `.xpt`), Stata (`.dta`) or SPSS (`.sav`) file as your statistics
   program saved it, and writes the twin as the same kind of file (a SAS
-  dataset's twin as `.xpt`). For a CSV from Excel: File, Save As, "CSV
-  UTF-8 (Comma delimited)". After that, **never open and save the CSV in
-  Excel again** before synthtwin reads it: Excel rewrites codes such as
-  `0250` and dates in its own way.
+  dataset's twin as `.xpt`). A table kept in Excel gets the same twin
+  as the same table saved as CSV (the manual, section 2). If you do save
+  it as CSV (File, Save As, "CSV UTF-8 (Comma delimited)"), **never open
+  and save the CSV in Excel again** before synthtwin reads it: Excel
+  rewrites codes such as `0250` and dates in its own way.
 
 No internet, no administrator rights and no Python are needed: the
 folder carries its own.

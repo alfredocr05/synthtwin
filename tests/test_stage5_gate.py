@@ -785,11 +785,21 @@ def unmet(run: Ran, result: results.Result) -> "list[str]":
 _SEVERITY = ("unusable", "refused", "missed", "no-miss")
 
 
+def _counted(step: results.Result) -> str:
+    """A step's verdict as the twin counts it (plan P4-D395 part 4 as amended at release 40b, lane POLISH-1): a miss its
+    own command ends with 0 for -- generate's, whose report names each fact held only approximately -- counts as no
+    miss; every other verdict as it stands. Read off V6.5's exit status of the step's own command."""
+    if step.verdict == "missed" and results.exit_code(results.Result(step.command, "missed")) == 0:
+        return "no-miss"
+    return step.verdict
+
+
 def _deciding(steps: "tuple[results.Result, ...]") -> "results.Result | None":
-    """The step a twin takes its verdict from, by the page's rule (the test's own reading): the most severe, the later of two alike."""
+    """The step a twin takes its verdict from, by the page's rule (the test's own reading): the most severe as each step
+    is counted (`_counted`), the later of two alike."""
     found: "results.Result | None" = None
     for step in steps:
-        if found is None or _SEVERITY.index(step.verdict) <= _SEVERITY.index(found.verdict):
+        if found is None or _SEVERITY.index(_counted(step)) <= _SEVERITY.index(_counted(found)):
             found = step
     return found
 
@@ -809,7 +819,7 @@ def _twin_unmet(run: Ran, result: results.Result, expect: battery.Expect) -> "li
         found += [f"(t) {len(result.steps)} steps, the row writes {len(expect.steps)}"]
     deciding = _deciding(result.steps)
     if deciding is not None:
-        if result.verdict != deciding.verdict:
+        if result.verdict != _counted(deciding):
             found += ["(t) the verdict is not the most severe step's"]
         same = (
             result.misses == deciding.misses
@@ -1002,9 +1012,11 @@ def _corruptions(ran: Battery) -> "list[tuple[str, Ran, results.Result]]":
     found += [("a profile's made-up column dropped from carried", one, dataclasses.replace(one.result, carried=one.result.carried[1:]))]
     found += [("a profile's tally miscounted", one, dataclasses.replace(one.result, tally=one.result.tally[:-1] + (("held", 1),)))]
     # Lane TT (plan P4-D460): a twin's verdict that is not its most severe
-    # step's, a step dropped, and a step's own result changed.
+    # step's, a step dropped, and a step's own result changed. (Since release
+    # 40b a generate step's miss counts as no miss, so T1 reads no-miss and the
+    # verdict corrupted is a miss no counted step holds: lane POLISH-1.)
     twin = ran.runs["T1"]
-    found += [("a twin's verdict made no-miss where a step missed", twin, dataclasses.replace(twin.result, verdict="no-miss"))]
+    found += [("a twin's verdict made missed where no counted step missed", twin, dataclasses.replace(twin.result, verdict="missed"))]
     found += [("a twin's step dropped", twin, dataclasses.replace(twin.result, steps=twin.result.steps[:2]))]
     found += [("a twin step's verdict changed", twin, dataclasses.replace(twin.result, steps=(dataclasses.replace(twin.result.steps[0], verdict="missed"),) + twin.result.steps[1:]))]
     return found

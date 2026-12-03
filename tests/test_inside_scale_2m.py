@@ -517,7 +517,11 @@ def test_a_cell_list_held_once_is_the_same_cells() -> None:
 # bb4c9bea..., and so does the merged line; the two reports differ from release 36's in C3's lines alone -- each
 # names the real table's own rows dealt again among its patients beside the fresh half, and one line says what the
 # allowance reads -- every verdict, count and allowance the same (diffed on both trees, release 37's landing).
-CHECKS_REPORTS_SHA = "bb4c9bea7d640b37395e733ccc294eccccef3bbb581a168b4e7eede45a6bd2b2"
+# MOVED BY LANE POLISH-1 ALONE (release 40b, plan P4-D573): its reworded count lines (each twin row, cell or patient
+# read against each half, the matches over both halves and in each) write 2ed9e32b...; release 40's tree still writes
+# bb4c9bea..., and the two reports differ in their ten count lines alone -- every verdict, count, rate and allowance
+# the same (diffed on both trees, release 40b's landing).
+CHECKS_REPORTS_SHA = "2ed9e32bbf2ca5c6d37aadcb3fbfcabb8e2b9e33ca889622babf7222c7170ce5"
 
 
 def test_the_checks_hold_each_walks_digests_as_words_and_report_as_the_public_head(tmp_path: pathlib.Path) -> None:

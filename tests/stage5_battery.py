@@ -847,17 +847,20 @@ _TWIN_STEPS = (
     ),
     dataclasses.replace(_validated(), exit=0),
 )
-_TWIN_MISSED = Expect(
-    "missed", command="twin", files=_TWIN_FILES_ALL, exit=3, floor=11,
+# ...and the twin counts each step as its own command's exit status counts it (lane POLISH-1, plan P4-D573; plan
+# P4-D395 part 4 as amended): generate's miss, which ends `synthtwin generate` with 0, counts as no miss, and the
+# validate step missed nothing, so the twin reads no-miss and ends with 0 (it read missed and ended with 3 before).
+_TWIN_MET = Expect(
+    "no-miss", command="twin", files=_TWIN_FILES_ALL, exit=0, floor=11,
     warnings=("chain", "made-up-columns"), questions=_ASKED_WEIGHT, steps=_TWIN_STEPS,
 )
 TWIN_CASES: "tuple[Case, ...]" = (
-    Case("T1", _TWIN_T, build="table", recorded=False, expect=_TWIN_MISSED),
+    Case("T1", _TWIN_T, build="table", recorded=False, expect=_TWIN_MET),
     Case(
         "T2", _TWIN_T, on="T1", recorded=False,
         expect=Expect("refused", command="twin", exit=1, step="outputs", carried=(), questions=()),
     ),
-    Case("T3", _TWIN_T + ("--replace",), on="T1", recorded=False, expect=_TWIN_MISSED),
+    Case("T3", _TWIN_T + ("--replace",), on="T1", recorded=False, expect=_TWIN_MET),
     Case(
         "T4", ("twin", "tiny.csv"), build="tiny", recorded=False,
         expect=Expect(
@@ -992,8 +995,8 @@ UNRECORDED: "tuple[Case, ...]" = (
         expect=Expect(
             "no-miss", command="doctor", exit=0,
             tally=(("checks", 9), ("passed", 9), ("failed", 0), ("not-made", 0)),
-            next_words=("synthtwin", "profile", "t.csv", "--out-dir", "out"),
-            next_purpose="profile", carried=(),
+            next_words=("synthtwin", "twin", "t.csv", "--out-dir", "out"),
+            next_purpose="twin", carried=(),
         ),
     ),
     Case(
@@ -1002,8 +1005,8 @@ UNRECORDED: "tuple[Case, ...]" = (
         expect=Expect(
             "no-miss", command="doctor", exit=0,
             tally=(("checks", 9), ("passed", 7), ("failed", 0), ("not-made", 2)),
-            next_words=("synthtwin", "profile", "t.csv", "--out-dir", "out"),
-            next_purpose="profile", carried=(),
+            next_words=("synthtwin", "twin", "t.csv", "--out-dir", "out"),
+            next_purpose="twin", carried=(),
         ),
     ),
     Case(

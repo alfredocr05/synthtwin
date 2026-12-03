@@ -593,9 +593,9 @@ _PAGE_FEET = {
         "command line could not be used.",
     ),
     _TWIN: (
-        "Exit status: 0 every step ran and nothing was missed; 3 a step missed "
-        "something its report names; 1 a step could not run; 2 the command "
-        "line could not be used.",
+        "Exit status: 0 the quality report missed nothing checkable; 3 it "
+        "names a miss; 1 a step could not run; 2 the command line could not be "
+        "used.",
     ),
 }
 _PAGE_END = "In full: synthtwin --help. Examples: synthtwin help examples."
@@ -9026,7 +9026,10 @@ def _outcome_of_a_drawn_twin(description: str, measured: str, outcome: "typing.A
     (`_within_its_sampling_window`), the stamps at midnight strictly, and
     a ladder or tail miss is excused only where every twin date of the
     column lies in the months the real column held dates in
-    (`_within_the_real_months`); its months are held where they are published
+    (`_within_the_real_months`, which reads the twin again as
+    `validation.measure` read it, under the description at ``description``
+    loaded again only where such a miss stands: release 40b's outside
+    review, item 1); its months are held where they are published
     (`inside_dates._held_months`:
     exactly for a column heading its own chain, as near as whole persons and
     chains allow for a person's timeline or a chained date). Where the report
@@ -9077,9 +9080,16 @@ def _outcome_of_a_drawn_twin(description: str, measured: str, outcome: "typing.A
         # again, or a column the zone cannot place, excuses no ladder and no tail.
         guarded = {check.column for check in outcome.checks if check.verdict == validation.MISSED
                    and check.column in made_up and check.fact in _INSIDE_RANGE_GUARDED_FACTS}
-        within = _within_the_real_months(record["zones"], measured, guarded) if guarded else set()
+        within: "set[str]" = set()
+        if guarded:
+            from synthtwin import contract
+
+            # The shipped reading, the chain's sections read (plan P4-D464): the unswitched one refuses a
+            # description whose chain is filled, and a refused reading would excuse nothing.
+            within = _within_the_real_months(record["zones"], measured, guarded, contract.load_profile(description))
         text_filled = _text_held_filled(record["zones"])
-    except (inside.InsideError, inside_relations.RelationsError, OSError, KeyError, TypeError, ValueError):
+    except (inside.InsideError, inside_relations.RelationsError, errors.ProfileError, OSError, KeyError, TypeError,
+            ValueError):
         return outcome
     changed = [
         dataclasses.replace(check, verdict=validation.AUTHORIZED_DEVIATION,
@@ -9105,26 +9115,34 @@ def _outcome_of_a_drawn_twin(description: str, measured: str, outcome: "typing.A
     return dataclasses.replace(outcome, checks=tuple(changed), census=census)
 
 
-def _within_the_real_months(zones: object, measured: str, names: "set[str]") -> "set[str]":
+def _within_the_real_months(zones: object, measured: str, names: "set[str]", loaded: "typing.Any") -> "set[str]":
     """Of ``names``, the made-up date columns of the twin at ``measured`` whose every date lies in the real months.
 
-    The twin is read again with the product's reader, and each named
-    column's cells are placed against the record's calendar of it
+    The twin is read again with the product's reader AS VALIDATE READ IT
+    (`validation.read_as_described` under the description ``loaded``): its
+    names on the row the description puts them, a workbook's rows above
+    its header among them, on the sheet the reader settles on (a twin
+    workbook holds its table alone; where a sheet it does not settle on
+    was named to validate, the column is not found and nothing is
+    excused). Release 40b's outside review, item 1: read again with
+    first-row names, a drawn workbook twin with a title above its header
+    held no date column by its name, so the misses the record excuses
+    stood, and validate and `synthtwin twin` ended with 3 on a twin that
+    met its description. Each named column's cells are placed against the record's calendar of it
     (`inside_dates.outside_the_real_months`). A column the twin does not
     hold, or the zone cannot place, is not returned, and a twin the reader
     refuses returns none (the caller then excuses no ladder and no tail).
     Raises `inside_dates.DatesError` for a damaged zone; reads that one
     file.
     """
-    from synthtwin import inside_dates, reading
+    from synthtwin import inside_dates, reading, validation
 
     dates = zones["dates"] if isinstance(zones, dict) and "dates" in zones else None
     if not isinstance(dates, dict):
         return set()
     try:
-        # Read for its dates alone: nothing of this reading is published, so the default floor is the one passed.
-        read = reading.read_table(f"{measured}", reading.FIRST_ROW_NAMES, in_groups=True,
-                                  small_cell_floor=parsing.DEFAULT_SMALL_CELL_FLOOR)
+        # Read for its dates alone, and the way validate read it (nothing of this reading is published).
+        read = validation.read_as_described(loaded, f"{measured}")
     except errors.ProfileError:
         return set()
     found: "set[str]" = set()
@@ -17021,7 +17039,9 @@ def _linked_twin(twin: "typing.Any", loaded: "typing.Any", record: "dict[str, ob
         _warn(f"{not_linked}: that description records a smallest group under {least_floor}.",
               caution=results.CAUTION_CHAIN)
         return twin, ""
-    other_record = None if other.source.workbook is not None else _inside_record_for(named)
+    # ...ITS RECORD READ AS `generate` READS IT, a workbook's too (lane POLISH-1), so the persons written are those of
+    # the twin `synthtwin generate NAMED --seed SEED` writes.
+    other_record = _inside_record_for(named)
     try:
         other_twin, _drawn = _twin_drawn(named, other, other_record, seed)
     except (errors.ProfileError, ValueError, ArithmeticError, IndexError, KeyError, TypeError) as refused:
@@ -17214,8 +17234,11 @@ def _run_generate(
     # written from them a piece at a time, never made whole.
     # THE INSIDE RECORD (lane IN-2, plan P4-D496): where one stands beside this
     # description in the private folder, bound to its bytes, the twin is
-    # drawn from it (a delimited twin; a workbook's is the description's).
-    record = None if packaged else _inside_record_for(description)
+    # drawn from it -- a workbook's too (lane POLISH-1: it was the
+    # description's alone, so a table kept as a workbook lost every relation
+    # the record carries; its cells' classes are now dealt over the finished
+    # twin, `generation.generate_inside`).
+    record = _inside_record_for(description)
     _at(results.STEP_CONTENT)
     # A FIRST LINE AND PROGRESS AT A TERMINAL (lane EZ-a, plan P4-D479).
     if _progress_at_a_terminal():
@@ -17228,16 +17251,14 @@ def _run_generate(
         # THE LINK (lane W5-F14): where `--linked-to` names the description of
         # the study's other table, this twin's persons are written as persons
         # of that table's twin at this seed, as the record's links zone says.
+        # ...A WORKBOOK'S TOO, now that its twin is drawn from its record (lane POLISH-1).
         session = _current()
-        if session is not None and session.linked_to and not packaged:
+        if session is not None and session.linked_to:
             twin, link_said = _linked_twin(twin, loaded, record, session.linked_to, seed, least_floor, chain,
                                            description)
             # ...and the identities held again over the persons the link wrote (lane STATS-B).
             if record is not None and _identities_switched_on():
                 twin = _identities_held(twin, loaded, record)
-        elif session is not None and session.linked_to:
-            _warn(f"The twin is not linked to the twin of {_shown(session.linked_to)}: a workbook's twin is built "
-                  f"from its description alone.", caution=results.CAUTION_CHAIN)
         progress.stage("writing the twin and its report")
     finally:
         progress.switch_off()
@@ -18413,7 +18434,7 @@ def _run_doctor(table: "str | None", out_dir: "str | None") -> str:
     if any(check.cautioned for check in checks):
         # Lane NET: a caution the person should read before a long run, said beside the verdict.
         passed = f"{passed[:-1]}; read the note about the network drive above before a long run."
-    _say(f"\n{passed} {_teaching_profile(table, out_dir)}")
+    _say(f"\n{passed} {_teaching_twin(table, out_dir)}")
     return results.NO_MISS
 
 
@@ -18428,18 +18449,21 @@ def _doctor_again(table: "str | None", out_dir: "str | None") -> str:
     return f"  {line}{_quoting_said(line)}"
 
 
-def _teaching_profile(table: "str | None", out_dir: "str | None" = None) -> str:
-    """The line that ends a passing `doctor`: the first command of a run.
+def _teaching_twin(table: "str | None", out_dir: "str | None" = None) -> str:
+    """The line that ends a passing `doctor`: the command that makes the twin.
 
-    It names the table and the output folder doctor was given, so the
-    folder it checked is the one `profile` writes into.
+    `synthtwin twin`, the whole journey in one command, as the manual
+    teaches it after the doctor (lane POLISH-1; it taught `synthtwin
+    profile`, the first of the three commands apart, before). It names
+    the table and the output folder doctor was given, so the folder it
+    checked is the one `twin` writes into.
     """
-    words = ["synthtwin", "profile", "my-table.csv" if table is None else f"{table}"]
+    words = ["synthtwin", "twin", "my-table.csv" if table is None else f"{table}"]
     if out_dir is not None:
         words += ["--out-dir", f"{out_dir}"]
-    line = _typed_line(_next(results.PURPOSE_PROFILE, *words))
+    line = _typed_line(_next(results.PURPOSE_TWIN, *words))
     return (
-        f"Next, describe your table:\n"
+        f"Next, make the twin of your table:\n"
         f"  {line}{_quoting_said(line)}"
     )
 
@@ -18881,7 +18905,10 @@ def _run_twin(
       puts them.
     - The result: each step's own result in `steps`; the verdict, the
       misses, the unjudged obligations, the carried entries, the tally
-      and the refusal of the most severe step (the later of two alike);
+      and the refusal of the most severe step (the later of two alike),
+      each step counted as its own command's exit status counts it, so
+      generate's facts held only approximately end no twin with 3
+      (`_step_counted`, lane POLISH-1);
       every step's files, cautions and leftovers in order; the profile
       step's questions; the next command its purposes `twin` and
       `answer-questions` name, where one is owed.
@@ -19009,8 +19036,30 @@ def _run_twin(
                 unswitched,
             )
         ]
-        reached = _more_severe(reached, session.steps[len(session.steps) - 1].verdict)
+        reached = _more_severe(reached, _step_counted(session.steps[len(session.steps) - 1]))
     return _twin_ended(session, table, folder, typed, session.ask is not None)
+
+
+def _step_counted(step: results.Result) -> str:
+    """A twin step's verdict as the twin's own status counts it (lane POLISH-1).
+
+    Each step counts as its own command's exit status counts it. `generate`
+    ends with 0 where its report names published facts the twin holds
+    only approximately or gave up ("WHERE THE TWIN DOES NOT MATCH THE
+    DESCRIPTION": a field width a few cells off, a value the floor
+    pooled), because both files were written and the report names each
+    one (`results.exit_code`); so the twin counts that step's `missed` as
+    `no-miss`, and the step after it, which measures the twin against
+    every checkable obligation of the description, decides whether the
+    twin missed one (exit 3). Before this, `synthtwin twin` ended with 3
+    on ordinary runs while its screen said "No checkable obligation was
+    missed". A refusal or an unusable line counts as it stands, and so
+    does any `missed` its own command ends with 3 for. A fixed function of
+    the step's command and verdict; raises nothing.
+    """
+    if step.verdict == results.MISSED and results.exit_code(results.Result(step.command, results.MISSED)) == 0:
+        return results.NO_MISS
+    return step.verdict
 
 
 # How many files, in the words the one overwrite rule counts them in.
@@ -19147,10 +19196,16 @@ def _twin_ended(
     whether somebody was at the keyboard, and chooses only the words the
     line opens with.
     """
+    # THE MOST SEVERE STEP, EACH COUNTED AS ITS OWN COMMAND COUNTS IT (lane
+    # POLISH-1, `_step_counted`): the later of two alike, so where no step
+    # missed or refused, the measure step decides, with its misses and tally.
     deciding = session.steps[0]
+    decided = _step_counted(deciding)
     for step in session.steps:
-        if _more_severe(deciding.verdict, step.verdict) == step.verdict:
+        counted = _step_counted(step)
+        if _more_severe(decided, counted) == counted:
             deciding = step
+            decided = counted
     session.misses = deciding.misses
     session.unjudged = deciding.unjudged
     session.carried = deciding.carried
@@ -19175,9 +19230,9 @@ def _twin_ended(
             f"\nNothing was written. To answer the questions, run it again:\n"
             f"  {line}{_quoting_said(line)}"
         )
-        return deciding.verdict
-    if deciding.verdict not in (results.NO_MISS, results.MISSED):
-        return deciding.verdict
+        return decided
+    if decided not in (results.NO_MISS, results.MISSED):
+        return decided
     kept = [one.path for one in first.files if one.kind == results.FILE_QUESTIONS]
     # HOW MANY FILES, AS THE STEPS RECORDED THEM (lane TT's repair; Codex's
     # item 10): a questions file the profile step would not write -- its
@@ -19278,7 +19333,7 @@ def _twin_ended(
         f"Before the twin leaves this computer, run the five twin-versus-real "
         f"checks on it:\n  {check_line}{_quoting_said(check_line)}"
     )
-    return deciding.verdict
+    return decided
 
 
 def main(

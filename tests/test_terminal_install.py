@@ -208,8 +208,8 @@ def test_doctor_passes_on_this_computer_with_one_line_per_check(
     assert "output folder" in checks[6]
     assert "memory" in checks[7]
     closing = "Every check passed." if memory_read else "Every check that could be made passed."
-    assert lines[-2] == f"{closing} Next, describe your table:"
-    assert lines[-1] == "  synthtwin profile my-table.csv", "the next command ends it"
+    assert lines[-2] == f"{closing} Next, make the twin of your table:"
+    assert lines[-1] == "  synthtwin twin my-table.csv", "the next command ends it, the one the manual teaches"
     assert list(tmp_path.iterdir()) == [], "the test file it wrote is removed"
 
     # Compared with the lines the module itself teaches, so a temporary
@@ -222,7 +222,7 @@ def test_doctor_passes_on_this_computer_with_one_line_per_check(
     checks = _check_lines(lines)
     assert len(checks) == 9
     assert "The table is" in checks[8]
-    taught = _taught(cli._teaching_profile(str(table)))
+    taught = _taught(cli._teaching_twin(str(table)))
     assert lines[-len(taught) :] == taught
 
 
@@ -239,8 +239,8 @@ def test_doctor_passes_where_memory_cannot_be_read_as_on_windows(
     checks = _check_lines(lines)
     assert [line[:7] for line in checks] == ["  ok   "] * 7 + ["  note "]
     assert "could not be read" in checks[7]
-    assert lines[-2] == "Every check that could be made passed. Next, describe your table:"
-    assert lines[-1] == "  synthtwin profile my-table.csv"
+    assert lines[-2] == "Every check that could be made passed. Next, make the twin of your table:"
+    assert lines[-1] == "  synthtwin twin my-table.csv"
 
 
 def test_doctor_ends_with_what_the_person_typed(
@@ -252,9 +252,9 @@ def test_doctor_ends_with_what_the_person_typed(
     out.mkdir()
     code, lines = _doctor(capsys, str(table), "--out-dir", str(out))
     assert code == 0, "\n".join(lines)
-    taught = _taught(cli._teaching_profile(str(table), str(out)))
+    taught = _taught(cli._teaching_twin(str(table), str(out)))
     assert lines[-len(taught) :] == taught
-    assert "--out-dir" in taught[0] and "synthtwin profile" in taught[0]
+    assert "--out-dir" in taught[0] and "synthtwin twin" in taught[0]
 
     missing = tmp_path / "not-made"
     code, lines = _doctor(capsys, str(table), "--out-dir", str(missing))

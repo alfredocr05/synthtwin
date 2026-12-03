@@ -181,6 +181,17 @@ def _days(count: int, year: int) -> "list[str]":
     return found
 
 
+def _said(lead: str, total: int, noun: str, matched: int) -> str:
+    """A check's count line as the five checks write it since release 40b (lane POLISH-1's words): each twin row,
+    cell or patient read against EACH half of the real table, the matches over both halves."""
+    return f"{lead}The twin's {total} {noun}, each read against each half of the real table: {matched} match(es) "
+
+
+def _count(line: str) -> int:
+    """The matches a count line says, over both halves."""
+    return int(line.split("each half of the real table: ")[1].split(" match(es)")[0])
+
+
 def test_item_5_midnight_or_a_clock_added_hides_no_real_day(tmp_path: pathlib.Path) -> None:
     """20,000 real days each held once, the twin repeating them with midnight added, then with a clock added, its label column changed: C4 counts every cell and fails. Red on b9165d2d (0 counted) and on the mutant without item 5's three readings (midnight read as a clock, no column read at its calendar day, no twin cell looked up by its day); each reading alone is pinned by the three cases below."""
     days = _days(ROWS, 1960)
@@ -189,7 +200,7 @@ def test_item_5_midnight_or_a_clock_added_hides_no_real_day(tmp_path: pathlib.Pa
     for clock in (" 00:00:00", "T00:00", " 13:47"):
         outcome = _checked(tmp_path, ["event_date", "ward"], real, [[day + clock, "west"] for day in days])
         assert not outcome.checks[3].passed, clock
-        assert outcome.checks[3].lines[0].startswith("Date column event_date: 20000 of 20000 "), clock
+        assert outcome.checks[3].lines[0].startswith(_said("Date column event_date: ", ROWS, "cells", ROWS)), clock
 
 
 def test_item_5_midnight_stamps_and_plain_days_are_one_date(tmp_path: pathlib.Path) -> None:
@@ -203,7 +214,7 @@ def test_item_5_midnight_stamps_and_plain_days_are_one_date(tmp_path: pathlib.Pa
     twin = [[cell[:10] if cell[11:] == "00:00" else made[at % len(made)], "west"] for at, (cell, _ward) in enumerate(real)]
     outcome = _checked(tmp_path, ["event_date", "ward"], real, twin)
     assert not outcome.checks[3].passed
-    assert outcome.checks[3].lines[0].startswith(f"Date column event_date: {ROWS // 2} of {ROWS} ")
+    assert outcome.checks[3].lines[0].startswith(_said("Date column event_date: ", ROWS, "cells", ROWS // 2))
 
 
 def test_item_5_a_clocked_cell_on_a_day_written_alone(tmp_path: pathlib.Path) -> None:
@@ -217,7 +228,7 @@ def test_item_5_a_clocked_cell_on_a_day_written_alone(tmp_path: pathlib.Path) ->
     twin = [[cell + " 13:47" if len(cell) == 10 else made[at % len(made)], "west"] for at, (cell, _ward) in enumerate(real)]
     outcome = _checked(tmp_path, ["event_date", "ward"], real, twin)
     assert not outcome.checks[3].passed
-    assert outcome.checks[3].lines[0].startswith(f"Date column event_date: {ROWS // 2} of {ROWS} ")
+    assert outcome.checks[3].lines[0].startswith(_said("Date column event_date: ", ROWS, "cells", ROWS // 2))
 
 
 def test_item_5_a_patients_days_with_a_clock_added_are_a_copied_date_list(tmp_path: pathlib.Path) -> None:
@@ -232,7 +243,7 @@ def test_item_5_a_patients_days_with_a_clock_added_are_a_copied_date_list(tmp_pa
     outcome = _checked(tmp_path, ["patient_id", "visit_day", "pulse"], real, twin, person="patient_id")
     patient = outcome.checks[2]
     assert not patient.passed
-    assert patient.lines[2].startswith("On dates: 1 of ")
+    assert patient.lines[2].startswith("On dates: The twin's ") and _count(patient.lines[2]) == 1
 
 
 # -- item 6: a history written twice ------------------------------------------------------------------------
@@ -252,7 +263,7 @@ def test_item_6_a_history_written_twice_is_a_copied_patient(tmp_path: pathlib.Pa
     twin += [["Q00011", row[1], "west"] for row in second + second[:3]]
     patient = _checked(tmp_path, header, real, twin, person="patient_id").checks[2]
     assert not patient.passed
-    assert patient.lines[0].startswith("On readings: 2 of ")
+    assert patient.lines[0].startswith("On readings: The twin's ") and _count(patient.lines[0]) == 2
 
 
 # -- item 7: one folder under two spellings ---------------------------------------------------------------

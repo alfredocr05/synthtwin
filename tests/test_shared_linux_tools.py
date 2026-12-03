@@ -6,7 +6,11 @@ goes on where it stopped, and the batch job script sized by the start-of-run est
 - tools/bundle/rehearse_offline_install.py's offline settings leave pip nowhere to go;
 - scripts/linux/run-journey.sh runs the four steps, marks each finished, skips the finished ones when run again,
   stops at a step that fails and starts again there, and runs everything again with --again;
-- scripts/linux/job_script.py asks for the memory and hours synthtwin's own start-of-run estimate gives.
+- scripts/linux/job_script.py asks for the memory and hours synthtwin's own start-of-run estimate gives;
+- neither starts a description until its line says who each row is about (lane POLISH-1): the column after
+  `-- --person`, or --no-person; the journey never asks, and a twin of a table whose patients stand on several rows
+  built without the person column keeps no patient's rows together (measured on the visits table: every patient's
+  arm and age one value on the real table, on 1 and 0 per cent of the twin's patients).
 """
 
 import os
@@ -19,7 +23,7 @@ import sys
 
 import pytest
 
-from synthtwin import sizing
+from synthtwin import asking, sizing
 
 REPO = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "tools" / "bundle"))
@@ -135,17 +139,38 @@ def test_the_job_script_holds_each_scheduler_s_lines_with_the_same_request():
     assert "FOLDER='/out dir'\n" in given
     assert "run-journey.sh\" '/data/my visits.csv' \"$FOLDER\" 0 -- --person 'patient id' --identifier record_no\n" in given
     assert "# export XDG_DATA_HOME=" in text
+    nobody = job_script.job_text("/data/visits.csv", "", 7, 2_000_000, 50, None, False, None, True)
+    assert 'scripts/run-journey.sh" --no-person /data/visits.csv "$FOLDER" 7\n' in nobody
 
 
 def test_the_job_script_reads_a_table_s_first_lines(tmp_path, capsys):
     table = tmp_path / "visits.csv"
     table.write_text("person,age,group\n" + "".join(f"{row % 977},{20 + row % 70},{'ABC'[row % 3]}\n"
                                                     for row in range(30_000)), encoding="utf-8", newline="\n")
-    assert job_script.main([str(table)]) == 0
+    assert job_script.main([str(table), "--", "--person", "person"]) == 0
     said = capsys.readouterr().out
     assert "about 30,0" in said and "rows and 3 columns (read from its first lines)" in said
-    assert job_script.main(["--rows", "2000000", "--columns", "50"]) == 0
+    assert job_script.main(["--rows", "2000000", "--columns", "50", "--no-person"]) == 0
     assert "2,000,000 rows and 50 columns (as given)" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("given, written", [
+    ([], False), (["--", "--identifier", "record_no"], False), (["--", "--person", "patient_no"], True),
+    (["--", "--person=patient_no"], True), (["--no-person"], True),
+    (["--no-person", "--", "--person", "patient_no"], False), (["--", "--personal"], False),
+])
+def test_the_job_script_is_written_only_once_its_line_says_who_each_row_is_about(given, written, capsys):
+    """No job waits in a queue for hours to stop at its first line: the person column or --no-person, or nothing."""
+    flags = [word for word in given if word == "--no-person"]
+    rest = [word for word in given if word != "--no-person"]
+    code = job_script.main(flags + ["--rows", "2000000", "--columns", "50"] + rest)
+    out, err = capsys.readouterr()
+    assert (code == 0) is written
+    if written:
+        assert out.startswith("#!/bin/bash\n") and not err
+        assert ('run-journey.sh" --no-person ' in out) is bool(flags)
+    else:
+        assert out == "" and err.startswith("No job script was written")
 
 
 # -- the journey that goes on where it stopped -------------------------------------------------------------------
@@ -182,8 +207,8 @@ def _bundle(tmp_path: pathlib.Path) -> "tuple[pathlib.Path, pathlib.Path, pathli
     return bundle, table, calls
 
 
-def _journey(bundle, *arguments):
-    done = subprocess.run([shutil.which("sh") or "/bin/sh", str(bundle / "scripts" / "run-journey.sh"),
+def _journey(bundle, *arguments, shell=""):
+    done = subprocess.run([shell or shutil.which("sh") or "/bin/sh", str(bundle / "scripts" / "run-journey.sh"),
                            *map(str, arguments)], capture_output=True, text=True, check=False)
     return done.returncode, done.stdout + done.stderr
 
@@ -198,7 +223,7 @@ pytestmark_posix = pytest.mark.skipif(os.name == "nt", reason="run-journey.sh is
 @pytestmark_posix
 def test_the_journey_runs_four_steps_and_skips_them_when_run_again(tmp_path):
     bundle, table, calls = _bundle(tmp_path)
-    code, said = _journey(bundle, table)
+    code, said = _journey(bundle, "--no-person", table)
     assert code == 0, said
     assert _commands(calls) == ["profile", "generate", "validate", "check"]
     folder = table.parent / "visits-synthtwin"
@@ -217,7 +242,7 @@ def test_the_journey_runs_four_steps_and_skips_them_when_run_again(tmp_path):
 def test_a_step_cut_short_stops_the_journey_and_the_next_run_starts_there(tmp_path):
     bundle, table, calls = _bundle(tmp_path)
     (tmp_path / "fails.txt").write_text("generate:137\n", encoding="utf-8", newline="\n")
-    code, said = _journey(bundle, table)
+    code, said = _journey(bundle, table, "--", "--person", "a")
     assert code == 1 and "the step 'build' ended with exit code 137" in said
     assert _commands(calls) == ["profile", "generate"]
     (tmp_path / "fails.txt").write_text("", encoding="utf-8", newline="\n")
@@ -230,7 +255,7 @@ def test_a_step_cut_short_stops_the_journey_and_the_next_run_starts_there(tmp_pa
 def test_a_missed_measure_and_a_failed_check_finish_and_are_said(tmp_path):
     bundle, table, calls = _bundle(tmp_path)
     (tmp_path / "fails.txt").write_text("validate:3 check:3\n", encoding="utf-8", newline="\n")
-    code, said = _journey(bundle, table)
+    code, said = _journey(bundle, "--no-person", table)
     assert code == 3 and "must not leave this computer" in said
     code, said = _journey(bundle, table)
     assert code == 3 and _commands(calls) == ["profile", "generate", "validate", "check"], "kept codes, nothing rerun"
@@ -241,17 +266,17 @@ def test_again_runs_everything_with_the_answers_and_a_given_folder_and_seed(tmp_
     bundle, table, calls = _bundle(tmp_path)
     folder = tmp_path / "out"
     folder.mkdir()
-    assert _journey(bundle, table, folder, 5)[0] == 0
+    assert _journey(bundle, "--no-person", table, folder, 5)[0] == 0
     (folder / "visits-questions.json").write_text("{}", encoding="utf-8", newline="\n")
-    assert _journey(bundle, "--again", table, folder, 5)[0] == 0
+    assert _journey(bundle, "--again", "--no-person", table, folder, 5)[0] == 0
     lines = calls.read_text(encoding="utf-8").splitlines()
     assert [line.split()[0] for line in lines] == ["profile", "generate", "validate", "check"] * 2
     assert "--answers" not in lines[0]
     assert lines[4] == f"profile {table} --out-dir {folder} --replace --answers {folder}/visits-questions.json"
     assert "--seed 5" in lines[5]
-    code, said = _journey(bundle, table, tmp_path / "missing")
+    code, said = _journey(bundle, "--no-person", table, tmp_path / "missing")
     assert code == 1 and "does not exist" in said
-    code, said = _journey(bundle, table, folder, "x")
+    code, said = _journey(bundle, "--no-person", table, folder, "x")
     assert code == 1 and "whole number" in said
 
 
@@ -266,3 +291,127 @@ def test_the_describe_step_takes_the_options_after_the_double_dash(tmp_path):
     assert "--person" not in lines[1] and "--seed 0" in lines[1]
     code, said = _journey(bundle, table, folder, 3, "extra")
     assert code == 1 and "after --" in said
+
+
+# -- who each row is about, said before any work (lane POLISH-1) -------------------------------------------------
+
+
+def _shells() -> "list[str]":
+    """The shells the journey is run by here: sh, and dash (a Linux computer's sh) where this computer has it."""
+    found = [shutil.which("sh") or "/bin/sh"]
+    dash = shutil.which("dash")
+    if dash:
+        found += [dash]
+    return found
+
+
+@pytestmark_posix
+@pytest.mark.parametrize("shell", _shells())
+def test_the_journey_does_not_start_until_its_line_says_who_each_row_is_about(tmp_path, shell):
+    """Nothing runs and nothing is written; the screen gives the line to type, with the person column it can see."""
+    bundle, table, calls = _bundle(tmp_path)
+    table.write_text("patient_no,visit,sbp\nP1,1,120\nP1,2,118\n", encoding="utf-8", newline="\n")
+    folder = table.parent / "visits-synthtwin"
+    code, said = _journey(bundle, table, shell=shell)
+    assert code == 1 and _commands(calls) == [] and not folder.exists(), said
+    assert said.startswith("The journey did not start: nothing was run and nothing was written.")
+    assert f"run-journey.sh {table} -- --person patient_no\n" in said
+    assert "names a column whose name says a person:\n  patient_no\n" in said
+    assert f"run-journey.sh --no-person {table}\n" in said
+    assert "a mixed model, a GEE or a count of" in said
+    # ...and what was typed is kept in the line it gives
+    out = tmp_path / "out"
+    out.mkdir()
+    code, said = _journey(bundle, "--again", table, out, 4, "--", "--identifier", "visit", shell=shell)
+    assert code == 1 and _commands(calls) == []
+    assert f"run-journey.sh --again {table} {out} 4 -- --person patient_no --identifier visit\n" in said
+    assert f"run-journey.sh --again --no-person {table} {out} 4 -- --identifier visit\n" in said
+    assert sorted(path.name for path in out.iterdir()) == [], "nothing written into a given folder either"
+
+
+@pytestmark_posix
+@pytest.mark.parametrize("given", [["--", "--person", "patient_no"], ["--", "--person=patient_no"],
+                                   ["--", "--identifier", "visit", "--person", "patient_no"]])
+def test_a_person_column_named_after_the_double_dash_starts_the_journey(tmp_path, given):
+    bundle, table, calls = _bundle(tmp_path)
+    code, said = _journey(bundle, table, *given)
+    assert code == 0, said
+    assert _commands(calls) == ["profile", "generate", "validate", "check"]
+    assert " ".join(given[1:]) in calls.read_text(encoding="utf-8").splitlines()[0]
+
+
+@pytestmark_posix
+def test_no_person_starts_it_and_both_together_are_refused(tmp_path):
+    bundle, table, calls = _bundle(tmp_path)
+    code, said = _journey(bundle, "--no-person", table, "--", "--person", "a")
+    assert code == 1 and "Give one of the two" in said and _commands(calls) == []
+    code, said = _journey(bundle, "--no-person", table)
+    assert code == 0, said
+    assert "--person" not in calls.read_text(encoding="utf-8").splitlines()[0]
+
+
+@pytestmark_posix
+def test_a_journey_past_its_describe_step_goes_on_without_it_and_again_asks_it_once_more(tmp_path):
+    """A run cut after the describe step goes on unchanged; --again describes the table anew, so it needs it again."""
+    bundle, table, calls = _bundle(tmp_path)
+    (tmp_path / "fails.txt").write_text("generate:137\n", encoding="utf-8", newline="\n")
+    assert _journey(bundle, table, "--", "--person", "a")[0] == 1
+    (tmp_path / "fails.txt").write_text("", encoding="utf-8", newline="\n")
+    code, said = _journey(bundle, table)
+    assert code == 0, said
+    assert _commands(calls) == ["profile", "generate", "generate", "validate", "check"]
+    code, said = _journey(bundle, "--again", table)
+    assert code == 1 and "did not start" in said
+    assert len(_commands(calls)) == 5
+
+
+# A generated sweep of the ways a person column is spelled, and of names that are not one: the journey names a
+# column exactly where synthtwin's own rule reads its name as the person's (asking.names_a_person).
+_SPELLINGS = sorted({
+    joined
+    for first in ("patient", "Patient", "PATIENT", "subject", "Subject", "person", "participant", "member", "pat",
+                  "ptid", "usubjid", "client", "resident", "enrollee", "beneficiary", "individual", "visit", "case",
+                  "encounter", "chart", "provider", "age")
+    for second in ("", "id", "ID", "Id", "no", "No", "num", "number", "Number", "key", "code", "1", "count", "age",
+                   "date", "name")
+    for mark in ("_", " ", "-", ".", "")
+    for joined in ([f"{first}{mark}{second}"] if second else [first])
+})
+
+
+@pytestmark_posix
+@pytest.mark.parametrize("delimiter", [",", ";", "\t", "|"])
+def test_the_journey_names_the_columns_synthtwin_reads_as_a_person_s(tmp_path, delimiter):
+    bundle, table, calls = _bundle(tmp_path)
+    names = [name for name in _SPELLINGS if delimiter not in name]
+    quoted = [f'"{name}"' if " " in name and delimiter == "," else name for name in names]
+    table.write_text("\ufeff" + delimiter.join(quoted) + "\r\n" + delimiter.join("1" for _ in names) + "\r\n",
+                     encoding="utf-8", newline="")
+    code, said = _journey(bundle, table)
+    assert code == 1
+    listed = said.split("names a column whose name says a person:\n", 1)[1].split("\n\n", 1)[0].splitlines()
+    expected = [name for name in names if asking.names_a_person(name)]
+    assert [line[2:] for line in listed] == expected
+    assert len(expected) > 100 and len(names) - len(expected) > 100, "the sweep holds both kinds"
+
+
+def test_the_journey_s_person_words_are_synthtwin_s_own():
+    text = (REPO / "scripts" / "linux" / "run-journey.sh").read_text(encoding="utf-8")
+
+    def listed(name: str) -> "set[str]":
+        found = re.search(name + r'="([^"]*)"', text)
+        assert found is not None
+        return set(found.group(1).replace("\\\n", " ").split())
+
+    assert listed("person_words") == set(asking.PERSON_WORDS)
+    assert listed("person_key_words") == set(asking.PERSON_KEY_WORDS)
+
+
+@pytestmark_posix
+def test_a_workbook_s_first_row_is_not_read_and_the_stop_is_the_same(tmp_path):
+    bundle, table, calls = _bundle(tmp_path)
+    book = table.with_suffix(".xlsx")
+    book.write_bytes(b"PK\x03\x04 not read")
+    code, said = _journey(bundle, book)
+    assert code == 1 and "did not start" in said and "names a column" not in said
+    assert f"run-journey.sh {book} -- --person patient_no\n" in said

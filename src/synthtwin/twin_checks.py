@@ -1634,12 +1634,27 @@ def _ten_thousandths(rate: float) -> str:
     return f"{rate * MARGIN_ROWS:.2f}"
 
 
-def _rate_check(what: str, tally: _Tally, strict: bool) -> "tuple[bool, tuple[str, ...]]":
+def _matches_said(noun: str, matched: str, tally: _Tally, rate: float) -> str:
+    """The twin's matches in words: what was read, against what, how many matched in each half, and the rate.
+
+    Each twin row (cell, patient) is read against EACH half of the real
+    table, so the matches can number up to twice the rows; the line says
+    so, where it said "26084 of 20000 twin cells' matches ... match", a
+    count above the count it was of (lane POLISH-1).
+    """
+    return (
+        f"The twin's {tally.twin_total} {noun}, each read against each half of the real table: "
+        f"{tally.twin_in_first + tally.twin_in_second} match(es) with {matched}, {tally.twin_in_first} in the first "
+        f"half and {tally.twin_in_second} in the second ({_ten_thousandths(rate)} per 10,000 {noun}; one matching in "
+        f"both halves counts twice)."
+    )
+
+
+def _rate_check(noun: str, matched: str, tally: _Tally, strict: bool) -> "tuple[bool, tuple[str, ...]]":
     """Whether a tally passes its rate rule, and its two lines: the twin's count and rate, and the fresh rate beside the allowance."""
     twin, fresh, allowed = _allowed_rate(tally, strict)
-    found = tally.twin_in_first + tally.twin_in_second
     lines = (
-        f"{found} of {tally.twin_total} twin {what} match ({_ten_thousandths(twin)} per 10,000).",
+        _matches_said(noun, matched, tally, twin),
         f"A fresh half of the real table against the other: {_ten_thousandths(fresh)} per 10,000; "
         f"allowed up to {_ten_thousandths(allowed)} per 10,000.",
     )
@@ -1688,7 +1703,7 @@ def _check_rows(real_side: _Side, real: _Real, twin_side: _Side) -> Check:
         tally.twin_in_second += 1 if inside_second else 0
         tally.twin_in_both += 1 if inside_first and inside_second else 0
         either += 1 if inside_first or inside_second else 0
-    passed, lines = _rate_check("rows' matches against each half", tally, real.chance_free)
+    passed, lines = _rate_check("rows", "an equal row", tally, real.chance_free)
     head = f"{either} of {twin_side.rows} twin rows equal a real row on every column but the identifiers."
     rule = (
         "A column of numbers is written with more than two decimals: no allowance beyond chance."
@@ -1814,7 +1829,7 @@ def _chance_count_at_most(expected: float) -> int:
     return len(terms)
 
 
-def _patient_rate_check(what: str, tally: _Tally, chance: "tuple[int, int]") -> "tuple[bool, tuple[str, ...]]":
+def _patient_rate_check(holding: str, tally: _Tally, chance: "tuple[int, int]") -> "tuple[bool, tuple[str, ...]]":
     """C3's rule: the STRICT allowance of the fresh halves (`_allowed_rate`), or, where it is wider and the real table's own rows dealt again among its patients (`_dealt_again`) met a real patient's set at all, the most matches a twin of its size reaches by chance at that yardstick's rate read one match high (its count plus one over the pseudo-patients dealt: a rate read from a few matches is read at its upper side; `_chance_count_at_most`); its two lines. Where the dealt rows met no real patient's set, the halves' strict allowance stands: no chance copy was seen, so none is allowed."""
     twin, fresh, allowed = _allowed_rate(tally, True)
     matched, dealt = chance
@@ -1822,9 +1837,8 @@ def _patient_rate_check(what: str, tally: _Tally, chance: "tuple[int, int]") -> 
     if matched and dealt and tally.twin_total:
         expected = (matched + 1) / dealt * tally.twin_total
         allowed = max(allowed, _chance_count_at_most(expected) / tally.twin_total)
-    found = tally.twin_in_first + tally.twin_in_second
     lines = (
-        f"{found} of {tally.twin_total} twin {what} match ({_ten_thousandths(twin)} per 10,000).",
+        _matches_said("patients", holding, tally, twin),
         f"A fresh half of the real table against the other: {_ten_thousandths(fresh)} per 10,000; the real "
         f"table's own rows dealt again among its patients: {_ten_thousandths(shuffled)} per 10,000; allowed up to "
         f"{_ten_thousandths(allowed)} per 10,000.",
@@ -1845,7 +1859,7 @@ def _check_patients(real_side: _Side, real: _Real, twin_side: _Side, seed: int =
             lines += [f"On {what}: no patient of {PATIENT_ROWS_LEAST} rows or more holds any; not measured."]
             continue
         measured = True
-        one, said = _patient_rate_check(f"patients' {what} matches against each half", tally,
+        one, said = _patient_rate_check(f"a patient holding the same {what}", tally,
                                         _dealt_again(real_side, readings, sets, seed))
         passed = passed and one
         lines += [f"On {what}: {line}" for line in said]
@@ -1889,7 +1903,7 @@ def _check_identifiers(real: _Real, twin: _Twin) -> Check:
             lines += [f"Date column {name}: no present date on one side; not measured."]
             continue
         measured = True
-        one, said = _rate_check("cells' matches with a date 1 to 10 people hold", tally, False)
+        one, said = _rate_check("cells", "a date 1 to 10 people hold", tally, False)
         passed = passed and one
         lines += [f"Date column {name}: {line}" for line in said]
     if not measured:
@@ -1936,7 +1950,7 @@ def _check_combinations(real_side: _Side, real: _Real, twin_side: _Side) -> Chec
         tally.twin_in_second += 1 if unique_second else 0
         tally.twin_in_both += 1 if unique_first and unique_second else 0
         holding += 1 if digest in whole and whole[digest] == 1 else 0
-    passed, lines = _rate_check("rows' matches with a combination one row of a half holds", tally, False)
+    passed, lines = _rate_check("rows", "a combination one row of the half holds", tally, False)
     head = (
         f"{unique} combinations of {real_side.combined} columns are held by one real row; "
         f"{holding} twin rows hold one of them."

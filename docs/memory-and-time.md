@@ -43,6 +43,13 @@ Every number comes from invented tables; none comes from a real one.
   quarters of the memory, and counts about 4 GB for the computer itself
   and the programs usually kept open beside a long run (a web browser,
   e-mail, an office program).
+- **On a shared computer** (a notebook session, a batch job, a
+  container) the check weighs the run against the memory this session
+  or job may use, not against the whole computer, and lets one step take
+  at most three quarters of it, as on a computer of that memory; the
+  usual programs run outside the session's share, so there the check
+  never says *close other programs*: a size the tables mark so for that
+  much memory simply fits.
 - **How we know**: MEASURED means the whole journey was run on an
   invented table of that size, on the date and release given. ESTIMATED
   means the figure is the start check's own, worked out from the

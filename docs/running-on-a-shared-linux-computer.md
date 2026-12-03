@@ -138,7 +138,7 @@ often slower.
 folder:
 
 ```
-.venv/bin/python scripts/job_script.py /full/path/to/my-table.csv > synthtwin-job.sh
+.venv/bin/python scripts/job_script.py /full/path/to/my-table.csv -- --person patient_no > synthtwin-job.sh
 ```
 
 Its first lines say what synthtwin expects the run to need and what the
@@ -153,7 +153,7 @@ first unfinished step. Each single step must fit in one job's time.
 **In a notebook terminal (a few hours).**
 
 ```
-nohup sh scripts/run-journey.sh /full/path/to/my-table.csv > journey.log 2>&1 &
+nohup sh scripts/run-journey.sh /full/path/to/my-table.csv -- --person patient_no > journey.log 2>&1 &
 ```
 
 The run then goes on when the browser is closed; `tail -f journey.log`
@@ -163,9 +163,25 @@ first unfinished step. Do not try to keep a session open with a program
 that pretends you are active; ask the staff for a longer session, or use
 the batch scheduler.
 
-After answering the questions synthtwin wrote into the folder's
-questions file, run `sh scripts/run-journey.sh --again` with the same
-table: the whole journey runs again with your answers.
+The journey asks nothing, so name on its line what only you know:
+everything after `--` goes to the describe step, for example
+`-- --person patient_no` for the column that says which patient a row
+belongs to (without it the twin keeps nothing about each patient's
+rows). It will not start without saying who each row is about: a line
+that names no `--person` column and does not say `--no-person` (put
+before the table's path, for a table where every row is a different
+person or no column says whose rows they are) stops at once, before any
+work, writes nothing and gives the line to type, with the columns of a
+text table's first row whose names say a person. The job script is not
+written without one of the two either. A line that only goes on after a
+finished describe step needs neither. The questions it could not ask are
+written into the folder's questions file. After answering them there, run
+`sh scripts/run-journey.sh --again` with the same table: the whole
+journey runs again with your answers. Where an answer changes what the
+description publishes, the describe step stops with "This table was
+described before under the name ..."; if the earlier description never
+left the protected area, add `--replace-description` after `--` and run
+the same line again.
 
 ## 6. How much memory and how many processors
 
@@ -218,10 +234,11 @@ carries the relations between columns, which never leaves the computer
 -- and the build step reads it, so it must still be there when the twin
 is built. synthtwin refuses a temporary folder, a folder a cloud service
 keeps in step with other computers, and, on a disk of the computer
-itself, a folder other accounts can read; it then says so at the end of
-the describe step, and **the twin is built from the description alone:
-each column right on its own, but without the relations between
-columns.** It never refuses a network share.
+itself, a folder other accounts can read; then **the twin is built from
+the description alone: each column right on its own, but without the
+relations between columns**, and, for every one of them but the
+temporary folder, the screen says so at the end of the describe step.
+It never refuses a network share.
 
 **Keep the private record off a network share if you can; if you
 cannot, it still works, and these are the precautions.** On many shared

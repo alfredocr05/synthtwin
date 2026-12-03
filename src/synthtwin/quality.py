@@ -1429,7 +1429,7 @@ def _withheld_census_lines(withheld: int, not_judged: int = 0, rules_among: bool
     words that name a rule's line beside a family's; every report
     without one keeps its bytes.
     """
-    lines = _withheld_rule_census(withheld)
+    lines = _withheld_rule_census(withheld, not_judged)
     if not_judged and rules_among:
         lines += [
             f"{not_judged} more between-columns family or rule line(s) read",
@@ -1451,8 +1451,21 @@ def _withheld_census_lines(withheld: int, not_judged: int = 0, rules_among: bool
     return lines
 
 
-def _withheld_rule_census(withheld: int) -> "list[str]":
-    """How many times the rule above bit, in the words `_withheld_census_lines` gives its reason in."""
+def _withheld_rule_census(withheld: int, not_judged: int = 0) -> "list[str]":
+    """How many times the rule above bit, in the words `_withheld_census_lines` gives its reason in.
+
+    Where it bit nowhere but lines read WITHHELD for another reason
+    (``not_judged``, said next), the words say none reads it BY THIS RULE
+    (lane POLISH-1): "no line of this report reads WITHHELD" stood above
+    "5 more between-columns family line(s) read WITHHELD".
+    """
+    if not withheld and not_judged:
+        return [
+            "On this file the rule closed over nothing: no line of this",
+            "report reads WITHHELD by it. The rule is written out anyway,",
+            "because whether it bites is a fact about this description and",
+            "this file rather than about synthtwin.",
+        ]
     if not withheld:
         return [
             "On this file the rule closed over nothing: no line of this",
@@ -1755,9 +1768,33 @@ def _report_lines(
         line.verdict == validation.WITHHELD and line.reason[:10] == "not judged" for line in outcome.chain.rules
     )
     lines += _handling_lines(
-        description, outcome.census.withheld - not_judged, not_judged, rules_among
+        description, _withheld_by_the_rule(outcome), not_judged, rules_among
     )
     return lines
+
+
+def _withheld_by_the_rule(outcome: validation.Outcome) -> int:
+    """How many obligations the withholding rule closed over on this file: never fewer than none (lane POLISH-1).
+
+    The obligations of the description that read WITHHELD, and the
+    between-columns lines that read it for the rule's own reason (every
+    withheld chain line but those "not judged"). It used to be the census's
+    withheld count less the lines not judged, which assumed the census
+    holds the chain's lines; the census of a twin drawn from the inside
+    record is counted again from the description's obligations alone
+    (`cli._outcome_of_a_drawn_twin`), so on such a twin of the visits table
+    the report said "it closed over -5 obligation(s)". Counted from the
+    checks and the chain's own census, it is the same number wherever the
+    census holds the chain's lines, and a true one where it does not. A
+    fixed function of the outcome; raises nothing.
+    """
+    counted = 0
+    for check in outcome.checks:
+        if check.verdict == validation.WITHHELD:
+            counted = counted + 1
+    if outcome.chain is not None:
+        counted = counted + outcome.chain.withheld - outcome.chain.not_judged
+    return counted
 
 
 def _lines_joined(lines: "list[str]") -> str:

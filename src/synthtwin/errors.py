@@ -4553,10 +4553,19 @@ def profile_chain_broken(invariant: str, where: str, detail: str) -> str:
 # no value of the file reaches a refusal.
 
 
+def _a_or_an(name: str) -> str:
+    """The article before a file kind's name: "an" before a vowel (an Arrow file, an ORC file), else "a" (lane POLISH-1).
+
+    The two messages below said "is a Arrow (Feather) file". A fixed
+    function of the name's first letter; raises nothing.
+    """
+    return "an" if name[:1] in ("A", "E", "I", "O", "U", "a", "e", "i", "o", "u") else "a"
+
+
 def native_unreadable(path: str, system: str) -> str:
     """Message for a Parquet, SAS, Stata or SPSS file its reader could not open."""
     return (
-        f"The file {path} begins like a {system} file but could not be "
+        f"The file {path} begins like {_a_or_an(system)} {system} file but could not be "
         f"read as one: it may be damaged, cut short, or written by a "
         f"version of {system} this release does not read. Please open it "
         f"in the program that wrote it, save it again, and run the command "
@@ -4567,7 +4576,7 @@ def native_unreadable(path: str, system: str) -> str:
 def native_without_a_reader(path: str, system: str) -> str:
     """Message for a file kind synthtwin recognises but does not read."""
     return (
-        f"The file {path} is a {system} file, which this release of "
+        f"The file {path} is {_a_or_an(system)} {system} file, which this release of "
         f"synthtwin does not read. It reads CSV, Excel workbooks, Parquet, "
         f"SAS (.sas7bdat and .xpt), Stata (.dta) and SPSS (.sav). Please "
         f"save the table in one of those formats and run the command again."

@@ -190,8 +190,9 @@ def test_c3_catches_a_copied_patient_in_another_order(tmp_path: pathlib.Path, re
     outcome = _checked(tmp_path, real, _swap_patient(clean, "Q000003", made))
     patient = outcome.checks[2]
     assert patient.passed is False
-    assert patient.lines[0].startswith("On readings: 1 of ")
-    assert patient.lines[2].startswith("On dates: 1 of ")
+    # (lane POLISH-1: the line says the matches over both halves, never "1 of 500" for a count of matches)
+    assert patient.lines[0].startswith("On readings: The twin's ") and ": 1 match(es) with " in patient.lines[0]
+    assert patient.lines[2].startswith("On dates: The twin's ") and ": 1 match(es) with " in patient.lines[2]
 
 
 def test_c3_catches_a_copied_date_list_alone(tmp_path: pathlib.Path, real, clean) -> None:
@@ -205,8 +206,8 @@ def test_c3_catches_a_copied_date_list_alone(tmp_path: pathlib.Path, real, clean
     outcome = _checked(tmp_path, real, _swap_patient(clean, "Q000007", made))
     patient = outcome.checks[2]
     assert patient.passed is False
-    assert patient.lines[0].startswith("On readings: 0 of ")
-    assert patient.lines[2].startswith("On dates: 1 of ")
+    assert patient.lines[0].startswith("On readings: The twin's ") and ": 0 match(es) with " in patient.lines[0]
+    assert patient.lines[2].startswith("On dates: The twin's ") and ": 1 match(es) with " in patient.lines[2]
 
 
 def test_c4_catches_a_leaked_record_number(tmp_path: pathlib.Path, real, clean) -> None:
@@ -304,7 +305,10 @@ def test_c4_catches_leaked_timestamps(tmp_path: pathlib.Path, real, clean) -> No
     outcome = _checked(tmp_path, real, twin)
     dates = [line for line in outcome.checks[3].lines if line.startswith("Date column visit_time: ")]
     assert outcome.checks[3].passed is False
-    assert dates and not dates[0].startswith("Date column visit_time: 0 of ")
+    assert dates and dates[0].startswith("Date column visit_time: The twin's ")
+    # The matches over both halves, read from the line (release 40b's outside review, item 2: the old "0 of" prefix
+    # no longer stood, so its absence passed on a line of no match at all).
+    assert int(dates[0].split("each half of the real table: ")[1].split(" match(es)")[0]) > 0
 
 
 def test_c4_catches_an_age_past_the_top_code(tmp_path: pathlib.Path, real, clean) -> None:

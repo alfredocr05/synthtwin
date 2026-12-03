@@ -438,12 +438,9 @@ def apart_measures(root: pathlib.Path) -> "dict[str, int]":
         other = other + 1
     made, screen = found["E"]
     steps = apart_found["E_apart"]
+    # ...the measure step's lines name the twin's exit status, which since lane POLISH-1 counts generate's step as
+    # generate counts it, so they are validate's own, word for word, whatever generate's report names.
     expected = _teaching(steps[0][1]) + _teaching(steps[1][1]) + steps[2][1]
-    if len(made.steps) > 1 and made.steps[1].verdict == results.MISSED:
-        expected = [
-            (stream, text.replace("Automation saw exit code 0", "Automation saw exit code 3"))
-            for stream, text in expected
-        ]
     if list(screen[: len(expected)]) != expected:
         other = other + 1
     said = _text(screen[len(expected) :])
@@ -589,14 +586,27 @@ def test_one_run_writes_the_six_files_into_one_folder(ran: "dict[str, typing.Any
 
 
 def test_the_verdict_and_the_exit_status_are_the_most_severe_step_s(ran: "dict[str, typing.Any]") -> None:
-    """At the table floor the weight's commonest value is given up, so generate missed: the twin exits 3."""
-    made, _screen = ran["B"]
+    """At the table floor the weight's commonest value is given up, so generate missed, and the twin still exits 0.
+
+    Lane POLISH-1: each step counts as its own command counts it. `generate`
+    ends with 0 where its report names a fact the twin holds only
+    approximately or gave up, so the twin counts that step as no miss; the
+    measure step met every checkable obligation, so the twin exits 0 and its
+    screen says "Automation saw exit code 0" beside "No checkable obligation
+    was missed" (it said 3 beside those words before). Its misses and tally
+    are the measure step's; generate's misses stand on its own step.
+    """
+    made, screen = ran["B"]
     verdicts = [step.verdict for step in made.steps]
     assert verdicts == [results.NO_MISS, results.MISSED, results.NO_MISS]
-    assert made.verdict == results.MISSED and results.exit_code(made) == 3
-    assert made.misses == made.steps[1].misses and made.misses
-    assert made.tally == made.steps[1].tally
+    assert made.steps[1].misses
+    assert made.verdict == results.NO_MISS and results.exit_code(made) == 0
+    assert made.misses == made.steps[2].misses == ()
+    assert made.tally == made.steps[2].tally
     assert made.refusal is None
+    said = _text(screen)
+    assert "No checkable obligation was missed." in said and "Automation saw exit code 0:" in said
+    assert "Automation saw exit code 3" not in said
     assert made.warnings == made.steps[0].warnings + made.steps[1].warnings + made.steps[2].warnings
     assert made.questions == made.steps[0].questions
 
@@ -625,7 +635,7 @@ def test_a_question_still_open_after_the_screen_is_taught_its_command(ran: "dict
 def test_a_second_run_asks_nothing_and_writes_the_same_six_files(ran: "dict[str, typing.Any]") -> None:
     """D: the folder's questions file is handed back, nobody is asked, and the six files come back byte for byte."""
     again, screen = ran["D"]
-    assert again.verdict == results.MISSED
+    assert again.verdict == results.NO_MISS
     assert dict(again.steps[0].tally)["questions-put"] == 0
     assert "COLUMN(S) CAN BE READ MORE THAN ONE WAY" not in _text(screen)
     assert ran["after_D"] == ran["after_B"]
@@ -1249,3 +1259,53 @@ def test_an_unknown_command_word_is_refused_in_the_base_s_words() -> None:
         assert "[{profile,generate,validate,doctor}] [path]" in text, argv
     assert cli._parse_arguments(["twin", "t.csv"], None).command == "twin"
     assert cli._parse_arguments(["help", "twin"], None).command == "help"
+
+
+# -- the exit status a run with a real problem ends with (lane POLISH-1) ---------------------------------------
+
+
+def test_each_step_counts_as_its_own_command_counts_it() -> None:
+    """Each step's share of the twin's exit status is its own command's: generate's `missed` (0 alone) counts as no miss."""
+    for command in (results.PROFILE, results.GENERATE, results.VALIDATE):
+        for verdict in results.VERDICTS:
+            counted = cli._step_counted(results.Result(command, verdict))
+            assert results.exit_code(results.Result(results.TWIN, counted)) == results.exit_code(
+                results.Result(command, verdict)), (command, verdict)
+    assert cli._step_counted(results.Result(results.GENERATE, results.MISSED)) == results.NO_MISS
+    assert cli._step_counted(results.Result(results.VALIDATE, results.MISSED)) == results.MISSED
+
+
+def test_a_twin_whose_measure_step_misses_an_obligation_ends_with_3_and_says_so(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A real problem is not hidden: the twin's last row cut before it is measured, the twin ends with 3.
+
+    The measure step finds the twin one record short of the description,
+    misses that obligation, and the twin's status is 3; its screen says
+    how many were missed beside "Automation saw exit code 3". The same run
+    with nothing cut ends with the measure step's own status.
+    """
+    stream = random.Random(4601)
+    rows = ["record_no,arm,weight"]
+    for index in range(600):
+        rows += [f"REC{300000 + index},{('red', 'blue')[int(stream.random() * 2)]},{50 + stream.random() * 40:.1f}"]
+    (tmp_path / "t.csv").write_text("\n".join(rows) + "\n", encoding="utf-8", newline="\n")
+    clean, clean_screen = _library(["twin", "t.csv"], tmp_path)
+    assert clean.steps[2].verdict in (results.NO_MISS, results.MISSED), clean.refusal
+    assert results.exit_code(clean) == results.exit_code(results.Result(results.VALIDATE, clean.steps[2].verdict))
+    measuring = cli._run_validate
+
+    def cut_then_measure(description: str, twin_given: "str | None", out_dir: "str | None", *rest: typing.Any,
+                         **named: typing.Any) -> str:
+        twin = pathlib.Path(f"{out_dir}", pathlib.Path(description).name.replace("-profile.json", "-twin.csv"))
+        lines = twin.read_text(encoding="utf-8").splitlines(keepends=True)
+        twin.write_text("".join(lines[:-1]), encoding="utf-8", newline="")
+        return measuring(description, twin_given, out_dir, *rest, **named)
+
+    monkeypatch.setattr(cli, "_run_validate", cut_then_measure)
+    cut, screen = _library(["twin", "t.csv", "--replace"], tmp_path)
+    assert cut.steps[2].verdict == results.MISSED
+    assert cut.verdict == results.MISSED and results.exit_code(cut) == 3
+    assert cut.misses == cut.steps[2].misses and cut.misses
+    said = _text(screen)
+    assert "checkable obligation(s) were missed" in said and "Automation saw exit code 3:" in said

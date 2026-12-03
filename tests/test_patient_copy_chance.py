@@ -71,7 +71,8 @@ def _c3(real: str, twin: str) -> twin_checks.Check:
 
 
 def _matches(check: twin_checks.Check) -> int:
-    return int(check.lines[0].split("On readings: ")[1].split(" of ")[0])
+    """The twin's matches on readings, as C3's first line says them (lane POLISH-1's words: over both halves)."""
+    return int(check.lines[0].split("each half of the real table: ")[1].split(" match(es)")[0])
 
 
 @pytest.fixture(scope="module")

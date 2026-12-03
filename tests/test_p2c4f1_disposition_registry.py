@@ -500,6 +500,14 @@ def test_no_fourth_governing_document_can_appear_unsealed() -> None:
     ], plans
     pages = sorted(path.name for path in (REPO_ROOT / "docs").glob("*.md"))
     assert pages == [
+        # The checklist for the first run on a real table inside a
+        # protected data area (lane MANUAL): before, during and after the
+        # run, what may be copied out and who signs what. It decides
+        # nothing the code owes, so it is not a governing document and not
+        # sealed; it is listed here in the commit that adds it, as this
+        # guard forces, and its sentences are read by the claim inventory,
+        # whose SURFACES name it.
+        "FIRST-RUN-CHECKLIST.md",
         # The manual (lane DOCS, plan P4-D541, release 36): the page a
         # person reads end to end. Like the Windows how-to below it
         # decides nothing the code owes, so it is not a governing

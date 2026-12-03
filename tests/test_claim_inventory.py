@@ -222,6 +222,9 @@ SURFACES = (
     # The page for a shared Linux research computer (lane ENV), which the
     # Linux bundle carries: it tells a person what may leave that computer.
     "docs/running-on-a-shared-linux-computer.md",
+    # The checklist for the first run on a real table (lane MANUAL): what
+    # may be copied out of the protected area and who signs for it.
+    "docs/FIRST-RUN-CHECKLIST.md",
 )
 
 # THE SURFACES THE WITHDRAWN-DEFENCE BAN WALKS, which is every one of

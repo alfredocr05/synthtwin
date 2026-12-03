@@ -1,0 +1,104 @@
+# synthtwin: checklist for the first run on a real table
+
+One page for the first time synthtwin is run on a real clinical table
+inside a protected data area: a shared research computer, a notebook
+service with a terminal or a batch scheduler, where the table may be
+read and from which nothing leaves without approval. Print it, tick each
+line, sign it and keep it with the study's records. The manual,
+`MANUAL.md` beside this page, says how to do each step.
+
+**Who is who.** *The investigator* holds the table and runs synthtwin.
+*The approver* is whoever the institution names to approve data leaving
+the protected area (a data steward, a privacy office or an honest
+broker). *The staff* look after the shared computer.
+
+## Before the run
+
+- [ ] The study's approval covers running synthtwin on this table
+      inside the protected area, and names who approves a twin leaving
+      it.
+- [ ] The approver has read the manual's section 6, "What may leave the
+      protected computer", and agreed that at most the twin and its
+      report may leave, after the five checks pass.
+- [ ] The staff have answered: the Linux system library's version
+      (`ldd --version`: 2.28 or later); a Python 3.11 to 3.14 on the
+      notebook service and on the batch computers; the memory and hours
+      one session and one batch job may have, and whether an idle
+      session ends; which folders are kept and which are cleared;
+      whether the home folder is a network drive, and whether a private
+      folder on the computer's own disk can be had.
+- [ ] The bundle came in by the institution's own route, and its SHA-256
+      was checked inside (`sha256sum`) against the one published beside
+      it.
+- [ ] The table is the final analysis table, one file, with at least
+      20,000 rows (and 1,000 patients where patients have several rows),
+      as a CSV file or an Excel workbook, with no row of totals or
+      note under it, in a folder that is kept inside the protected area.
+- [ ] Written down: the name of the column that says which patient a row
+      belongs to, and the columns of record numbers and of codes (they
+      are named with `--person`, `--identifier` and `--code`).
+- [ ] synthtwin's private folder is inside the protected area, kept, and
+      yours alone (`chmod 700`); on the computer's own disk where one can
+      be had (`XDG_DATA_HOME`, manual section 4).
+- [ ] `synthtwin doctor my-table.csv`: every check passed, and every
+      `note` read.
+- [ ] The memory and hours to ask for are read from `memory-and-time.md`
+      or from the first lines of the job script, and a session or job of
+      that size is booked.
+
+## During the run
+
+- [ ] `synthtwin twin` at a terminal for a smaller table; for a larger
+      one the journey helper or a batch job, with the patient column
+      named (`-- --person patient_no`). The journey helper and the batch
+      job take a CSV file: for a table kept as an Excel workbook, use
+      `synthtwin twin` at a terminal.
+- [ ] Every question answered by the investigator; where unsure, Enter
+      keeps synthtwin's cautious reading.
+- [ ] Every warning on the screen read and its precaution taken (a
+      network drive, close other programs, may not fit).
+- [ ] Noted: the date, the version synthtwin prints on its first line,
+      each command typed, the seed, and each step's last lines.
+- [ ] A journey or batch job that stopped is started again by the same
+      line; a `synthtwin twin` run that stopped is started again with
+      `--replace` added. No file synthtwin wrote is edited by hand but
+      the questions file, where answers are written beside `your_answer`.
+
+## After the run
+
+- [ ] The twin's report is read: the columns drawn from the inside
+      record, the columns made up, and what is held only approximately.
+- [ ] The quality report's missed lines are read, and none touches the
+      planned analysis (or each is noted here).
+- [ ] `synthtwin check my-table.csv` ends `RESULT: PASS`. After a
+      `RESULT: FAIL`, do what the screen says (usually one more twin with
+      another seed); if the same check fails again, nothing leaves and
+      the project is told which check failed.
+- [ ] The checks' report and this checklist are kept inside, with the
+      study's records.
+
+## What to copy out, and what never
+
+| May leave, once the approver signs | Never leaves |
+| --- | --- |
+| The twin, `my-table-twin.csv` (or the twin file of the table's kind) | The table, and any part, sample or copy of it |
+| The twin's report, `my-table-twin-report.txt` | The description (`my-table-profile.json`), its summary (`my-table-profile.txt`), the questions file, the quality report and the checks' report |
+| | Any log of the screen (`journey.log`, a batch job's log): it repeats the summary's real labels and counts |
+| | synthtwin's private folder: the inside record, the private reports, the key and the record of earlier descriptions |
+
+All six files a full run leaves -- the description, the plain-language
+summary beside it, the questions file, the twin, the twin's report and
+the quality report -- carry facts computed from the real table, so the
+institution's rules for real-derived material apply to all six, the two
+that may leave included. synthtwin offers no formal privacy guarantee.
+Its handling is Safe Harbor-informed, not the Safe Harbor method: a date
+drawn from the inside record keeps its real month, so whether the twin
+may leave is the approver's decision.
+
+## Who signs what
+
+| What is signed | Who signs | Name, date, signature |
+| --- | --- | --- |
+| The run was made as above; the questions were answered; `RESULT: PASS`; only the twin and its report are asked to leave | The investigator | |
+| The twin and its report may leave the protected area, to (where), for (what use) | The approver | |
+| The code written on the twin was run on the real table inside the protected area, and only results the approval allows left it | The investigator | |

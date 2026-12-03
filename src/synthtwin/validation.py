@@ -5380,6 +5380,114 @@ def _withheld(column: str, fact: str, subcheck: str, why: str) -> Check:
 # -- the measurement --------------------------------------------------
 
 
+def read_as_described(
+    description: contract.Profile, path: str, sheet: str = "", in_groups: bool = True
+) -> reading.Table:
+    """The checked file read exactly as `measure` reads it: under the description's own reading settings.
+
+    Its header row on the row the description puts it (a workbook's rows
+    above the header among them), its sheet where the person named one,
+    its encoding, metadata rows, decimal commas, delimiter, smallest group,
+    native widths and the words read as no value -- each the description's,
+    so every reader of a checked file reads the bytes `measure` reads
+    (release 40b's outside review, item 1: the drawn twin's months were
+    read again with first-row names, so a workbook twin with a title above
+    its header found no date column there and kept misses the record
+    excuses). ``in_groups`` reads it one group of columns at a time, as
+    `measure` reads a large file. Raises what `reading.read_table` raises;
+    reads the one file and writes none.
+    """
+    headed = description.source.header_source == reading.HEADER_FROM_FILE
+    first_row = reading.FIRST_ROW_NAMES if headed else reading.FIRST_ROW_DATA
+    return reading.read_table(
+        path,
+        first_row=first_row,
+        refusals=reading.REFUSALS_NAME_POSITIONS,
+        encoding=description.source.encoding,
+        # WHICH SHEET, WHERE THE PERSON SAID (repair of landing
+        # 2b.10). `validate --sheet` was accepted by the command
+        # line and never arrived here, so a real workbook whose
+        # table sits behind a hidden or a later sheet was measured
+        # at whichever sheet the reader settled on by itself.
+        sheet=sheet,
+        # AND UNDER THE SAME METADATA DECLARATION the description
+        # was written under (plan P4-D81). The reader no longer
+        # guesses these rows, so a checked file read without the
+        # declaration keeps them as records: the row counts, every
+        # column's cells and the published rows of column
+        # descriptions would all be measured against a different
+        # reading of the same bytes.
+        metadata_rows=description.settings.forced_metadata_rows,
+        # ...AND WITH ITS NAMES ON THE ROW THE DESCRIPTION PUTS THEM
+        # (plan P4-D174), where the checked workbook's sheet does not
+        # settle which row holds them.
+        # ...AND WHERE THE NAMES ARE SYNTHTWIN'S OWN, the row the
+        # description starts its RECORDS on, which is the same
+        # number (the owner's ruling of 2026-09-17, item 8; plan
+        # P4-D232). A description written where the first row could
+        # not be told from a record keeps the rows above it as
+        # furniture and counts them; a checked file read from the
+        # sheet's first row instead holds one row more and misses
+        # `rows.n_rows` and `workbook.rows-above-header` on the very
+        # file it was written from.
+        published_header=(
+            description.source.workbook.rows_above_header + 1
+            if description.source.workbook is not None
+            else 0
+        ),
+        # ...AND THE CHECKED FILE IS READ THE WAY THE DESCRIPTION
+        # SAYS IT WAS READ (review of landing 2b.17, MAJOR). A
+        # declaration the file does not bear out is not acted on
+        # unless the person confirmed it, so the settings block
+        # alone no longer says whether those rows left the table.
+        # The published rows do: where the description carries
+        # them, they were taken, and this reading takes them too.
+        metadata_rows_confirmed=bool(
+            description.source.dialect.header_rows
+        ),
+        # AND UNDER THE SAME DECIMAL-COMMA DECLARATION (review item
+        # CODEX-9). The survey reads the row order off the cells as
+        # written. A checked file surveyed without the declaration
+        # reads a declared column under the text collation, where
+        # `10,0` sorts before `9,9`, so a file genuinely in the
+        # published order is reported as not in it.
+        decimal_comma_columns=tuple(
+            description.settings.forced_decimal_commas
+        ),
+        # AND WITH THE DELIMITER THE PERSON DECLARED (review item
+        # CODEX-4, plan P4-D110). A file that reads equally well
+        # under two delimiters is read by the declaration and by
+        # nothing else, so a checked file read without it would be
+        # measured under the other reading of the same bytes.
+        declared_delimiter=description.settings.forced_delimiter,
+        # AND UNDER THE DESCRIPTION'S OWN SMALLEST GROUP SIZE (plan
+        # P4-D290). The survey holds a file's own line-ending runs,
+        # blank-line places and empty-row counts to the disclosure
+        # rule, so a checked file surveyed at a different floor
+        # would be measured under a different reading of the same
+        # bytes and would miss the form it actually has.
+        small_cell_floor=description.settings.small_cell_floor,
+        # AND, FOR A FILE FROM ANOTHER SYSTEM, IN THE WIDTHS ITS
+        # DESCRIPTION PUBLISHES (lane FORMATS): a number stored in
+        # binary has no spelling, so it is written back with the
+        # decimal places, and a stamp with the fraction of a second,
+        # that the description says its column is written with.
+        native_form=description.source.native,
+        # ...AND THE WORDS THE DESCRIPTION READ AS NO VALUE (the
+        # repair of review item 3 of landing R3). A column of clock
+        # times beside `NA`, or beside a word named with
+        # `--missing-value`, is read as clocks only where those words
+        # are no present cell, so a checked file read under other
+        # words would read its clocks as numbers.
+        missing_under=settings_for(description),
+        # ...AND ONE GROUP OF COLUMNS AT A TIME where the file is large,
+        # as `synthtwin profile` reads a table (lane SV, plan P4-D476):
+        # its text is never held whole, and every step below asks its
+        # columns of `reading.column_values`.
+        in_groups=in_groups,
+    )
+
+
 def measure(
     description: contract.Profile,
     path: str,
@@ -5526,95 +5634,8 @@ def measure(
     # reading of which finishes. So the reader is called FIRST here too,
     # and the degenerate report is reached only through the reader's own
     # no-data refusal or through a reading that finished.
-    first_row = reading.FIRST_ROW_NAMES if headed else reading.FIRST_ROW_DATA
     try:
-        table = reading.read_table(
-            path,
-            first_row=first_row,
-            refusals=reading.REFUSALS_NAME_POSITIONS,
-            encoding=description.source.encoding,
-            # WHICH SHEET, WHERE THE PERSON SAID (repair of landing
-            # 2b.10). `validate --sheet` was accepted by the command
-            # line and never arrived here, so a real workbook whose
-            # table sits behind a hidden or a later sheet was measured
-            # at whichever sheet the reader settled on by itself.
-            sheet=sheet,
-            # AND UNDER THE SAME METADATA DECLARATION the description
-            # was written under (plan P4-D81). The reader no longer
-            # guesses these rows, so a checked file read without the
-            # declaration keeps them as records: the row counts, every
-            # column's cells and the published rows of column
-            # descriptions would all be measured against a different
-            # reading of the same bytes.
-            metadata_rows=description.settings.forced_metadata_rows,
-            # ...AND WITH ITS NAMES ON THE ROW THE DESCRIPTION PUTS THEM
-            # (plan P4-D174), where the checked workbook's sheet does not
-            # settle which row holds them.
-            # ...AND WHERE THE NAMES ARE SYNTHTWIN'S OWN, the row the
-            # description starts its RECORDS on, which is the same
-            # number (the owner's ruling of 2026-09-17, item 8; plan
-            # P4-D232). A description written where the first row could
-            # not be told from a record keeps the rows above it as
-            # furniture and counts them; a checked file read from the
-            # sheet's first row instead holds one row more and misses
-            # `rows.n_rows` and `workbook.rows-above-header` on the very
-            # file it was written from.
-            published_header=(
-                description.source.workbook.rows_above_header + 1
-                if description.source.workbook is not None
-                else 0
-            ),
-            # ...AND THE CHECKED FILE IS READ THE WAY THE DESCRIPTION
-            # SAYS IT WAS READ (review of landing 2b.17, MAJOR). A
-            # declaration the file does not bear out is not acted on
-            # unless the person confirmed it, so the settings block
-            # alone no longer says whether those rows left the table.
-            # The published rows do: where the description carries
-            # them, they were taken, and this reading takes them too.
-            metadata_rows_confirmed=bool(
-                description.source.dialect.header_rows
-            ),
-            # AND UNDER THE SAME DECIMAL-COMMA DECLARATION (review item
-            # CODEX-9). The survey reads the row order off the cells as
-            # written. A checked file surveyed without the declaration
-            # reads a declared column under the text collation, where
-            # `10,0` sorts before `9,9`, so a file genuinely in the
-            # published order is reported as not in it.
-            decimal_comma_columns=tuple(
-                description.settings.forced_decimal_commas
-            ),
-            # AND WITH THE DELIMITER THE PERSON DECLARED (review item
-            # CODEX-4, plan P4-D110). A file that reads equally well
-            # under two delimiters is read by the declaration and by
-            # nothing else, so a checked file read without it would be
-            # measured under the other reading of the same bytes.
-            declared_delimiter=description.settings.forced_delimiter,
-            # AND UNDER THE DESCRIPTION'S OWN SMALLEST GROUP SIZE (plan
-            # P4-D290). The survey holds a file's own line-ending runs,
-            # blank-line places and empty-row counts to the disclosure
-            # rule, so a checked file surveyed at a different floor
-            # would be measured under a different reading of the same
-            # bytes and would miss the form it actually has.
-            small_cell_floor=description.settings.small_cell_floor,
-            # AND, FOR A FILE FROM ANOTHER SYSTEM, IN THE WIDTHS ITS
-            # DESCRIPTION PUBLISHES (lane FORMATS): a number stored in
-            # binary has no spelling, so it is written back with the
-            # decimal places, and a stamp with the fraction of a second,
-            # that the description says its column is written with.
-            native_form=description.source.native,
-            # ...AND THE WORDS THE DESCRIPTION READ AS NO VALUE (the
-            # repair of review item 3 of landing R3). A column of clock
-            # times beside `NA`, or beside a word named with
-            # `--missing-value`, is read as clocks only where those words
-            # are no present cell, so a checked file read under other
-            # words would read its clocks as numbers.
-            missing_under=settings_for(description),
-            # ...AND ONE GROUP OF COLUMNS AT A TIME where the file is large,
-            # as `synthtwin profile` reads a table (lane SV, plan P4-D476):
-            # its text is never held whole, and every step below asks its
-            # columns of `reading.column_values`.
-            in_groups=grouped,
-        )
+        table = read_as_described(description, path, sheet, grouped)
     except errors.ShapeRefusal as refusal:
         # THE ONE PREDICATE THE DISCLOSURE GATE DOES NOT CLOSE ON A FILE
         # THE PRODUCER REFUSES (review item P3-V3-F3; V5.1 against V3.4).

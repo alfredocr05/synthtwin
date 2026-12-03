@@ -77581,6 +77581,11 @@ def generate_inside(profile: contract.Profile, record: "dict[str, object]", seed
       keeps them, with `INSIDE_DRAWN_NOTE`, and a copy it wrote by its rule
       carries `INSIDE_DRAWN_NOTE` in place of them; a column the
       missing-values zone moved keeps them, with `INSIDE_MISSING_NOTE`.
+    - A WORKBOOK'S DESCRIPTION TOO (lane POLISH-1): the twin handed back
+      carries no `sheet_dealt`, so the workbook writer deals each column's
+      cell classes, format kinds and kinds of date over the finished cells
+      (`sheetwriting`), the reserved records holding nothing still the
+      first rows; a delimited twin had none to drop.
     - Determinism: a fixed function of the description, the record and
       the seed. Errors: `errors.ProfileError` for a seed out of range;
       `inside_relations.RelationsError` where the record does not fit the
@@ -77597,9 +77602,9 @@ def generate_inside(profile: contract.Profile, record: "dict[str, object]", seed
     seeds = [int(word) for word in streams.integers(0, _WORD_CEILING, size=2, dtype="uint64", endpoint=True)]
     strict = generate_held(profile, seeds[0])
     held = strict.held_columns
-    if held is None or strict.sheet_dealt:
+    if held is None:
         raise inside_relations.RelationsError(
-            "The inside record draws a delimited twin; this description's twin is written as a workbook.")
+            "The inside record draws a twin held column by column; this description's twin is not held so.")
     places: "dict[str, int]" = {}
     for place in range(len(profile.columns)):
         places[profile.columns[place].name] = place
@@ -78008,6 +78013,12 @@ def generate_inside(profile: contract.Profile, record: "dict[str, object]", seed
         words_drawn=strict.words_drawn + 2,
         seed=seed,
         held_columns=tuple(finished),
+        # A WORKBOOK'S CELLS ARE DEALT THEIR CLASSES OVER THE FINISHED TWIN (lane POLISH-1): the classes, format
+        # kinds and kinds of date the description's twin dealt each cell (method G4.2a, `SheetDealt`) stood on that
+        # twin's rows, and the record's zones move cells between rows and make date cells of their own, so the writer
+        # deals each column over the cells as they finally stand, its reserved records still the first rows (the
+        # zones leave a record holding nothing where it stands). A delimited twin has none: its bytes do not move.
+        sheet_dealt=(),
     )
 
 

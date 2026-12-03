@@ -7,11 +7,19 @@ start-of-run check makes before any run (synthtwin.sizing, from the
 table's first lines and its size on disk, as `synthtwin profile` reads
 them), so the job asks for what the run needs:
 
-    .venv/bin/python scripts/job_script.py TABLE [--folder FOLDER] [--seed N] [-- OPTIONS...] > synthtwin-job.sh
-    .venv/bin/python scripts/job_script.py --rows 2000000 --columns 50 > synthtwin-job.sh
+    .venv/bin/python scripts/job_script.py TABLE [--folder FOLDER] [--seed N] -- --person COLUMN [OPTIONS...] > synthtwin-job.sh
+    .venv/bin/python scripts/job_script.py --no-person TABLE [--folder FOLDER] [--seed N] [-- OPTIONS...] > synthtwin-job.sh
+    .venv/bin/python scripts/job_script.py --rows 2000000 --columns 50 -- --person COLUMN > synthtwin-job.sh
 
 (everything after -- is handed to the describe step, as run-journey.sh hands it: the options of
 `synthtwin profile`, such as --person person_no --identifier record_no)
+
+WHO EACH ROW IS ABOUT IS SAID HERE, before the job waits in a queue: the
+journey asks nothing, and run-journey.sh stops before any work unless
+its line names the column that says which person each row is about
+(`-- --person COLUMN`) or says that no column does (--no-person, handed
+on to it). So this writes no job script without one of the two, and
+says why on the error stream.
 
 then, as the computer's scheduler takes it (its staff say which):
 
@@ -80,8 +88,9 @@ def request_of(rows: int, columns: int, cells: "sizing.Cells | None") -> "tuple[
 
 
 def job_text(table: str, folder: str, seed: int, rows: int, columns: int, cells: "sizing.Cells | None",
-             glanced: bool, options: "list[str] | None" = None) -> str:
-    """The job script's text; ``options`` are handed to the describe step after --."""
+             glanced: bool, options: "list[str] | None" = None, no_person: bool = False) -> str:
+    """The job script's text; ``options`` are handed to the describe step after --, and ``no_person`` hands
+    run-journey.sh --no-person (no column says which person each row is about)."""
     gigabytes, hours, estimated, expected, most = request_of(rows, columns, cells)
     sized = (f"about {rows:,} rows and {columns:,} columns (read from its first lines)" if glanced
              else f"{rows:,} rows and {columns:,} columns (as given)")
@@ -92,7 +101,8 @@ def job_text(table: str, folder: str, seed: int, rows: int, columns: int, cells:
     shown = "".join(character if " " <= character != "\x7f" else "?" for character in table)
     bundle = shlex.quote(f"{pathlib.Path(__file__).resolve().parents[1]}")
     journey = (f"FOLDER={place}\nmkdir -p \"$FOLDER\"\n"
-               f'sh "$BUNDLE/scripts/run-journey.sh" {shlex.quote(table)} "$FOLDER" {seed}')
+               f'sh "$BUNDLE/scripts/run-journey.sh"{" --no-person" if no_person else ""} {shlex.quote(table)} '
+               f'"$FOLDER" {seed}')
     if options:
         journey += " -- " + " ".join(shlex.quote(option) for option in options)
     return f"""#!/bin/bash
@@ -140,6 +150,38 @@ cd "${{PBS_O_WORKDIR:-${{SLURM_SUBMIT_DIR:-$PWD}}}}"
 """
 
 
+def person_named(options: "list[str]") -> bool:
+    """Whether the describe step's options name the person column (`--person COLUMN` or `--person=COLUMN`).
+
+    Only with a name in it: `--person` last, before an empty word or before
+    another option, and `--person=` alone, name none, so no job is written
+    that would stop at its first step (release 40b's outside review, item 7).
+    """
+    for at, option in enumerate(options):
+        if option.startswith("--person=") and option != "--person=":
+            return True
+        if option == "--person" and at + 1 < len(options) and options[at + 1] and not options[at + 1].startswith("--"):
+            return True
+    return False
+
+
+NOT_SAID = """No job script was written: say first who each row of your table is about.
+The journey asks nothing, and run-journey.sh stops before any work unless its line says it.
+If one patient can stand on several rows (visits, orders, results), name the column that says which
+patient each row belongs to, after --, for example:
+
+  .venv/bin/python scripts/job_script.py TABLE -- --person patient_no
+
+Without it the twin keeps each column and the relations inside one row, but not a patient's rows
+together: each patient's visits in order with their dates, what stays the same for one patient and the
+effect of one row on the next are lost.
+
+If every row is a different person, or no column says whose rows they are, say so instead:
+
+  .venv/bin/python scripts/job_script.py --no-person TABLE
+"""
+
+
 def main(argv: "list[str] | None" = None) -> int:
     given = sys.argv[1:] if argv is None else list(argv)
     options: "list[str]" = []
@@ -152,10 +194,22 @@ def main(argv: "list[str] | None" = None) -> int:
     parser.add_argument("--columns", type=int, default=0)
     parser.add_argument("--folder", default="")
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--no-person", action="store_true")
     args = parser.parse_args(given)
+    if any(option == "--person" or option.startswith("--person=") for option in options) and not person_named(options):
+        print("No job script was written: --person needs the name of the column that says which patient each row "
+              "belongs to, for example -- --person patient_no.", file=sys.stderr)
+        return 1
+    if args.no_person and person_named(options):
+        print("No job script was written: --no-person says no column names the person, and --person names one. "
+              "Give one of the two.", file=sys.stderr)
+        return 1
+    if not args.no_person and not person_named(options):
+        print(NOT_SAID, file=sys.stderr, end="")
+        return 1
     if args.rows > 0 and args.columns > 0:
         sys.stdout.write(job_text(args.table or "TABLE.csv", args.folder, args.seed, args.rows, args.columns,
-                                  None, False, options))
+                                  None, False, options, args.no_person))
         return 0
     if not args.table:
         parser.error("give the table, or --rows and --columns")
@@ -167,7 +221,7 @@ def main(argv: "list[str] | None" = None) -> int:
               "a file that cannot be read): give --rows and --columns instead.", file=sys.stderr)
         return 1
     sys.stdout.write(job_text(table, folder, args.seed, glanced.rows, glanced.columns, cells_of(glanced), True,
-                              options))
+                              options, args.no_person))
     return 0
 
 
