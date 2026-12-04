@@ -175,6 +175,13 @@ CAUTION_RECORD_ON_A_NETWORK_DRIVE = "record-on-a-network-drive"
 # network drive; each said at the start, the run going on.
 CAUTION_KEY_OPEN_ON_A_NETWORK_DRIVE = "key-open-on-a-network-drive"
 CAUTION_DATA_ON_A_NETWORK_DRIVE = "data-on-a-network-drive"
+# ...and lane FORMATS-1's (the owner's words of 2026-12-03: every table is
+# read, never refused): which sheet of a workbook the table was read from
+# where other sheets hold rows the twin writes empty, and how a file was
+# read where it was unpacked or kept by another system and its twin is
+# written as another kind; each said at the start, the run going on.
+CAUTION_SHEETS_NOT_DESCRIBED = "sheets-not-described"
+CAUTION_FILE_KIND = "file-kind"
 CAUTIONS = (
     CAUTION_MADE_UP_COLUMNS,
     CAUTION_LOWERED_FLOOR,
@@ -200,6 +207,8 @@ CAUTIONS = (
     CAUTION_RECORD_ON_A_NETWORK_DRIVE,
     CAUTION_KEY_OPEN_ON_A_NETWORK_DRIVE,
     CAUTION_DATA_ON_A_NETWORK_DRIVE,
+    CAUTION_SHEETS_NOT_DESCRIBED,
+    CAUTION_FILE_KIND,
 )
 
 # -- the kinds of file a run writes (part 1, `files`) -----------------

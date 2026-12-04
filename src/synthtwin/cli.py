@@ -1149,6 +1149,10 @@ class _Session:
     record_place_said: bool = False
     # ...and the table or output folder on a Windows mapped network drive.
     data_place_said: bool = False
+    # WHICH SHEET WAS READ, AND HOW THE FILE WAS READ (lane FORMATS-1):
+    # whether this run has said so, so a later round does not say it again.
+    sheets_said: bool = False
+    kind_said: bool = False
 
 
 @dataclasses.dataclass
@@ -8453,7 +8457,7 @@ def _links_zone_of(key: str, key_cells: "list[str]", named: str, floor: int) -> 
         return None
     try:
         source = validate_local_path(named, purpose="input")
-        table = reading.read_table(f"{source}", in_groups=True, small_cell_floor=floor)
+        table = reading.read_table(f"{source}", in_groups=True, small_cell_floor=floor, workbook_cells=_workbook_cells())
         names = [f"{each}" for each in table.column_names]
         place = -1
         for at in range(len(names)):
@@ -9141,8 +9145,9 @@ def _within_the_real_months(zones: object, measured: str, names: "set[str]", loa
     if not isinstance(dates, dict):
         return set()
     try:
-        # Read for its dates alone, and the way validate read it (nothing of this reading is published).
-        read = validation.read_as_described(loaded, f"{measured}")
+        # Read for its dates alone, and the way validate read it (nothing of this reading is published),
+        # a workbook as large as this computer holds, as validate reads one (lane FORMATS-1).
+        read = validation.read_as_described(loaded, f"{measured}", workbook_cells=_workbook_cells())
     except errors.ProfileError:
         return set()
     found: "set[str]" = set()
@@ -9958,6 +9963,78 @@ def _on_a_network_drive(folder: object) -> bool:
         return bool(inside.folder_on_a_network_drive(f"{folder}", inside.default_places()))
     except (OSError, ValueError, TypeError):
         return False
+
+
+def _sheets_said(read: object, table: str) -> None:
+    """WHICH SHEET OF A WORKBOOK WAS READ, SAID AT THE START OF DESCRIBE (lane FORMATS-1): once a run.
+
+    A caution (`errors.workbook_sheets_not_described`, recorded under
+    `results.CAUTION_SHEETS_NOT_DESCRIBED`) where the workbook holds rows
+    on another sheet than the table's -- those sheets are described as
+    holding nothing and written empty in the twin -- or where the table's
+    sheet was chosen as the one holding the most cells and is not the
+    first visible sheet, which a reader taking the first would read. It
+    never stops the run. Raises TypeError where the table is not a table
+    (an internal invariant), nothing else.
+    """
+    from synthtwin import reading
+
+    if not isinstance(read, reading.Table):
+        raise TypeError("internal check: the table is not a table")
+    book = read.book
+    if book is None:
+        return
+    sheets = book.sheets
+    position = 0
+    first_visible = 0
+    for index in range(len(sheets)):
+        if sheets[index].name == book.chosen and not position:
+            position = index + 1
+        if not first_visible and sheets[index].state == "visible" and sheets[index].part:
+            first_visible = index + 1
+    others: "list[str]" = []
+    for place in book.tables_elsewhere:
+        if 1 <= place <= len(sheets):
+            others += [sheets[place - 1].name]
+    if not others and (not book.chosen_by_size or position == first_visible):
+        return
+    session = _current()
+    if session is not None:
+        if session.sheets_said:
+            return
+        session.sheets_said = True
+    _warn(
+        errors.workbook_sheets_not_described(
+            _shown(table), book.chosen, position, len(sheets), others, book.chosen_by_size
+        ),
+        caution=results.CAUTION_SHEETS_NOT_DESCRIBED,
+    )
+
+
+def _kind_said(read: object, table: str) -> None:
+    """A WORKBOOK READ FROM ANOTHER KIND THAN .xlsx, SAID AT THE START OF DESCRIBE (lane FORMATS-1): once a run.
+
+    A caution (`errors.workbook_read_as_another_kind`, recorded under
+    `results.CAUTION_FILE_KIND`) where the table was read from an `.xls`,
+    an `.xlsb` or an `.ods` workbook, whose twin is an `.xlsx` workbook. It
+    never stops the run. Raises TypeError where the table is not a table
+    (an internal invariant), nothing else.
+    """
+    from synthtwin import reading, workbook
+
+    if not isinstance(read, reading.Table):
+        raise TypeError("internal check: the table is not a table")
+    if read.book is None or read.book.book_kind == workbook.BOOK_KIND_XLSX:
+        return
+    session = _current()
+    if session is not None:
+        if session.kind_said:
+            return
+        session.kind_said = True
+    _warn(
+        errors.workbook_read_as_another_kind(_shown(table), read.book.book_kind),
+        caution=results.CAUTION_FILE_KIND,
+    )
 
 
 def _record_place_said() -> None:
@@ -13383,7 +13460,16 @@ def _run_profile_body(
         # SR, plan P4-D400): its text is never held whole, and every
         # step below asks its columns of `reading.column_values`.
         in_groups=True,
+        # AND A WORKBOOK AS LARGE AS THIS COMPUTER'S MEMORY HOLDS (lane
+        # FORMATS-1), not only a million cells.
+        workbook_cells=_workbook_cells(),
     )
+    # WHICH SHEET WAS READ, AND WHAT THE TWIN HOLDS ON THE OTHERS (lane
+    # FORMATS-1): said at the start, never a refusal.
+    _sheets_said(read, table)
+    # ...and a workbook of another kind than .xlsx, its twin written as .xlsx
+    # (lane FORMATS-1), likewise.
+    _kind_said(read, table)
     # THE ROWS THE DESCRIPTION SAYS STAND UNDER THE NAMES: the declared or
     # answered rows, or a units row the reading took (lane ZOO-Y, plan
     # P4-D517), which the description's form must count. Since batch 4z's
@@ -17690,11 +17776,17 @@ def _run_validate(
     # ...AND ON A DESCRIPTION THAT PUBLISHES NOTHING BETWEEN COLUMNS (plan
     # P4-D464: every shipped run is switched), the call it always was: it
     # measures, reports and exits exactly as before.
+    # ...AND A WORKBOOK IS READ AS LARGE AS THIS COMPUTER HOLDS (lane
+    # FORMATS-1): the computer's cap is handed on for a workbook alone, so
+    # the call on every other file stays the call it was.
+    cells = _workbook_cells() if reading.opens_as_a_workbook(measured) else 0
     try:
         if document is None or not loaded.relationships.switched:
-            outcome = validation.measure(loaded, measured, sheet)
+            outcome = (validation.measure(loaded, measured, sheet) if cells == 0
+                       else validation.measure(loaded, measured, sheet, workbook_cells=cells))
         else:
-            outcome = validation.measure(loaded, measured, sheet, document)
+            outcome = (validation.measure(loaded, measured, sheet, document) if cells == 0
+                       else validation.measure(loaded, measured, sheet, document, workbook_cells=cells))
     finally:
         progress.switch_off()
     outcome = _outcome_of_a_drawn_twin(description, measured, outcome)
@@ -17821,7 +17913,8 @@ _MEMORY_PER_FILE_BYTE = 10
 # million), measured at 632 megabytes of peak memory for 1,048,708
 # cells (workbook.py, plan A-P4-66). So a workbook is weighed at that
 # bound whatever its size (the Codex review of lane TI, item 9).
-# A workbook is known by its name's ending, `.xlsx` or `.xlsm`, since
+# A workbook is known by its name's ending, `.xlsx` or `.xlsm` (and since
+# lane FORMATS-1 `.xls`, `.xlsb` and `.ods`), since
 # doctor reads none of its bytes (written out in `_check_table`).
 _WORKBOOK_READ_BYTES = 632 * 1024 * 1024
 
@@ -18013,6 +18106,19 @@ def _check_pyreadstat() -> _Check:
         f"pyreadstat {_library_version('pyreadstat')} can be loaded "
         f"(it reads SAS, Stata and SPSS files)"
     )
+
+
+def _workbook_cells() -> int:
+    """How many cells of a workbook this run reads, by this computer's memory (`sizing.workbook_cells_most`; lane FORMATS-1).
+
+    Handed to every reading of a workbook a run makes -- the description's,
+    the check of its twin, the five checks -- so a sheet the computer can
+    hold is read rather than refused at the reader's own cap of a million
+    cells. Reads the computer's memory; raises nothing.
+    """
+    from synthtwin import sizing
+
+    return sizing.workbook_cells_most(_total_memory())
 
 
 def _total_memory() -> "int | None":
@@ -18233,7 +18339,11 @@ def _check_table(raw: str, memory: "int | None") -> _Check:
             f"my-table.csv."
         )
     spelled = f"{table}".lower()
-    workbook = spelled.endswith(".xlsx") or spelled.endswith(".xlsm")
+    # ...and the other workbook kinds lane FORMATS-1 reads, each its own ending.
+    workbook = (
+        spelled.endswith(".xlsx") or spelled.endswith(".xlsm") or spelled.endswith(".xls")
+        or spelled.endswith(".xlsb") or spelled.endswith(".ods")
+    )
     return _weighed(size, workbook, memory)
 
 
@@ -19970,6 +20080,14 @@ def _run_check(options: _Options, small_tables_refused: bool = True) -> str:
             first_row=first_row,
             small_tables_refused=small_tables_refused,
             questions=f"{questions}",
+            # THE SHEET THE DESCRIPTION READ (lane FORMATS-1): a workbook
+            # whose notes sheet stands beside the table is checked on the
+            # table's sheet, in the real file and in the twin alike.
+            sheet=twin_checks.sheet_described(f"{description}"),
+            workbook_cells=_workbook_cells(),
+            # ...AND BY ITS PLACE where the description withholds its name
+            # (release 40c's outside review, item 4).
+            sheet_number=twin_checks.sheet_number_described(f"{description}"),
         )
     except MemoryError:
         if session is not None:

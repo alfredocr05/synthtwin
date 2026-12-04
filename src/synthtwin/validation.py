@@ -5381,7 +5381,11 @@ def _withheld(column: str, fact: str, subcheck: str, why: str) -> Check:
 
 
 def read_as_described(
-    description: contract.Profile, path: str, sheet: str = "", in_groups: bool = True
+    description: contract.Profile,
+    path: str,
+    sheet: str = "",
+    in_groups: bool = True,
+    workbook_cells: int = 0,
 ) -> reading.Table:
     """The checked file read exactly as `measure` reads it: under the description's own reading settings.
 
@@ -5394,13 +5398,17 @@ def read_as_described(
     read again with first-row names, so a workbook twin with a title above
     its header found no date column there and kept misses the record
     excuses). ``in_groups`` reads it one group of columns at a time, as
-    `measure` reads a large file. Raises what `reading.read_table` raises;
-    reads the one file and writes none.
+    `measure` reads a large file. ``workbook_cells`` (lane FORMATS-1) is
+    how many cells of a workbook this computer's memory holds
+    (`sizing.workbook_cells_most`), so a workbook is read as large as its
+    description's was; 0 leaves the reader's own cap. Raises what
+    `reading.read_table` raises; reads the one file and writes none.
     """
     headed = description.source.header_source == reading.HEADER_FROM_FILE
     first_row = reading.FIRST_ROW_NAMES if headed else reading.FIRST_ROW_DATA
     return reading.read_table(
         path,
+        workbook_cells=workbook_cells,
         first_row=first_row,
         refusals=reading.REFUSALS_NAME_POSITIONS,
         encoding=description.source.encoding,
@@ -5493,8 +5501,14 @@ def measure(
     path: str,
     sheet: str = "",
     chain_document: "dict[str, object] | None" = None,
+    workbook_cells: int = 0,
 ) -> Outcome:
     """Measure one CSV against one description; return every verdict.
+
+    ``workbook_cells`` (lane FORMATS-1) is how many cells of a workbook
+    this computer's memory holds (`sizing.workbook_cells_most`), handed to
+    the reader so a checked workbook is read as large as its description's
+    was; 0 leaves the reader's own cap.
 
     Guarantees:
 
@@ -5635,7 +5649,9 @@ def measure(
     # and the degenerate report is reached only through the reader's own
     # no-data refusal or through a reading that finished.
     try:
-        table = read_as_described(description, path, sheet, grouped)
+        table = read_as_described(
+            description, path, sheet, grouped, workbook_cells=workbook_cells
+        )
     except errors.ShapeRefusal as refusal:
         # THE ONE PREDICATE THE DISCLOSURE GATE DOES NOT CLOSE ON A FILE
         # THE PRODUCER REFUSES (review item P3-V3-F3; V5.1 against V3.4).

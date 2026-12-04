@@ -325,9 +325,6 @@ from synthtwin.paths import validate_local_path
 # value is restored afterwards, because this setting belongs to the
 # whole program, not to us.
 FIELD_SIZE_LIMIT = 10_000_000
-# Enough opening bytes to tell a package, a compound file and markup
-# apart, and never enough to be a value of anybody's.
-_OPENING_BYTES = 8
 
 # The two encodings a table is read under, and the whole of what the
 # profile's `source.encoding` may say. They are named here rather than
@@ -2276,7 +2273,7 @@ def glance(raw_path: str) -> "Glance | None":
             return None
         if native.kind_of(_native_opening(table_path)) != native.KIND_NONE:
             return None
-        if workbook.kind_of(_opening_of(table_path)) != workbook.KIND_OTHER:
+        if workbook.kind_of(_native_opening(table_path)) != workbook.KIND_OTHER:
             return None
         file_bytes = _file_size(table_path)
         run = _Pass()
@@ -2330,7 +2327,7 @@ def glance(raw_path: str) -> "Glance | None":
                   unique_share, unique_mean, _tally_columns(tally, counted), numbers)
 
 
-def opened_workbook(table_path: str, shown: str) -> "dict[str, bytes]":
+def opened_workbook(table_path: str, shown: str, most: int = 0) -> "dict[str, bytes]":
     """Every member of a workbook package, expanded under the caps.
 
     THIS LIVES HERE AND NOT IN `workbook` BECAUSE IT OPENS A FILE. The
@@ -2361,6 +2358,12 @@ def opened_workbook(table_path: str, shown: str) -> "dict[str, bytes]":
     except zipfile.LargeZipFile as error:
         raise errors.ProfileError(errors.workbook_unreadable(shown)) from error
     parts: "dict[str, bytes]" = {}
+    # THE PACKAGE'S CAP FOLLOWS THE CELL CAP (lane FORMATS-1): a sheet of
+    # ``most`` cells is markup of at most `workbook.EXPANDED_BYTES_A_CELL`
+    # bytes a cell, so a run that reads that many cells admits that much.
+    expanded_most = workbook.MAXIMUM_EXPANDED_BYTES
+    if most * workbook.EXPANDED_BYTES_A_CELL > expanded_most:
+        expanded_most = most * workbook.EXPANDED_BYTES_A_CELL
     try:
         listing = bundle.infolist()
         if len(listing) > workbook.MAXIMUM_MEMBERS:
@@ -2387,10 +2390,10 @@ def opened_workbook(table_path: str, shown: str) -> "dict[str, bytes]":
                     errors.workbook_is_packaged_unreadably(shown)
                 )
             total = total + item.file_size
-            if total > workbook.MAXIMUM_EXPANDED_BYTES:
+            if total > expanded_most:
                 raise errors.ProfileError(
                     errors.workbook_expands_too_far(
-                        shown, workbook.MAXIMUM_EXPANDED_BYTES
+                        shown, expanded_most
                     )
                 )
             packed = item.compress_size
@@ -2422,9 +2425,25 @@ def _read_workbook_table(
     refusals: str = REFUSALS_MAY_QUOTE,
     published_header: int = 0,
     missing_under: "taxonomy.Settings | None" = None,
+    compound: bytes = b"",
+    most: int = 0,
+    markup: bytes = b"",
+    wanted_position: int = 0,
     floor: int = parsing.DEFAULT_SMALL_CELL_FLOOR,
 ) -> Table:
     """One sheet of a workbook, as a table of text (plan P4-D77).
+
+    ``wanted_position`` (release 40c's outside review, item 4) is the
+    sheet's place in workbook order, counting from one, where the sheet
+    is asked for by its place and not by name (``wanted`` empty); 0 lets
+    the reader settle on the sheet.
+
+    ``compound`` is the file's bytes where it is a compound file -- an
+    Excel 97-2003 workbook, read by `workbook.compound_book` -- and a
+    package holding an Excel binary workbook or an OpenDocument
+    spreadsheet is read by `workbook.binary_book` or
+    `workbook.opendocument_book` (lane FORMATS-1); each hands `read_parts`
+    the cells an `.xlsx` holding the same table reads as.
 
     ``missing_under`` is `read_table`'s: the settings whose missing
     words are no present cell where a column's clocks are counted
@@ -2458,8 +2477,35 @@ def _read_workbook_table(
     a description publishes, and a checked file is not described.
     """
     positions = refusals == REFUSALS_NAME_POSITIONS
-    parts = opened_workbook(table_path, shown)
-    reading = workbook.read_parts(parts, shown, wanted, positions)
+    book: "workbook.Book | None" = None
+    # The package's members are opened first, under every cap, and its own
+    # refusals stand as they are.
+    parts: "dict[str, bytes]" = {} if compound or markup else opened_workbook(table_path, shown, most)
+    # A DAMAGED FILE OF THE OTHER KINDS IS REFUSED IN WORDS (release 40c's
+    # outside review, item 18): their readers walk bytes a file of any
+    # making hands them, and a layout they could not follow that reached
+    # past their own checks stopped the run with the language's own error
+    # and no words. Every such error out of those four readers is the
+    # damaged file's refusal; a refusal they make in words stands as it is.
+    try:
+        if compound:
+            book = workbook.compound_book(compound, shown, most)
+        elif markup:
+            book = workbook.markup_book(markup, shown, most)
+        elif workbook.is_binary_workbook(parts):
+            book = workbook.binary_book(parts, shown, most)
+            parts = {}
+        elif workbook.is_opendocument(parts):
+            book = workbook.opendocument_book(parts, shown, most)
+            parts = {}
+    except (IndexError, KeyError, ValueError, OverflowError) as error:
+        raise errors.ProfileError(errors.workbook_unreadable(shown)) from error
+    reading = workbook.read_parts(parts, shown, wanted, positions, book, most, wanted_position)
+    # ...and the package's members and the other kinds' sheets let go the
+    # moment the sheet is read (lane FORMATS-1): the table is built from
+    # its cells alone, so a large sheet's markup is not held beside them.
+    parts = {}
+    book = None
     # THE WORDS THIS RUN READS AS NO VALUE, asked once of the sheet's own
     # spellings and handed to every reading of it (the repair of review
     # item 3 of landing R3): clock times beside `NA` are clock times.
@@ -2626,7 +2672,11 @@ def _read_workbook_table(
         header_by_convention=found.header_by_convention,
         first_row_seen=found.first_row_seen,
         survey=None,
-        book=reading,
+        # ...ITS CELLS LET GO (lane FORMATS-1): every later step reads the
+        # table's columns and the sheet's facts, never a cell of the reading
+        # again, and a sheet's cells cost about a hundred bytes each while
+        # the table is described.
+        book=dataclasses.replace(reading, cells=()),
         sheet=found.sheet,
     )
 
@@ -2708,8 +2758,23 @@ def read_table(
     missing_under: "taxonomy.Settings | None" = None,
     in_groups: bool = False,
     native_form: "native.NativeForm | None" = None,
+    workbook_cells: int = 0,
+    sheet_number: int = 0,
 ) -> Table:
     """Read a CSV table from a local path; return it as text.
+
+    ``sheet_number`` (release 40c's outside review, item 4) reads a
+    workbook's sheet by its place in workbook order, counting from one,
+    where ``sheet`` names none: the five checks read the real table's
+    sheet so where its description withholds the sheet's name. 0, the
+    default, leaves the reader to settle on the sheet; a file that is no
+    workbook never reads it.
+
+    ``workbook_cells`` (lane FORMATS-1) is how many cells this computer's
+    memory holds read from a workbook (`sizing.workbook_cells_most`); a
+    sheet of up to that many is read where `workbook.MAXIMUM_CELLS`, the
+    cap a run that does not weigh its computer reads under, would refuse
+    it. 0, or a number under the cap, leaves the cap.
 
     ``native_form`` is the validator's alone (lane FORMATS): the native
     block of the description a checked Parquet, SAS, Stata or SPSS file
@@ -2912,19 +2977,14 @@ def read_table(
     if native_kind != native.KIND_NONE:
         return _read_native_table(raw_path, table_path, shown, native_kind, native_opening, native_form)
     if in_groups:
-        try:
-            opening = _opening_of(table_path)
-        except PermissionError as error:
-            raise errors.ProfileError(
-                errors.file_unreadable(shown, f"{error}")
-            ) from error
-        except OSError as error:
-            raise errors.ProfileError(
-                errors.file_unreadable(shown, f"{error}")
-            ) from error
-        grouped_kind = workbook.kind_of(opening)
-        workbook.refuse_by_kind(grouped_kind, shown)
-        if grouped_kind != workbook.KIND_PACKAGE:
+        # ...decided on the first `native.OPENING_BYTES` (lane FORMATS-1):
+        # eight bytes could not tell `<html xmlns:o=...`, the page many
+        # systems export a table as and name `.xls`, from a header cell, so
+        # such a page was read as a table of one column, its markup the
+        # cells -- a silent misreading. `workbook.kind_of` needs the
+        # element's first attribute to say it is markup.
+        grouped_kind = workbook.kind_of(native_opening)
+        if grouped_kind not in (workbook.KIND_PACKAGE, workbook.KIND_COMPOUND, workbook.KIND_MARKUP):
             try:
                 return _read_in_groups(
                     raw_path, table_path, shown, first_row, refusals,
@@ -2954,9 +3014,8 @@ def read_table(
         raise errors.ProfileError(
             errors.file_unreadable(shown, f"{error}")
         ) from error
-    kind = workbook.kind_of(data[:_OPENING_BYTES])
-    workbook.refuse_by_kind(kind, shown)
-    if kind == workbook.KIND_PACKAGE:
+    kind = workbook.kind_of(data[: native.OPENING_BYTES])
+    if kind in (workbook.KIND_PACKAGE, workbook.KIND_COMPOUND, workbook.KIND_MARKUP):
         # A WORKBOOK HAS NO DELIMITER TO DECLARE (plan P4-D110). Its
         # cells are cells, so `--delimiter` given on one is a mistake
         # about the file, and it is refused rather than ignored: a
@@ -2974,6 +3033,10 @@ def read_table(
                 published_header,
                 missing_under=missing_under,
                 floor=small_cell_floor,
+                compound=data if kind == workbook.KIND_COMPOUND else b"",
+                most=workbook_cells,
+                markup=data if kind == workbook.KIND_MARKUP else b"",
+                wanted_position=sheet_number,
             ),
             file_bytes=len(data),
             fingerprint=_fold_of(data),
@@ -3973,7 +4036,11 @@ def opens_as_a_workbook(raw_path: str) -> bool:
     if not table_path.is_file():
         return False
     try:
-        return workbook.kind_of(_opening_of(table_path)) == workbook.KIND_PACKAGE
+        # ...and an Excel 97-2003 workbook, a compound file (lane FORMATS-1),
+        # whose twin is an `.xlsx` workbook too.
+        return workbook.kind_of(_native_opening(table_path)) in (
+            workbook.KIND_PACKAGE, workbook.KIND_COMPOUND, workbook.KIND_MARKUP
+        )
     except OSError:
         return False
 

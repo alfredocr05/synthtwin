@@ -39,7 +39,6 @@ import pytest
 import keyboard
 
 import crosscheck
-import fixtures
 import workbooks
 from synthtwin import errors, reading, workbook
 
@@ -270,23 +269,29 @@ def test_a_hostile_workbook_is_refused_by_the_cap_it_reaches(
 def test_a_file_is_placed_by_its_opening_bytes_and_not_its_name(
     tmp_path: pathlib.Path,
 ) -> None:
-    """A compound file and a web page, both wearing a workbook's name."""
+    """A compound file and a web page, both wearing a workbook's name.
+
+    A COMPOUND FILE IS READ SINCE LANE FORMATS-1 (an `.xls` workbook is
+    one, `test_excel_kinds.py`), so this one -- the compound file's mark
+    and nothing after it -- is refused for what it is: one whose rest
+    could not be opened.
+    """
     compound = _written(tmp_path, "legacy.xls", workbooks.compound_file())
     with pytest.raises(errors.ProfileError) as raised:
         reading.read_table(str(compound))
-    assert "older Excel workbook" in f"{raised.value}"
-    assert "Excel Workbook (.xlsx)" in f"{raised.value}"
+    assert "could not be opened" in f"{raised.value}"
 
-    markup = _written(tmp_path, "export.xls", workbooks.markup_named_xls())
-    with pytest.raises(errors.ProfileError) as second:
-        reading.read_table(str(markup))
-    assert "web page or markup" in f"{second.value}"
-
-    # ...and the same bytes under a workbook's own name are placed the
-    # same way, because the name never decides.
-    renamed = _written(tmp_path, "export.xlsx", workbooks.markup_named_xls())
+    # A WEB PAGE'S TABLE IS READ SINCE LANE FORMATS-1 (many systems export
+    # a table so and name it `.xls`; `test_excel_kinds.py`), whatever the
+    # file is named...
+    for name in ("export.xls", "export.xlsx"):
+        markup = _written(tmp_path, name, workbooks.markup_named_xls())
+        table = reading.read_table(str(markup), first_row=reading.FIRST_ROW_NAMES)
+        assert table.column_names == ["reading", "site"] and table.n_rows == 1
+    # ...and a page holding no table is refused in the words it always met.
+    page = _written(tmp_path, "page.xls", b"<html><body><p>No table here.</p></body></html>")
     with pytest.raises(errors.ProfileError) as third:
-        reading.read_table(str(renamed))
+        reading.read_table(str(page))
     assert "web page or markup" in f"{third.value}"
 
 
@@ -739,111 +744,71 @@ def test_a_sheet_that_is_not_the_tables_is_the_same_shape_in_the_twin(
     )
 
 
-def test_a_workbook_whose_other_sheet_holds_a_table_is_refused(
+def test_a_workbook_whose_other_sheet_holds_a_table_is_read_and_says_so(
     tmp_path: pathlib.Path,
 ) -> None:
-    """A second table cannot be twinned, so the workbook is refused.
+    """A second table no longer stops the run (lane FORMATS-1, the owner's words of 2026-12-03).
 
-    synthtwin describes ONE table. A sheet holding another one cannot be
-    written back -- its values are somebody's rows -- and writing it as
-    withheld cells would hand a reader a frame where a table stood, so
-    statistics taken from the twin's second sheet would be false while
-    the file still opened. The refusal names both sheets.
-
-    AND IT MAY NOT NAME A REMEDY THAT IS ALSO REFUSED (review of
-    landing 2b.17, MAJOR). THE REPRODUCTION: this message used to end
-    "Run the command again with --sheet followed by that sheet's
-    name", and doing exactly that was refused too -- `--sheet Data`
-    and `--sheet Codebook` both exit 1 on this very workbook, because
-    whichever sheet is named the OTHER is then the sheet holding a
-    table. Both runs are made below, so the message and the behaviour
-    cannot drift apart: what the sentence tells a person to do has to
-    be something that works.
-
-    THE OWNER'S RULING OF 2026-09-17 (item 3, plan P4-D203) keeps the
-    refusal and has it ask which sheet is the table, with --sheet. So the
-    sentence asks, and names --sheet on a copy without the other table's
-    sheet -- and that copy is described below, on each sheet in turn.
+    synthtwin describes ONE table. The workbook was refused here (plan
+    P4-D82, the owner's ruling of 2026-09-17 item 3), and the remedy the
+    refusal named was a copy made by hand. It is read now: the sheet named
+    with --sheet, or else the visible sheet holding the most cells, is the
+    table, and every other sheet holding rows is described as a sheet
+    holding nothing -- the twin writes it empty, so a frame of withheld
+    words never stands where somebody's rows stood -- and the run says
+    which sheet it read. Both sheets of this builder hold the same table,
+    so the first, on a tie, is read.
     """
     path = _written(tmp_path, "two.xlsx", workbooks.two_table_book())
-    with pytest.raises(errors.ProfileError) as raised:
-        reading.read_table(str(path))
-    spoken = f"{raised.value}"
-    assert "Codebook" in spoken, spoken
-    assert "Data" in spoken, spoken
-    assert "workbook of its own" in spoken, spoken
-    # IT ASKS WHICH SHEET IS THE TABLE AND POINTS TO --sheet, by the
-    # owner's ruling of 2026-09-17 (item 3, plan P4-D203) -- and the
-    # remedy it names is still not one the tool then refuses: it names
-    # --sheet on a COPY without the other table's sheet, and says that
-    # naming a sheet of this workbook as it stands is not enough.
-    assert "Which sheet is your table?" in spoken, spoken
-    assert "the two sheets" not in spoken, spoken
-    assert "every other sheet that holds a table" in spoken, spoken
-    assert "--sheet" in spoken, spoken
-    assert "on that copy" in spoken, spoken
-    assert "as it stands is not enough" in spoken, spoken
-    # ...and the command itself refuses rather than describing one half.
-    assert _quiet(["profile", str(path), "--out-dir", str(tmp_path)]) != 0
-    # ...naming either sheet, which is what the old sentence asked for.
+    table = reading.read_table(str(path), first_row=reading.FIRST_ROW_NAMES)
+    assert table.book is not None
+    names = [entry.name for entry in table.book.sheets]
+    assert table.book.chosen == names[0]
+    assert table.book.tables_elsewhere == (2,)
+    assert table.book.sheet_extents == (None, (0, 0))
     for named in ("Data", "Codebook"):
-        assert _quiet(
-            ["profile", str(path), "--out-dir", str(tmp_path), "--sheet", named]
-        ) != 0, named
-    # ...AND THE ANSWER IT ASKS FOR WORKS: a copy holding the named table's
-    # sheet alone, named with --sheet, is described. (`--first-row names`
-    # answers a separate question this builder's header raises: its value
-    # `site` stands again further down its own column.) The builder's two
-    # sheets hold the SAME table, so each copy is described as on a
-    # computer of its own: this computer's record refuses the same rows
-    # described again under another name (plan P4-D464; contract 4.6b.4).
-    for named in ("Data", "Codebook"):
-        copy = _written(
-            tmp_path, f"copy-{named}.xlsx", workbooks.two_table_book(keep=named)
-        )
-        (tmp_path / named).mkdir()
-        # Its data folder outside the table's folder and the output's, which
-        # the command refuses to hold the key (lane CHON's repair 1).
-        with fixtures.another_installation(tmp_path.parent / f"{tmp_path.name}-{named}-installation"):
-            assert _quiet(
-                [
-                    "profile", str(copy), "--out-dir", str(tmp_path / named),
-                    "--sheet", named, "--first-row", "names",
-                ]
-            ) == 0, named
+        chosen = reading.read_table(str(path), sheet=named, first_row=reading.FIRST_ROW_NAMES)
+        assert chosen.book is not None and chosen.book.chosen == named
+        assert chosen.book.tables_elsewhere == (names.index("Codebook" if named == "Data" else "Data") + 1,)
+    # ...and the command describes it, saying which sheet it read and that
+    # the other is written empty.
+    said = io.StringIO()
+    import contextlib
+
+    with contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
+        code = _exit_of(["profile", str(path), "--out-dir", str(tmp_path), "--sheet", "Data", "--first-row", "names"])
+    assert code == 0, said.getvalue()[-600:]
+    assert "the sheet 'Data'" in said.getvalue() and "'Codebook'" in said.getvalue() and "EMPTY" in said.getvalue()
+    block = json.loads((tmp_path / "two-profile.json").read_text(encoding="utf-8"))["source"]["workbook"]
+    assert [entry is None for entry in block["sheet_extents"]] == [name == "Data" for name in names]
+    for extent in block["sheet_extents"]:
+        assert extent is None or (extent["rows"], extent["columns"]) == (0, 0)
 
 
-def test_a_workbook_with_three_tables_is_not_called_two(
+def test_a_workbook_with_three_tables_reads_the_one_named_and_both_others_described_empty(
     tmp_path: pathlib.Path,
 ) -> None:
-    """Visits, Labs and Codebook each hold a table (repair pass, 2026-09-17).
+    """Visits, Labs and Codebook each hold a table (repair pass, 2026-09-17; read since lane FORMATS-1).
 
-    The refusal stops at the first other sheet holding a table, so it
-    names two sheets of three. Its first wording asked "Which of the two
-    sheets is your table?" and asked for a copy "with the other sheet
-    deleted", which a person could follow and be refused again. It asks
-    which sheet is the table and for a copy without every other sheet
-    holding a table, on both paths.
+    The refusal this replaced stopped at the first other sheet holding a
+    table and named two sheets of three; the reading names every one, on
+    both paths, and describes each as holding nothing.
     """
     path = _written(
         tmp_path, "three.xlsx", workbooks.two_table_book(third="Labs")
     )
     for positions in (False, True):
-        with pytest.raises(errors.ProfileError) as raised:
-            if positions:
-                reading.read_table(
-                    str(path), sheet="Labs",
-                    refusals=reading.REFUSALS_NAME_POSITIONS,
-                )
-            else:
-                reading.read_table(str(path), sheet="Labs")
-        spoken = f"{raised.value}"
-        assert "two sheets" not in spoken, spoken
-        assert "the other sheet " not in spoken, spoken
-        assert "every other sheet that holds a table" in spoken, spoken
-    assert _quiet(
-        ["profile", str(path), "--out-dir", str(tmp_path), "--sheet", "Labs"]
-    ) == 1
+        if positions:
+            table = reading.read_table(
+                str(path), sheet="Labs", first_row=reading.FIRST_ROW_NAMES,
+                refusals=reading.REFUSALS_NAME_POSITIONS,
+            )
+        else:
+            table = reading.read_table(str(path), sheet="Labs", first_row=reading.FIRST_ROW_NAMES)
+        assert table.book is not None and table.book.chosen == "Labs"
+        assert len(table.book.tables_elsewhere) == 2
+        for place in table.book.tables_elsewhere:
+            assert table.book.sheet_extents[place - 1] == (0, 0)
 
 
 def test_a_delimiter_declared_on_a_workbook_is_refused(
@@ -1095,9 +1060,18 @@ def test_validate_reads_the_sheet_the_person_names(
     assert _quiet(["profile", str(path), "--sheet", "Data"]) == 0
     described = tmp_path / "second-profile.json"
 
-    # Without the option the checked file is read at its first sheet,
-    # which holds the notes page and not the table.
-    assert _quiet(["validate", str(described), "--twin", str(path)]) != 0
+    # Without the option the checked file was read at its first sheet,
+    # which holds the notes page and not the table; since lane FORMATS-1
+    # it is read at the sheet holding the most cells -- the table's -- as
+    # the description was...
+    assert _quiet(["validate", str(described), "--twin", str(path)]) == 0
+    # ...and the option still reaches validate: naming the notes page
+    # reads the notes page, which is not the table described.
+    notes = tmp_path / "notes"
+    notes.mkdir()
+    assert _quiet(
+        ["validate", str(described), "--twin", str(path), "--sheet", "Notes", "--out-dir", str(notes)]
+    ) != 0
 
     named = tmp_path / "named"
     named.mkdir()

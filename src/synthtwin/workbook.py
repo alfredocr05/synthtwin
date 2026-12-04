@@ -15,6 +15,17 @@ one reader and two to another. So this module records what the cell
 HOLDS, never what some reader would make of it, and the description
 publishes the spelling rule beside it.
 
+AND THE OTHER KINDS A RESEARCHER HOLDS (lane FORMATS-1, the owner's words
+of 2026-12-03: every Excel file is read, never refused): the old `.xls`
+(BIFF8 in a compound file), the binary `.xlsb` (BIFF12), the OpenDocument
+`.ods`, Excel 2003 XML, and the web page holding a table that many systems
+save as `.xls` are read here too, each into the cells an `.xlsx` holding
+the same table reads as (`Book`, `compound_book`, `binary_book`,
+`opendocument_book`, `markup_book`), so everything below reads them as it
+reads an `.xlsx`; their twin is an `.xlsx`. A workbook of several sheets is
+read at the sheet holding the most cells or the one named, the others
+holding rows described as holding nothing.
+
 WHY THE STANDARD LIBRARY ALONE. synthtwin's offline guarantee is a
 property of its import graph (plan D6), and every workbook library
 would have to enter that graph as a third runtime dependency. The two
@@ -64,7 +75,7 @@ user's table.
 import dataclasses
 import xml.parsers.expat
 
-from synthtwin import dialect, errors
+from synthtwin import dialect, errors, native, parsing
 
 # -- what a workbook is, decided by its opening bytes ------------------
 #
@@ -127,6 +138,10 @@ MAXIMUM_REFERENCE_CHARACTERS = 32
 # and is refused by this cap rather than read -- which is what the
 # earlier report of this landing claimed and had not measured.
 MAXIMUM_CELLS = 1_000_000
+# THE MARKUP ONE CELL TAKES AT MOST, for the package's cap where a run reads
+# more cells than `MAXIMUM_CELLS` (lane FORMATS-1): an OpenDocument cell
+# holding a number is written in about 110 bytes, an `.xlsx` one in 25 to 60.
+EXPANDED_BYTES_A_CELL = 160
 
 
 def kind_of(data: bytes) -> str:
@@ -404,6 +419,12 @@ class _CellWalk:
     # remembers that the element was there, so a cell holding the empty
     # inline string is told from a cell holding nothing.
     had_inline: bool
+    # EACH SPELLING OF A STORED NUMBER HELD ONCE (lane FORMATS-1): a sheet's
+    # numbers repeat -- ages, counts, the serial numbers of dates -- and each
+    # cell held its own copy of the text, about fifty bytes a cell. Measured
+    # on an invented visits sheet of 100,000 rows by 9 columns (lane
+    # FORMATS-1's report gives the figures).
+    spellings: "dict[str, str]" = dataclasses.field(default_factory=dict)
 
 
 def elements(
@@ -875,6 +896,41 @@ class Reading:
     defined_names: int
     last_row: int
     last_column: int
+    # THE SHEETS, BESIDE THE TABLE'S, THAT HOLD RECORDS (lane FORMATS-1),
+    # by their place in workbook order, from 1: each is described as a
+    # sheet holding nothing and written empty in the twin, and the run
+    # says so. Empty where no other sheet holds two rows or more.
+    tables_elsewhere: "tuple[int, ...]" = ()
+    # Whether the table's sheet was chosen as the visible sheet holding
+    # the most cells (no --sheet given) rather than named.
+    chosen_by_size: bool = False
+    # THE CELL CAP THE SHEET WAS READ UNDER (lane FORMATS-1), which the
+    # table's rectangle is held to as well (`table_of`).
+    most_cells: int = 1_000_000  # MAXIMUM_CELLS, written out: the name stands below
+    # WHICH KIND OF WORKBOOK WAS READ (lane FORMATS-1): BOOK_KIND_XLSX for
+    # an `.xlsx` or `.xlsm` package, else the `Book` kind read.
+    book_kind: str = "xlsx"  # BOOK_KIND_XLSX, written out: the name stands below
+
+
+@dataclasses.dataclass(frozen=True)
+class Book:
+    """A workbook of another kind than `.xlsx`, read whole (lane FORMATS-1).
+
+    The old `.xls`, the binary `.xlsb` and the OpenDocument `.ods` hold
+    the same facts an `.xlsx` holds -- sheets, their states, a date
+    system, cells of the same classes wearing number formats -- in other
+    layouts, so each is read into this: its sheets in workbook order
+    (each one's ``part`` a name of this module's making), and ``pages``,
+    every sheet's `sheet_cells` result by that name. `read_parts` reads a
+    Book as it reads an `.xlsx`'s members. ``kind`` names the layout read.
+    """
+
+    kind: str
+    sheets: "tuple[SheetEntry, ...]"
+    epoch_1904: bool
+    defined_names: int
+    has_macro_project: bool
+    pages: "dict[str, tuple[tuple[Cell, ...], int, int, int, str, bool]]"
 
 
 def _extent_of(cells: "tuple[Cell, ...]") -> "tuple[int, int]":
@@ -911,7 +967,7 @@ def _part_named(parts: "dict[str, bytes]", name: str) -> bytes:
     return b""
 
 
-def shared_strings(parts: "dict[str, bytes]", shown: str) -> "tuple[str, ...]":
+def shared_strings(parts: "dict[str, bytes]", shown: str, most: int = 0) -> "tuple[str, ...]":
     """The workbook's table of stored text, in its own order.
 
     A shared string may be split into runs by its formatting -- the
@@ -961,7 +1017,7 @@ def shared_strings(parts: "dict[str, bytes]", shown: str) -> "tuple[str, ...]":
         if local == "si":
             walk.items += [walk.pending]
             walk.pending = ""
-            if len(walk.items) > MAXIMUM_SHARED_STRINGS:
+            if len(walk.items) > (most if most > MAXIMUM_SHARED_STRINGS else MAXIMUM_SHARED_STRINGS):
                 walk.stopped = 2
                 raise ValueError("the stored text is past its cap")
 
@@ -990,7 +1046,7 @@ def shared_strings(parts: "dict[str, bytes]", shown: str) -> "tuple[str, ...]":
         if walk.stopped == 2:
             raise errors.ProfileError(
                 errors.workbook_too_many_shared_strings(
-                    shown, MAXIMUM_SHARED_STRINGS
+                    shown, most if most > MAXIMUM_SHARED_STRINGS else MAXIMUM_SHARED_STRINGS
                 )
             ) from error
         raise errors.ProfileError(
@@ -1124,6 +1180,11 @@ def chosen_sheet(
 ) -> SheetEntry:
     """Which sheet the table is on: the one named, else the first visible.
 
+    `read_parts` asks this for the sheet named alone; with none named it
+    takes the visible sheet holding the most cells (`_largest_sheet`,
+    lane FORMATS-1), which asks this for the first visible one to begin
+    from and to refuse a workbook with no visible sheet.
+
     THE FIRST VISIBLE SHEET, WHICH IS NOT WHAT THE READERS DO, and the
     difference is deliberate and published. pandas and readxl both take
     the first sheet in workbook order even when it is hidden; the study
@@ -1152,23 +1213,9 @@ def chosen_sheet(
     raise errors.ProfileError(errors.workbook_has_no_sheet(shown))
 
 
-def refuse_by_kind(kind: str, shown: str) -> None:
-    """Refuse a file whose opening bytes are not a workbook package.
-
-    The two kinds a person actually meets, told apart because the
-    remedy differs: a compound file is a legacy or password-protected
-    workbook, and markup is the HTML many systems export under a
-    spreadsheet's name. Neither is read.
-    """
-    if kind == KIND_COMPOUND:
-        raise errors.ProfileError(errors.workbook_is_a_compound_file(shown))
-    if kind == KIND_MARKUP:
-        raise errors.ProfileError(errors.workbook_is_markup(shown))
-
-
 def sheet_cells(
     data: bytes, shown: str, strings: "tuple[str, ...]",
-    formats: "tuple[str, ...]",
+    formats: "tuple[str, ...]", most: int = 0,
 ) -> "tuple[tuple[Cell, ...], int, int, int, str, bool]":
     """Every cell of one sheet, with the sheet's own cheap facts.
 
@@ -1193,6 +1240,11 @@ def sheet_cells(
       because it is cross-column structure this version does not model
       and it can hold constants out of other rows.
     """
+    # THE CELL CAP OF THIS READING (lane FORMATS-1): `MAXIMUM_CELLS`, or the
+    # larger number of cells this computer's memory holds read from a
+    # workbook where the run says so (`most`, `reading.read_table`'s
+    # ``workbook_cells``).
+    cap = most if most > MAXIMUM_CELLS else MAXIMUM_CELLS
     walk = _CellWalk(
         [], strings, formats, "", "", 0, "", "", False, False, False,
         False, 0, 0, 0, "", False, 0, False, 0, False,
@@ -1384,6 +1436,10 @@ def sheet_cells(
             kind = CELL_EMPTY
         if kind == CELL_NUMBER:
             held = stored_number_spelling(held)
+            if held in walk.spellings:
+                held = walk.spellings[held]
+            else:
+                walk.spellings[held] = held
         if row > walk.last_row:
             walk.last_row = row
         if column > walk.last_column:
@@ -1399,7 +1455,7 @@ def sheet_cells(
                 cached=walk.cached,
             )
         ]
-        if len(walk.cells) > MAXIMUM_CELLS:
+        if len(walk.cells) > cap:
             walk.stopped = 6
             raise ValueError("more cells than the walk will read")
         walk.value = ""
@@ -1431,7 +1487,7 @@ def sheet_cells(
             ) from error
         if walk.stopped == 6:
             raise errors.ProfileError(
-                errors.workbook_holds_too_many_cells(shown, MAXIMUM_CELLS)
+                errors.workbook_holds_too_many_cells(shown, cap)
             ) from error
         raise errors.ProfileError(
             errors.workbook_cell_too_long(shown, MAXIMUM_CELL_CHARACTERS)
@@ -1462,15 +1518,32 @@ def read_parts(
     shown: str,
     wanted: str = "",
     positions: bool = False,
+    book: "Book | None" = None,
+    most: int = 0,
+    wanted_position: int = 0,
 ) -> Reading:
     """Read one sheet of a workbook: its cells and the facts about it.
+
+    ``wanted_position``, where ``wanted`` names no sheet, is the sheet's
+    place in workbook order, counting from one (release 40c's outside
+    review, item 4: the checks read the real table's sheet by its place
+    where its description withholds the sheet's name); a place no sheet
+    stands at is refused naming the count of sheets, as a checked
+    workbook's sheet not found is.
+
+    ``book`` is a workbook of another kind read whole (`compound_book`,
+    `binary_book`, `opendocument_book`; lane FORMATS-1): its sheets and
+    every sheet's cells, in the classes and format codes an `.xlsx` holding
+    the same table reads as, so everything below reads it as it reads an
+    `.xlsx`. ``parts`` is then empty.
 
     Guarantees:
 
     - Inputs: the package's members already expanded (`reading.
       opened_workbook` does that, under every cap), the path as the
       person wrote it, and the sheet they named with `--sheet`, or
-      nothing to settle it by the rule in `chosen_sheet`.
+      nothing, and then the visible sheet holding the most cells is the
+      table's (`_largest_sheet`; lane FORMATS-1).
     - Determinism: a fixed function of those members and the name.
     - Errors raised: ProfileError for every refusal this module names.
     - Boundary: opens nothing, writes nothing, never evaluates a
@@ -1484,24 +1557,53 @@ def read_parts(
     for name in sorted(parts):
         if name == "xl/vbaProject.bin":
             has_macro = True
-    strings = shared_strings(parts, shown)
-    formats = number_formats(parts, shown)
-    sheets, epoch, names = workbook_parts(parts, shown)
-    entry = chosen_sheet(sheets, wanted, shown, positions)
+    if book is None:
+        strings = shared_strings(parts, shown, most)
+        formats = number_formats(parts, shown)
+        sheets, epoch, names = workbook_parts(parts, shown)
+    else:
+        strings = ()
+        formats = ()
+        sheets = book.sheets
+        epoch = book.epoch_1904
+        names = book.defined_names
+        has_macro = book.has_macro_project
+    # WHICH SHEET IS THE TABLE WHEN NONE IS NAMED (lane FORMATS-1, the
+    # owner's words of 2026-12-03: "you should not refuse"). The sheet
+    # holding the most cells among the visible ones -- the first of them on
+    # a tie -- where the first writing took the first visible sheet and a
+    # workbook whose notes, codebook or summary sheet stood before the data
+    # was described as that sheet, or refused. Each sheet is read once:
+    # what this choice read is kept for the walk over the other sheets.
+    seen: "dict[str, tuple[tuple[Cell, ...], int, int, int, str, bool]]" = {}
+    if book is not None:
+        for key in sorted(book.pages):
+            seen[key] = book.pages[key]
+    if wanted:
+        entry = chosen_sheet(sheets, wanted, shown, positions)
+    elif wanted_position:
+        if not 1 <= wanted_position <= len(sheets):
+            raise errors.ProfileError(errors.checked_workbook_sheet_not_found(shown, len(sheets)))
+        entry = sheets[wanted_position - 1]
+    else:
+        entry = _largest_sheet(sheets, parts, shown, strings, formats, seen, positions, frozenset(seen), most)
     chosen_position = 0
     for index in range(len(sheets)):
         if sheets[index] is entry:
             chosen_position = index + 1
     data = _part_named(parts, entry.part)
-    if not data:
+    if not data and entry.part not in seen:
         _refuse_empty_sheet(shown, entry.name, chosen_position, positions)
-    cells, last_row, last_column, frozen, filtered, tabled = sheet_cells(
-        data, shown, strings, formats
-    )
+    if entry.part in seen:
+        cells, last_row, last_column, frozen, filtered, tabled = seen[entry.part]
+    else:
+        cells, last_row, last_column, frozen, filtered, tabled = sheet_cells(
+            data, shown, strings, formats, most
+        )
     if not cells:
         _refuse_empty_sheet(shown, entry.name, chosen_position, positions)
-    # WHAT EVERY OTHER SHEET HOLDS, AND THE ONE SHAPE THAT IS REFUSED
-    # (plan P4-D82). A workbook's other sheets used to be written EMPTY,
+    # WHAT EVERY OTHER SHEET HOLDS (plan P4-D82; lane FORMATS-1 for the
+    # sheets holding a table). A workbook's other sheets used to be written EMPTY,
     # so a reader met a different workbook: measured with pandas, the
     # default sheet of a hidden-first book reads as one column and no
     # rows on the real file and as nothing at all on the twin. The block
@@ -1509,45 +1611,47 @@ def read_parts(
     # synthtwin's own word in every cell, which is the most a twin may
     # carry of a sheet this description does not describe.
     #
-    # A sheet holding a TABLE cannot be carried that way at all, and is
-    # refused rather than quietly emptied: its values are somebody's
-    # rows, so the twin would hand a reader a frame of withheld cells
-    # where a table stood, and statistics taken from it would be false
-    # while the file still opened. The person is asked which sheet is
-    # the table instead.
+    # A sheet holding a TABLE cannot be carried that way: its values are
+    # somebody's rows, and a frame of withheld words where a table stood
+    # would hand a reader statistics of nothing while the file still
+    # opened. A TABLE ONE COLUMN WIDE IS A TABLE (plan P4-D170): any block
+    # of two rows or more is records, whatever its width; a block of one
+    # row -- a title, a note -- is carried by its shape.
     #
-    # A TABLE ONE COLUMN WIDE IS A TABLE (plan P4-D170). The first
-    # writing refused a block only where it reached two rows AND two
-    # columns, so a sheet holding a header `site` over thirty values was
-    # accepted and every one of its cells written back as the withheld
-    # word, while validation missed nothing -- a worse outcome than the
-    # refusal a wider table met. Any block of two rows or more is
-    # records, whatever its width, and is refused the same way; a block
-    # of one row -- a title, a note -- is still carried by its shape.
+    # SUCH A SHEET IS NO LONGER REFUSED (lane FORMATS-1, the owner's words
+    # of 2026-12-03). It was (plan P4-D82, the owner's ruling of 2026-09-17
+    # item 3), and the remedy the refusal named was a copy of the workbook
+    # made by hand. Now the description holds ONE table, as WB7 asks, and
+    # every other sheet holding records -- a notes sheet, a codebook, a
+    # second table -- is described as a sheet holding NOTHING: the twin
+    # writes it empty, under its own name or the neutral one, in its own
+    # place, so code that reads the table's sheet by name or by place reads
+    # the twin's, and code that reads the other sheet finds no rows rather
+    # than made-up ones. Its place is kept in `tables_elsewhere`, and the
+    # run says so, naming the sheet it read (`cli`). Nothing of such a
+    # sheet is published: not its name beyond the published-name rule
+    # every sheet's name meets, not its size. A checked file is read the
+    # same way, so the real workbook and its twin both read as described.
     extents: "list[tuple[int, int] | None]" = []
+    elsewhere: "list[int]" = []
     for index in range(len(sheets)):
         other = sheets[index]
         if other is entry:
             extents += [None]
             continue
         page = _part_named(parts, other.part)
-        if not page:
+        if not page and other.part not in seen:
             extents += [(0, 0)]
             continue
-        other_cells = sheet_cells(page, shown, strings, formats)[0]
+        if other.part in seen:
+            other_cells = seen[other.part][0]
+        else:
+            other_cells = sheet_cells(page, shown, strings, formats, most)[0]
         rows, columns = _extent_of(other_cells)
         if rows >= 2:
-            if positions:
-                raise errors.ProfileError(
-                    errors.checked_workbook_other_sheet_holds_a_table(
-                        shown, index + 1, chosen_position
-                    )
-                )
-            raise errors.ProfileError(
-                errors.workbook_other_sheet_holds_a_table(
-                    shown, other.name, entry.name
-                )
-            )
+            elsewhere += [index + 1]
+            extents += [(0, 0)]
+            continue
         extents += [(rows, columns)]
     tables: "list[str]" = []
     if tabled:
@@ -1579,7 +1683,66 @@ def read_parts(
         defined_names=names,
         last_row=last_row,
         last_column=last_column,
+        tables_elsewhere=tuple(elsewhere),
+        chosen_by_size=not wanted,
+        book_kind=book.kind if book is not None else BOOK_KIND_XLSX,
+        most_cells=most if most > MAXIMUM_CELLS else MAXIMUM_CELLS,
     )
+
+
+def _held_count(cells: "tuple[Cell, ...]") -> int:
+    """How many of a sheet's cells hold something (a styled blank and an absent cell hold nothing)."""
+    count = 0
+    for cell in cells:
+        if cell.kind not in (CELL_ABSENT, CELL_BLANK):
+            count = count + 1
+    return count
+
+
+def _largest_sheet(
+    sheets: "tuple[SheetEntry, ...]",
+    parts: "dict[str, bytes]",
+    shown: str,
+    strings: "tuple[str, ...]",
+    formats: "tuple[str, ...]",
+    seen: "dict[str, tuple[tuple[Cell, ...], int, int, int, str, bool]]",
+    positions: bool,
+    fixed: "frozenset[str]" = frozenset(),
+    most: int = 0,
+) -> SheetEntry:
+    """The visible sheet holding the most cells, the first of them on a tie (lane FORMATS-1).
+
+    Every visible sheet is read once and the largest one's reading kept in
+    ``seen`` by its part, so the walk over the other sheets does not read
+    it again; ``fixed`` names the parts ``seen`` held before (a workbook of
+    another kind, read whole), which are never let go.
+    A hidden sheet is passed over as `chosen_sheet` passes it, and a
+    workbook with no visible sheet is refused in its words. Guarantees: a
+    fixed function of the members; raises what `sheet_cells` raises.
+    """
+    best = chosen_sheet(sheets, "", shown, positions)
+    largest = -1
+    for entry in sheets:
+        if entry.state != "visible" or not entry.part:
+            continue
+        if entry.part in seen:
+            found = seen[entry.part]
+        else:
+            page = _part_named(parts, entry.part)
+            if not page:
+                continue
+            found = sheet_cells(page, shown, strings, formats, most)
+        held = _held_count(found[0])
+        if held > largest:
+            # ...the sheet read last is kept only while it is the largest,
+            # so no more than two sheets' cells are held at once; a sheet
+            # passed over is read again for its block of cells below.
+            if best.part in seen and best.part not in fixed:
+                del seen[best.part]
+            seen[entry.part] = found
+            best = entry
+            largest = held
+    return best
 
 
 # -- from cells to a table --------------------------------------------
@@ -2063,9 +2226,10 @@ def table_of(
             above = header_row - 1 if header_row else 0
             header_row = 0
     span = (last_row - top + 1) * (last_column - first_column + 1)
-    if span > MAXIMUM_CELLS:
+    spanned = reading.most_cells if reading.most_cells > MAXIMUM_CELLS else MAXIMUM_CELLS
+    if span > spanned:
         raise errors.ProfileError(
-            errors.workbook_table_spans_too_many_cells(shown, MAXIMUM_CELLS)
+            errors.workbook_table_spans_too_many_cells(shown, spanned)
         )
     # EVERY ROW ABOVE THE HEADER, AND NOT ONLY THE ROWS OF CONTENT
     # (repair of landing 2b.10). The count published here is what the
@@ -2102,6 +2266,7 @@ def table_of(
     # so are the figures it shows after the second (plan P4-D259).
     kinds_of: "dict[str, str]" = {}
     figures_of: "dict[str, int]" = {}
+    held_once: "dict[str, str]" = {}
     # FACTS ABOUT A COLUMN AND NOT ABOUT A CELL (plan P4-D382), gathered
     # in this one walk and settled after it by `_read_as_one_column`:
     # how many date-format cells held a time and how many were read as
@@ -2161,6 +2326,13 @@ def table_of(
                         clockable[index] = False
                     elif second % 60:
                         off_minute[index] = True
+            # ...each text held once a sheet (lane FORMATS-1): a date's text
+            # is made anew for each cell, and the table's columns live
+            # through the whole description.
+            if shown_text in held_once:
+                shown_text = held_once[shown_text]
+            else:
+                held_once[shown_text] = shown_text
             columns[index] += [shown_text]
             classes[index] += [standing.kind]
             formats[index] += [standing.number_format]
@@ -2173,6 +2345,22 @@ def table_of(
                 holding = True
         if not holding:
             empty_inside = empty_inside + 1
+    # A ROW OF TOTALS UNDER THE TABLE IS REFUSED IN WORDS (lane FORMATS-1),
+    # as a delimited file's is (lane ZOO-X; the owner's decision that such a
+    # row stays refused): the last row, and no other, opening with a word
+    # naming a total (`dialect.TOTAL_WORDS`) under at least
+    # `dialect.ROWS_ABOVE_LINES_LEAST` rows. Measured on an invented visits
+    # workbook with a `Total` row of sums under 20,000 rows: it was read as
+    # a 20,001st visit, its sum the column's largest value by far.
+    if columns and n_rows - 1 >= dialect.ROWS_ABOVE_LINES_LEAST:
+        totals = 0
+        last_total = -1
+        for at in range(len(columns[0])):
+            if parsing.folded(columns[0][at]) in dialect.TOTAL_WORDS:
+                totals = totals + 1
+                last_total = at
+        if totals == 1 and last_total == n_rows - 1:
+            raise errors.ProfileError(errors.total_row_under_the_table(shown))
     for index in range(len(columns)):
         # A COLUMN IS READ AS CLOCKS ONLY WHERE EVERY PRESENT CELL HOLDING
         # A VALUE IS A TIME-FORMAT NUMBER. A word the run reads as no
@@ -3044,3 +3232,1868 @@ def document_of(
         "trailing_blank_columns": sheet.trailing_blank_columns,
         "trailing_blank_rows": sheet.trailing_blank_rows,
     }
+
+
+
+
+# -- THE OTHER WORKBOOK KINDS: .xls, .xlsb and .ods (lane FORMATS-1) --------
+#
+# THE OWNER'S WORDS OF 2026-12-03: every Excel file a researcher really
+# holds is read, never refused. Three kinds besides `.xlsx` and `.xlsm`
+# are still met: the old `.xls` (Excel 97-2003: BIFF8 records inside a
+# compound file, [MS-XLS] and [MS-CFB]), the binary `.xlsb` (BIFF12
+# records inside a zip package, [MS-XLSB]) and the OpenDocument `.ods`
+# (XML inside a zip package, ODF 1.2). Each holds the facts an `.xlsx`
+# holds -- sheets and their states, the date system, cells of the same
+# classes wearing number formats -- so each is read here, with the
+# standard library alone, into the cells an `.xlsx` holding the same
+# table reads as (`Book`), and `read_parts` reads the rest exactly as it
+# reads an `.xlsx`. No library enters: a workbook library would put a new
+# runtime dependency inside the offline guarantee (plan P4-D77), and
+# these layouts are published.
+#
+# WHAT IS READ, AND WHAT IS NOT. Every value a cell stores: numbers, text,
+# booleans, errors, a formula's CACHED value (never its formula, which is
+# never evaluated), styled blanks; each cell's number format by its code;
+# each sheet's name and state; the date system; a frozen pane. Not read,
+# and so absent from the description as from an `.xlsx` without them:
+# the filters of an `.xls`, defined tables, comments and drawings. The
+# twin of such a workbook is an `.xlsx` (no writer of the other layouts
+# is admitted), and the run says so.
+#
+# WHAT IS REFUSED, IN WORDS: a workbook protected by a password (its
+# cells are encrypted), an Excel 5.0/95 workbook (BIFF5, whose text has
+# no Unicode), and a compound file holding no workbook. Every offset and
+# count read from the bytes is checked against the bytes' length before
+# it is followed, and every chain against a loop, so a damaged or hostile
+# file is refused rather than read past its end.
+
+BOOK_KIND_XLSX = "xlsx"
+BOOK_KIND_XLS = "xls"
+BOOK_KIND_XLSB = "xlsb"
+BOOK_KIND_ODS = "ods"
+BOOK_KIND_XML = "xml"
+BOOK_KIND_HTML = "html"
+
+# What each binary kind's error codes write, by code ([MS-XLS] 2.5.97.2).
+_BINARY_ERRORS = {
+    0x00: "#NULL!", 0x07: "#DIV/0!", 0x0F: "#VALUE!", 0x17: "#REF!",
+    0x1D: "#NAME?", 0x24: "#NUM!", 0x2A: "#N/A", 0x2B: "#GETTING_DATA",
+}
+
+_CFB_MARK = bytes([0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1])
+_CFB_FREE = 0xFFFFFFFF
+_CFB_END = 0xFFFFFFFE
+_SHEET_STATES = ("visible", "hidden", "veryHidden", "veryHidden")
+
+class _Broken(ValueError):
+    """A layout this reader cannot follow: an offset past the end, a chain that loops."""
+
+
+class _TooMany(ValueError):
+    """Cells, rows or columns past a cap, met while an OpenDocument sheet is walked."""
+
+
+class _TooLong(ValueError):
+    """One cell's text past the cap a spreadsheet cell holds, met while a page or an XML workbook is walked."""
+
+
+def _little(data: bytes, at: int, width: int) -> int:
+    """The unsigned whole number ``width`` bytes at ``at`` hold, least significant first; _Broken past the end."""
+    if not isinstance(data, bytes):
+        raise TypeError("internal check: a workbook's bytes were not bytes")
+    if at < 0 or at + width > len(data):
+        raise _Broken("past the end")
+    return native.from_little(data[at : at + width])
+
+
+def _double_at(data: bytes, at: int) -> float:
+    """The IEEE double eight bytes at ``at`` hold."""
+    return native.double_of_bits(_little(data, at, 8))
+
+
+def _error_word(code: int) -> str:
+    """The error a binary code names, `#N/A` for a code no spreadsheet writes."""
+    return _BINARY_ERRORS[code] if code in _BINARY_ERRORS else "#N/A"
+
+
+def _exponent_written(power: str) -> str:
+    """A shortest text's exponent (`-05`, `+20`) as a spreadsheet writes one (`-5`, `+20`)."""
+    if not isinstance(power, str):
+        raise TypeError("internal check: an exponent was not text")
+    sign = "-" if power.startswith("-") else "+"
+    figures = power.lstrip("+-").lstrip("0")
+    return sign + (figures if figures else "0")
+
+
+def _number_spelling(value: float) -> str:
+    """A stored double as an `.xlsx` cell's number text reads after `stored_number_spelling`.
+
+    The shortest text that reads back to the double (`native.double_text`),
+    whole values in figures alone, an exponent written as a spreadsheet
+    writes one (`1E-5`, `1.5E+20`); zero is `0`, as a spreadsheet stores it.
+    """
+    if value == 0:
+        return "0"
+    text = native.double_text(value)
+    cut = text.find("e")
+    if cut < 0:
+        return text
+    return text[:cut] + "E" + _exponent_written(text[cut + 1 :])
+
+
+def _rk_value(rk: int) -> float:
+    """An RK number's value ([MS-XLS] 2.5.217): a 30-bit whole number or a double's high 30 bits, maybe divided by 100."""
+    if rk & 0x02:
+        whole = rk >> 2
+        if whole & (1 << 29):
+            whole = whole - (1 << 30)
+        value = float(whole)
+    else:
+        value = native.double_of_bits((rk & 0xFFFFFFFC) << 32)
+    if rk & 0x01:
+        value = value / 100
+    return value
+
+
+def _format_code(formats: "dict[int, str]", number: int) -> str:
+    """A number format's code by its id: the workbook's own, else Excel's built-in one, else General."""
+    if number in formats:
+        return formats[number]
+    if number in BUILT_IN_FORMATS:
+        return BUILT_IN_FORMATS[number]
+    return GENERAL_FORMAT
+
+
+def _style_code(styles: "list[int]", formats: "dict[int, str]", style: int) -> str:
+    """The format code a cell style wears, General for a style the workbook does not hold."""
+    if 0 <= style < len(styles):
+        return _format_code(formats, styles[style])
+    return GENERAL_FORMAT
+
+
+def _binary_cell(row: int, column: int, kind: str, text: str, code: str, formula: bool, cached: bool) -> Cell:
+    """One cell of another kind, classed as the same cell of an `.xlsx` is (the walk in `sheet_cells`)."""
+    if kind == CELL_TEXT and not text and cached:
+        kind = CELL_EMPTY
+    if kind == CELL_NUMBER:
+        text = stored_number_spelling(text)
+    return Cell(row=row, column=column, kind=kind, text=text, number_format=code, formula=formula, cached=cached)
+
+
+def _page_of(
+    cells: "list[Cell]", shown: str, most: int, frozen: int = 0, filtered: str = ""
+) -> "tuple[tuple[Cell, ...], int, int, int, str, bool]":
+    """A sheet's cells in row-major order, with its last row and column, as `sheet_cells` hands them over."""
+    cap = most if most > MAXIMUM_CELLS else MAXIMUM_CELLS
+    if len(cells) > cap:
+        raise errors.ProfileError(errors.workbook_holds_too_many_cells(shown, cap))
+    ordered = True
+    for place in range(1, len(cells)):
+        before = cells[place - 1]
+        here = cells[place]
+        if (here.row, here.column) <= (before.row, before.column):
+            ordered = False
+            break
+    held = cells
+    if not ordered:
+        places = sorted([(cells[place].row, cells[place].column, place) for place in range(len(cells))])
+        held = [cells[found[2]] for found in places]
+    last_row = 0
+    last_column = 0
+    for cell in held:
+        if cell.row > MAXIMUM_ROWS:
+            raise errors.ProfileError(errors.workbook_too_many_rows(shown, MAXIMUM_ROWS))
+        if cell.column > MAXIMUM_COLUMNS:
+            raise errors.ProfileError(errors.workbook_too_many_columns(shown, MAXIMUM_COLUMNS))
+        if cell.row > last_row:
+            last_row = cell.row
+        if cell.column > last_column:
+            last_column = cell.column
+    return (tuple(held), last_row, last_column, frozen, filtered, False)
+
+
+# -- the compound file ([MS-CFB]) and BIFF8 ([MS-XLS]) --
+
+
+@dataclasses.dataclass
+class _Compound:
+    """A compound file's bytes and its sector tables, as `_cfb_streams` reads them."""
+
+    data: bytes
+    size: int
+    sectors: int
+    fat: "list[int]"
+
+
+def _cfb_sector(held: _Compound, number: int) -> bytes:
+    """One regular sector's bytes; _Broken past the file's end.
+
+    A last sector the file holds only part of is read whole, its missing
+    bytes noughts, so a sector-table list read from it ends where it ends
+    rather than failing past its end (release 40c's outside review, item
+    18: a one-byte list sector raised an IndexError, no words).
+    """
+    begin = (number + 1) * held.size
+    if number < 0 or begin >= len(held.data):
+        raise _Broken("a sector past the end")
+    page = held.data[begin : begin + held.size]
+    return page if len(page) == held.size else page + bytes(held.size - len(page))
+
+
+def _cfb_chain(table: "list[int]", start: int, limit: int) -> "list[int]":
+    """The sectors of one chain from ``start``; _Broken where it loops or leaves the table."""
+    found: "list[int]" = []
+    at = start
+    while at != _CFB_END:
+        if at < 0 or at >= len(table) or len(found) > limit:
+            raise _Broken("a chain leaves its table")
+        found += [at]
+        at = table[at]
+    return found
+
+
+def _cfb_words(page: bytes) -> "list[int]":
+    """A sector's 32-bit entries."""
+    words: "list[int]" = []
+    for place in range(len(page) // 4):
+        words += [_little(page, 4 * place, 4)]
+    return words
+
+
+def _cfb_regular(held: _Compound, start: int, length: int) -> bytes:
+    """A stream kept in regular sectors."""
+    gathered = bytearray()
+    for number in _cfb_chain(held.fat, start, held.sectors):
+        gathered += _cfb_sector(held, number)
+    if len(gathered) < length:
+        raise _Broken("a stream shorter than its size")
+    return bytes(gathered[:length])
+
+
+def _cfb_small(mini_fat: "list[int]", mini: bytes, start: int, length: int) -> bytes:
+    """A stream kept in the mini stream's 64-byte sectors."""
+    gathered = bytearray()
+    for number in _cfb_chain(mini_fat, start, len(mini) // 64 + 1):
+        gathered += mini[number * 64 : number * 64 + 64]
+    if len(gathered) < length:
+        raise _Broken("a stream shorter than its size")
+    return bytes(gathered[:length])
+
+
+def _cfb_streams(data: bytes) -> "dict[str, bytes]":
+    """Every stream at the top of a compound file, by name (the root storage's own streams alone)."""
+    if not isinstance(data, bytes):
+        raise TypeError("internal check: a workbook's bytes were not bytes")
+    if data[:8] != _CFB_MARK or len(data) < 512:
+        raise _Broken("no compound file")
+    shift = _little(data, 30, 2)
+    if shift not in (9, 12) or _little(data, 32, 2) != 6:
+        raise _Broken("an unknown sector size")
+    size = 1 << shift
+    held = _Compound(data, size, (len(data) + size - 1) // size, [])
+    listed: "list[int]" = []
+    for place in range(109):
+        listed += [_little(data, 76 + 4 * place, 4)]
+    following = _little(data, 68, 4)
+    hops = 0
+    while following not in (_CFB_END, _CFB_FREE):
+        hops += 1
+        if hops > held.sectors:
+            raise _Broken("the sector table's list loops")
+        words = _cfb_words(_cfb_sector(held, following))
+        listed += words[: len(words) - 1]
+        following = words[len(words) - 1]
+    count = _little(data, 44, 4)
+    if count > len(listed):
+        raise _Broken("more sector-table sectors than listed")
+    # A SECTOR-TABLE SECTOR LISTED TWICE is no file a writer makes, and a
+    # small file listing one sector many times read it as many tables
+    # (release 40c's outside review, item 14): refused before any is read.
+    if len(set(listed[:count])) != count:
+        raise _Broken("a sector-table sector listed twice")
+    fat: "list[int]" = []
+    for number in listed[:count]:
+        fat += _cfb_words(_cfb_sector(held, number))
+    held.fat = fat
+    gathered = bytearray()
+    for number in _cfb_chain(fat, _little(data, 48, 4), held.sectors):
+        gathered += _cfb_sector(held, number)
+    directory = bytes(gathered)
+    entries: "list[tuple[str, int, int, int, int, int, int]]" = []
+    for at in range(0, len(directory) - 127, 128):
+        length = _little(directory, at + 64, 2)
+        name = str(directory[at : at + length - 2], "utf-16-le", "replace") if 2 <= length <= 64 else ""
+        entries += [(
+            name, directory[at + 66], _little(directory, at + 68, 4), _little(directory, at + 72, 4),
+            _little(directory, at + 76, 4), _little(directory, at + 116, 4), _little(directory, at + 120, 4),
+        )]
+    if not entries or entries[0][1] != 5:
+        raise _Broken("no root storage")
+    mini_fat: "list[int]" = []
+    mini_start = _little(data, 60, 4)
+    if mini_start not in (_CFB_END, _CFB_FREE):
+        for number in _cfb_chain(fat, mini_start, held.sectors):
+            mini_fat += _cfb_words(_cfb_sector(held, number))
+    root = entries[0]
+    mini = b""
+    if root[5] not in (_CFB_END, _CFB_FREE) and root[6]:
+        mini = _cfb_regular(held, root[5], root[6])
+    cutoff = _little(data, 56, 4)
+    found: "dict[str, bytes]" = {}
+    # The root's own entries: its child and every sibling reached from it
+    # (the left and right siblings of [MS-CFB] 2.6.4), each visited once.
+    waiting = [root[4]]
+    visited: "dict[int, bool]" = {}
+    walked = 0
+    while walked < len(waiting):
+        number = waiting[walked]
+        walked += 1
+        if number in (_CFB_FREE, _CFB_END) or number in visited or number >= len(entries):
+            continue
+        visited[number] = True
+        name, kind, left, right, _child, start, length = entries[number]
+        waiting += [left, right]
+        if kind != 2:
+            found[name] = b""
+        elif length < cutoff:
+            found[name] = _cfb_small(mini_fat, mini, start, length)
+        else:
+            found[name] = _cfb_regular(held, start, length)
+    return found
+
+
+def compound_book(data: bytes, shown: str, most: int = 0) -> Book:
+    """An Excel 97-2003 workbook (`.xls`) read whole from its file's bytes (lane FORMATS-1).
+
+    Guarantees: a fixed function of the bytes; opens nothing. Raises
+    ProfileError, in words, for a workbook protected by a password (an
+    encrypted `.xlsx` is such a compound file too), an Excel 5.0/95
+    workbook, a compound file holding no workbook (a Word document), and
+    a file damaged past reading.
+    """
+    try:
+        streams = _cfb_streams(data)
+    except _Broken as error:
+        raise errors.ProfileError(errors.workbook_unreadable(shown)) from error
+    if "EncryptionInfo" in streams or "EncryptedPackage" in streams:
+        raise errors.ProfileError(errors.workbook_is_protected(shown))
+    stream = b""
+    for name in sorted(streams):
+        if _folded_name(name) == "workbook":
+            stream = streams[name]
+    if not stream:
+        for name in sorted(streams):
+            if _folded_name(name) == "book":
+                raise errors.ProfileError(errors.workbook_is_too_old(shown))
+        raise errors.ProfileError(errors.workbook_is_not_a_workbook(shown))
+    try:
+        return _biff8_book(stream, shown, most)
+    except _Broken as error:
+        raise errors.ProfileError(errors.workbook_unreadable(shown)) from error
+
+
+def _folded_name(name: str) -> str:
+    """A stream's name, its case folded (the workbook stream is `Workbook` in any case)."""
+    if not isinstance(name, str):
+        raise TypeError("internal check: a stream's name was not text")
+    return name.casefold()
+
+
+@dataclasses.dataclass(frozen=True)
+class _Record:
+    """One BIFF8 record: its kind, and its data with each CONTINUE record's apart after it."""
+
+    kind: int
+    pieces: "tuple[bytes, ...]"
+
+
+def _biff_records(stream: bytes, at: int) -> "list[_Record]":
+    """The records of one substream from ``at`` to its EOF, each CONTINUE kept beside the record it continues."""
+    kinds: "list[int]" = []
+    pieces: "list[list[bytes]]" = []
+    while at + 4 <= len(stream):
+        kind = _little(stream, at, 2)
+        length = _little(stream, at + 2, 2)
+        if at + 4 + length > len(stream):
+            raise _Broken("a record past the end")
+        data = stream[at + 4 : at + 4 + length]
+        last = len(kinds) - 1
+        if kind == 0x003C and kinds and kinds[last] in (0x00FC, 0x0207, 0x0204, 0x041E):
+            # A continuation is kept apart: a text crossing into one
+            # reads its flags byte again there (`_cursor_characters`).
+            # Each is added to its record's list, so a run of them costs
+            # its length and not its square (release 40c's outside review,
+            # item 16: the pieces were a tuple built again at each one).
+            pieces[last] += [data]
+        else:
+            kinds += [kind]
+            pieces += [[data]]
+        at = at + 4 + length
+        if kind == 0x000A:
+            break
+    return [_Record(kinds[place], tuple(pieces[place])) for place in range(len(kinds))]
+
+
+@dataclasses.dataclass
+class _Cursor:
+    """A place in a record's pieces, stepping into the next piece where one ends ([MS-XLS] 2.5.293)."""
+
+    pieces: "tuple[bytes, ...]"
+    piece: int = 0
+    at: int = 0
+
+
+def _cursor_take(cursor: _Cursor, width: int) -> bytes:
+    """The next ``width`` bytes, across pieces."""
+    held = bytearray()
+    while len(held) < width:
+        if cursor.piece >= len(cursor.pieces):
+            raise _Broken("a record shorter than its content")
+        piece = cursor.pieces[cursor.piece]
+        if cursor.at >= len(piece):
+            cursor.piece += 1
+            cursor.at = 0
+            continue
+        room = min(width - len(held), len(piece) - cursor.at)
+        held += piece[cursor.at : cursor.at + room]
+        cursor.at += room
+    return bytes(held)
+
+
+def _cursor_number(cursor: _Cursor, width: int) -> int:
+    return native.from_little(_cursor_take(cursor, width))
+
+
+def _cursor_characters(cursor: _Cursor, count: int, wide: bool) -> str:
+    """``count`` characters, each piece a text crosses into beginning with its own flags byte."""
+    text = ""
+    left = count
+    while left:
+        if cursor.piece >= len(cursor.pieces):
+            raise _Broken("a text past its record")
+        piece = cursor.pieces[cursor.piece]
+        if cursor.at >= len(piece):
+            cursor.piece += 1
+            cursor.at = 0
+            if cursor.piece >= len(cursor.pieces):
+                raise _Broken("a text past its record")
+            wide = bool(_cursor_take(cursor, 1)[0] & 0x01)
+            continue
+        each = 2 if wide else 1
+        room = min(left, (len(piece) - cursor.at) // each)
+        if room <= 0:
+            raise _Broken("a character split across records")
+        held = piece[cursor.at : cursor.at + room * each]
+        text = text + str(held, "utf-16-le" if wide else "latin-1", "replace")
+        cursor.at += room * each
+        left -= room
+    return text
+
+
+def _cursor_string(cursor: _Cursor, count_width: int) -> str:
+    """An XLUnicodeRichExtendedString: its count, flags, runs and extension stepped past."""
+    count = _cursor_number(cursor, count_width)
+    flags = _cursor_take(cursor, 1)[0]
+    runs = _cursor_number(cursor, 2) if flags & 0x08 else 0
+    extended = _cursor_number(cursor, 4) if flags & 0x04 else 0
+    text = _cursor_characters(cursor, count, bool(flags & 0x01))
+    _cursor_take(cursor, 4 * runs)
+    _cursor_take(cursor, extended)
+    return text
+
+
+def _biff8_book(stream: bytes, shown: str, most: int) -> Book:
+    globals_ = _biff_records(stream, 0)
+    if not globals_ or globals_[0].kind != 0x0809 or len(globals_[0].pieces[0]) < 4:
+        raise _Broken("no workbook's first record")
+    if _little(globals_[0].pieces[0], 0, 2) != 0x0600:
+        raise errors.ProfileError(errors.workbook_is_too_old(shown))
+    formats: "dict[int, str]" = {}
+    styles: "list[int]" = []
+    sheets: "list[tuple[str, int, int, int]]" = []
+    strings: "list[str]" = []
+    epoch = False
+    names = 0
+    for record in globals_:
+        kind = record.kind
+        data = record.pieces[0]
+        if kind == 0x002F:
+            raise errors.ProfileError(errors.workbook_is_protected(shown))
+        if kind == 0x0022:
+            epoch = _little(data, 0, 2) == 1
+        elif kind == 0x041E:
+            cursor = _Cursor(record.pieces)
+            number = _cursor_number(cursor, 2)
+            formats[number] = _cursor_string(cursor, 2)
+        elif kind == 0x00E0:
+            styles += [_little(data, 2, 2)]
+        elif kind == 0x0085:
+            cursor = _Cursor(record.pieces)
+            place = _cursor_number(cursor, 4)
+            state = _cursor_number(cursor, 1) & 0x03
+            sort = _cursor_number(cursor, 1)
+            sheets += [(_cursor_string(cursor, 1), place, state, sort)]
+        elif kind == 0x00FC:
+            cursor = _Cursor(record.pieces)
+            _cursor_number(cursor, 4)
+            unique = _cursor_number(cursor, 4)
+            for _ in range(unique):
+                strings += [_cursor_string(cursor, 2)]
+        elif kind == 0x0018:
+            names += 1
+    entries: "list[SheetEntry]" = []
+    pages: "dict[str, tuple[tuple[Cell, ...], int, int, int, str, bool]]" = {}
+    for index in range(len(sheets)):
+        name, place, state, sort = sheets[index]
+        part = f"sheet{index + 1}"
+        entries += [SheetEntry(name=name, state=_SHEET_STATES[state], part=part)]
+        if sort != 0:
+            # A chart, a macro sheet or a module holds no table: an empty sheet.
+            pages[part] = ((), 0, 0, 0, "", False)
+            continue
+        pages[part] = _biff8_sheet(stream, place, strings, styles, formats, shown, most)
+    return Book(BOOK_KIND_XLS, tuple(entries), epoch, names, False, pages)
+
+
+def _biff8_cell(
+    record: _Record, strings: "list[str]", styles: "list[int]", formats: "dict[int, str]"
+) -> "tuple[Cell | None, tuple[int, int, str] | None]":
+    """One cell record's cell, or where a formula's cached text follows in a STRING record, where it stands."""
+    data = record.pieces[0]
+    kind = record.kind
+    row = _little(data, 0, 2) + 1
+    column = _little(data, 2, 2) + 1
+    wear = _style_code(styles, formats, _little(data, 4, 2))
+    if kind == 0x0203:
+        return (_binary_cell(row, column, CELL_NUMBER, _number_spelling(_double_at(data, 6)), wear, False, True), None)
+    if kind == 0x027E:
+        return (_binary_cell(row, column, CELL_NUMBER, _number_spelling(_rk_value(_little(data, 6, 4))), wear, False, True), None)
+    if kind == 0x00FD:
+        index = _little(data, 6, 4)
+        text = strings[index] if 0 <= index < len(strings) else ""
+        return (_binary_cell(row, column, CELL_TEXT, text, wear, False, True), None)
+    if kind == 0x0204:
+        cursor = _Cursor(record.pieces)
+        _cursor_take(cursor, 6)
+        return (_binary_cell(row, column, CELL_TEXT, _cursor_string(cursor, 2), wear, False, True), None)
+    if kind == 0x0205:
+        value = _little(data, 6, 1)
+        if _little(data, 7, 1):
+            return (_binary_cell(row, column, CELL_ERROR, _error_word(value), wear, False, True), None)
+        word = BOOLEAN_TRUE if value else BOOLEAN_FALSE
+        return (_binary_cell(row, column, CELL_BOOLEAN, word, wear, False, True), None)
+    if kind == 0x0201:
+        return (_binary_cell(row, column, CELL_BLANK, "", wear, False, False), None)
+    if _little(data, 12, 2) != 0xFFFF:
+        return (_binary_cell(row, column, CELL_NUMBER, _number_spelling(_double_at(data, 6)), wear, True, True), None)
+    sort = _little(data, 6, 1)
+    if sort == 0x00:
+        return (None, (row, column, wear))
+    if sort == 0x01:
+        word = BOOLEAN_TRUE if _little(data, 8, 1) else BOOLEAN_FALSE
+        return (_binary_cell(row, column, CELL_BOOLEAN, word, wear, True, True), None)
+    if sort == 0x02:
+        return (_binary_cell(row, column, CELL_ERROR, _error_word(_little(data, 8, 1)), wear, True, True), None)
+    return (_binary_cell(row, column, CELL_TEXT, "", wear, True, True), None)
+
+
+def _biff8_sheet(
+    stream: bytes, place: int, strings: "list[str]", styles: "list[int]", formats: "dict[int, str]", shown: str,
+    most: int,
+) -> "tuple[tuple[Cell, ...], int, int, int, str, bool]":
+    """One worksheet's cells from its substream at ``place``.
+
+    THE CAP AS THE CELLS ARE GATHERED (release 40c's outside review, item
+    15): a sheet past the cap is refused at the record that passes it, not
+    once every cell is held.
+    """
+    cap = most if most > MAXIMUM_CELLS else MAXIMUM_CELLS
+    cells: "list[Cell]" = []
+    frozen_flag = False
+    frozen = 0
+    pending: "tuple[int, int, str] | None" = None
+    for record in _biff_records(stream, place):
+        if len(cells) > cap:
+            raise errors.ProfileError(errors.workbook_holds_too_many_cells(shown, cap))
+        kind = record.kind
+        data = record.pieces[0]
+        if pending is not None and kind == 0x0207:
+            text = _cursor_string(_Cursor(record.pieces), 2)
+            cells += [_binary_cell(pending[0], pending[1], CELL_TEXT, text, pending[2], True, True)]
+            pending = None
+            continue
+        if pending is not None and kind in (0x04BC, 0x0221, 0x0236):
+            # A shared, array or table formula's own record stands between
+            # a formula and the text it cached.
+            continue
+        pending = None
+        if kind in (0x0203, 0x027E, 0x00FD, 0x0204, 0x0205, 0x0006, 0x0201):
+            cell, pending = _biff8_cell(record, strings, styles, formats)
+            if cell is not None:
+                cells += [cell]
+            continue
+        if kind in (0x00BD, 0x00BE):
+            row = _little(data, 0, 2) + 1
+            first = _little(data, 2, 2)
+            width = 6 if kind == 0x00BD else 2
+            for step in range((len(data) - 6) // width):
+                at = 4 + step * width
+                wear = _style_code(styles, formats, _little(data, at, 2))
+                if kind == 0x00BD:
+                    text = _number_spelling(_rk_value(_little(data, at + 2, 4)))
+                    cells += [_binary_cell(row, first + step + 1, CELL_NUMBER, text, wear, False, True)]
+                else:
+                    cells += [_binary_cell(row, first + step + 1, CELL_BLANK, "", wear, False, False)]
+            continue
+        if kind == 0x023E:
+            frozen_flag = bool(_little(data, 0, 2) & 0x0008)
+        elif kind == 0x0041:
+            frozen = _little(data, 2, 2)
+    return _page_of(cells, shown, most, frozen if frozen_flag and frozen < MAXIMUM_ROWS else 0)
+
+
+# -- the binary workbook ([MS-XLSB]) --
+
+
+def _brt_records(data: bytes) -> "list[tuple[int, bytes]]":
+    """A BIFF12 part's records: (kind, data); each kind and size a run of 7-bit groups."""
+    if not isinstance(data, bytes):
+        raise TypeError("internal check: a workbook's bytes were not bytes")
+    found: "list[tuple[int, bytes]]" = []
+    at = 0
+    while at < len(data):
+        kind = 0
+        for step in range(2):
+            if at >= len(data):
+                raise _Broken("a record's kind past the end")
+            byte = data[at]
+            at += 1
+            kind |= (byte & 0x7F) << (7 * step)
+            if not byte & 0x80:
+                break
+        size = 0
+        for step in range(4):
+            if at >= len(data):
+                raise _Broken("a record's size past the end")
+            byte = data[at]
+            at += 1
+            size |= (byte & 0x7F) << (7 * step)
+            if not byte & 0x80:
+                break
+        if at + size > len(data):
+            raise _Broken("a record past the end")
+        found += [(kind, data[at : at + size])]
+        at += size
+    return found
+
+
+def _wide_text(data: bytes, at: int) -> "tuple[str, int]":
+    """An XLWideString at ``at``: its text and the offset after it."""
+    count = _little(data, at, 4)
+    if count == 0xFFFFFFFF:
+        return ("", at + 4)
+    end = at + 4 + 2 * count
+    if end > len(data):
+        raise _Broken("a text past its record")
+    return (str(data[at + 4 : end], "utf-16-le", "replace"), end)
+
+
+def _member_ends(member: str, ending: str) -> bool:
+    """Whether a member's name ends with ``ending`` (one of the two written below)."""
+    if not isinstance(member, str):
+        raise TypeError("internal check: a member's name was not text")
+    if ending == "sharedStrings.bin":
+        return member.endswith("sharedStrings.bin")
+    return member.endswith("styles.bin")
+
+
+def binary_book(parts: "dict[str, bytes]", shown: str, most: int = 0) -> Book:
+    """An Excel binary workbook (`.xlsb`) read whole from its package's members (lane FORMATS-1).
+
+    Guarantees: a fixed function of the members; opens nothing. Raises
+    ProfileError, in words, for a package damaged past reading.
+    """
+    try:
+        return _binary_book(parts, shown, most)
+    except _Broken as error:
+        raise errors.ProfileError(errors.workbook_unreadable(shown)) from error
+
+
+def _binary_book(parts: "dict[str, bytes]", shown: str, most: int) -> Book:
+    targets: "dict[str, str]" = {}
+    relations = _part_named(parts, "xl/_rels/workbook.bin.rels")
+    if relations:
+        for _name, marks, _piece in elements(relations, shown, ("Relationship",)):
+            targets[_marked(marks, "Id", "")] = _marked(marks, "Target", "")
+    shared = "xl/sharedStrings.bin"
+    styled = "xl/styles.bin"
+    for key in sorted(targets):
+        member = _inside_xl(targets[key])
+        if _member_ends(member, "sharedStrings.bin"):
+            shared = member
+        if _member_ends(member, "styles.bin"):
+            styled = member
+    strings: "list[str]" = []
+    for kind, data in _brt_records(_part_named(parts, shared)):
+        if kind == 0x0013:
+            strings += [_wide_text(data, 1)[0]]
+    formats: "dict[int, str]" = {}
+    styles: "list[int]" = []
+    inside = False
+    for kind, data in _brt_records(_part_named(parts, styled)):
+        if kind == 0x002C:
+            formats[_little(data, 0, 2)] = _wide_text(data, 2)[0]
+        elif kind == 0x0269:
+            inside = True
+        elif kind == 0x026A:
+            inside = False
+        elif kind == 0x002F and inside:
+            styles += [_little(data, 2, 2)]
+    epoch = False
+    entries: "list[SheetEntry]" = []
+    names = 0
+    for kind, data in _brt_records(_part_named(parts, "xl/workbook.bin")):
+        if kind == 0x0099:
+            epoch = bool(_little(data, 0, 4) & 0x01)
+        elif kind == 0x009C:
+            state = _little(data, 0, 4)
+            relation, after = _wide_text(data, 8)
+            name = _wide_text(data, after)[0]
+            part = _inside_xl(targets[relation]) if relation in targets else ""
+            entries += [SheetEntry(name=name, state=_SHEET_STATES[state if state < 3 else 3], part=part)]
+        elif kind == 0x0027:
+            names += 1
+    pages: "dict[str, tuple[tuple[Cell, ...], int, int, int, str, bool]]" = {}
+    for entry in entries:
+        if entry.part and entry.part not in pages:
+            pages[entry.part] = _binary_sheet(_part_named(parts, entry.part), strings, styles, formats, shown, most)
+    return Book(BOOK_KIND_XLSB, tuple(entries), epoch, names, "xl/vbaProject.bin" in parts, pages)
+
+
+def _binary_sheet(
+    data: bytes, strings: "list[str]", styles: "list[int]", formats: "dict[int, str]", shown: str, most: int
+) -> "tuple[tuple[Cell, ...], int, int, int, str, bool]":
+    """One worksheet's cells from its BIFF12 part.
+
+    THE SHORT CELL RECORDS (release 40c's outside review, item 8): Excel
+    also writes a cell as a record of kinds 12 to 18 -- blank, RK, error,
+    bool, real, text and shared text -- that carries no column; the cell
+    stands one column after the row's previous one. Each is read as its
+    long form is, where they were passed over and a score written so read
+    as missing. THE CAP AS THE CELLS ARE GATHERED (item 15): a sheet past
+    the cap is refused at the cell that passes it, not once all are held.
+    A FROZEN PANE (item 9) is either of the pane's two frozen flags.
+    """
+    cap = most if most > MAXIMUM_CELLS else MAXIMUM_CELLS
+    cells: "list[Cell]" = []
+    row = 0
+    last_column = -1
+    frozen = 0
+    filtered = ""
+    for kind, record in _brt_records(data):
+        if kind == 0x0000:
+            row = _little(record, 0, 4) + 1
+            last_column = -1
+            continue
+        if 0x0001 <= kind <= 0x000B:
+            last_column = _little(record, 0, 4)
+            cells += [_binary_record_cell(kind, record, row, strings, styles, formats)]
+            if len(cells) > cap:
+                raise errors.ProfileError(errors.workbook_holds_too_many_cells(shown, cap))
+            continue
+        if kind in _SHORT_CELLS:
+            last_column += 1
+            whole = bytes([last_column & 0xFF, (last_column >> 8) & 0xFF, (last_column >> 16) & 0xFF, (last_column >> 24) & 0xFF]) + record
+            cells += [_binary_record_cell(_SHORT_CELLS[kind], whole, row, strings, styles, formats)]
+            if len(cells) > cap:
+                raise errors.ProfileError(errors.workbook_holds_too_many_cells(shown, cap))
+            continue
+        if kind == 0x0097 and len(record) >= 29 and record[28] & 0x03:
+            split = _double_at(record, 8)
+            frozen = int(split) if 0 <= split < MAXIMUM_ROWS else 0
+        elif kind == 0x00A1 and len(record) >= 16:
+            filtered = (
+                f"{_column_letters(_little(record, 8, 4) + 1)}{_little(record, 0, 4) + 1}:"
+                f"{_column_letters(_little(record, 12, 4) + 1)}{_little(record, 4, 4) + 1}"
+            )
+    return _page_of(cells, shown, most, frozen, filtered)
+
+
+# The short cell records ([MS-XLSB] kinds 12 to 18, written by Excel beside
+# the long ones), each by the long kind whose content follows its column:
+# blank, RK, error, bool, real, text, shared text.
+_SHORT_CELLS = {0x000C: 0x0001, 0x000D: 0x0002, 0x000E: 0x0003, 0x000F: 0x0004, 0x0010: 0x0005, 0x0011: 0x0006, 0x0012: 0x0007}
+
+
+def _binary_record_cell(
+    kind: int, record: bytes, row: int, strings: "list[str]", styles: "list[int]", formats: "dict[int, str]"
+) -> Cell:
+    """One BIFF12 cell record's cell ([MS-XLSB] 2.4.304 onward: blank, RK, error, bool, real, text, shared text, and the four formulas)."""
+    column = _little(record, 0, 4) + 1
+    wear = _style_code(styles, formats, _little(record, 4, 3))
+    formula = kind >= 0x0008
+    if kind == 0x0001:
+        return _binary_cell(row, column, CELL_BLANK, "", wear, False, False)
+    if kind == 0x0002:
+        return _binary_cell(row, column, CELL_NUMBER, _number_spelling(_rk_value(_little(record, 8, 4))), wear, False, True)
+    if kind in (0x0003, 0x000B):
+        return _binary_cell(row, column, CELL_ERROR, _error_word(_little(record, 8, 1)), wear, formula, True)
+    if kind in (0x0004, 0x000A):
+        word = BOOLEAN_TRUE if _little(record, 8, 1) else BOOLEAN_FALSE
+        return _binary_cell(row, column, CELL_BOOLEAN, word, wear, formula, True)
+    if kind in (0x0005, 0x0009):
+        return _binary_cell(row, column, CELL_NUMBER, _number_spelling(_double_at(record, 8)), wear, formula, True)
+    if kind in (0x0006, 0x0008):
+        return _binary_cell(row, column, CELL_TEXT, _wide_text(record, 8)[0], wear, formula, True)
+    index = _little(record, 8, 4)
+    text = strings[index] if 0 <= index < len(strings) else ""
+    return _binary_cell(row, column, CELL_TEXT, text, wear, False, True)
+
+
+def _column_letters(number: int) -> str:
+    """A column's letters from its number (1 is A)."""
+    letters = ""
+    while number > 0:
+        number, left = divmod(number - 1, 26)
+        letters = chr(65 + left) + letters
+    return letters
+
+
+# -- the OpenDocument spreadsheet (ODF 1.2) --
+
+# ODF's namespace for each prefix this reader names (the prefix a file
+# uses is its own choice, so elements are matched by namespace).
+_ODF_OFFICE = "urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+_ODF_TABLE = "urn:oasis:names:tc:opendocument:xmlns:table:1.0"
+_ODF_TEXT = "urn:oasis:names:tc:opendocument:xmlns:text:1.0"
+_ODF_STYLE = "urn:oasis:names:tc:opendocument:xmlns:style:1.0"
+_ODF_NUMBER = "urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0"
+_ODF_MIMETYPE = b"application/vnd.oasis.opendocument.spreadsheet"
+# The data styles' element names, and the date of the 1900 system's day 0
+# from 1970-01-01 (Excel's serial number of a day is its days since
+# 1899-12-30, one more before 1900-03-01 for the day 1900-02-29 it counts).
+_ODF_STYLES = (
+    "number-style", "currency-style", "percentage-style", "date-style",
+    "time-style", "boolean-style", "text-style",
+)
+_SERIAL_DAYS = 25569
+
+
+def is_opendocument(parts: "dict[str, bytes]") -> bool:
+    """Whether a package's members are an OpenDocument spreadsheet's (its `mimetype` member says so)."""
+    return _part_named(parts, "mimetype") in (_ODF_MIMETYPE, _ODF_MIMETYPE + b"\n", _ODF_MIMETYPE + b"\r\n")
+
+
+def is_binary_workbook(parts: "dict[str, bytes]") -> bool:
+    """Whether a package's members are an Excel binary workbook's (it holds `xl/workbook.bin`, no `xl/workbook.xml`)."""
+    return "xl/workbook.bin" in parts and "xl/workbook.xml" not in parts
+
+
+@dataclasses.dataclass
+class _OdfWalk:
+    """What the walk over an OpenDocument spreadsheet accumulates."""
+
+    styles: "dict[str, str]" = dataclasses.field(default_factory=dict)
+    data_styles: "dict[str, str]" = dataclasses.field(default_factory=dict)
+    hidden_styles: "dict[str, bool]" = dataclasses.field(default_factory=dict)
+    style_name: str = ""
+    building: str = ""
+    code: str = ""
+    in_style_text: bool = False
+    elapsed: bool = False
+    sheets: "list[SheetEntry]" = dataclasses.field(default_factory=list)
+    pages: "dict[str, tuple[tuple[Cell, ...], int, int, int, str, bool]]" = dataclasses.field(default_factory=dict)
+    cells: "list[Cell]" = dataclasses.field(default_factory=list)
+    row: int = 0
+    column: int = 0
+    row_repeat: int = 1
+    row_cells: "list[tuple[int, str, str, str, bool]]" = dataclasses.field(default_factory=list)
+    in_cell: bool = False
+    cell_repeat: int = 1
+    cell_kind: str = ""
+    cell_value: str = ""
+    cell_code: str = GENERAL_FORMAT
+    cell_formula: bool = False
+    stated: bool = False
+    text: str = ""
+    paragraphs: int = 0
+    in_paragraph: int = 0
+    annotation: int = 0
+    total: int = 0
+    most: int = 0
+
+
+def _odf_split(name: str) -> "tuple[str, str]":
+    """An element's or attribute's namespace and local name, as expat hands them with a space between."""
+    if not isinstance(name, str):
+        raise TypeError("internal check: a markup name was not text")
+    pieces = name.split(" ")
+    if len(pieces) < 2:
+        return ("", name)
+    return (pieces[0], pieces[len(pieces) - 1])
+
+
+def _odf_mark(marks: "dict[str, str]", space: str, local: str, fallback: str) -> str:
+    key = space + " " + local
+    return marks[key] if key in marks else fallback
+
+
+def _odf_date_serial(text: str) -> "str | None":
+    """An ODF date or date-time value as the serial number of the 1900 date system, written as a stored number is; None where it is not one."""
+    if not isinstance(text, str):
+        raise TypeError("internal check: a date value was not text")
+    body = text.strip()
+    body = body[: _zone_cut(body)]
+    stamp = ""
+    cut = body.find("T")
+    if cut >= 0:
+        stamp = body[cut + 1 :]
+        body = body[:cut]
+    days = native.date_of_text(body)
+    if days is None:
+        return None
+    serial = days + _SERIAL_DAYS
+    if 0 < serial < 61:
+        serial = serial - 1
+    if not stamp:
+        return f"{serial}"
+    point = stamp.find(".")
+    fraction = 0.0
+    if point >= 0:
+        figures = stamp[point + 1 :]
+        stamp = stamp[:point]
+        if figures and figures.isdigit() and figures.isascii():
+            fraction = int(figures) / (10 ** len(figures))
+    clock = native.clock_of_text(stamp)
+    if clock is None:
+        return None
+    return _number_spelling(serial + (clock[0] + fraction) / 86400)
+
+
+def _zone_cut(text: str) -> int:
+    """Where an ODF date or date-time value's zone (`Z`, `+02:00`, `-05:00`) begins: its length where it writes none.
+
+    xsd's date and date-time may end in a zone (release 40c's outside
+    review, item 10: `2024-01-02Z` and `2024-01-02T03:04:05Z` were read as
+    no value and their cells left out); the value is read without it, its
+    clock as the file writes it, as an `.xlsx` cell, which holds no zone,
+    keeps it.
+    """
+    if not isinstance(text, str):
+        raise TypeError("internal check: a date value was not text")
+    if text.endswith("Z"):
+        return len(text) - 1
+    tail = text[-6:]
+    if len(text) > 10 and len(tail) == 6 and tail[0] in "+-" and tail[3] == ":" and tail[1:3].isdigit() and tail[4:6].isdigit():
+        return len(text) - 6
+    return len(text)
+
+
+def _odf_duration(text: str) -> "str | None":
+    """An ODF time value (`PT12H30M00S`, `P1DT12H`, `P2D`) as a fraction of a day, written as a stored number is; None for one it cannot place (years and months have no length in days)."""
+    if not isinstance(text, str):
+        raise TypeError("internal check: a time value was not text")
+    body = text.strip()
+    negative = body.startswith("-")
+    if negative:
+        body = body[1:]
+    if not body.startswith("P") or len(body) < 3:
+        return None
+    total = 0.0
+    figures = ""
+    clock = False
+    for character in body[1:]:
+        if character == "T" and not figures and not clock:
+            clock = True
+            continue
+        if character in "0123456789.":
+            figures += character
+            continue
+        number = native.exact_double(figures) if figures else None
+        if number is None:
+            return None
+        figures = ""
+        if character == "D" and not clock:
+            total += number * 86400
+        elif character == "H" and clock:
+            total += number * 3600
+        elif character == "M" and clock:
+            total += number * 60
+        elif character == "S" and clock:
+            total += number
+        else:
+            return None
+    if figures:
+        return None
+    value = total / 86400
+    return _number_spelling(-value if negative else value)
+
+
+def _odf_literal(piece: str) -> str:
+    """A data style's literal text in a spreadsheet's format language: plain where it needs no quotes, else quoted."""
+    if not isinstance(piece, str):
+        raise TypeError("internal check: a style's text was not text")
+    for character in piece:
+        if character not in "-/:., ()":
+            return '"' + piece.replace('"', "") + '"'
+    return piece
+
+
+def _odf_style_piece(local: str, marks: "dict[str, str]") -> str:
+    """One element of an ODF data style in a spreadsheet's format language."""
+    long = _odf_mark(marks, _ODF_NUMBER, "style", "short") == "long"
+    places = _whole_number(_odf_mark(marks, _ODF_NUMBER, "decimal-places", "0"), 0)
+    tail = "." + "0" * places if 0 < places <= 30 else ""
+    if local == "year":
+        return "yyyy" if long else "yy"
+    if local == "month":
+        if _odf_mark(marks, _ODF_NUMBER, "textual", "false") == "true":
+            return "mmmm" if long else "mmm"
+        return "mm" if long else "m"
+    if local == "day":
+        return "dd" if long else "d"
+    if local == "day-of-week":
+        return "dddd" if long else "ddd"
+    if local == "hours":
+        return "hh" if long else "h"
+    if local == "minutes":
+        return "mm" if long else "m"
+    if local == "seconds":
+        return ("ss" if long else "s") + tail
+    if local == "am-pm":
+        return "AM/PM"
+    if local == "number":
+        grouped = _odf_mark(marks, _ODF_NUMBER, "grouping", "false") == "true"
+        # ...its least count of figures before the point, as written
+        # (release 40c's outside review, item 12: `7` styled to five
+        # figures shows `00007`, and was read as `7`).
+        digits = _whole_number(_odf_mark(marks, _ODF_NUMBER, "min-integer-digits", "1"), 1)
+        figures = "0" * (digits if 1 <= digits <= 30 else 1)
+        return ("#,##" + figures if grouped else figures) + tail
+    if local == "scientific-number":
+        return "0" + tail + "E+00"
+    return ""
+
+
+def _odf_cell_started(walk: _OdfWalk, marks: "dict[str, str]", covered: bool) -> None:
+    """A cell begins: its repeat count, its formula, its value as its type stores it, and its data style's code."""
+    walk.in_cell = not covered
+    count = _whole_number(_odf_mark(marks, _ODF_TABLE, "number-columns-repeated", "1"), 1)
+    walk.cell_repeat = count if 1 <= count <= MAXIMUM_COLUMNS else MAXIMUM_COLUMNS
+    walk.cell_formula = bool(_odf_mark(marks, _ODF_TABLE, "formula", ""))
+    walk.text = ""
+    walk.paragraphs = 0
+    walk.stated = False
+    walk.cell_kind = ""
+    walk.cell_value = ""
+    style = _odf_mark(marks, _ODF_TABLE, "style-name", "")
+    data_style = walk.styles[style] if style in walk.styles else ""
+    walk.cell_code = walk.data_styles[data_style] if data_style in walk.data_styles else GENERAL_FORMAT
+    if covered:
+        return
+    kind = _odf_mark(marks, _ODF_OFFICE, "value-type", "")
+    if kind in ("float", "percentage", "currency"):
+        number = native.exact_double(_odf_mark(marks, _ODF_OFFICE, "value", ""))
+        if number is not None:
+            walk.cell_kind = CELL_NUMBER
+            walk.cell_value = _number_spelling(number)
+            if kind == "percentage" and walk.cell_code == GENERAL_FORMAT:
+                walk.cell_code = "0%"
+    elif kind == "date":
+        stated = _odf_mark(marks, _ODF_OFFICE, "date-value", "")
+        serial = _odf_date_serial(stated)
+        if serial is not None:
+            walk.cell_kind = CELL_NUMBER
+            walk.cell_value = serial
+            if format_kind(walk.cell_code) == FORMAT_PLAIN:
+                walk.cell_code = "yyyy-mm-dd hh:mm:ss" if "T" in stated else "yyyy-mm-dd"
+    elif kind == "time":
+        fraction = _odf_duration(_odf_mark(marks, _ODF_OFFICE, "time-value", ""))
+        if fraction is not None:
+            walk.cell_kind = CELL_NUMBER
+            walk.cell_value = fraction
+            if format_kind(walk.cell_code) == FORMAT_PLAIN:
+                walk.cell_code = "hh:mm:ss"
+    elif kind == "boolean":
+        walk.cell_kind = CELL_BOOLEAN
+        walk.cell_value = BOOLEAN_TRUE if _odf_mark(marks, _ODF_OFFICE, "boolean-value", "false") == "true" else BOOLEAN_FALSE
+    elif kind == "string":
+        walk.cell_kind = CELL_TEXT
+        written = _odf_mark(marks, _ODF_OFFICE, "string-value", "")
+        if written:
+            walk.cell_value = written
+            walk.stated = True
+    if kind and kind != "void" and not walk.cell_kind:
+        # A VALUE OF A TYPE THIS READER CANNOT PLACE IS READ AS THE TEXT THE
+        # CELL SHOWS (release 40c's outside review, item 10): a duration in
+        # years or a date it does not read was left out, so a present cell
+        # read as missing; now it is the cell's shown text, never nothing.
+        walk.cell_kind = CELL_TEXT
+
+
+def _odf_cell_ended(walk: _OdfWalk) -> None:
+    """A cell ends: a cell holding a value joins its row, once for each column it repeats over."""
+    value = walk.cell_value
+    if walk.cell_kind == CELL_TEXT and not walk.stated:
+        value = walk.text
+    if walk.cell_kind:
+        if walk.column + walk.cell_repeat > MAXIMUM_COLUMNS:
+            raise _TooMany("columns past the last")
+        for step in range(walk.cell_repeat):
+            walk.row_cells += [(walk.column + step + 1, walk.cell_kind, value, walk.cell_code, walk.cell_formula)]
+    walk.column += walk.cell_repeat
+    walk.in_cell = False
+
+
+def _odf_row_ended(walk: _OdfWalk) -> None:
+    """A row ends: its cells written out once for each row it repeats over (a run of empty rows is passed over)."""
+    if walk.row_cells:
+        if walk.row + walk.row_repeat > MAXIMUM_ROWS:
+            raise _TooMany("rows past the last")
+        for step in range(walk.row_repeat):
+            for column, kind, value, code, formula in walk.row_cells:
+                walk.cells += [_binary_cell(walk.row + step + 1, column, kind, value, code, formula, True)]
+                walk.total += 1
+            if walk.total > (walk.most if walk.most > MAXIMUM_CELLS else MAXIMUM_CELLS):
+                raise _TooMany("more cells than the walk will read")
+    walk.row += walk.row_repeat
+
+
+def _odf_started(walk: _OdfWalk, name: str, marks: "dict[str, str]") -> None:
+    space, local = _odf_split(name)
+    if space == _ODF_NUMBER and local in _ODF_STYLES:
+        walk.building = _odf_mark(marks, _ODF_STYLE, "name", "")
+        walk.code = "@" if local == "text-style" else ""
+        # A TIME STYLE THAT DOES NOT TRUNCATE is an elapsed time (release
+        # 40c's outside review, item 11): `[h]:mm`, 36 hours shown as 36,
+        # where it was read as a clock of the day, `hh:mm`.
+        walk.elapsed = local == "time-style" and _odf_mark(marks, _ODF_NUMBER, "truncate-on-overflow", "true") == "false"
+    elif space == _ODF_NUMBER and walk.building:
+        piece = _odf_style_piece(local, marks)
+        if walk.elapsed and local == "hours" and piece:
+            piece = "[" + piece + "]"
+            walk.elapsed = False
+        walk.code = walk.code + piece
+        walk.in_style_text = local == "text"
+    elif space == _ODF_STYLE and local == "style":
+        walk.style_name = _odf_mark(marks, _ODF_STYLE, "name", "")
+        data_style = _odf_mark(marks, _ODF_STYLE, "data-style-name", "")
+        if data_style:
+            walk.styles[walk.style_name] = data_style
+    elif space == _ODF_STYLE and local == "table-properties":
+        if _odf_mark(marks, _ODF_TABLE, "display", "true") == "false" and walk.style_name:
+            walk.hidden_styles[walk.style_name] = True
+    elif space == _ODF_OFFICE and local == "annotation":
+        walk.annotation += 1
+    elif space == _ODF_TABLE and local == "table":
+        hidden = _odf_mark(marks, _ODF_TABLE, "style-name", "") in walk.hidden_styles
+        part = f"table{len(walk.sheets) + 1}"
+        walk.sheets += [SheetEntry(name=_odf_mark(marks, _ODF_TABLE, "name", ""), state="hidden" if hidden else "visible", part=part)]
+        walk.cells = []
+        walk.row = 0
+        walk.total = 0
+    elif space == _ODF_TABLE and local == "table-row":
+        count = _whole_number(_odf_mark(marks, _ODF_TABLE, "number-rows-repeated", "1"), 1)
+        walk.row_repeat = count if 1 <= count <= MAXIMUM_ROWS else MAXIMUM_ROWS
+        walk.row_cells = []
+        walk.column = 0
+    elif space == _ODF_TABLE and local in ("table-cell", "covered-table-cell"):
+        _odf_cell_started(walk, marks, local == "covered-table-cell")
+    elif space == _ODF_TEXT and walk.in_cell and not walk.annotation:
+        if local == "p":
+            if walk.paragraphs > 0:
+                walk.text = walk.text + "\n"
+            walk.paragraphs += 1
+            walk.in_paragraph += 1
+        elif local == "s" and walk.in_paragraph:
+            count = _whole_number(_odf_mark(marks, _ODF_TEXT, "c", "1"), 1)
+            walk.text = walk.text + " " * (count if 1 <= count <= MAXIMUM_CELL_CHARACTERS else 1)
+        elif local == "tab" and walk.in_paragraph:
+            walk.text = walk.text + "\t"
+        elif local == "line-break" and walk.in_paragraph:
+            walk.text = walk.text + "\n"
+
+
+def _odf_ended(walk: _OdfWalk, name: str, shown: str) -> None:
+    space, local = _odf_split(name)
+    if space == _ODF_NUMBER and local == "text":
+        walk.in_style_text = False
+    elif space == _ODF_NUMBER and local in _ODF_STYLES and walk.building:
+        if local == "percentage-style" and "%" not in walk.code:
+            walk.code = walk.code + "%"
+        walk.data_styles[walk.building] = walk.code if walk.code else GENERAL_FORMAT
+        walk.building = ""
+        walk.code = ""
+    elif space == _ODF_OFFICE and local == "annotation":
+        walk.annotation -= 1
+    elif space == _ODF_TEXT and local == "p" and walk.in_paragraph and not walk.annotation:
+        walk.in_paragraph -= 1
+    elif space == _ODF_TABLE and local in ("table-cell", "covered-table-cell"):
+        _odf_cell_ended(walk)
+    elif space == _ODF_TABLE and local == "table-row":
+        _odf_row_ended(walk)
+    elif space == _ODF_TABLE and local == "table":
+        walk.pages[walk.sheets[len(walk.sheets) - 1].part] = _page_of(walk.cells, shown, walk.most)
+        walk.cells = []
+
+
+def _odf_texted(walk: _OdfWalk, piece: str) -> None:
+    if walk.in_style_text and walk.building:
+        walk.code = walk.code + _odf_literal(piece)
+    elif walk.in_cell and walk.in_paragraph and not walk.stated and not walk.annotation:
+        # ...and an annotation's text is no part of its cell where the note
+        # stands INSIDE the cell's paragraph, as ODF allows (release 40c's
+        # outside review, item 2): a header `status` holding a note naming
+        # a person read `statusPatient ...`.
+        grown = walk.text + piece
+        if len(grown) > MAXIMUM_CELL_CHARACTERS:
+            raise _TooLong("a cell's text is past its cap")
+        walk.text = grown
+
+
+def opendocument_book(parts: "dict[str, bytes]", shown: str, most: int = 0) -> Book:
+    """An OpenDocument spreadsheet (`.ods`) read whole from its package's members (lane FORMATS-1).
+
+    Each cell's value is the one the file stores beside its shown text
+    (`office:value`, `office:date-value`, `office:time-value`,
+    `office:boolean-value`, the paragraphs of a text), a date as the
+    serial number of the 1900 date system, as an `.xlsx` stores it; its
+    number format is the code its data style reads as in a spreadsheet's
+    format language (`_odf_style_piece`). An empty cell and a covered
+    (merged) cell are absent, an annotation is no part of its cell, and a
+    run of repeated cells or rows holding a value is written out cell by
+    cell. Guarantees: a fixed function of the members; opens nothing.
+    Raises ProfileError, in words, for markup it cannot read, a document
+    type declaration, and each cap.
+    """
+    walk = _OdfWalk(most=most)
+    for member in ("styles.xml", "content.xml"):
+        data = _part_named(parts, member)
+        if data:
+            _odf_parse(data, walk, shown)
+    return Book(BOOK_KIND_ODS, tuple(walk.sheets), False, 0, False, walk.pages)
+
+
+def _odf_parse(data: bytes, walk: _OdfWalk, shown: str) -> None:
+    def declared(name: str, system: "str | None", public: "str | None", internal: int) -> None:
+        raise _Broken("a document type declaration is not read")
+
+    def started(name: str, marks: "dict[str, str]") -> None:
+        _odf_started(walk, name, marks)
+
+    def ended(name: str) -> None:
+        _odf_ended(walk, name, shown)
+
+    def texted(piece: str) -> None:
+        _odf_texted(walk, piece)
+
+    parser = xml.parsers.expat.ParserCreate(namespace_separator=" ")
+    parser.StartDoctypeDeclHandler = declared
+    parser.StartElementHandler = started
+    parser.EndElementHandler = ended
+    parser.CharacterDataHandler = texted
+    parser.buffer_text = True
+    try:
+        parser.Parse(data, True)
+    except _TooLong as error:
+        raise errors.ProfileError(errors.workbook_cell_too_long(shown, MAXIMUM_CELL_CHARACTERS)) from error
+    except _TooMany as error:
+        raise errors.ProfileError(
+            errors.workbook_holds_too_many_cells(shown, walk.most if walk.most > MAXIMUM_CELLS else MAXIMUM_CELLS)
+        ) from error
+    except _Broken as error:
+        raise errors.ProfileError(errors.workbook_declares_a_document_type(shown)) from error
+    except xml.parsers.expat.ExpatError as error:
+        raise errors.ProfileError(errors.workbook_part_unreadable(shown)) from error
+
+
+# -- a page of markup a system saved as a workbook (lane FORMATS-1) --------
+#
+# MANY SYSTEMS "EXPORT TO EXCEL" AS A WEB PAGE OR AS EXCEL 2003'S XML and
+# name the file `.xls` or `.xml`; Excel opens both as a workbook, so a
+# researcher holds them as Excel files. Both were refused as markup, and
+# a page whose `<html>` carried an attribute was read as a table of ONE
+# column, its markup the cells (the opening was decided on eight bytes).
+# Each is read here into the cells an `.xlsx` holding the same table
+# reads as:
+#
+# * EXCEL 2003 XML (SpreadsheetML: `<Workbook xmlns="urn:schemas-
+#   microsoft-com:office:spreadsheet">`), each `Worksheet` a sheet, each
+#   `Cell`'s `Data` typed by its `ss:Type` (Number, String, DateTime,
+#   Boolean, Error), its number format by its style's `NumberFormat`, a
+#   formula's cached value as the `Data` beside it;
+# * A WEB PAGE'S TABLES (`<table>`), each a sheet, each `td`/`th` a cell:
+#   a number where the cell says so (Excel's own `x:num`) or its text is
+#   one written plainly (no grouping, no leading nought but a decimal's,
+#   so codes such as `0250` stay text), else text; a `colspan` or
+#   `rowspan` cell holds its value in its first place and nothing in the
+#   rest, as a merged cell does. Scripts, styles and comments hold no
+#   cell. A page holding no table is refused as before.
+#
+# Markup is parsed with expat where it is XML; a web page is not XML, so
+# it is walked here a tag at a time, by the rules a browser's own reading
+# of a table keeps (a cell or a row ends where the next begins).
+
+_SS_NAMESPACE = "urn:schemas-microsoft-com:office:spreadsheet"
+_SS_EXCEL = "urn:schemas-microsoft-com:office:excel"
+_SS_FORMATS = {
+    "general": GENERAL_FORMAT, "general number": GENERAL_FORMAT, "general date": "m/d/yyyy h:mm",
+    "long date": "dddd, mmmm d, yyyy", "medium date": "d-mmm-yy", "short date": "m/d/yyyy",
+    "long time": "h:mm:ss AM/PM", "medium time": "h:mm AM/PM", "short time": "h:mm", "percent": "0.00%",
+    "fixed": "0.00", "standard": "#,##0.00", "scientific": "0.00E+00", "currency": "#,##0.00",
+    "yes/no": GENERAL_FORMAT, "true/false": GENERAL_FORMAT, "on/off": GENERAL_FORMAT,
+}
+_HTML_ENTITIES = {"amp": "&", "lt": "<", "gt": ">", "quot": '"', "apos": "'", "nbsp": " "}
+# A line break a page asks for (`<br>`, a new paragraph) inside a cell,
+# kept apart from the page's own line ends, which are spaces.
+_LINE_BREAK = "\ue000"
+# The elements whose content is no cell's text.
+_HTML_SKIPPED = ("script", "style", "head", "title")
+_NAME_CHARACTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:-"
+
+
+def markup_book(data: bytes, shown: str, most: int = 0) -> Book:
+    """A page of markup saved as a workbook, read whole: Excel 2003 XML, or a web page's tables (lane FORMATS-1).
+
+    Guarantees: a fixed function of the bytes; opens nothing. Raises
+    ProfileError, in words, for markup holding no table
+    (`errors.workbook_is_markup`, as before), a document type declaration
+    in an XML workbook, and each cap.
+    """
+    if not isinstance(data, bytes):
+        raise TypeError("internal check: a workbook's bytes were not bytes")
+    text = _markup_text(data)
+    if _SS_NAMESPACE in text[:4096] and "Workbook" in text[:4096]:
+        return _spreadsheetml_book(data, shown, most)
+    try:
+        book = _html_book(text, shown, most)
+    except _TooLong as error:
+        raise errors.ProfileError(errors.workbook_cell_too_long(shown, MAXIMUM_CELL_CHARACTERS)) from error
+    except _TooMany as error:
+        # In words, as every other kind's cap is (release 40c's outside
+        # review, item 18: the page's cap escaped as the reader's own
+        # exception).
+        raise errors.ProfileError(
+            errors.workbook_holds_too_many_cells(shown, most if most > MAXIMUM_CELLS else MAXIMUM_CELLS)
+        ) from error
+    if book is None:
+        raise errors.ProfileError(errors.workbook_is_markup(shown))
+    return book
+
+
+def _markup_text(data: bytes) -> str:
+    """Markup's bytes as text: UTF-8 (its mark taken off) where they decode so, UTF-16 behind its mark, else Windows-1252."""
+    if data[:3] == bytes([0xEF, 0xBB, 0xBF]):
+        data = data[3:]
+    if data[:2] in (bytes([0xFF, 0xFE]), bytes([0xFE, 0xFF])):
+        try:
+            return str(data, "utf-16", "strict")
+        except UnicodeDecodeError:
+            return str(data, "latin-1", "strict")
+    try:
+        return str(data, "utf-8", "strict")
+    except UnicodeDecodeError:
+        return str(data, "cp1252", "replace")
+
+
+# -- Excel 2003 XML --
+
+
+@dataclasses.dataclass
+class _SsWalk:
+    """What the walk over an Excel 2003 XML workbook accumulates."""
+
+    formats: "dict[str, str]" = dataclasses.field(default_factory=dict)
+    style: str = ""
+    sheets: "list[SheetEntry]" = dataclasses.field(default_factory=list)
+    pages: "dict[str, tuple[tuple[Cell, ...], int, int, int, str, bool]]" = dataclasses.field(default_factory=dict)
+    cells: "list[Cell]" = dataclasses.field(default_factory=list)
+    row: int = 0
+    column: int = 0
+    in_cell: bool = False
+    cell_style: str = ""
+    cell_formula: bool = False
+    cell_across: int = 0
+    in_data: bool = False
+    data_type: str = ""
+    text: str = ""
+    had_data: bool = False
+    in_visible: bool = False
+    visible_text: str = ""
+    comment: int = 0
+    most: int = 0
+
+
+def _spreadsheetml_book(data: bytes, shown: str, most: int) -> Book:
+    walk = _SsWalk(most=most)
+
+    def declared(name: str, system: "str | None", public: "str | None", internal: int) -> None:
+        raise _Broken("a document type declaration is not read")
+
+    def started(name: str, marks: "dict[str, str]") -> None:
+        _ss_started(walk, name, marks)
+
+    def ended(name: str) -> None:
+        _ss_ended(walk, name, shown)
+
+    def texted(piece: str) -> None:
+        if walk.in_data and not walk.comment:
+            grown = walk.text + piece
+            if len(grown) > MAXIMUM_CELL_CHARACTERS:
+                raise _TooLong("a cell's text is past its cap")
+            walk.text = grown
+        elif walk.in_visible:
+            walk.visible_text = walk.visible_text + piece
+
+    parser = xml.parsers.expat.ParserCreate(namespace_separator=" ")
+    parser.StartDoctypeDeclHandler = declared
+    parser.StartElementHandler = started
+    parser.EndElementHandler = ended
+    parser.CharacterDataHandler = texted
+    parser.buffer_text = True
+    try:
+        parser.Parse(data, True)
+    except _TooLong as error:
+        raise errors.ProfileError(errors.workbook_cell_too_long(shown, MAXIMUM_CELL_CHARACTERS)) from error
+    except _TooMany as error:
+        raise errors.ProfileError(
+            errors.workbook_holds_too_many_cells(shown, most if most > MAXIMUM_CELLS else MAXIMUM_CELLS)
+        ) from error
+    except _Broken as error:
+        raise errors.ProfileError(errors.workbook_declares_a_document_type(shown)) from error
+    except xml.parsers.expat.ExpatError as error:
+        raise errors.ProfileError(errors.workbook_part_unreadable(shown)) from error
+    return Book(BOOK_KIND_XML, tuple(walk.sheets), False, 0, False, walk.pages)
+
+
+def _stripped(text: str) -> str:
+    """A text without the spaces around it."""
+    if not isinstance(text, str):
+        raise TypeError("internal check: a cell was not text")
+    return text.strip()
+
+
+def _midnight(text: str) -> bool:
+    """Whether an Excel 2003 XML date-time is a day alone: no `T`, or its clock at midnight."""
+    if not isinstance(text, str):
+        raise TypeError("internal check: a date-time was not text")
+    return "T" not in text or text.endswith("T00:00:00.000") or text.endswith("T00:00:00")
+
+
+def _folded_spaces(text: str) -> str:
+    """A cell's text as a browser shows it: every run of spaces, tabs and line ends one space, none at either end;
+    a line break the page asked for (`_LINE_BREAK`) kept as one."""
+    if not isinstance(text, str):
+        raise TypeError("internal check: a cell was not text")
+    out = ""
+    for line in text.split(_LINE_BREAK):
+        folded = _one_line(line)
+        if folded:
+            out = folded if not out else out + "\n" + folded
+    return out
+
+
+def _one_line(text: str) -> str:
+    """One line of a cell's text, its runs of spaces each one space, none at either end."""
+    if not isinstance(text, str):
+        raise TypeError("internal check: a cell was not text")
+    folded = ""
+    for piece in text.split():
+        folded = piece if not folded else folded + " " + piece
+    return folded
+
+
+def _offset(value: int) -> int:
+    """A place in a text, as a plain whole number."""
+    return int(value)
+
+
+def _ss_format(code: str) -> str:
+    """An Excel 2003 XML number format: its named formats as Excel's codes, a code as written."""
+    if not isinstance(code, str):
+        raise TypeError("internal check: a format was not text")
+    folded = code.lower()
+    if folded in _SS_FORMATS:
+        return _SS_FORMATS[folded]
+    return code if code else GENERAL_FORMAT
+
+
+def _ss_started(walk: _SsWalk, name: str, marks: "dict[str, str]") -> None:
+    space, local = _odf_split(name)
+    if space == _SS_NAMESPACE and local == "Style":
+        walk.style = _odf_mark(marks, _SS_NAMESPACE, "ID", "")
+    elif space == _SS_NAMESPACE and local == "NumberFormat" and walk.style:
+        walk.formats[walk.style] = _ss_format(_odf_mark(marks, _SS_NAMESPACE, "Format", ""))
+    elif space == _SS_NAMESPACE and local == "Worksheet":
+        part = f"worksheet{len(walk.sheets) + 1}"
+        walk.sheets += [SheetEntry(name=_odf_mark(marks, _SS_NAMESPACE, "Name", ""), state="visible", part=part)]
+        walk.cells = []
+        walk.row = 0
+    elif space == _SS_NAMESPACE and local == "Row":
+        number = _whole_number(_odf_mark(marks, _SS_NAMESPACE, "Index", "0"), 0)
+        walk.row = number if number > walk.row else walk.row + 1
+        walk.column = 0
+        if walk.row > MAXIMUM_ROWS:
+            raise _TooMany("rows past the last")
+    elif space == _SS_NAMESPACE and local == "Cell":
+        number = _whole_number(_odf_mark(marks, _SS_NAMESPACE, "Index", "0"), 0)
+        walk.column = number if number > walk.column else walk.column + 1
+        if walk.column > MAXIMUM_COLUMNS:
+            raise _TooMany("columns past the last")
+        walk.in_cell = True
+        walk.cell_style = _odf_mark(marks, _SS_NAMESPACE, "StyleID", "")
+        walk.cell_formula = bool(_odf_mark(marks, _SS_NAMESPACE, "Formula", ""))
+        walk.cell_across = _whole_number(_odf_mark(marks, _SS_NAMESPACE, "MergeAcross", "0"), 0)
+        walk.had_data = False
+        walk.text = ""
+    elif space == _SS_NAMESPACE and local == "Comment":
+        # A CELL'S COMMENT IS NO PART OF THE CELL (release 40c's outside
+        # review, item 1): its `ss:Data` is the note's text, and read as
+        # the cell's it joined the cell's own -- a header `status` beside a
+        # note naming a person became `statusPatient ...`, a name the twin's
+        # header would carry, and a number beside a note became text. An
+        # `.xlsx` cell's comment is kept apart from the cell, and so is
+        # this one.
+        walk.comment += 1
+    elif space == _SS_NAMESPACE and local == "Data" and walk.in_cell and not walk.comment:
+        walk.in_data = True
+        walk.had_data = True
+        walk.data_type = _odf_mark(marks, _SS_NAMESPACE, "Type", "String")
+    elif space == _SS_EXCEL and local == "Visible":
+        walk.in_visible = True
+        walk.visible_text = ""
+
+
+def _ss_ended(walk: _SsWalk, name: str, shown: str) -> None:
+    space, local = _odf_split(name)
+    if space == _SS_NAMESPACE and local == "Style":
+        walk.style = ""
+    elif space == _SS_NAMESPACE and local == "Comment":
+        walk.comment = walk.comment - 1 if walk.comment else 0
+    elif space == _SS_NAMESPACE and local == "Data" and not walk.comment:
+        walk.in_data = False
+    elif space == _SS_EXCEL and local == "Visible":
+        walk.in_visible = False
+        if walk.sheets and _stripped(walk.visible_text) in ("SheetHidden", "SheetVeryHidden"):
+            last = walk.sheets[len(walk.sheets) - 1]
+            walk.sheets[len(walk.sheets) - 1] = SheetEntry(name=last.name, state="hidden", part=last.part)
+    elif space == _SS_NAMESPACE and local == "Cell" and walk.in_cell:
+        code = walk.formats[walk.cell_style] if walk.cell_style in walk.formats else GENERAL_FORMAT
+        cell = _ss_cell(walk, code)
+        if cell is not None:
+            walk.cells += [cell]
+            if len(walk.cells) > (walk.most if walk.most > MAXIMUM_CELLS else MAXIMUM_CELLS):
+                raise _TooMany("more cells than the walk will read")
+        walk.column += walk.cell_across
+        walk.in_cell = False
+    elif space == _SS_NAMESPACE and local == "Worksheet" and walk.sheets:
+        walk.pages[walk.sheets[len(walk.sheets) - 1].part] = _page_of(walk.cells, shown, walk.most)
+        walk.cells = []
+
+
+def _ss_cell(walk: _SsWalk, code: str) -> "Cell | None":
+    """One Excel 2003 XML cell, classed as the same cell of an `.xlsx` is; None for a cell holding nothing and wearing no style."""
+    if not walk.had_data:
+        if not walk.cell_style:
+            return None
+        return _binary_cell(walk.row, walk.column, CELL_BLANK, "", code, walk.cell_formula, False)
+    kind = walk.data_type
+    text = walk.text
+    stripped = _stripped(text)
+    if kind == "Number":
+        number = native.exact_double(stripped)
+        if number is not None:
+            return _binary_cell(walk.row, walk.column, CELL_NUMBER, _number_spelling(number), code, walk.cell_formula, True)
+    elif kind == "DateTime":
+        serial = _odf_date_serial(text)
+        if serial is not None:
+            if format_kind(code) == FORMAT_PLAIN:
+                code = "yyyy-mm-dd" if _midnight(stripped) else "yyyy-mm-dd hh:mm:ss"
+            return _binary_cell(walk.row, walk.column, CELL_NUMBER, serial, code, walk.cell_formula, True)
+    elif kind == "Boolean":
+        word = BOOLEAN_TRUE if stripped in ("1", "true", "TRUE") else BOOLEAN_FALSE
+        return _binary_cell(walk.row, walk.column, CELL_BOOLEAN, word, code, walk.cell_formula, True)
+    elif kind == "Error":
+        return _binary_cell(walk.row, walk.column, CELL_ERROR, stripped, code, walk.cell_formula, True)
+    return _binary_cell(walk.row, walk.column, CELL_TEXT, text, code, walk.cell_formula, True)
+
+
+# -- a web page's tables --
+
+
+@dataclasses.dataclass
+class _HtmlWalk:
+    """What the walk over a web page's tables accumulates: each top-level table's cells."""
+
+    tables: "list[list[Cell]]" = dataclasses.field(default_factory=list)
+    depth: int = 0
+    row: int = 0
+    column: int = 0
+    taken: "dict[int, int]" = dataclasses.field(default_factory=dict)
+    in_cell: bool = False
+    text: str = ""
+    number: str = ""
+    across: int = 1
+    down: int = 1
+    total: int = 0
+    most: int = 0
+
+
+def _html_book(text: str, shown: str, most: int) -> "Book | None":
+    """A web page's top-level tables as sheets (`Table 1`, `Table 2` ...), or None where it holds none."""
+    walk = _HtmlWalk(most=most)
+    _html_walk(text, walk)
+    if not walk.tables:
+        return None
+    sheets: "list[SheetEntry]" = []
+    pages: "dict[str, tuple[tuple[Cell, ...], int, int, int, str, bool]]" = {}
+    for index in range(len(walk.tables)):
+        part = f"table{index + 1}"
+        sheets += [SheetEntry(name=f"Table {index + 1}", state="visible", part=part)]
+        pages[part] = _page_of(walk.tables[index], shown, most)
+    return Book(BOOK_KIND_HTML, tuple(sheets), False, 0, False, pages)
+
+
+def _html_unescaped(text: str) -> str:
+    """A web page's text with its character references read: the five XML names, `&nbsp;` as a space, `&#NN;` and `&#xHH;`."""
+    if not isinstance(text, str):
+        raise TypeError("internal check: a page's text was not text")
+    if "&" not in text:
+        return text
+    out = ""
+    at = 0
+    while at < len(text):
+        sign = text.find("&", _offset(at))
+        if sign < 0:
+            return out + text[at:]
+        out = out + text[at:sign]
+        end = text.find(";", _offset(sign + 1), _offset(sign + 12))
+        if end < 0:
+            out = out + "&"
+            at = sign + 1
+            continue
+        name = text[sign + 1 : end]
+        lowered = name.lower()
+        if lowered in _HTML_ENTITIES:
+            out = out + _HTML_ENTITIES[lowered]
+        elif name[:2] in ("#x", "#X") and name[2:] and _hex_figures(name[2:]):
+            out = out + _referenced(int(name[2:], 16))
+        elif name[:1] == "#" and name[1:].isdigit() and name[1:].isascii() and len(name) <= 8:
+            out = out + _referenced(int(name[1:]))
+        else:
+            out = out + text[sign : end + 1]
+        at = end + 1
+    return out
+
+
+def _referenced(number: int) -> str:
+    """The character a numeric reference names, or the replacement character where it names none.
+
+    A number past the last character or one of the halves a pair of UTF-16
+    words is written with names no character, and a browser shows the
+    replacement character for it (release 40c's outside review, item 18:
+    `&#xFFFFFF;` stopped the run with a ValueError, no words).
+    """
+    if number < 0 or number >= 0x110000 or 0xD800 <= number <= 0xDFFF:
+        return "\ufffd"
+    return chr(number)
+
+
+def _hex_figures(text: str) -> bool:
+    if not isinstance(text, str):
+        raise TypeError("internal check: a reference was not text")
+    if len(text) > 6:
+        return False
+    for character in text:
+        if character not in "0123456789abcdefABCDEF":
+            return False
+    return True
+
+
+def _html_attribute(tag: str, wanted: str) -> str:
+    """One attribute's value of a tag's text (``wanted`` lower case), or ""."""
+    if not isinstance(tag, str):
+        raise TypeError("internal check: a tag was not text")
+    if not isinstance(wanted, str):
+        raise TypeError("internal check: an attribute's name was not text")
+    lowered = tag.lower()
+    at = 0
+    while True:
+        found = lowered.find(f"{wanted}", _offset(at))
+        if found < 0:
+            return ""
+        before = lowered[found - 1 : found] if found else " "
+        after = found + len(wanted)
+        rest = lowered[after:].lstrip()
+        if before in (" ", "\t", "\n", "\r") and rest.startswith("="):
+            value = tag[len(tag) - len(rest) + 1 :].lstrip()
+            if value[:1] in ('"', "'"):
+                end = value.find(value[:1], 1)
+                return _html_unescaped(value[1 : end if end > 0 else len(value)])
+            cut = 0
+            while cut < len(value) and value[cut] not in " \t\n\r>":
+                cut += 1
+            return _html_unescaped(value[:cut])
+        at = found + 1
+
+
+def _html_number(text: str) -> bool:
+    """Whether a cell's text is a number written plainly: a sign, figures, a point and figures; no leading nought but a decimal's."""
+    if not isinstance(text, str):
+        raise TypeError("internal check: a cell was not text")
+    body = text[1:] if text[:1] == "-" else text
+    cut = body.find(".")
+    whole = body if cut < 0 else body[:cut]
+    fraction = "" if cut < 0 else body[cut + 1 :]
+    if not whole or not whole.isdigit() or not whole.isascii():
+        return False
+    if len(whole) > 1 and whole[:1] == "0":
+        return False
+    if cut >= 0 and (not fraction or not fraction.isdigit() or not fraction.isascii()):
+        return False
+    return len(whole) <= 15
+
+
+def _html_close_cell(walk: _HtmlWalk) -> None:
+    """The cell standing open ends: its text, its spaces folded as a browser shows them, as a number or a text."""
+    if not walk.in_cell:
+        return
+    walk.in_cell = False
+    shown_text = _folded_spaces(_html_unescaped(walk.text))
+    row = walk.row
+    column = walk.column
+    if shown_text or walk.number:
+        number = native.exact_double(_stripped(walk.number)) if walk.number else None
+        if number is None and _html_number(shown_text):
+            number = native.exact_double(shown_text)
+        table = walk.tables[len(walk.tables) - 1]
+        if number is not None:
+            table += [_binary_cell(row, column, CELL_NUMBER, _number_spelling(number), GENERAL_FORMAT, False, True)]
+        else:
+            table += [_binary_cell(row, column, CELL_TEXT, shown_text, GENERAL_FORMAT, False, True)]
+        walk.total += 1
+    # THE PLACES A SPAN COVERS COUNT AGAINST THE CAP TOO (release 40c's
+    # outside review, item 17): each is held until its row is reached, and
+    # a few cells spanning a thousand rows and columns each held millions
+    # from under a kilobyte of markup while the cap counted the few.
+    walk.total += walk.down * walk.across - 1
+    if walk.total > (walk.most if walk.most > MAXIMUM_CELLS else MAXIMUM_CELLS):
+        raise _TooMany("more cells than the walk will read")
+    for down in range(walk.down):
+        for across in range(walk.across):
+            if down or across:
+                walk.taken[(row + down) * (MAXIMUM_COLUMNS + 1) + column + across] = 1
+    walk.column = column + walk.across - 1
+
+
+def _html_open_cell(walk: _HtmlWalk, tag: str) -> None:
+    _html_close_cell(walk)
+    if walk.row == 0:
+        walk.row = 1
+    walk.column += 1
+    while (walk.row * (MAXIMUM_COLUMNS + 1) + walk.column) in walk.taken:
+        walk.column += 1
+    if walk.column > MAXIMUM_COLUMNS:
+        raise _TooMany("columns past the last")
+    walk.in_cell = True
+    walk.text = ""
+    walk.number = _html_attribute(tag, "x:num")
+    across = _whole_number(_html_attribute(tag, "colspan"), 1)
+    down = _whole_number(_html_attribute(tag, "rowspan"), 1)
+    walk.across = across if 1 <= across <= 1000 else 1
+    walk.down = down if 1 <= down <= 1000 else 1
+
+
+def _html_walk(text: str, walk: _HtmlWalk) -> None:
+    """The page walked a tag at a time; each top-level table's cells gathered (a table inside a cell is its cell's text)."""
+    if not isinstance(text, str):
+        raise TypeError("internal check: a page was not text")
+    at = 0
+    length = len(text)
+    while at < length:
+        sign = text.find("<", _offset(at))
+        if sign < 0:
+            sign = length
+        if walk.in_cell and walk.depth == 1:
+            walk.text = walk.text + text[at:sign]
+            if len(walk.text) > MAXIMUM_CELL_CHARACTERS * 8:
+                raise _TooLong("a cell's text is past its cap")
+        if sign >= length:
+            break
+        if text.startswith("<!--", _offset(sign)):
+            end = text.find("-->", _offset(sign + 4))
+            at = length if end < 0 else end + 3
+            continue
+        end = _html_tag_end(text, sign + 1)
+        tag = text[sign + 1 : end]
+        at = end + 1
+        closing = tag.startswith("/")
+        name = _html_tag_name(tag[1:] if closing else tag)
+        if name in _HTML_SKIPPED and not closing:
+            stop = text.lower().find(f"</{name}", _offset(at))
+            at = length if stop < 0 else stop
+            continue
+        _html_tag(walk, name, closing, tag)
+
+
+def _html_tag_end(text: str, at: int) -> int:
+    """Where a tag ends: the first `>` outside a quoted attribute value."""
+    if not isinstance(text, str):
+        raise TypeError("internal check: a page was not text")
+    quote = ""
+    while at < len(text):
+        character = text[at]
+        if quote:
+            if character == quote:
+                quote = ""
+        elif character in ('"', "'"):
+            quote = character
+        elif character == ">":
+            return at
+        at += 1
+    return len(text)
+
+
+def _html_tag_name(tag: str) -> str:
+    """A tag's element name, lower case."""
+    if not isinstance(tag, str):
+        raise TypeError("internal check: a tag was not text")
+    cut = 0
+    while cut < len(tag) and (tag[cut] in _NAME_CHARACTERS):
+        cut += 1
+    return tag[:cut].lower()
+
+
+def _html_tag(walk: _HtmlWalk, name: str, closing: bool, tag: str) -> None:
+    """One tag's part in the tables' reading."""
+    if name == "table":
+        if closing:
+            if walk.depth == 1:
+                _html_close_cell(walk)
+            walk.depth = walk.depth - 1 if walk.depth else 0
+        else:
+            walk.depth += 1
+            if walk.depth == 1:
+                walk.tables += [[]]
+                walk.row = 0
+                walk.column = 0
+                walk.taken = {}
+                walk.total = 0
+        return
+    if walk.depth != 1:
+        return
+    if name == "tr":
+        _html_close_cell(walk)
+        if not closing:
+            walk.row += 1
+            walk.column = 0
+            if walk.row > MAXIMUM_ROWS:
+                raise _TooMany("rows past the last")
+    elif name in ("td", "th"):
+        if closing:
+            _html_close_cell(walk)
+        else:
+            _html_open_cell(walk, tag)
+    elif name in ("br", "p", "div", "li") and walk.in_cell:
+        walk.text = walk.text + _LINE_BREAK

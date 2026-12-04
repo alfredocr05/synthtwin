@@ -619,6 +619,36 @@ def budget_of(installed: "int | None") -> "int | None":
     return _whole(installed, "an installed memory") * BUDGET_SHARE_NUMERATOR // BUDGET_SHARE_DENOMINATOR
 
 
+# WHAT ONE CELL OF A WORKBOOK COSTS AT A RUN'S HEAVIEST STEP (lane FORMATS-1),
+# measured on invented visits workbooks of 9 columns read, described, built
+# and checked by `synthtwin twin` on the measuring Mac: 585 MB at its peak
+# for 100,000 rows (900,000 cells) and 1,052 MB for 250,000 rows (2,250,000),
+# about 274 MB and 346 bytes a cell; an OpenDocument sheet's markup costs
+# about 70 bytes a cell more. Taken at 500 bytes a cell, a computer's budget
+# holds what it was measured holding with room to spare: 8 GB, about 12.9
+# million cells (a sheet of a million rows and 12 columns). A workbook's cell
+# is held as an object of its own while its sheet is read, so it costs more
+# than a delimited file's, which is read a group of columns at a time.
+WORKBOOK_CELL_BYTES = 500
+
+
+def workbook_cells_most(installed: "int | None") -> int:
+    """How many cells of a workbook a run on a computer of ``installed`` bytes holds, its budget over `WORKBOOK_CELL_BYTES` (lane FORMATS-1).
+
+    THE OWNER'S WORDS OF 2026-12-03: every workbook a researcher holds is
+    read, never refused. The workbook reader's cell cap
+    (`workbook.MAXIMUM_CELLS`, a million cells) bounds what a file built
+    to exhaust a reader can cost; a run that knows its computer reads up to
+    what that computer's memory holds instead. Where the memory was not
+    read (`None`), an ordinary computer's (`ORDINARY_INSTALLED_BYTES`) is
+    assumed. Guarantees: a fixed function of ``installed``; never below 0.
+    """
+    budget = budget_of(installed if installed is not None else ORDINARY_INSTALLED_BYTES)
+    if budget is None:
+        return 0
+    return budget // WORKBOOK_CELL_BYTES
+
+
 def first_over(needs: "tuple[Need, ...]", installed: "int | None") -> "Need | None":
     """The step of the largest peak among those passing this computer's budget (`budget_of`), or None (none does, or the memory was not read).
 

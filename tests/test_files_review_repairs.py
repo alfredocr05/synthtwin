@@ -726,7 +726,7 @@ def test_a_colour_or_a_currency_does_not_make_a_date(
 # -- items 8 and 9: a second table, and refusals that name positions ---
 
 
-def test_a_second_table_one_column_wide_is_refused(tmp_path: pathlib.Path) -> None:
+def test_a_second_table_one_column_wide_is_a_table(tmp_path: pathlib.Path) -> None:
     """Files review, MAJOR 8 (plan P4-D170).
 
     THE REPRODUCTION. A second sheet holding a header `site` over thirty
@@ -741,9 +741,15 @@ def test_a_second_table_one_column_wide_is_refused(tmp_path: pathlib.Path) -> No
     source.write_bytes(
         _book([("Data", _table_rows()), ("Sheet1", _rows(column))], ["reading", "site", "site"])
     )
-    with pytest.raises(errors.ProfileError) as raised:
-        reading.read_table(str(source))
-    assert "holds a table on the sheet 'Sheet1'" in f"{raised.value}"
+    # ...and since lane FORMATS-1 such a sheet is read past rather than
+    # refused: a table one column wide is a table all the same, so it is
+    # described as holding nothing and written empty, never as a column
+    # of withheld words.
+    table = reading.read_table(str(source))
+    assert table.book is not None
+    assert table.book.chosen == "Data"
+    assert table.book.tables_elsewhere == (2,)
+    assert table.book.sheet_extents == (None, (0, 0))
 
 
 def test_a_checked_workbook_refusal_names_no_sheet(tmp_path: pathlib.Path) -> None:
@@ -769,10 +775,11 @@ def test_a_checked_workbook_refusal_names_no_sheet(tmp_path: pathlib.Path) -> No
         _book([("Data", _table_rows()), ("PERSON-ZEBRA-471", _table_rows())], ["a", "b"])
     )
     positions = reading.REFUSALS_NAME_POSITIONS
-    with pytest.raises(errors.ProfileError) as raised:
-        reading.read_table(str(source), refusals=positions)
-    assert "ZEBRA" not in fixtures.aside_from_the_path(f"{raised.value}", source)
-    assert "sheet number 2" in f"{raised.value}"
+    # The second table is read past since lane FORMATS-1, not refused: the
+    # reading names it by its place alone, and no refusal is left to leak
+    # its name. The two refusals left are held to that below.
+    table = reading.read_table(str(source), refusals=positions)
+    assert table.book is not None and table.book.tables_elsewhere == (2,)
     with pytest.raises(errors.ProfileError) as raised:
         reading.read_table(str(source), refusals=positions, sheet="Nope")
     said = fixtures.aside_from_the_path(f"{raised.value}", source)

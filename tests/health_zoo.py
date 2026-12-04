@@ -3281,10 +3281,11 @@ def _walk_table(table: Table, folder: pathlib.Path, n: int, seed: int, small_tab
     seen: "list[object]" = []
     measure = validation.measure
 
-    def keep(description: object, path: str, sheet: str = "", *document: object) -> object:
+    def keep(description: object, path: str, sheet: str = "", *document: object, **named: object) -> object:
         # The switched run hands a chained description's parsed document on
-        # (plan P4-D464), as `validation.measure` takes it.
-        outcome = measure(description, path, sheet, *document)  # type: ignore[arg-type]
+        # (plan P4-D464), as `validation.measure` takes it; a workbook's run
+        # hands its computer's cell cap by name (lane FORMATS-1).
+        outcome = measure(description, path, sheet, *document, **named)  # type: ignore[arg-type]
         seen.extend([outcome])
         return outcome
 

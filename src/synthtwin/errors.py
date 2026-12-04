@@ -4013,23 +4013,46 @@ def workbook_declares_a_document_type(path: str) -> str:
     )
 
 
-def workbook_is_a_compound_file(path: str) -> str:
-    """Message for a legacy .xls file or an encrypted workbook."""
+def workbook_is_protected(path: str) -> str:
+    """Message for a workbook whose cells are encrypted by a password (lane FORMATS-1)."""
     return (
-        f"The file {path} is an older Excel workbook, or one protected "
-        f"with a password. synthtwin reads the .xlsx and .xlsm formats "
-        f"only. Please open it in your spreadsheet program, remove any "
-        f"password, choose 'Save As' and pick 'Excel Workbook (.xlsx)', "
-        f"then run the command again on the saved file."
+        f"The file {path} is a workbook protected by a password: its cells are "
+        f"encrypted, and synthtwin does not ask for passwords. Please open it "
+        f"in your spreadsheet program with the password, remove the password "
+        f"(in Excel: File, Info, Protect Workbook, Encrypt with Password, and "
+        f"clear it), save it, and run the command again on the saved file. "
+        f"A sheet protected without a password needs nothing: it is read as "
+        f"it is."
+    )
+
+
+def workbook_is_too_old(path: str) -> str:
+    """Message for an Excel 5.0/95 (or older) workbook (lane FORMATS-1)."""
+    return (
+        f"The file {path} is a workbook saved by Excel 95 or earlier, whose "
+        f"layout synthtwin does not read (Excel 97 to 2003 workbooks, .xlsx, "
+        f".xlsm, .xlsb and .ods are read). Please open it in your spreadsheet "
+        f"program, choose 'Save As' and pick 'Excel Workbook (.xlsx)', then "
+        f"run the command again on the saved file."
+    )
+
+
+def workbook_is_not_a_workbook(path: str) -> str:
+    """Message for a compound file that holds no workbook (a Word document, say) (lane FORMATS-1)."""
+    return (
+        f"The file {path} is an Office compound file that holds no workbook "
+        f"-- a document or a presentation, say, rather than a table. Please "
+        f"check that this is the file holding your table, and run the command "
+        f"again on the workbook or CSV file that holds it."
     )
 
 
 def workbook_is_markup(path: str) -> str:
-    """Message for an HTML or XML export wearing a spreadsheet name."""
+    """Message for a web page or other markup holding no table, wearing a spreadsheet name (since lane FORMATS-1 a page's tables and Excel 2003 XML are read)."""
     return (
         f"The file {path} is named like a spreadsheet workbook but it "
-        f"holds a web page or markup rather than a workbook: many "
-        f"systems export a table this way and call it .xls. Please open "
+        f"holds a web page or markup rather than a workbook, and no table "
+        f"synthtwin could find in it. Please open "
         f"it in your spreadsheet program, choose 'Save As' and pick "
         f"'Excel Workbook (.xlsx)', then run the command again on the "
         f"saved file."
@@ -4192,65 +4215,57 @@ def workbook_sheet_not_found(path: str, named: str, known: list[str]) -> str:
     )
 
 
-def workbook_other_sheet_holds_a_table(
-    path: str, named: str, chosen: str
+def workbook_sheets_not_described(
+    path: str, chosen: str, position: int, count: int, others: "list[str]", by_size: bool
 ) -> str:
-    """Message for a second sheet holding a table synthtwin cannot twin.
+    """Caution: the sheet a workbook's table was read from, and the other sheets holding records (lane FORMATS-1).
 
-    WHY THIS IS A REFUSAL AND NOT A NOTE (plan P4-D82). synthtwin
-    describes ONE table, and the twin of a workbook writes every other
-    sheet with nothing of the person's on it. Measured with pandas: a
-    sheet holding one text cell reads back as one column and no rows on
-    the real file, and as nothing at all on the twin -- and a sheet
-    holding a whole table would read back as a frame of empty cells, so
-    code developed on the twin would run against a table that is not
-    there and statistics taken from it would be false. There is no
-    writing of that sheet this product may produce: its values are
-    somebody's rows.
-
-    AND IT NO LONGER NAMES `--sheet` (review of landing 2b.17, MAJOR).
-    This sentence used to ask "Which sheet holds the table you want
-    described?" and tell the person to run the command again with
-    `--sheet` -- and the remedy it named is refused too. Measured on a
-    workbook holding a table on each of two sheets: plain `profile`
-    exits 1, `--sheet Data` exits 1 and `--sheet Codebook` exits 1,
-    all three with this message. That is not a defect in `--sheet`,
-    which is honoured elsewhere: it settles which sheet is DESCRIBED,
-    and whichever of the two is named, the OTHER is then a sheet
-    holding a table the twin cannot carry. So no naming of a sheet can
-    settle this refusal, and a message that sends a person back to the
-    command line for a second refusal costs them a run and their
-    confidence in the first. The sentence names the one thing that
-    does settle it: one table per workbook.
-
-    AND IT ASKS WHICH SHEET IS THE TABLE AGAIN, BY THE OWNER'S RULING OF
-    2026-09-17 (item 3, plan P4-D203). The workbook stays refused --
-    contract rule WB7 stands -- and the refusal names the sheet it found
-    and asks which sheet is the table, pointing to `--sheet`. What
-    the review measured still holds, so the question is put with the
-    step that makes the answer work: naming a sheet of THIS workbook is
-    refused again whichever is named, so the person is asked to save a
-    copy without the other table's sheet and name their table's sheet
-    on that copy, and the sentence says why naming it here is not
-    enough. The refusal stops at the FIRST other sheet holding a table,
-    so a workbook may hold more than the two it names: the question does
-    not say "the two sheets", and the copy is asked to keep only the
-    table's sheet among those holding a table (measured on a workbook of
-    Visits, Labs and Codebook, repair pass of 2026-09-17).
+    A WORKBOOK WITH RECORDS ON MORE THAN ONE SHEET IS READ, NOT REFUSED
+    (the owner's words of 2026-12-03). The description holds one table,
+    so every other sheet holding two rows or more -- a notes sheet, a
+    codebook, a second table -- is described as holding nothing and the
+    twin writes it empty; this sentence says which sheet was read, why,
+    and what the twin holds on the others. Said on `profile`'s own path
+    alone, where a sheet's name may be shown: the run is reading the
+    person's own file.
     """
+    why = "the one holding the most cells" if by_size else "the one you named with --sheet"
+    said = (
+        f"synthtwin read your table from the sheet '{_shown(chosen)}' of "
+        f"{path} (sheet {position} of {count}), {why}."
+    )
+    if not others:
+        return (
+            f"{said} To describe another sheet instead, run the command "
+            f"again with --sheet followed by its name."
+        )
     return (
-        f"The file {path} holds a table on the sheet '{_shown(named)}' as "
-        f"well as on '{_shown(chosen)}', and synthtwin describes one "
-        f"table per workbook, so it cannot describe this workbook as it "
-        f"stands: its twin would carry '{_shown(named)}' with nothing on "
-        f"it, and anybody who opened that sheet would find rows on your "
-        f"workbook and an empty sheet on the twin. Which sheet is your "
-        f"table? Please save a copy of the workbook with every other "
-        f"sheet that holds a table deleted or moved to a workbook of its "
-        f"own, and run the command again on that copy with --sheet "
-        f"followed by the name of the sheet that is your table. Naming a "
-        f"sheet on this workbook as it stands is not enough: whichever "
-        f"sheet you name, another one still holds a table."
+        f"{said} The other sheet(s) holding rows -- {_quoted(others)} -- "
+        f"are not described: the twin writes them EMPTY, in their own "
+        f"place in the workbook, so code that reads them from the twin "
+        f"finds no rows, and the twin carries nothing of them. To describe "
+        f"another sheet instead, run the command again with --sheet "
+        f"followed by its name."
+    )
+
+
+def workbook_read_as_another_kind(path: str, kind: str) -> str:
+    """Caution: a workbook of another kind than .xlsx read, its twin written as .xlsx (lane FORMATS-1)."""
+    named = {
+        "xls": "an Excel 97-2003 workbook (.xls)",
+        "xlsb": "an Excel binary workbook (.xlsb)",
+        "ods": "an OpenDocument spreadsheet (.ods)",
+        "xml": "an Excel 2003 XML workbook",
+        "html": "a web page holding a table, as many systems export one and name it as a workbook",
+    }
+    said = named[kind] if kind in named else "a workbook"
+    return (
+        f"The file {path} is {said}. synthtwin read it as it is, every cell "
+        f"as the same cell of an .xlsx workbook reads. The twin is written as "
+        f"an Excel workbook (.xlsx), because synthtwin writes no other kind "
+        f"of workbook: code that reads the real file with pandas' read_excel "
+        f"or R's readxl reads the twin by its own name unchanged: "
+        f"please give that code the twin's name; nothing else needs to change."
     )
 
 
@@ -4342,28 +4357,6 @@ def checked_workbook_sheet_is_empty(path: str, position: int) -> str:
         f"the sheet that holds the table, with --sheet followed by its "
         f"name. synthtwin does not print the sheet's name: this file may "
         f"not be your own table."
-    )
-
-
-def checked_workbook_other_sheet_holds_a_table(
-    path: str, position: int, chosen: int
-) -> str:
-    """The second-table refusal by position, for the validate path (V9).
-
-    REVIEW ITEM 9 OF THE FILES REVIEW (plan P4-D170). The validator asks
-    the reader for positional refusals and the workbook branch dropped
-    the request, so a checked workbook whose second sheet was called
-    `PERSON-ZEBRA-471` printed that name twice.
-    """
-    return (
-        f"The file {path} holds a table on sheet number {position} as "
-        f"well as on sheet number {chosen}, and synthtwin checks one "
-        f"table per workbook. Which sheet is the table you want checked? "
-        f"Please save a copy of the workbook with every other sheet that "
-        f"holds a table deleted or moved to a workbook of its own, and run "
-        f"the command again on that copy with --sheet followed by the name of "
-        f"the sheet that holds the table. synthtwin does not print the "
-        f"sheets' names: this file may not be your own table."
     )
 
 

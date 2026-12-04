@@ -247,6 +247,8 @@ measurement on invented tables, not a promise about yours.
   | --- | --- | --- |
   | CSV or other delimited text (comma, semicolon, tab, vertical bar) | yes | the same |
   | Excel workbook (`.xlsx`, `.xlsm`) | yes | a workbook |
+  | Excel 97-2003 workbook (`.xls`), Excel binary workbook (`.xlsb`), OpenDocument spreadsheet (`.ods`) | yes | a workbook (`.xlsx`) |
+  | Excel 2003 XML (`.xml`), a web page holding a table saved as `.xls` (many systems "export to Excel" so) | yes | a workbook (`.xlsx`) |
   | Parquet | yes | Parquet, uncompressed |
   | SAS transport (`.xpt`) | yes | SAS transport |
   | SAS dataset (`.sas7bdat`) | yes | SAS transport (`.xpt`) |
@@ -268,6 +270,25 @@ measurement on invented tables, not a promise about yours.
   CSV anyway, use File, Save As, "CSV UTF-8 (Comma delimited)", and do
   not open and save that CSV in Excel again: Excel rewrites codes such
   as `0250` and dates.
+- **The other workbook kinds.** An `.xls`, `.xlsb` or `.ods` workbook
+  is read as the same table saved as `.xlsx` is: on invented tables of
+  20,000 rows its description is the `.xlsx`'s byte for byte and its
+  twin -- an `.xlsx` workbook, said at the start -- the same cell for
+  cell. An Excel 2003 XML workbook, and a web page holding a table that
+  a system saved as `.xls`, are read as a spreadsheet opening them shows
+  them (a page's cell is a number where it is written plainly or marked
+  as one, text otherwise, so a code such as `0250` stays text); measured
+  on the same tables, each reads cell for cell as the table saved as
+  CSV. Their twin is an `.xlsx` workbook too. A workbook protected by a
+  password, or saved by Excel 95 or earlier, is refused: remove the
+  password, or save it again as `.xlsx`.
+- **A workbook of several sheets.** With no `--sheet`, the table is the
+  visible sheet holding the most cells; name another with `--sheet`. A
+  notes sheet, a codebook or a second table beside it is not described:
+  the twin writes those sheets EMPTY, in their places, and the run says
+  which sheet it read. A hidden sheet is never taken as the table
+  unless you name it. A row of totals under the table is refused, as a
+  CSV's is: delete it and run again.
 - **Memory and time.** The whole table is read into memory. Measured
   twice on an invented table of 2,000,000 rows by 50 columns, before
   this release, on Apple computers, the whole journey took about 13 and
@@ -284,7 +305,12 @@ measurement on invented tables, not a promise about yours.
   closed; it may not fit; or it does not fit, in which case it stops
   before any work and writes nothing. A workbook or a file from another
   system is not weighed before it is read; the steps that build and
-  measure the twin weigh themselves from the description.
+  measure the twin weigh themselves from the description. A workbook's
+  sheet is read as large as this computer's memory holds, about 500
+  bytes a cell (on an 8 GB computer about 13 million cells: a sheet of
+  a million rows and 12 columns; measured: 250,000 rows by 9 columns
+  took 10 minutes and 1.1 GB); a larger sheet is refused in words that
+  say to save it as CSV, which is read a group of columns at a time.
 
 ## 3. Install
 
@@ -578,7 +604,19 @@ synthtwin check my-table.csv
 They read the twin in `my-table-synthtwin` against your table, on the
 protected computer: C1 copied rows; C2 rows closer to a real one than
 chance allows; C3 copied patients; C4 real identifiers, ages past 90 and
-rare real dates; and C5 combinations only one real row holds. The
+rare real dates; and C5 combinations only one real row holds. C2 splits
+your table in two by person three ways and averages what it reads at
+the three, so its answer does not hang on how one split happened to
+fall: on invented tables, new samples of the same invented population
+failed it 9 times in 396 read at one split and none of 132 times read
+at three. A twin with a quarter of one per cent of its rows copied exactly
+from the table, which one split missed, fails it now, and so does one
+with half of one per cent moved a hair from real ones; rows that sit
+only a little nearer the real ones than new patients' would, or a few
+copied with small changes, can pass it, as they could at one split by
+luck. C2 takes about three times as long as one split did: measured
+on a table of 2,000,000 rows, 3.3 minutes against 1.1, so the five
+checks take about 23 minutes there where they took 20. The
 screen shows counts and a verdict for each check, never a value of
 either table, and the same report is written beside the twin as
 `my-table-twin-checks.txt` (it stays on the protected computer). A check
@@ -672,10 +710,12 @@ names.
 | "The last ... line(s) of ... hold fewer or more values than the ... columns its first row names" | A note or footer the saving program wrote under the table (`Report generated ...`). | Delete those last lines, and a row of totals just above them if there is one. |
 | "... one cell holds a run of figures, signs and spaces so long ..." | A cell holds thousands of figures. | Describe the table without that column, or with those cells split. |
 | "The file ... changed while synthtwin was reading it", "synthtwin read ... twice and got two different answers", "... the two readings do not agree about the name of column ...", "... about the value in row ..." | The file changed during the run, or holds a stray mark two readers read differently. | Make sure nothing else is writing to it; save it again as "CSV UTF-8"; run again. |
-| "... is an older Excel workbook, or one protected with a password", "... holds a web page or markup", "... packed in a way synthtwin cannot open", "... begins like a spreadsheet workbook but the rest of it could not be opened", "... whose inside is damaged", "... contains a document type declaration" | The workbook cannot be read as it is. | Open it in your spreadsheet program, remove any password, and save it as an ordinary `.xlsx` (or as CSV UTF-8, which also keeps the relations: section 2). |
-| "... has no sheet called ...", "... has no sheet synthtwin can read", "... holds no cells at all", "... holds a table on the sheet ... as well as on ..." | The sheet named is not there, is hidden or empty, or two sheets hold tables. | Name the table's sheet with `--sheet`; unhide it; or save a copy with one table sheet. |
-| "... holds more than 8000000 cells", "... stretches across more than 1000000 cells", "... reaching past row 1048576", "... reaching past column 16384", "... a cell with more than 32767 characters" | The sheet is too large to read as a workbook, or holds stray cells far from the table. | Delete stray cells; or save the sheet as CSV and twin that. |
-| "... expands to more than 256 megabytes", "... a part that expands to more than 200 times ...", "... more than 4096 parts", "... more than 4000000 entries", "... a part named as though it belonged outside the file" | The workbook is shaped the way files built to exhaust a reader are. | Check that it is the table you meant; save it as CSV. |
+| "... is a workbook protected by a password", "... saved by Excel 95 or earlier", "... an Office compound file that holds no workbook", "... holds a web page or markup rather than a workbook, and no table", "... packed in a way synthtwin cannot open", "... begins like a spreadsheet workbook but the rest of it could not be opened", "... whose inside is damaged", "... contains a document type declaration" | The workbook cannot be read as it is (`.xls`, `.xlsb` and `.ods` are read). | Open it in your spreadsheet program, remove any password, and save it as an ordinary `.xlsx` (or as CSV UTF-8, which also keeps the relations: section 2). |
+| "synthtwin read your table from the sheet ..." (a caution) | The workbook holds rows on more than one sheet, or the table's sheet is not the first: the sheet read is named, and the others holding rows are written EMPTY in the twin. | Nothing, if that is your table's sheet; otherwise name it with `--sheet`. |
+| "... has no sheet called ...", "... has no sheet synthtwin can read", "... holds no cells at all" | The sheet named is not there, or is hidden or empty. | Name the table's sheet with `--sheet`, as the message lists them; unhide it. |
+| "... is an Excel 97-2003 workbook (.xls)", "... an Excel binary workbook (.xlsb)", "... an OpenDocument spreadsheet (.ods)", "... an Excel 2003 XML workbook", "... a web page holding a table" (a caution) | Read as it is; its twin is an `.xlsx` workbook. | Give your code the twin's name. On the real file the same code needs a reader for that kind: in pandas, `xlrd` for `.xls`, `pyxlsb` for `.xlsb`, `odfpy` for `.ods` (an Excel 2003 XML or web-page workbook is read by none of them: save the real file as `.xlsx`). |
+| "... holds more than ... cells", "... stretches across more than ... cells", "... reaching past row 1048576", "... reaching past column 16384", "... a cell with more than 32767 characters" | The sheet is larger than this computer's memory holds read from a workbook (a million cells where the run does not weigh the computer), or holds stray cells far from the table. | Delete stray cells; or save the sheet as CSV and twin that: a CSV is read a group of columns at a time. |
+| "... expands to more than ... megabytes", "... a part that expands to more than 200 times ...", "... more than 4096 parts", "... more than ... entries", "... a part named as though it belonged outside the file" | The workbook is shaped the way files built to exhaust a reader are. | Check that it is the table you meant; save it as CSV. |
 | "... holds cells wearing more than one number format ...", "... holds numbers wearing more than one kind of number format ..." | One column mixes number formats (decimals, percentages, dates). | Give every cell of that column one number format and save again. |
 | "... is an Arrow (Feather) file, which this release of synthtwin does not read" (also ORC and SPSS portable) | A file kind refused by name. | Save it as CSV, Parquet, Stata, SAS or SPSS (`.sav`). |
 | "... begins like a Parquet file but could not be read as one", "... keeps some of its columns in other files", "... holds lists, maps or groups of fields in each cell", "... is stored as a kind of value synthtwin does not read", "... holds a date before the year 1 or after the year 9999" | The file from another system holds something synthtwin cannot read or write back. | Do what the message says (save again, one file, flat columns, a mistyped date); saving it as CSV is always read. |

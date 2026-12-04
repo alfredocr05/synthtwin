@@ -868,10 +868,26 @@ def test_every_generated_value_reads_as_the_role_test_first_read_it(monkeypatch:
 
 def test_item_7_is_red_on_the_mutant_that_reads_the_role_test_first(monkeypatch: pytest.MonkeyPatch) -> None:
     """MUTANT: the role test read first on the words before the last (the merged head's order): Codex's 512 repetitions
-    raise RecursionError again, and 256 ask the role reader once a word."""
+    raise RecursionError again, and 256 ask the role reader once a word.
+
+    READ AT THE INTERPRETER'S OWN DEPTH (release 40c's landing). The mutant
+    recurses about two frames a repetition, so 512 repetitions pass the
+    interpreter's default limit of 1,000; but the generation oracle
+    (`tools/reference/make_generation_reference_vectors.py`) raises the
+    process's limit and leaves it raised, so this case read green or red by
+    which test files ran before it in one process (red in release 38's and
+    lane FORMATS-1's gate runs, green alone). The limit is set to the
+    interpreter's default for this case's span and put back after."""
+    import sys
+
     monkeypatch.setattr(taxonomy, "_a_name_before_the_last_word", _name_first_reference)
-    with pytest.raises(RecursionError):
-        taxonomy._a_role_or_a_service("Mother, " * 512 + "Mother")
+    limit = sys.getrecursionlimit()
+    sys.setrecursionlimit(1000)
+    try:
+        with pytest.raises(RecursionError):
+            taxonomy._a_role_or_a_service("Mother, " * 512 + "Mother")
+    finally:
+        sys.setrecursionlimit(limit)
     assert _role_test_calls("Mother, " * 256 + "Mother", monkeypatch)[1] > 200
 
 

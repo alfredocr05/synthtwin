@@ -4042,8 +4042,9 @@ def _form_workbook_describes_the_tables_own_sheet(document: Document) -> None:
 def _form_workbook_other_sheet_holds_a_table(document: Document) -> None:
     block = _workbook_block(document, 17, 120)
     # A second sheet holding twelve rows by four columns is a TABLE this
-    # description does not carry. synthtwin refuses such a workbook when
-    # it reads one (plan P4-D82); a description asking for one would
+    # description does not carry. synthtwin describes such a sheet as
+    # holding nothing when it reads one (lane FORMATS-1, where plan P4-D82
+    # refused the workbook); a description asking for one would
     # have the twin write a frame of withheld cells where a table stood,
     # so code developed on it would read a table that is not there.
     block["sheet_extents"] = [None, {"columns": 4, "rows": 12}]

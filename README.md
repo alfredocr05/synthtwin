@@ -277,8 +277,9 @@ The second reads that description and the inside record beside it --
 never your table again -- and writes two more files beside it:
 
 - `my-table-twin.csv` - the synthetic twin (a table read from a
-  workbook, or from a Parquet, SAS, Stata or SPSS file, gets a twin of
-  the same kind);
+  workbook gets a workbook twin, an `.xlsx` for the older and other
+  spreadsheet kinds; one read from a Parquet, SAS, Stata or SPSS file
+  gets a twin of the same kind);
 - `my-table-twin-report.txt` - what the twin carries, what it only
   approximates and what it does not carry at all, in plain language.
   It is also printed on the screen. Keep it with the twin: it is the
@@ -887,8 +888,8 @@ These are design limits, stated up front so nobody discovers them late:
 | The day of the month is made up | A date drawn from the inside record keeps the real month, weekday and time of day, with the day of the month made up, so an analysis of the exact calendar day cannot match. |
 | Only what the description publishes is reproduced | A pattern the profiler does not publish is not in the twin, whether or not the profiler could in principle have seen it. |
 | Free text is made up | Narrative or note columns are described by their length and word counts only, and their values are never published. A twin drawn from the inside record writes them in the layouts at least the floor of people write, keeping only words that many people write and drawing every number anew; built from the description alone, their cells are filler of the right length. A column of CODES that reaches this role -- short cells, no spaces, marks from a small list -- also publishes the SHAPE its values were written in, so its twin's cells split and measure the way the real ones do. A shape carries no letter and no figure of any value: `4548-4` says `9999-9`. |
-| The files it reads | Delimited text files -- comma, semicolon, tab or vertical bar -- saved as UTF-8, as UTF-16 with its byte-order mark, or as Western European text; Excel workbooks; and Parquet, SAS transport, SAS dataset, Stata and SPSS files. The twin is written as the same kind of file, a SAS dataset's as SAS transport. FHIR and HL7 files, database files, and Arrow (Feather), ORC and SPSS portable files are not read. |
-| The table has to fit in memory | A table is read into memory whole; reading very large files in pieces is not built. Measured on an invented table of 2,000,000 rows by 50 columns, end to end -- describe, one answered round, build, check and the five twin checks: 13.05 hours (9.8 without the answered round), and about 4.1 GB of memory at the most, half of an 8 GB computer. A Parquet, SAS, Stata or SPSS file is held whole as text, which takes more memory than its size on disk suggests. A table too large for the computer's memory is told to you in words rather than by a crash. |
+| The files it reads | Delimited text files -- comma, semicolon, tab or vertical bar -- saved as UTF-8, as UTF-16 with its byte-order mark, or as Western European text; Excel workbooks (`.xlsx`, `.xlsm`, the older `.xls`, the binary `.xlsb`, Excel 2003 XML, and the web page holding a table that many systems save as `.xls`) and OpenDocument spreadsheets (`.ods`), a workbook of several sheets at the sheet holding the most cells or the one named; and Parquet, SAS transport, SAS dataset, Stata and SPSS files. The twin is written as the same kind of file, a SAS dataset's as SAS transport, an `.xls`, `.xlsb`, `.ods`, Excel 2003 XML or web-page workbook's as `.xlsx`. FHIR and HL7 files, database files, and Arrow (Feather), ORC and SPSS portable files are not read. |
+| The table has to fit in memory | A table is read into memory whole; reading very large files in pieces is not built. Measured on an invented table of 2,000,000 rows by 50 columns, end to end -- describe, one answered round, build, check and the five twin checks: 13.05 hours (9.8 without the answered round), and about 4.1 GB of memory at the most, half of an 8 GB computer; the nearest-record check now reads three splits of the table, which adds about 2.2 minutes to the five checks at that size (measured on release 40c's code), and no memory. A Parquet, SAS, Stata or SPSS file is held whole as text, which takes more memory than its size on disk suggests. A table too large for the computer's memory is told to you in words rather than by a crash. |
 | The file is read twice | Once to check its shape and once to read its values, by two different readers whose results must agree. That costs a second pass over the file and buys the guarantee that a malformed row is refused rather than quietly turned into missing values. |
 | Small tables are refused | A table under 20,000 rows that hold a value, or under 1,000 people where one person has several rows, is refused and nothing is written. Near that size more counts fall under the floor and are pooled or withheld, and two files say where: the generation report names each approximate fact with the value the twin reached beside the published one, and `synthtwin validate` writes the quality report, where it shows as missed obligations rather than as a feeling. |
 | The quality report protects the report, not the file | `synthtwin validate` may say about the file it checked only what `synthtwin profile` run on that file would publish, and prints WITHHELD where it may not say a number. That protects the **report**, which travels to people who may not hold the file. It is not a defence against somebody who has the checked file and runs the check again and again with descriptions they wrote themselves, watching which lines change: that person can narrow a number one report withholds, and synthtwin does not try to stop them, because they can read the file. The control that matters is who may hold the file. See `SECURITY.md`. |
@@ -1066,9 +1067,11 @@ costs and how to put it back -- that the output folder takes a file, and this
 computer's total memory. Named a table, as in
 `synthtwin doctor my-table.csv`, it also weighs the file against that
 memory: a table of plain text takes roughly ten times its size to read,
-a guess from the size alone, and a workbook up to about 632 MB whatever
-its size, since a packed file's size does not say how many cells it
-holds; the line warns when that is more than half the memory. It
+a guess from the size alone, and a workbook (`.xlsx`, `.xlsm`, `.xls`,
+`.xlsb`, `.ods`) at about 632 MB whatever its size -- what a million
+cells take -- since a packed file's size does not say how many cells it
+holds (a larger sheet is read as far as the memory holds, about 500
+bytes a cell); the line warns when that is more than half the memory. It
 **never opens the table**; it asks the computer for the file's size and
 nothing else. A check it could not make is marked `note` -- on Windows
 the standard library cannot read the memory -- and is no failure. It

@@ -24,8 +24,9 @@ THE FIVE CHECKS.
   distances to the nearest row of the other half. At the fresh
   distances' 0.1st, 1st and 5th percentiles, the share of the twin's
   distances at or under each may pass the fresh share by no more than
-  chance allows (`_closer_share`); the percentiles themselves are
-  printed beside it.
+  chance allows (`_closer_share`), each figure the average over
+  `DISTANCE_SPLITS` splits of the real table in two (lane C2NAME); the
+  percentiles themselves are printed beside it.
 - C3, patient copy: twin patients of five rows or more whose readings,
   or whose dates, are a real patient's (each patient's rows taken as a
   set, so a copy in another order, or with its rows written twice,
@@ -173,6 +174,9 @@ PROBES = 5
 # C2: the percentiles of the fresh half's distances, in thousandths, at
 # which the twin's distances are read.
 DISTANCE_POINTS = (1, 10, 50)
+# C2: the splits of the real table in two by person its readings are averaged over (lane C2NAME): one split's own
+# realization moved the fresh share by about as much as the twin's own sampling did.
+DISTANCE_SPLITS = 3
 # The allowance over a fresh half's rate: one row in this many.
 MARGIN_ROWS = 10000
 # Standard errors of the two rates added to the allowance.
@@ -2138,13 +2142,94 @@ def _check_distances(
     row read against both halves gave two distances that move together,
     and the twin's low percentiles sat under the fresh ones by chance
     alone (a clean twin failed the 5th percentile in 1 of 30 runs).
+
+    THE REAL TABLE SPLIT `DISTANCE_SPLITS` WAYS, EVERY FIGURE AVERAGED
+    (lane C2NAME). Every real row is sought in the half it is not in, so
+    two real rows of the two halves lying close are each the other's
+    nearest and show one closeness twice (on the invented visits table
+    of 20,000 rows every real distance under the 0.1st percentile's cut
+    was one of such a pair, 22 of 22, and 618 of 1,000 under the 5th):
+    which people one split happens to put in which half moved the fresh
+    share by about as much as the twin's own sampling did, and every twin
+    was read against that one split. On that table at the checks' own
+    split, second real samples of the same population -- perfect twins
+    -- failed C2 19 times in 59, its twins 30 times in 90 whatever their
+    file names, and at two other splits none of the 90 failed. So C2 is
+    read at `DISTANCE_SPLITS` splits -- the checks' own halves and the
+    people dealt again under each next seed, each split with its own
+    probes, its own deal of the twin's people and its own real rows
+    sought -- and every figure of the report is the average over them:
+    the two distances, the twin's share, the fresh share and the
+    allowance, each split's allowance read as before. Over 11 invented
+    tables, 12 perfect twins each, the average's spread stayed under the
+    standard error the allowance reads at all three percentiles (2.7,
+    9.2 and 18.2 per 10,000 against 3.3, 10.6 and 25.9), and 0 of 132
+    perfect twins failed (9 of 396 single splits before). A copied or
+    nearly copied real row is read near at a split where its twin person
+    is sought in the half holding its source -- about one split in two,
+    the twin's people dealt again at each, by probes of their own -- so
+    the average reads a copy as often as one split does, without that
+    split's luck: a quarter per cent of exact copies that the checks' own
+    split alone missed fails at the average. WHAT IT LOOSENS (release
+    40c's outside review, item 3): a twin whose closeness sits just under
+    the allowance, which one split's luck failed as it failed perfect
+    twins, now passes -- each row of a second sample pulled 5 or 10 per
+    cent of the way toward its nearest real row, caught in 5 and 6 of 22
+    cases at one split, 0 and 2 averaged; 80 rows of 20,000 copied with a
+    unit and a day added, failed at the checks' own split and passed at
+    the average -- and so does a twin copying one of two real people whose
+    rows are the same, where a split that parts the two raises the
+    allowance; the allowance itself is not widened (owner decision O1 of
+    lane C2NAME: a narrower allowance for the average).
     """
     width = len(real_side.numbers) + len(real_side.labels)
     if width == 0 or not chosen or real_side.rows < 2:
         return Check("C2", "nearest-record distance", False, True, ("No column of numbers, dates or labels was read.",))
-    sizes = (real_side.rows - sum(real.halves), sum(real.halves))
-    if sizes[0] == 0 or sizes[1] == 0:
-        return Check("C2", "nearest-record distance", False, True, ("One real half holds no row.",))
+    readings: "list[list[tuple[float, float, float, float, float]]]" = []
+    counted = (0, 0)
+    for split in range(DISTANCE_SPLITS):
+        split_seed = seed + split
+        halves = real.halves if split == 0 else bytearray(_half_of(split_seed, unit) for unit in real_side.unit)
+        sizes = (real_side.rows - sum(halves), sum(halves))
+        if sizes[0] == 0 or sizes[1] == 0:
+            return Check("C2", "nearest-record distance", False, True, ("One real half holds no row.",))
+        found = _split_reading(real_side, halves, twin_side, twin, chosen, split_seed, width)
+        if found is None:
+            return Check("C2", "nearest-record distance", False, True, ("No nearest record was found.",))
+        readings += [found[0]]
+        counted = found[1]
+    passed = True
+    lines: "list[str]" = [
+        f"{counted[0]} twin rows against one real half each, and {counted[1]} real rows against the other half, "
+        f"over {width} columns; the real table split in two by person {DISTANCE_SPLITS} ways, each figure below "
+        f"the average of the {DISTANCE_SPLITS} splits.",
+    ]
+    for at in range(len(DISTANCE_POINTS)):
+        theirs, mine, twin_share, fresh_share, allowed = (
+            math.fsum(reading[at][k] for reading in readings) / len(readings) for k in range(5)
+        )
+        passed = passed and twin_share <= allowed
+        lines += [
+            f"Percentile {DISTANCE_POINTS[at] / 10:g}: a fresh half's distance {theirs:.4f}, the twin's {mine:.4f}; "
+            f"{_ten_thousandths(twin_share)} per 10,000 of the twin's distances are at or under the fresh one, "
+            f"against {_ten_thousandths(fresh_share)} of the fresh half's; allowed up to {_ten_thousandths(allowed)}.",
+        ]
+    return Check("C2", "nearest-record distance", True, passed, tuple(lines))
+
+
+def _split_reading(
+    real_side: _Side, halves: bytearray, twin_side: _Side, twin: _Twin, chosen: "list[int]", seed: int, width: int
+) -> "tuple[list[tuple[float, float, float, float, float]], tuple[int, int]] | None":
+    """C2 read at one split of the real table (``halves``, its people dealt under ``seed``).
+
+    At each of `DISTANCE_POINTS`: the fresh half's distance, the twin's,
+    the twin's share at or under the first, the fresh half's share there
+    and the share allowed (`_closer_share`); with the counts of twin rows
+    and real rows read. The probes, the twin people's halves and the real
+    rows sought come from ``seed`` by a fixed mix. None where no nearest
+    record was found on a side. Reads only what it is handed; raises
+    nothing of its own.
+    """
     probes = _probes(seed, len(real_side.numbers), len(real_side.labels))
     twin_queries: "list[_Query]" = []
     for at in range(len(chosen)):
@@ -2155,43 +2240,107 @@ def _check_distances(
     real_queries: "list[_Query]" = []
     for row in _chosen_rows(real_side.rows, QUERY_ROWS, seed, 3):
         numbers, labels = _row_codes(real_side, row)
-        real_queries += [_Query(numbers, labels, row, 1 - real.halves[row])]
-    twin_best = _nearest(real_side, probes, real.halves, twin_queries)
-    real_best = _nearest(real_side, probes, real.halves, real_queries)
+        real_queries += [_Query(numbers, labels, row, 1 - halves[row])]
+    twin_best = _nearest(real_side, probes, halves, twin_queries)
+    real_best = _nearest(real_side, probes, halves, real_queries)
     twin_gaps = sorted(math.sqrt(gap / width) for gap in twin_best if gap != _NONE_FOUND)
     real_found = [at for at in range(len(real_best)) if real_best[at] != _NONE_FOUND]
     real_gaps = [math.sqrt(real_best[at] / width) for at in real_found]
     real_units = [real_side.unit[real_queries[at].own] for at in real_found]
     if not twin_gaps or not real_gaps:
-        return Check("C2", "nearest-record distance", False, True, ("No nearest record was found.",))
-    passed = True
-    lines: "list[str]" = [
-        f"{len(chosen)} twin rows against one real half each, and {len(real_gaps)} real rows against the other half, "
-        f"over {width} columns.",
-    ]
+        return None
     ordered = sorted(real_gaps)
+    points: "list[tuple[float, float, float, float, float]]" = []
     for point in DISTANCE_POINTS:
         theirs = _point(ordered, point)
-        mine = _point(twin_gaps, point)
-        holds, twin_share, fresh_share, allowed = _closer_share(twin_gaps, real_gaps, real_units, theirs)
-        passed = passed and holds
-        lines += [
-            f"Percentile {point / 10:g}: a fresh half's distance {theirs:.4f}, the twin's {mine:.4f}; "
-            f"{_ten_thousandths(twin_share)} per 10,000 of the twin's distances are at or under the fresh one, "
-            f"against {_ten_thousandths(fresh_share)} of the fresh half's; allowed up to {_ten_thousandths(allowed)}.",
-        ]
-    return Check("C2", "nearest-record distance", True, passed, tuple(lines))
+        _holds, twin_share, fresh_share, allowed = _closer_share(twin_gaps, real_gaps, real_units, theirs)
+        points += [(theirs, _point(twin_gaps, point), twin_share, fresh_share, allowed)]
+    return points, (len(chosen), len(real_gaps))
 
 
-def _read(raw_path: str, first_row: str) -> reading.Table:
-    """A table read through the product's reader, in groups, refusals naming positions and never a value."""
+def _read(raw_path: str, first_row: str, sheet: str = "", workbook_cells: int = 0, sheet_number: int = 0) -> reading.Table:
+    """A table read through the product's reader, in groups, refusals naming positions and never a value.
+
+    ``sheet`` is the workbook sheet the table's description was read from,
+    where it names one (`sheet_described`); "" reads the sheet the reader
+    settles on, the visible one holding the most cells; ``sheet_number``,
+    where ``sheet`` names none, reads the sheet at that place in workbook
+    order (`sheet_number_described`).
+    """
     return reading.read_table(
         raw_path,
         first_row=first_row,
         refusals=reading.REFUSALS_NAME_POSITIONS,
         small_cell_floor=parsing.DEFAULT_SMALL_CELL_FLOOR,
         in_groups=True,
+        sheet=sheet,
+        workbook_cells=workbook_cells,
+        sheet_number=sheet_number if not sheet else 0,
     )
+
+
+def sheet_number_described(description: str) -> int:
+    """Where in workbook order the sheet a description was read from stands, where the description withholds its name; else 0.
+
+    THE CHECKS READ THE REAL SHEET THE DESCRIPTION READ EVEN WHERE ITS
+    NAME IS WITHHELD (release 40c's outside review, item 4). A sheet whose
+    name the description does not publish was read as "" by
+    `sheet_described`, so the real file was read at the sheet holding the
+    most cells: described with `--sheet Visits` beside a larger `Data`
+    sheet, the twin of `Visits` was checked against `Data` -- refused
+    where the two sheets' columns differ, and compared with the wrong
+    people where they are the same. The description keeps the sheet's
+    place (`source.workbook.sheet_position`), which is read here where
+    its name is withheld; 0 where the name is published (the checks read
+    it by name), where the description is not synthtwin's own, or where
+    it holds no workbook block. Guarantees: reads that one file at most,
+    writes nothing, raises nothing; returns a count, never a value of the
+    table.
+    """
+    if sheet_described(description):
+        return 0
+    described = _own_file(description)
+    source = described["source"] if described is not None and "source" in described else None
+    book = source["workbook"] if isinstance(source, dict) and "workbook" in source else None
+    if not isinstance(book, dict):
+        return 0
+    position = book["sheet_position"] if "sheet_position" in book else None
+    count = book["sheet_count"] if "sheet_count" in book else None
+    if isinstance(position, bool) or not isinstance(position, int) or isinstance(count, bool) or not isinstance(count, int):
+        return 0
+    if count < 2 or position < 1 or position > count:
+        return 0
+    return position
+
+
+def sheet_described(description: str) -> str:
+    """The name of the workbook sheet a twin's description was read from, or "" (lane FORMATS-1).
+
+    THE CHECKS READ THE SHEET THE DESCRIPTION READ. A workbook whose notes
+    sheet or codebook stands beside the table is read from the sheet the
+    description names (`source.workbook.sheet_position`, its name where
+    `source.workbook.sheet_names` publishes it), so the real table and its
+    twin are compared sheet for sheet even where `--sheet` chose a sheet
+    that is not the one holding the most cells. "" where the description
+    is not synthtwin's own, holds no workbook block, or withholds the
+    sheet's name: the reader then takes the visible sheet holding the most
+    cells, as `synthtwin profile` does without `--sheet`.
+    Guarantees: reads that one file at most, writes nothing, raises
+    nothing; returns a sheet NAME, never a value of the table.
+    """
+    described = _own_file(description)
+    source = described["source"] if described is not None and "source" in described else None
+    book = source["workbook"] if isinstance(source, dict) and "workbook" in source else None
+    if not isinstance(book, dict):
+        return ""
+    position = book["sheet_position"] if "sheet_position" in book else None
+    names = book["sheet_names"] if "sheet_names" in book else None
+    if isinstance(position, bool) or not isinstance(position, int) or not isinstance(names, list):
+        return ""
+    if position < 1 or position > len(names):
+        return ""
+    name = names[position - 1]
+    return f"{name}" if isinstance(name, str) and name else ""
 
 
 QUESTIONS_SUFFIX = "-questions.json"
@@ -2364,6 +2513,9 @@ def run_checks(
     first_row: str = reading.FIRST_ROW_NAMES,
     small_tables_refused: bool = True,
     questions: str = "",
+    sheet: str = "",
+    workbook_cells: int = 0,
+    sheet_number: int = 0,
 ) -> Outcome:
     """The five checks of a twin against its real table.
 
@@ -2375,6 +2527,15 @@ def run_checks(
     ``seed`` fixes the halves and the rows C2 reads. ``first_row`` is
     how the real table's first row is read (`reading.FIRST_ROW_NAMES`
     or `reading.FIRST_ROW_DATA`); the twin's is always its names.
+    ``sheet`` is the workbook sheet both are read from where the
+    description names one (`sheet_described`; lane FORMATS-1), else the
+    sheet the reader settles on. ``workbook_cells`` is how many cells of a
+    workbook this computer's memory holds (`sizing.workbook_cells_most`).
+    ``sheet_number``, where ``sheet`` names none, is the place in workbook
+    order of the REAL table's sheet, where its description withholds the
+    sheet's name (`sheet_number_described`; release 40c's outside review,
+    item 4); the twin, whose other sheets are written empty, is read at
+    the sheet its reader settles on.
 
     - ``small_tables_refused``, keyword only and INTERNAL: True, the
       default and the only value the command runs with, refuses a real
@@ -2401,7 +2562,7 @@ def run_checks(
         names[name] = KIND_IDENTIFIER
     for name in not_identifiers:
         names[name] = ROLE_NOT_IDENTIFIER
-    real_table = _read(real_path, first_row)
+    real_table = _read(real_path, first_row, sheet, workbook_cells, sheet_number)
     # A COLUMN NAMED AS A PLACE THAT THE PERSON ANSWERED A CODE IS NO PLACE
     # (lane ZOO-Y, plan P4-D517): the questions file beside the real table
     # holds the person's answers, so a first run of the checks reads them
@@ -2439,7 +2600,7 @@ def run_checks(
     repeats = real.plan.person >= 0 and real.people < real_side.rows
     if small_tables_refused and repeats and real.people < parsing.TABLE_PEOPLE_FLOOR:
         raise _under_the_floor()
-    twin_table = _read(twin_path, reading.FIRST_ROW_NAMES)
+    twin_table = _read(twin_path, reading.FIRST_ROW_NAMES, sheet, workbook_cells)
     if twin_table.column_names != real_names:
         raise errors.ProfileError(
             f"The twin's columns are not the real table's: the twin has {len(twin_table.column_names)} columns, the "

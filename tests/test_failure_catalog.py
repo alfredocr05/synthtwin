@@ -77,7 +77,6 @@ CASES: "dict[str, tuple[object, ...]]" = {
     "workbook_unreadable": ("/data/table.xlsx",),
     "workbook_part_unreadable": ("/data/table.xlsx",),
     "workbook_declares_a_document_type": ("/data/table.xlsx",),
-    "workbook_is_a_compound_file": ("/data/table.xls",),
     "workbook_is_markup": ("/data/table.xls",),
     # Files from other systems (lane FORMATS): a path, a system's name,
     # a column's name or a reason in synthtwin's own words.
@@ -104,7 +103,14 @@ CASES: "dict[str, tuple[object, ...]]" = {
     "workbook_has_no_sheet": ("/data/table.xlsx",),
     "workbook_sheet_not_found": ("/data/table.xlsx", "Data", ["Notes", "Totals"]),
     "workbook_sheet_is_empty": ("/data/table.xlsx", "Data"),
-    "workbook_other_sheet_holds_a_table": ("/data/table.xlsx", "Notes", "Data"),
+    # Lane FORMATS-1: a workbook holding rows on more than one sheet is
+    # read, the run saying which sheet it read (a caution); the other
+    # workbook kinds' refusals left take a path alone.
+    "workbook_sheets_not_described": ("/data/table.xlsx", "Data", 2, 3, ["Notes", "Summary"], True),
+    "workbook_read_as_another_kind": ("/data/table.xls", "xls"),
+    "workbook_is_protected": ("/data/table.xls",),
+    "workbook_is_too_old": ("/data/table.xls",),
+    "workbook_is_not_a_workbook": ("/data/table.xls",),
     # The files review's repairs (plan P4-D164 to P4-D173). The three
     # `checked_` forms are the validate path's, and take a path and
     # positions alone (V9); the rectangle and the storage refusals are
@@ -114,7 +120,6 @@ CASES: "dict[str, tuple[object, ...]]" = {
     # Review item 4 of landing R3: a position, never a name (V9).
     "checked_clocks_described_as_numbers": ("/data/checked.xlsx", 2),
     "checked_workbook_sheet_is_empty": ("/data/checked.xlsx", 2),
-    "checked_workbook_other_sheet_holds_a_table": ("/data/checked.xlsx", 2, 1),
     "workbook_column_mixes_storage": ("/data/table.xlsx", "amount", "formats"),
     # The repair pass after the files review (plan P4-D174): a header
     # row the sheet does not settle is asked about, by row number.

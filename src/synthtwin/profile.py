@@ -14106,11 +14106,27 @@ def _without_table_suffix(name: str) -> str:
         return name[: len(name) - 4]
     if lowered.endswith(".sav"):
         return name[: len(name) - 4]
+    # ...AND THE OTHER WORKBOOK KINDS LANE FORMATS-1 READS: `visits.xls`,
+    # `visits.xlsb` and `visits.ods` are described into `visits-profile.json`.
+    if lowered.endswith(".xlsb"):
+        return name[: len(name) - 5]
+    if lowered.endswith(".xls"):
+        return name[: len(name) - 4]
+    if lowered.endswith(".ods"):
+        return name[: len(name) - 4]
+    # ...and the Excel 2003 XML workbook and the web page a system saved
+    # as a workbook, where they keep the endings of their own.
+    if lowered.endswith(".xml"):
+        return name[: len(name) - 4]
+    if lowered.endswith(".html"):
+        return name[: len(name) - 5]
+    if lowered.endswith(".htm"):
+        return name[: len(name) - 4]
     return name
 
 
 def table_stem(name: str) -> str:
-    """A table's file name without its .csv, .txt, .xlsx or .xlsm ending (lane TT, plan P4-D460).
+    """A table's file name without its .csv, .txt, workbook or other system's ending (lane TT, plan P4-D460; lane FORMATS-1).
 
     The stem every file the profile step names starts with, which
     `synthtwin twin` names its folder after. A fixed function of the

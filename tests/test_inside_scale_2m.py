@@ -521,7 +521,12 @@ def test_a_cell_list_held_once_is_the_same_cells() -> None:
 # read against each half, the matches over both halves and in each) write 2ed9e32b...; release 40's tree still writes
 # bb4c9bea..., and the two reports differ in their ten count lines alone -- every verdict, count, rate and allowance
 # the same (diffed on both trees, release 40b's landing).
-CHECKS_REPORTS_SHA = "2ed9e32bbf2ca5c6d37aadcb3fbfcabb8e2b9e33ca889622babf7222c7170ce5"
+# MOVED BY LANE C2NAME ALONE (release 40c): C2 is read at three splits of the real table and every figure averaged, so
+# its report writes 77dee13f...; release 40b's tree still writes 2ed9e32b..., and the two reports differ in C2's four
+# lines alone, in each report -- its first line names the three splits, and its percentile lines carry the averaged
+# distances, shares and allowances; every other line, and every verdict, the same (diffed on both trees, release 40c's
+# landing).
+CHECKS_REPORTS_SHA = "77dee13fa480a08cf22f4ccaf000e196ad58ffeb99406869c4670be8d0fe0f5a"
 
 
 def test_the_checks_hold_each_walks_digests_as_words_and_report_as_the_public_head(tmp_path: pathlib.Path) -> None:
