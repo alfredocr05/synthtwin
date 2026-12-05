@@ -90,10 +90,11 @@ case "$(uname -s 2>/dev/null)" in
         # Python comes from whoever looks after it, often as a module (lane ENV).
         too_old_advice="Ask whoever looks after this computer for Python 3.11, \
 3.12, 3.13 or 3.14 (many shared Linux computers offer one as a module: type \
-module avail python, then module load and a name it lists), and run this \
-script again; to name the Python it is to use, type SYNTHTWIN_PYTHON= and \
-that Python's full path before sh scripts/install.sh (INSTALL.txt in this \
-folder says more)."
+module avail python, then module load and a name it lists; where none is \
+offered, conda can make one in your home folder, as SHARED-LINUX-COMPUTER.md \
+in this folder says), and run this script again; to name the Python it is to \
+use, type SYNTHTWIN_PYTHON= and that Python's full path before sh \
+scripts/install.sh (INSTALL.txt in this folder says more)."
         ;;
 esac
 

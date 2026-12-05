@@ -1721,8 +1721,11 @@ jobs:
   bundle-build:
     # THE OFFLINE BUNDLE, THE ONLY WAY SYNTHTWIN IS INSTALLED (plan
     # P4-D416, lane DEP-2; the owner's D3 of 2026-10-20; plan P4-D409
-    # part 7). One bundle per platform, built on that platform's own
-    # runner: `pip download` evaluates the lock's markers for the
+    # part 7; amended 2026-12-04, plan P4-D578: synthtwin itself still
+    # comes only from a bundle, and its libraries may instead come from
+    # the public package index, each file checked against the lock -- the
+    # small package below). One bundle per platform, built on that
+    # platform's own runner: `pip download` evaluates the lock's markers for the
     # machine it runs on, so a cross-download would drop Windows' tzdata.
     # Every Python the tests matrix proves (3.11 to 3.14, plan P4-D410)
     # downloads its wheels of requirements-install.lock with every hash
@@ -1824,6 +1827,60 @@ jobs:
             "$PY" -I "$BUNDLE/scripts/check_bundle.py" "$BUNDLE"
           done
           du -sh "$BUNDLE"
+      # THE SMALL PACKAGE (the owner's decision of 2026-12-04; plan
+      # P4-D579): synthtwin's own wheel alone, with the same lock, scripts
+      # and SHA256SUMS as the bundle, for a computer allowed to take the
+      # libraries from the public package index
+      # (scripts/install-from-public-index.sh). It is the same for every
+      # computer, so it is made once, on the Linux runner; its lock and its
+      # synthtwin wheel are byte for byte the Linux bundle's, and the
+      # bundle's check passes it, by the second route, under every Python.
+      # bundle-test-glibc-2-31 then installs it from the public index and
+      # keeps it 90 days as the download synthtwin-public-index.
+      - name: Assemble the small package (synthtwin's own wheel, the bundle's lock)
+        if: matrix.platform == 'linux_x86_64'
+        run: |
+          python tools/bundle/build_bundle.py \
+            --synthtwin-wheel dist/synthtwin-*.whl \
+            --platform public-index \
+            --out "$RUNNER_TEMP/small" \
+            --zip-into "$RUNNER_TEMP/small-zipped"
+      - name: Check the small package with every Python it serves, against the bundle's own files
+        if: matrix.platform == 'linux_x86_64'
+        env:
+          PY311: ${{ steps.py311.outputs.python-path }}
+          PY312: ${{ steps.py312.outputs.python-path }}
+          PY313: ${{ steps.py313.outputs.python-path }}
+          PY314: ${{ steps.py314.outputs.python-path }}
+        run: |
+          BUNDLE="$(python -c "import os, pathlib; print(next((pathlib.Path(os.environ['RUNNER_TEMP']) / 'bundle').glob('synthtwin-*')))")"
+          SMALL="$(python -c "import os, pathlib; print(next((pathlib.Path(os.environ['RUNNER_TEMP']) / 'small').glob('synthtwin-*-public-index')))")"
+          cmp requirements-install.lock "$SMALL/requirements-install.lock"
+          cmp "$BUNDLE/requirements-install.lock" "$SMALL/requirements-install.lock"
+          python -I - "$BUNDLE" "$SMALL" <<'SCRIPT'
+          import pathlib
+          import sys
+
+          bundle, small = (pathlib.Path(name) / "wheelhouse" for name in sys.argv[1:])
+          held = sorted(path.name for path in small.iterdir())
+          print("the small package's wheelhouse:", held)
+          if len(held) != 1 or not (held[0].startswith("synthtwin-") and held[0].endswith("-py3-none-any.whl")):
+              sys.exit("The small package must hold synthtwin's own wheel alone.")
+          if (small / held[0]).read_bytes() != (bundle / held[0]).read_bytes():
+              sys.exit("The small package's synthtwin wheel is not the bundle's.")
+          SCRIPT
+          for PY in "$PY311" "$PY312" "$PY313" "$PY314"; do
+            "$PY" -I "$SMALL/scripts/check_bundle.py" --public-index "$SMALL"
+          done
+          du -sh "$SMALL"
+      - name: Hand the small package to its install on glibc 2.31 (internal, one day)
+        if: matrix.platform == 'linux_x86_64'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: synthtwin-public-index-internal
+          path: ${{ runner.temp }}/small-zipped/synthtwin-*-public-index.zip
+          if-no-files-found: error
+          retention-days: 1
       - name: Hand the bundle to bundle-test (this run's artifact only)
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
@@ -2035,6 +2092,197 @@ jobs:
             tests/test_twin_golden.py tests/test_generation_reference.py \
             tests/test_numeric_reference.py
 
+  bundle-test-glibc-2-31:
+    # THE LINUX BUNDLE AND THE SMALL PACKAGE ON THE OLDEST LINUX THEY ARE
+    # AIMED AT (lane ENV-2; the owner's decisions of 2026-12-04: the
+    # computer aimed at is a notebook service of Ubuntu 20.04's kind --
+    # system library glibc 2.31, Python 3.11.4 -- and the small package is
+    # the simple way where a protected area allows downloads from the
+    # public package index). The runners' own Linux is newer, so this job runs inside a
+    # container of Debian 11, whose system library is glibc 2.31 as Ubuntu
+    # 20.04's is, holding CPython 3.11.4, the image pinned by its digest.
+    # Its first step proves both figures. In it: the first way (the
+    # bundle's own files) installs with pip's --no-index, every proxy at a
+    # closed port and the log searched for any sign of the network (a
+    # container cannot be given a network namespace of its own, as on
+    # macOS and Windows), the bundle's check says its route, the installed
+    # synthtwin describes, builds and measures the invented table and the
+    # golden tests pass; then the second way, from the small package
+    # bundle-build made, takes the libraries from the public package index
+    # with every hash the lock pins checked and says its route, a copy with
+    # one changed byte is refused before anything is made, and the
+    # installed synthtwin passes the same run and golden tests with pip's
+    # network refused. Only then is the small package kept, 90 days, as
+    # the download synthtwin-public-index (plan P4-D579). The artifacts'
+    # folders are named relative to the workspace: in a container job the
+    # runner.temp context names the host's folder, which the container
+    # does not see as RUNNER_TEMP.
+    needs: bundle-build
+    runs-on: ubuntu-latest
+    container:
+      image: python:3.11.4-slim-bullseye@sha256:40319d0a897896e746edf877783ef39685d44e90e1e6de8d964d0382df0d4952
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: This container is the computer aimed at (glibc 2.31, Python 3.11.4)
+        run: |
+          ldd --version | head -n 1
+          ldd --version | head -n 1 | grep -q ' 2\.31$'
+          python3 -c "import sys; print(sys.version); sys.exit(0 if sys.version_info[:3] == (3, 11, 4) else 1)"
+      - name: Download the Linux bundle
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: synthtwin-bundle-linux_x86_64
+          path: ci-artifacts/zipped
+      - name: Download the small package
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: synthtwin-public-index-internal
+          path: ci-artifacts/small-zipped
+      - name: Fetch pytest for the golden tests, hash-checked, outside the bundle
+        run: |
+          python3 tools/supply_chain/validate_lock.py
+          python3 - <<'SCRIPT'
+          import pathlib
+          import re
+
+          wanted = {"pytest", "iniconfig", "packaging", "pluggy", "pygments", "colorama"}
+          text = pathlib.Path("requirements-dev.lock").read_text(encoding="utf-8")
+          kept = [
+              block
+              for block in re.findall(r"^[a-z0-9_.-]+==(?:[^\n]*\\\n)*[^\n]*", text, re.M)
+              if block.split("==", 1)[0] in wanted
+          ]
+          assert {block.split("==", 1)[0] for block in kept} == wanted, kept
+          pathlib.Path("pytest-only.txt").write_text("\n".join(kept) + "\n", encoding="utf-8")
+          SCRIPT
+          python3 -m pip install --require-hashes --only-binary=:all: --no-deps \
+            --target "$RUNNER_TEMP/pytest-only" -r pytest-only.txt
+      - name: Unzip the bundle and the small package, into folders whose names hold a space
+        run: |
+          python3 - <<'SCRIPT'
+          import os
+          import pathlib
+          import zipfile
+
+          temp = pathlib.Path(os.environ["RUNNER_TEMP"])
+          artifacts = pathlib.Path(os.environ["GITHUB_WORKSPACE"]) / "ci-artifacts"
+          for folder, zipped in (("first way", "zipped"), ("second way", "small-zipped")):
+              (archive,) = sorted((artifacts / zipped).glob("*.zip"))
+              with zipfile.ZipFile(archive) as opened:
+                  opened.extractall(temp / folder)
+              print(folder, "<-", archive.name)
+          SCRIPT
+      - name: The first way, the bundle's own files, the network refused to pip
+        run: |
+          offline() { env HTTP_PROXY=http://127.0.0.1:9 HTTPS_PROXY=http://127.0.0.1:9 \
+            ALL_PROXY=http://127.0.0.1:9 http_proxy=http://127.0.0.1:9 \
+            https_proxy=http://127.0.0.1:9 NO_PROXY= no_proxy= "$@"; }
+          BUNDLE="$(python3 -c "import os, pathlib; print(next((pathlib.Path(os.environ['RUNNER_TEMP']) / 'first way').glob('synthtwin-*')))")"
+          cd "$BUNDLE"
+          offline sh scripts/install.sh 2>&1 | tee install.log
+          test "${PIPESTATUS[0]}" -eq 0
+          grep -q "^Route: every library comes from this bundle's own files, with no internet.$" install.log
+          if grep -E "Downloading|Looking in indexes|Looking in links: http|Retrying|Could not fetch URL|ProxyError|NewConnectionError|Failed to establish|pypi.org|files.pythonhosted.org" install.log; then
+            echo "pip reached for the network during the install; the bundle must be enough."
+            exit 1
+          fi
+          ST="$BUNDLE/.venv/bin/synthtwin"
+          WORK="$RUNNER_TEMP/invented table"
+          mkdir -p "$WORK"
+          python3 "$GITHUB_WORKSPACE/tools/bundle/invented_table.py" "$WORK/table.csv"
+          export XDG_DATA_HOME="$HOME/private first way"
+          mkdir -p -m 700 "$XDG_DATA_HOME"
+          offline "$ST" profile "$WORK/table.csv"
+          offline "$ST" generate "$WORK/table-profile.json" --seed 7
+          offline "$ST" validate "$WORK/table-profile.json" --twin "$WORK/table-twin.csv"
+          cd "$GITHUB_WORKSPACE"
+          offline env "PYTHONPATH=$RUNNER_TEMP/pytest-only" "$BUNDLE/.venv/bin/python" -m pytest -p no:cacheprovider \
+            tests/test_twin_golden.py tests/test_generation_reference.py \
+            tests/test_numeric_reference.py
+      - name: The second way, the small package, the libraries from the public package index
+        run: |
+          SMALL="$(python3 -c "import os, pathlib; print(next((pathlib.Path(os.environ['RUNNER_TEMP']) / 'second way').glob('synthtwin-*-public-index')))")"
+          cd "$SMALL"
+          ls wheelhouse
+          test "$(ls wheelhouse | wc -l)" -eq 1
+          sh scripts/install-from-public-index.sh 2>&1 | tee install.log
+          test "${PIPESTATUS[0]}" -eq 0
+          grep -q "^Route: the libraries come from the public package index (pypi.org)" install.log
+          grep -q "files.pythonhosted.org" install.log || grep -q "Downloading" install.log
+      - name: The small package with one changed byte is refused before anything is made
+        run: |
+          SMALL="$(python3 -c "import os, pathlib; print(next((pathlib.Path(os.environ['RUNNER_TEMP']) / 'second way').glob('synthtwin-*-public-index')))")"
+          CHANGED="$RUNNER_TEMP/changed small package/$(basename "$SMALL")"
+          python3 - "$SMALL" "$CHANGED" <<'SCRIPT'
+          import pathlib
+          import shutil
+          import sys
+
+          source, target = (pathlib.Path(name) for name in sys.argv[1:])
+          shutil.copytree(source, target, ignore=shutil.ignore_patterns(".venv", "install.log"))
+          (wheel,) = sorted((target / "wheelhouse").glob("synthtwin-*.whl"))
+          data = bytearray(wheel.read_bytes())
+          data[len(data) // 2] ^= 1
+          wheel.write_bytes(bytes(data))
+          print("changed one byte of", wheel.name)
+          SCRIPT
+          cd "$CHANGED"
+          if sh scripts/install-from-public-index.sh > refused.log 2>&1; then
+            cat refused.log
+            echo "install-from-public-index.sh installed a small package with a changed file."
+            exit 1
+          fi
+          cat refused.log
+          grep -q "does not match its hash in SHA256SUMS" refused.log
+          test ! -e .venv
+      - name: The small package's synthtwin describes, builds and measures, and its golden tests pass, pip's network refused
+        run: |
+          offline() { env HTTP_PROXY=http://127.0.0.1:9 HTTPS_PROXY=http://127.0.0.1:9 \
+            ALL_PROXY=http://127.0.0.1:9 http_proxy=http://127.0.0.1:9 \
+            https_proxy=http://127.0.0.1:9 NO_PROXY= no_proxy= "$@"; }
+          SMALL="$(python3 -c "import os, pathlib; print(next((pathlib.Path(os.environ['RUNNER_TEMP']) / 'second way').glob('synthtwin-*-public-index')))")"
+          ST="$SMALL/.venv/bin/synthtwin"
+          WORK="$RUNNER_TEMP/invented table, second way"
+          mkdir -p "$WORK"
+          python3 "$GITHUB_WORKSPACE/tools/bundle/invented_table.py" "$WORK/table.csv"
+          export XDG_DATA_HOME="$HOME/private second way"
+          mkdir -p -m 700 "$XDG_DATA_HOME"
+          offline "$ST" profile "$WORK/table.csv"
+          offline "$ST" generate "$WORK/table-profile.json" --seed 7
+          offline "$ST" validate "$WORK/table-profile.json" --twin "$WORK/table-twin.csv"
+          cd "$GITHUB_WORKSPACE"
+          offline env "PYTHONPATH=$RUNNER_TEMP/pytest-only" "$SMALL/.venv/bin/python" -m pytest -p no:cacheprovider \
+            tests/test_twin_golden.py tests/test_generation_reference.py \
+            tests/test_numeric_reference.py
+      - name: Keep the tested small package 90 days (the download synthtwin-public-index)
+        id: small
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: synthtwin-public-index
+          path: ci-artifacts/small-zipped/synthtwin-*-public-index.zip
+          if-no-files-found: error
+          retention-days: 90
+      - name: Write the small package's record in the job summary
+        env:
+          SMALL_URL: ${{ steps.small.outputs.artifact-url }}
+        run: |
+          {
+            echo "## synthtwin's small package, installed from the public package index on glibc 2.31 and Python 3.11.4, kept 90 days"
+            echo ""
+            echo "Commit \`$GITHUB_SHA\`."
+            echo ""
+            echo "| artifact | download | zip | size (bytes) | SHA-256 |"
+            echo "|---|---|---|---|---|"
+            for ZIP in "$GITHUB_WORKSPACE"/ci-artifacts/small-zipped/synthtwin-*-public-index.zip; do
+              echo "| synthtwin-public-index | $SMALL_URL | \`$(basename "$ZIP")\` | $(stat -c %s "$ZIP") | \`$(sha256sum "$ZIP" | cut -d' ' -f1)\` |"
+            done
+            echo ""
+            echo "The download holds the zip; check its SHA-256 against the line above before it is unzipped."
+          } >> "$GITHUB_STEP_SUMMARY"
+
   numba-vectors:
     # THE NUMBA VECTOR JOB (plan P4-D409 part 4, the owner's "Yes,
     # gated" of 2026-10-19; plan P4-D416). A whole multi-pass schedule
@@ -2098,6 +2346,7 @@ jobs:
         minimums,
         bundle-build,
         bundle-test,
+        bundle-test-glibc-2-31,
         numba-vectors,
       ]
     if: always()
@@ -2132,6 +2381,9 @@ jobs:
               # vector job lane MPn's kernel is adopted on (P4-D409 part 4).
               "bundle-build",
               "bundle-test",
+              # The Linux bundle and the small package, both ways, on glibc
+              # 2.31 and Python 3.11.4 (lane ENV-2; plan P4-D579).
+              "bundle-test-glibc-2-31",
               "numba-vectors",
           ]
           needs = json.loads(os.environ["NEEDS_JSON"])

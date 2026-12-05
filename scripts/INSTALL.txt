@@ -1,9 +1,17 @@
 Installing synthtwin
 ====================
 
-This folder holds everything synthtwin needs. Installing it needs no
+A whole bundle holds everything synthtwin needs. Installing it needs no
 internet and changes nothing else on your computer: it all goes into
 one new folder, .venv, inside this one.
+
+A folder whose name ends in public-index is the small package instead:
+synthtwin's own program alone, a few megabytes, for a Linux computer or
+a Mac whose protected area allows downloads from the public Python
+index. It takes the libraries from there as it installs, each checked
+against the fingerprint this folder pins for it, and also changes
+nothing outside .venv. In its folder, type the command the Linux part
+below gives first: sh scripts/install-from-public-index.sh
 
 You need Python 3.11, 3.12, 3.13 or 3.14 first. Python 3.15 or later
 will not do yet: this bundle has nothing for it. Then you type one
@@ -124,26 +132,45 @@ On Windows
 On Linux
 --------
 
-The same as on a Mac: python3 --version, then, in the unzipped folder,
-sh scripts/install.sh. On Debian or Ubuntu, whoever looks after the
-computer may first need to run: sudo apt install python3-venv
+The simple way, if your protected area allows downloads from the public
+Python index: check python3 --version as on a Mac, then, in the
+unzipped folder of the small package (or of the whole Linux bundle,
+which holds the same command):
 
-The Linux bundle is for the usual Linux systems, whose system library
-is glibc: Ubuntu, Debian, Fedora, Red Hat and most others. It does not
-install on Alpine Linux, and the script says so before it changes
+    sh scripts/install-from-public-index.sh
+
+It takes the libraries from the public Python index, each checked
+against the fingerprint the folder pins for it, and synthtwin itself
+from the folder.
+
+Otherwise, with no internet, the whole Linux bundle, the same as on a
+Mac: python3 --version, then, in the unzipped folder,
+sh scripts/install.sh.
+
+On Debian or Ubuntu, whoever looks after the computer may first need to
+run, for either way: sudo apt install python3-venv
+
+Both ways are for the usual Linux systems, whose system library is
+glibc: Ubuntu, Debian, Fedora, Red Hat and most others. Neither
+installs on Alpine Linux, and the script says so before it changes
 anything.
 
 On a shared Linux research computer (a notebook service, a batch job
 scheduler), Python 3.11 or later is often offered as a module: type
 module avail python, then module load and a name it lists, before
-sh scripts/install.sh. To name the Python the script is to use, type
+the install. To name the Python the script is to use, type
 SYNTHTWIN_PYTHON= and its full path before it, on the same line:
 
+    SYNTHTWIN_PYTHON=/full/path/to/python3.11 sh scripts/install-from-public-index.sh
     SYNTHTWIN_PYTHON=/full/path/to/python3.11 sh scripts/install.sh
 
+Both ways need a Linux whose system library is version 2.28 or later
+(type ldd --version). On an older one neither installs.
+
 SHARED-LINUX-COMPUTER.md, in this folder, says how to run synthtwin
-there: long runs, the memory and hours to ask for, and where to keep
-the files.
+there: the two ways to install and what to do on an older Linux, long
+runs (in a notebook terminal, sh scripts/run-journey.sh --background),
+the memory and hours to ask for, and where to keep the files.
 
 
 If it stops

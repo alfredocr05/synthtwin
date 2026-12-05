@@ -415,3 +415,372 @@ def test_a_workbook_s_first_row_is_not_read_and_the_stop_is_the_same(tmp_path):
     code, said = _journey(bundle, book)
     assert code == 1 and "did not start" in said and "names a column" not in said
     assert f"run-journey.sh {book} -- --person patient_no\n" in said
+
+
+# -- a long run in a notebook service's terminal, with nohup alone (lane ENV-2) ---------------------------------
+#
+# A notebook service's terminal is a shell on a pseudo-terminal the service keeps: closing the browser leaves it
+# running, and shutting the terminal down hangs it up -- the service sends the shell SIGHUP, SIGCONT and SIGINT, closes
+# the terminal and kills the shell if it is still there, as the terminal library such services use does. Whether
+# tmux or screen is there is nowhere promised; nohup is part of every Linux. These cases start the journey from an
+# interactive bash on a real pseudo-terminal, hang the terminal up while the first step runs, and look for every step
+# finished; a stand-in synthtwin takes a little time over each step and records whether its input is a terminal.
+
+SLOW_STUB = """#!/bin/sh
+# a stand-in synthtwin: records its process, whether its input is a terminal, and the call; takes DELAY seconds
+# ({delays}: "STEP:SECONDS ..."; 0.4 otherwise); a TERM ends it and the wait it is in
+seen=file
+[ -t 0 ] && seen=terminal
+printf '%s %s %s\\n' "$$" "$seen" "$*" >> "{calls}"
+delay=0.4
+for rule in $(cat "{delays}" 2>/dev/null); do
+    case "$rule" in
+        "$1":*) delay=${{rule#*:}} ;;
+    esac
+done
+trap 'kill $sleeper 2>/dev/null; exit 143' TERM
+sleep "$delay" &
+sleeper=$!
+wait "$sleeper"
+exit 0
+"""
+
+
+def _slow_bundle(tmp_path: pathlib.Path, delays: str = "") -> "tuple[pathlib.Path, pathlib.Path, pathlib.Path]":
+    bundle, table, calls = _bundle(tmp_path)
+    (tmp_path / "delays.txt").write_text(delays, encoding="utf-8", newline="\n")
+    stub = bundle / ".venv" / "bin" / "synthtwin"
+    stub.write_text(SLOW_STUB.format(calls=calls, delays=tmp_path / "delays.txt"), encoding="utf-8", newline="\n")
+    return bundle, table, calls
+
+
+def _calls(calls: pathlib.Path) -> "list[tuple[int, str, str]]":
+    """(process, terminal or file, step) of each call the stand-in recorded."""
+    if not calls.exists():
+        return []
+    found = []
+    for line in calls.read_text(encoding="utf-8").splitlines():
+        process, seen, step = line.split()[:3]
+        found += [(int(process), seen, step)]
+    return found
+
+
+def _until(condition, seconds: float = 30.0) -> bool:
+    import time
+
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if condition():
+            return True
+        time.sleep(0.05)
+    return condition()
+
+
+def _alive(process: int) -> bool:
+    try:
+        os.kill(process, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def _marks(table: pathlib.Path) -> pathlib.Path:
+    return table.parent / (table.stem + "-synthtwin") / ".journey"
+
+
+def _hang_up_while_the_first_step_runs(bundle: pathlib.Path, line: str, calls: pathlib.Path) -> None:
+    """Type ``line`` into an interactive bash on a pseudo-terminal, then, once the first step has begun, shut the
+    terminal down as a notebook service does (SIGHUP, SIGCONT and SIGINT to the shell a tenth of a
+    second apart while it is there, the terminal closed, the shell killed if it is still there)."""
+    import pty
+    import signal
+    import threading
+
+    process, terminal = pty.fork()
+    if process == 0:  # the terminal's shell
+        os.chdir(bundle)
+        os.environ["BASH_SILENCE_DEPRECATION_WARNING"] = "1"
+        os.execvp("bash", ["bash", "--norc", "--noprofile", "-i"])
+    shown: "list[bytes]" = []
+
+    def read_the_screen() -> None:  # a terminal nobody reads stops the shell writing to it
+        while True:
+            try:
+                piece = os.read(terminal, 4096)
+            except OSError:
+                return
+            if not piece:
+                return
+            shown.append(piece)
+
+    reader = threading.Thread(target=read_the_screen, daemon=True)
+    reader.start()
+    try:
+        os.write(terminal, line.encode("utf-8") + b"\n")
+        assert _until(lambda: len(_calls(calls)) >= 1, 20.0), b"".join(shown).decode("utf-8", "replace")
+    finally:
+        # ...as the terminal library does it: each signal, then a tenth of a second, while the shell is there.
+        ended = False
+        for sent in (signal.SIGHUP, signal.SIGCONT, signal.SIGINT):
+            try:
+                os.kill(process, sent)
+            except ProcessLookupError:
+                break
+            if _until(lambda: os.waitpid(process, os.WNOHANG)[0] != 0, 0.1):
+                ended = True
+                break
+        os.close(terminal)
+        if not ended:
+            os.kill(process, signal.SIGKILL)
+            os.waitpid(process, 0)
+
+
+_HAVE_BASH = shutil.which("bash") is not None
+
+
+@pytestmark_posix
+@pytest.mark.skipif(not _HAVE_BASH, reason="the notebook terminal's shell is bash")
+@pytest.mark.parametrize("started", ["background", "nohup by hand"])
+def test_a_journey_started_with_nohup_alone_outlives_the_terminal(tmp_path, started):
+    """Started with --background, or with the nohup line the page gives, the journey finishes every step after the
+    terminal it was typed in is shut down while its first step runs; no step's input is a terminal."""
+    bundle, table, calls = _slow_bundle(tmp_path)
+    if started == "background":
+        line = f"sh scripts/run-journey.sh --background --no-person '{table}'"
+    else:
+        line = f"nohup sh scripts/run-journey.sh --no-person '{table}' > '{tmp_path / 'journey.log'}' 2>&1 &"
+    _hang_up_while_the_first_step_runs(bundle, line, calls)
+    marks = _marks(table)
+    assert _until(lambda: (marks / "check.done").exists(), 30.0), (calls.read_text() if calls.exists() else "")
+    assert [step for _process, _seen, step in _calls(calls)] == ["profile", "generate", "validate", "check"]
+    assert _until(lambda: not (marks / "journey.pid").exists(), 5.0), "the finished journey's mark of a run stays"
+    if started == "background":
+        assert {seen for _process, seen, _step in _calls(calls)} == {"file"}, "a step read the dead terminal"
+        assert "The journey is finished" in (marks / "journey.log").read_text(encoding="utf-8")
+
+
+@pytestmark_posix
+@pytest.mark.skipif(not _HAVE_BASH, reason="the notebook terminal's shell is bash")
+def test_without_nohup_the_terminal_hanging_up_stops_the_journey(tmp_path):
+    """The contrast the two cases above stand on: typed with & alone, the journey dies with the terminal."""
+    bundle, table, calls = _slow_bundle(tmp_path, "profile:3")
+    line = f"sh scripts/run-journey.sh --no-person '{table}' > '{tmp_path / 'journey.log'}' 2>&1 &"
+    _hang_up_while_the_first_step_runs(bundle, line, calls)
+    assert _until(lambda: not _alive(_calls(calls)[0][0]), 10.0), "the step outlived the terminal"
+    import time
+
+    time.sleep(1.0)
+    assert [step for _process, _seen, step in _calls(calls)] == ["profile"]
+    assert not (_marks(table) / "describe.done").exists()
+
+
+def _sh(bundle, *arguments):
+    done = subprocess.run([shutil.which("sh") or "/bin/sh", str(bundle / "scripts" / "run-journey.sh"),
+                           *map(str, arguments)], capture_output=True, text=True, check=False,
+                          stdin=subprocess.DEVNULL, timeout=120)
+    return done.returncode, done.stdout + done.stderr
+
+
+@pytestmark_posix
+@pytest.mark.parametrize("shell", _shells())
+def test_background_returns_at_once_says_how_to_follow_it_and_finishes(tmp_path, shell):
+    bundle, table, calls = _slow_bundle(tmp_path)
+    done = subprocess.run([shell, str(bundle / "scripts" / "run-journey.sh"), "--background", str(table), "--",
+                           "--person", "patient_no"], capture_output=True, text=True, check=False,
+                          stdin=subprocess.DEVNULL, timeout=60)
+    said = done.stdout + done.stderr
+    assert done.returncode == 0, said
+    marks = _marks(table)
+    log = marks / "journey.log"
+    assert "The journey runs on its own now, as process" in said and str(log) in said
+    assert f"--status {table}" in said and f"--stop {table}" in said and f"tail -f {log}" in said
+    assert "click in it before that" in said and "the finished steps" in said
+    assert _until(lambda: (marks / "check.done").exists(), 30.0)
+    assert [step for _process, _seen, step in _calls(calls)] == ["profile", "generate", "validate", "check"]
+    assert _calls(calls)[0] != () and "--person patient_no" in calls.read_text(encoding="utf-8").splitlines()[0]
+    assert _until(lambda: not (marks / "journey.pid").exists(), 5.0)
+    code, status = _sh(bundle, "--status", table)
+    assert code == 0 and "check: finished (exit 0)" in status and "No journey of this table is running now" in status
+    assert "The journey is finished" in status, "the log's last lines are shown"
+
+
+@pytestmark_posix
+def test_background_says_who_each_row_is_about_on_the_screen_first(tmp_path):
+    """Every check of a run is made before it leaves the screen: a line that says nobody starts nothing."""
+    bundle, table, calls = _slow_bundle(tmp_path)
+    code, said = _sh(bundle, "--background", table)
+    assert code == 1 and "The journey did not start" in said and "--background" in said
+    assert not _calls(calls) and not (_marks(table) / "journey.log").exists()
+    code, said = _sh(bundle, "--background", "--status", table)
+    assert code == 1 and "give one of --background, --status and --stop" in said
+
+
+@pytestmark_posix
+def test_status_and_stop_a_journey_in_the_middle_of_a_step(tmp_path):
+    """--stop ends the journey AND the step it is in, the finished steps are kept, and the same line goes on."""
+    bundle, table, calls = _slow_bundle(tmp_path, "generate:60")
+    code, said = _sh(bundle, "--background", "--no-person", table)
+    assert code == 0, said
+    assert _until(lambda: [step for _p, _s, step in _calls(calls)] == ["profile", "generate"], 20.0)
+    building = _calls(calls)[1][0]
+    code, status = _sh(bundle, "--status", table)
+    assert code == 0 and "describe: finished (exit 0)" in status and "build: not finished" in status
+    assert "It is running now, as process" in status
+    code, said = _sh(bundle, "--no-person", table)
+    assert code == 1 and "a journey of this table is running already" in said, "two journeys of one folder"
+    import time
+
+    began = time.monotonic()
+    code, said = _sh(bundle, "--stop", table)
+    assert code == 0 and "was stopped" in said, said
+    assert time.monotonic() - began < 20.0, "the stop was heard only once the step had ended"
+    assert _until(lambda: not _alive(building), 3.0), "the step outlived the stopped journey"
+    marks = _marks(table)
+    assert not (marks / "build.done").exists() and (marks / "describe.done").exists()
+    assert "stopped from outside" in (marks / "log.txt").read_text(encoding="utf-8")
+    code, said = _sh(bundle, "--stop", table)
+    assert code == 0 and "nothing was stopped" in said
+    (tmp_path / "delays.txt").write_text("", encoding="utf-8", newline="\n")
+    code, said = _sh(bundle, "--no-person", table)
+    assert code == 0, said
+    assert [step for _p, _s, step in _calls(calls)] == ["profile", "generate", "generate", "validate", "check"]
+
+
+@pytestmark_posix
+def test_status_of_a_table_never_started(tmp_path):
+    bundle, table, calls = _slow_bundle(tmp_path)
+    code, said = _sh(bundle, "--status", table)
+    assert code == 0 and "has started" in said and not _calls(calls)
+
+
+@pytestmark_posix
+@pytest.mark.skipif(not _HAVE_BASH, reason="the notebook terminal's shell is bash")
+def test_at_a_keyboard_each_step_still_runs_in_the_foreground(tmp_path):
+    """Typed at a keyboard without --background, a step's input is the terminal, as before: Ctrl+C reaches synthtwin
+    itself, which says what it had written when it stopped."""
+    import pty
+    import threading
+
+    bundle, table, calls = _slow_bundle(tmp_path)
+    process, terminal = pty.fork()
+    if process == 0:
+        os.chdir(bundle)
+        os.environ["BASH_SILENCE_DEPRECATION_WARNING"] = "1"
+        os.execvp("bash", ["bash", "--norc", "--noprofile", "-i"])
+    shown: "list[bytes]" = []
+
+    def read_the_screen() -> None:
+        while True:
+            try:
+                piece = os.read(terminal, 4096)
+            except OSError:
+                return
+            if not piece:
+                return
+            shown.append(piece)
+
+    threading.Thread(target=read_the_screen, daemon=True).start()
+    try:
+        os.write(terminal, f"sh scripts/run-journey.sh --no-person '{table}'; exit\n".encode("utf-8"))
+        assert _until(lambda: (_marks(table) / "check.done").exists(), 30.0), b"".join(shown).decode("utf-8", "replace")
+    finally:
+        if not _until(lambda: os.waitpid(process, os.WNOHANG)[0] != 0, 5.0):
+            os.kill(process, 9)
+            os.waitpid(process, 0)
+        os.close(terminal)
+    assert [(seen, step) for _process, seen, step in _calls(calls)] == [
+        ("terminal", "profile"), ("terminal", "generate"), ("terminal", "validate"), ("terminal", "check")]
+
+
+@pytestmark_posix
+def test_a_number_left_by_an_ended_session_is_never_taken_for_the_journey(tmp_path):
+    """Release 40d's landing: a session that ended leaves journey.pid behind, and a new session may give its number
+    to another program -- here a waiting `sleep`, standing in for the terminal's shell or the notebook's server.
+    --status does not call it the journey, --stop does not stop it, and the same line starts the journey again."""
+    bundle, table, calls = _slow_bundle(tmp_path)
+    marks = _marks(table)
+    marks.mkdir(parents=True)
+    other = subprocess.Popen(["sleep", "120"], stdin=subprocess.DEVNULL)
+    try:
+        (marks / "journey.pid").write_text(f"{other.pid}\n", encoding="utf-8", newline="\n")
+        code, status = _sh(bundle, "--status", table)
+        assert code == 0 and "No journey of this table is running now" in status, status
+        code, said = _sh(bundle, "--stop", table)
+        assert code == 0 and "nothing was stopped" in said, said
+        assert other.poll() is None, "--stop stopped a program that was not the journey"
+        code, said = _sh(bundle, "--no-person", table)
+        assert code == 0 and "running already" not in said, said
+        assert [step for _p, _s, step in _calls(calls)] == ["profile", "generate", "validate", "check"]
+        assert other.poll() is None
+    finally:
+        other.kill()
+        other.wait()
+
+
+@pytestmark_posix
+def test_a_journey_s_number_is_known_as_the_journey_s(tmp_path):
+    """The reading that sets a stranger aside still knows the journey itself (the case above's guard against a
+    reading that never finds a journey)."""
+    text = (REPO / "scripts" / "linux" / "run-journey.sh").read_text(encoding="utf-8")
+    assert 'if kill -0 "$kept" 2>/dev/null && is_a_journey "$kept"; then' in text
+    bundle, table, calls = _slow_bundle(tmp_path, "generate:60")
+    code, said = _sh(bundle, "--background", "--no-person", table)
+    assert code == 0, said
+    assert _until(lambda: [step for _p, _s, step in _calls(calls)] == ["profile", "generate"], 20.0)
+    code, status = _sh(bundle, "--status", table)
+    assert "It is running now, as process" in status, status
+    code, said = _sh(bundle, "--stop", table)
+    assert code == 0 and "was stopped" in said, said
+
+
+@pytestmark_posix
+@pytest.mark.skipif(not _HAVE_BASH, reason="the notebook terminal's shell is bash")
+@pytest.mark.skipif(shutil.which("pkill") is None, reason="the stop reaches a keyboard's step through pkill")
+def test_stop_reaches_a_step_running_at_a_keyboard(tmp_path):
+    """Release 40d's review, item 8: a journey typed at a keyboard runs its step in the foreground, and its shell
+    hears a TERM only once the step ends -- --stop from another terminal now stops the step too, at once, and the
+    journey says it was stopped; nothing is left writing."""
+    import pty
+    import threading
+    import time
+
+    bundle, table, calls = _slow_bundle(tmp_path, "generate:60")
+    process, terminal = pty.fork()
+    if process == 0:
+        os.chdir(bundle)
+        os.environ["BASH_SILENCE_DEPRECATION_WARNING"] = "1"
+        os.execvp("bash", ["bash", "--norc", "--noprofile", "-i"])
+    shown: "list[bytes]" = []
+
+    def read_the_screen() -> None:
+        while True:
+            try:
+                piece = os.read(terminal, 4096)
+            except OSError:
+                return
+            if not piece:
+                return
+            shown.append(piece)
+
+    threading.Thread(target=read_the_screen, daemon=True).start()
+    try:
+        os.write(terminal, f"sh scripts/run-journey.sh --no-person '{table}'; exit\n".encode("utf-8"))
+        assert _until(lambda: [step for _p, _s, step in _calls(calls)] == ["profile", "generate"], 20.0), \
+            b"".join(shown).decode("utf-8", "replace")
+        building = _calls(calls)[1][0]
+        assert _calls(calls)[1][1] == "terminal", "the step runs in the foreground at a keyboard"
+        began = time.monotonic()
+        code, said = _sh(bundle, "--stop", table)
+        assert code == 0 and "was stopped" in said, said
+        assert time.monotonic() - began < 20.0, "the stop was heard only once the step had ended"
+        assert _until(lambda: not _alive(building), 3.0), "the step outlived the stopped journey"
+        marks = _marks(table)
+        assert not (marks / "build.done").exists() and (marks / "describe.done").exists()
+        assert _until(lambda: "stopped from outside" in (marks / "log.txt").read_text(encoding="utf-8"), 5.0)
+    finally:
+        if not _until(lambda: os.waitpid(process, os.WNOHANG)[0] != 0, 5.0):
+            os.kill(process, 9)
+            os.waitpid(process, 0)
+        os.close(terminal)

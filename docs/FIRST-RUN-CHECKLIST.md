@@ -10,7 +10,45 @@ line, sign it and keep it with the study's records. The manual,
 **Who is who.** *The investigator* holds the table and runs synthtwin.
 *The approver* is whoever the institution names to approve data leaving
 the protected area (a data steward, a privacy office or an honest
-broker). *The staff* look after the shared computer.
+broker). *The staff* look after the shared computer. *The security
+office* is whoever the institution names to review research computing
+on sensitive data (often research computing, information security or a
+research compliance office).
+
+## Access and approvals, before anything is installed
+
+- [ ] An account on the shared computer, requested and granted (a
+      sponsor's approval where the institution asks for one), and the
+      institution's own sign-in, with its second step, working.
+- [ ] A protected storage area for the study, granted to the
+      investigator, reachable from the computer synthtwin will run on
+      (from the notebook service, the batch computers or both), and the
+      table placed there by whoever releases the data.
+- [ ] The security office consulted, where the institution asks for a
+      consultation before identifiable health data is used on this
+      computer; and, where it asks for one, a security plan for the
+      study that names the storage area, the computer and the analysis
+      software (synthtwin and the libraries its lock pins: numpy,
+      pandas, pyarrow, scipy and pyreadstat, and the three they need,
+      narwhals, python-dateutil and six; on Windows tzdata too).
+- [ ] Asked and answered in writing: how programs may come into the
+      protected area (whether downloads from the public Python index are
+      allowed there, for synthtwin's small package and its libraries, or
+      the whole bundle must be carried in;
+      `running-on-a-shared-linux-computer.md`, section 3), whether a
+      program needs a review before it runs on the data, and who reviews
+      it.
+- [ ] Asked and answered in writing: how files leave the protected area
+      (the route, who reviews each file before it leaves, how long that
+      takes), and where a file may be written while the run reads the
+      table (only inside the protected area, or also the home folder).
+- [ ] The approver has decided, in writing, how the twin will be
+      reviewed before it leaves: who reads it, what they are shown (the
+      twin, its report and, inside the protected area, the checks'
+      report and this checklist), and whether and where the twin may then
+      be used -- an AI assistant included. The institution's rules for
+      material derived from real data decide this, not the word
+      "synthetic".
 
 ## Before the run
 
@@ -27,9 +65,9 @@ broker). *The staff* look after the shared computer.
       session ends; which folders are kept and which are cleared;
       whether the home folder is a network drive, and whether a private
       folder on the computer's own disk can be had.
-- [ ] The bundle came in by the institution's own route, and its SHA-256
-      was checked inside (`sha256sum`) against the one published beside
-      it.
+- [ ] The small package or the bundle came in by the institution's own
+      route, and its SHA-256 was checked inside (`sha256sum`) against the
+      one published beside it.
 - [ ] The table is the final analysis table, one file, with at least
       20,000 rows (and 1,000 patients where patients have several rows),
       as a CSV file or an Excel workbook, with no row of totals or
@@ -42,15 +80,21 @@ broker). *The staff* look after the shared computer.
       be had (`XDG_DATA_HOME`, manual section 4).
 - [ ] `synthtwin doctor my-table.csv`: every check passed, and every
       `note` read.
-- [ ] The memory and hours to ask for are read from `memory-and-time.md`
-      or from the first lines of the job script, and a session or job of
-      that size is booked.
+- [ ] The memory and hours to ask for are read from `memory-and-time.md`,
+      from `running-on-a-shared-linux-computer.md` section 6 or from the
+      first lines of the job script, and a session or job of that size is
+      booked: on a notebook service, the memory chosen when the session
+      starts (at least 16 GB), and `synthtwin doctor` names that figure.
+- [ ] For a run longer than the notebook service's idle limit: the times
+      to come back to the page are written down, and no planned
+      maintenance of the service falls inside the run.
 
 ## During the run
 
 - [ ] `synthtwin twin` at a terminal for a smaller table; for a larger
-      one the journey helper or a batch job, with the patient column
-      named (`-- --person patient_no`). The journey helper and the batch
+      one the journey helper (in a notebook terminal with `--background`)
+      or a batch job, with the patient column named
+      (`-- --person patient_no`). The journey helper and the batch
       job take a CSV file: for a table kept as an Excel workbook, use
       `synthtwin twin` at a terminal.
 - [ ] Every question answered by the investigator; where unsure, Enter
@@ -83,7 +127,7 @@ broker). *The staff* look after the shared computer.
 | --- | --- |
 | The twin, `my-table-twin.csv` (or the twin file of the table's kind) | The table, and any part, sample or copy of it |
 | The twin's report, `my-table-twin-report.txt` | The description (`my-table-profile.json`), its summary (`my-table-profile.txt`), the questions file, the quality report and the checks' report |
-| | Any log of the screen (`journey.log`, a batch job's log): it repeats the summary's real labels and counts |
+| | Any log of the screen (`journey.log`, the journey's `.journey` folder, a batch job's log): it repeats the summary's real labels and counts |
 | | synthtwin's private folder: the inside record, the private reports, the key and the record of earlier descriptions |
 
 All six files a full run leaves -- the description, the plain-language

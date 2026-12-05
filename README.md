@@ -751,9 +751,11 @@ anything else went wrong.
   protected computer.
 - **[planned]** The release: signed, reproducible, attested offline
   bundles, one per kind of computer, which CI already builds and tests
-  (plan P4-D416). It is never published on PyPI: the owner decided on
-  2026-10-20 that the offline bundle is the only way synthtwin is
-  installed. It waits on its own checklist in
+  (plan P4-D416). synthtwin itself is never published on PyPI: the
+  owner decided on 2026-10-20 that the offline bundle is the only way
+  synthtwin is installed, and on 2026-12-04 that its libraries may
+  instead come from the public Python index, each file checked against
+  the lock (the small package, plan P4-D578). It waits on its own checklist in
   `docs/plans/phase-3-product.md` and on the owner's go decision.
 
 ## The security architecture, in plain language
@@ -889,7 +891,7 @@ These are design limits, stated up front so nobody discovers them late:
 | Only what the description publishes is reproduced | A pattern the profiler does not publish is not in the twin, whether or not the profiler could in principle have seen it. |
 | Free text is made up | Narrative or note columns are described by their length and word counts only, and their values are never published. A twin drawn from the inside record writes them in the layouts at least the floor of people write, keeping only words that many people write and drawing every number anew; built from the description alone, their cells are filler of the right length. A column of CODES that reaches this role -- short cells, no spaces, marks from a small list -- also publishes the SHAPE its values were written in, so its twin's cells split and measure the way the real ones do. A shape carries no letter and no figure of any value: `4548-4` says `9999-9`. |
 | The files it reads | Delimited text files -- comma, semicolon, tab or vertical bar -- saved as UTF-8, as UTF-16 with its byte-order mark, or as Western European text; Excel workbooks (`.xlsx`, `.xlsm`, the older `.xls`, the binary `.xlsb`, Excel 2003 XML, and the web page holding a table that many systems save as `.xls`) and OpenDocument spreadsheets (`.ods`), a workbook of several sheets at the sheet holding the most cells or the one named; and Parquet, SAS transport, SAS dataset, Stata and SPSS files. The twin is written as the same kind of file, a SAS dataset's as SAS transport, an `.xls`, `.xlsb`, `.ods`, Excel 2003 XML or web-page workbook's as `.xlsx`. FHIR and HL7 files, database files, and Arrow (Feather), ORC and SPSS portable files are not read. |
-| The table has to fit in memory | A table is read into memory whole; reading very large files in pieces is not built. Measured on an invented table of 2,000,000 rows by 50 columns, end to end -- describe, one answered round, build, check and the five twin checks: 13.05 hours (9.8 without the answered round), and about 4.1 GB of memory at the most, half of an 8 GB computer; the nearest-record check now reads three splits of the table, which adds about 2.2 minutes to the five checks at that size (measured on release 40c's code), and no memory. A Parquet, SAS, Stata or SPSS file is held whole as text, which takes more memory than its size on disk suggests. A table too large for the computer's memory is told to you in words rather than by a crash. |
+| The table has to fit in memory | A table is read into memory whole; reading very large files in pieces is not built. Measured on an invented table of 2,000,000 rows by 50 columns, end to end -- describe, one answered round, build, check and the five twin checks: 13.15 hours (9.9 without the answered round), and 3.8 GB of memory at its heaviest step, under half of an 8 GB computer (release 40's code, 2026-12-02); the nearest-record check now reads three splits of the table, which adds about 2.2 minutes to the five checks at that size, and no memory, and the five checks run again on that table and twin with release 40c's code all pass. A Parquet, SAS, Stata or SPSS file is held whole as text, which takes more memory than its size on disk suggests. A table too large for the computer's memory is told to you in words rather than by a crash. |
 | The file is read twice | Once to check its shape and once to read its values, by two different readers whose results must agree. That costs a second pass over the file and buys the guarantee that a malformed row is refused rather than quietly turned into missing values. |
 | Small tables are refused | A table under 20,000 rows that hold a value, or under 1,000 people where one person has several rows, is refused and nothing is written. Near that size more counts fall under the floor and are pooled or withheld, and two files say where: the generation report names each approximate fact with the value the twin reached beside the published one, and `synthtwin validate` writes the quality report, where it shows as missed obligations rather than as a feeling. |
 | The quality report protects the report, not the file | `synthtwin validate` may say about the file it checked only what `synthtwin profile` run on that file would publish, and prints WITHHELD where it may not say a number. That protects the **report**, which travels to people who may not hold the file. It is not a defence against somebody who has the checked file and runs the check again and again with descriptions they wrote themselves, watching which lines change: that person can narrow a number one report withholds, and synthtwin does not try to stop them, because they can read the file. The control that matters is who may hold the file. See `SECURITY.md`. |
@@ -950,16 +952,26 @@ print `Python 3.14`.
 **On Linux.** Type `python3 --version` in a terminal. On Debian and
 Ubuntu the private environment the script makes needs one more package,
 which the person who looks after the computer can add with
-`sudo apt install python3-venv`. The Linux bundle needs a system library
-(glibc) of version 2.28 or later: `ldd --version` shows it. On a shared
-Linux research computer -- a notebook service, a batch job scheduler --
+`sudo apt install python3-venv`. Linux needs a system library (glibc)
+of version 2.28 or later: `ldd --version` shows it. If your protected
+area allows downloads from the public Python index, the simple way is
+synthtwin's small package, `synthtwin-<version>-public-index.zip`, a few
+megabytes: in its folder `sh scripts/install-from-public-index.sh` takes
+the libraries from the public Python index (pypi.org) -- the same files
+the bundle carries, each checked against the hash the lock pins -- and
+synthtwin itself from the package (the owner's decisions of
+2026-12-04); otherwise the whole Linux bundle below installs with no
+internet. On a shared Linux research computer -- a notebook service, a
+batch job scheduler --
 [docs/running-on-a-shared-linux-computer.md](docs/running-on-a-shared-linux-computer.md)
-says how to install with no internet, run a long table as a batch job
-that goes on where it stopped, choose the memory to ask for, and where
-to keep the files.
+says how to install either way, run a long table as a batch job that
+goes on where it stopped, choose the memory to ask for, and where to
+keep the files; on a Linux older than glibc 2.28 neither way installs,
+and that page says what to do.
 
 **Then get the synthtwin bundle for your computer.** synthtwin is
-installed from one file and nothing else: an offline bundle, one per
+installed from one file and nothing else (with the small package above,
+from that file and the public Python index): an offline bundle, one per
 kind of computer -- `synthtwin-<version>-macos_arm64.zip` for a Mac with
 Apple silicon, `synthtwin-<version>-win_amd64.zip` for Windows,
 `synthtwin-<version>-linux_x86_64.zip` for Linux. It holds every library
@@ -974,8 +986,12 @@ to the repository's CI can take one from a CI run: on the run's page,
 under Artifacts, `synthtwin-bundle-<platform>` holds the zip for 5 days
 after the run. GitHub hands it over zipped once more, so unzip twice:
 first the download, then the `synthtwin-<version>-<platform>.zip`
-inside it. A copy of this repository is not a bundle: the install
-script run in it says so and sends you here.
+inside it. The same run makes the small package once, from the same
+lock, installs it from the public Python index on a Linux of glibc 2.31
+and Python 3.11.4 and runs the golden tests on it, and only then keeps
+it, for 90 days, as the download `synthtwin-public-index`, with its
+SHA-256 in that job's summary (zipped once more, as the bundles are). A copy of this repository is not a
+bundle: the install script run in it says so and sends you here.
 
 ## Installing
 
@@ -1111,7 +1127,12 @@ CI builds the bundle on each kind of computer's own runner, from the
 lock with every hash checked, and installs it on a clean runner of each
 under each Python, with the network denied, before it runs the golden
 tests on what it installed -- the twin's bytes against the committed
-reference vectors (plan P4-D416).
+reference vectors (plan P4-D416). The Linux bundle is installed once
+more, both ways, inside a container whose system library is glibc 2.31
+and whose Python is 3.11.4 (Debian 11, built like Ubuntu 20.04), the
+oldest Linux the bundle is aimed at; the small package is installed
+there from the public Python index, and a copy of it with one changed
+byte is refused before anything is made.
 
 Running `synthtwin` with no arguments prints the version and what the
 tool can do today.

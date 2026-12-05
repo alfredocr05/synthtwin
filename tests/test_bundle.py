@@ -154,7 +154,7 @@ def _stub(tmp_path: pathlib.Path) -> "dict[str, pathlib.Path]":
     (repo / "scripts" / "linux").mkdir()
     shutil.copyfile(REPO / "docs" / "running-on-a-shared-linux-computer.md",
                     repo / "docs" / "running-on-a-shared-linux-computer.md")
-    for name in ("run-journey.sh", "job_script.py"):
+    for name in ("run-journey.sh", "job_script.py", "install-from-public-index.sh"):
         shutil.copyfile(SCRIPTS / "linux" / name, repo / "scripts" / "linux" / name)
     (repo / "requirements-install.lock").write_text(
         "--only-binary :all:\n"
@@ -221,6 +221,7 @@ def test_a_whole_bundle_passes_its_check_and_lists_every_file(tmp_path: pathlib.
         "SHARED-LINUX-COMPUTER.md",
         "scripts/run-journey.sh",
         "scripts/job_script.py",
+        "scripts/install-from-public-index.sh",
         "wheelhouse/stubdep-1.0-py3-none-any.whl",
         "wheelhouse/synthtwin-0.0.1-py3-none-any.whl",
     } == on_disk
@@ -1607,3 +1608,622 @@ def test_a_ci_job_short_of_the_plan_is_red(old: str, new: str) -> None:
     text = WORKFLOW.read_text(encoding="utf-8")
     assert old in text, old
     assert bundle_job_problems(text.replace(old, new, 1)), "the mutant passed"
+
+
+# -- the second route: the libraries from the public package index (lane ENV-2) ----------------------------
+#
+# The owner's decision of 2026-12-04: on a shared Linux computer the libraries may come from the public package
+# index or from an offline folder. scripts/install-from-public-index.sh (in the bundle; scripts/linux/ here) takes
+# them from pypi.org -- the same files, every hash the lock pins checked -- and synthtwin's own wheel from the
+# bundle; the bundle's check, run with --public-index, then needs no library wheel and holds this computer to what
+# the locked files serve. Each run of the check says the route it recommends.
+
+INDEX_SCRIPT = SCRIPTS / "linux" / "install-from-public-index.sh"
+LINUX_231 = {"system": "Linux", "machine": "x86_64", "glibc": (2, 31), "libc": "glibc", "macos": None}
+MAC_14 = {"system": "macOS", "machine": "arm", "macos": (14, 2), "glibc": None, "libc": None}
+
+
+def _small_bundle(tmp_path: pathlib.Path) -> pathlib.Path:
+    """The small public-index bundle: synthtwin's wheel alone in its wheelhouse."""
+    stub = _stub(tmp_path)
+    out = tmp_path / "small" / "synthtwin-0.0.1-public-index"
+    assert BUILD.assemble(None, stub["ours"], out, repo=stub["repo"]) == []
+    return out
+
+
+def test_the_check_says_the_route_it_recommends(tmp_path: pathlib.Path, capsys, monkeypatch) -> None:
+    """Read on a computer both routes serve (release 40d's review, item 3: on a Windows runner the second route is
+    refused, as the case of the computers it serves pins)."""
+    bundle = _bundle(tmp_path)
+    real = CHECK.check
+    monkeypatch.setattr(CHECK, "check", lambda folder, from_index=False: real(
+        folder, version=(3, 11), computer=LINUX_231, python={"implementation": "cpython", "abi": "cp311"},
+        from_index=from_index))
+    assert CHECK.main([str(bundle)]) == 0
+    said = capsys.readouterr().out
+    assert said.splitlines() == ["The bundle's files match their hashes.", CHECK.ROUTE_OFFLINE]
+    assert "no internet" in CHECK.ROUTE_OFFLINE
+    assert CHECK.main(["--public-index", str(bundle)]) == 0
+    said = capsys.readouterr().out
+    assert said.splitlines() == ["The bundle's files match their hashes.", CHECK.ROUTE_FROM_INDEX]
+    assert "public package index (pypi.org)" in CHECK.ROUTE_FROM_INDEX and "hash the lock pins" in CHECK.ROUTE_FROM_INDEX
+    for wrong in ([], ["--public-index"], ["--elsewhere", str(bundle)], [str(bundle), "--public-index"]):
+        assert CHECK.main(wrong) == 2, wrong
+
+
+def test_the_small_bundle_serves_the_second_route_alone(tmp_path: pathlib.Path) -> None:
+    small = _small_bundle(tmp_path)
+    assert sorted(path.name for path in (small / "wheelhouse").iterdir()) == ["synthtwin-0.0.1-py3-none-any.whl"]
+    assert (small / "scripts" / "install-from-public-index.sh").read_bytes() == INDEX_SCRIPT.read_bytes()
+    assert CHECK.check(str(small), version=(3, 11), computer=LINUX_231, from_index=True) == []
+    assert CHECK.check(str(small), version=(3, 13), computer=MAC_14, from_index=True) == []
+    # The first route refuses it, and names the second.
+    found = " ".join(CHECK.check(str(small), version=(3, 11), computer=LINUX_231))
+    assert "has no file of stubdep" in found and CHECK.INDEX_ROUTE in found
+    # Every other rule stands on the second route: a changed file, an unpinned wheel, a wrong Python.
+    with (small / "scripts" / "run-journey.sh").open("a", encoding="utf-8", newline="\n") as handle:
+        handle.write("\n")
+    assert "does not match its hash" in " ".join(CHECK.check(str(small), version=(3, 11), computer=LINUX_231,
+                                                                from_index=True))
+    fresh = _small_bundle(tmp_path / "again")
+    _wheel(fresh / "wheelhouse", "stranger", "1.0", {"stranger/__init__.py": ""})
+    _resum(fresh)
+    assert "is not a file the lock pins by its hash" in " ".join(
+        CHECK.check(str(fresh), version=(3, 11), computer=LINUX_231, from_index=True))
+    assert "serves Python 3.11, 3.12, 3.13 and 3.14" in " ".join(
+        CHECK.check(str(_small_bundle(tmp_path / "third")), version=(3, 10), computer=LINUX_231, from_index=True))
+
+
+def test_the_second_route_does_not_judge_the_bundle_s_own_library_wheels(tmp_path: pathlib.Path) -> None:
+    """A bundle whose wheels serve other Pythons (or another system) still installs by the second route."""
+    bundle = _bundle(tmp_path)
+    _with_wheels(bundle, "stubnative", ["cp311-cp311-manylinux_2_28_x86_64"])
+    assert "holds the libraries for Python 3.11" in " ".join(CHECK.check(str(bundle), version=(3, 13),
+                                                                          computer=LINUX_231))
+    assert CHECK.INDEX_ROUTE in " ".join(CHECK.check(str(bundle), version=(3, 13), computer=LINUX_231))
+    assert CHECK.check(str(bundle), version=(3, 13), computer=LINUX_231, from_index=True) == []
+
+
+@pytest.mark.parametrize("computer, python, needle", [
+    (dict(LINUX_231, glibc=(2, 27)), "cp311", "glibc, is version 2.28 or later, and this computer's is 2.27"),
+    (dict(LINUX_231, glibc=(2, 17)), "cp311", "under 'An older Linux'"),
+    (dict(LINUX_231, glibc=None, libc="other"), "cp311", "this computer's is not (as on Alpine Linux)"),
+    (dict(LINUX_231, machine="arm"), "cp311", "runs on an Arm processor"),
+    ({"system": "Windows", "machine": "x86_64", "glibc": None, "libc": None, "macos": None}, "cp311",
+     "install.bat"),
+    (dict(MAC_14, macos=(11, 7)), "cp311", "need macOS 12 or later, and this Mac runs macOS 11.7"),
+    (dict(MAC_14, machine="x86_64"), "cp311", "the Python found is one made for Intel Macs"),
+    (LINUX_231, "cp313t", "the free-threaded build of Python 3.13"),
+])
+def test_the_second_route_holds_the_computer_to_what_the_locked_files_serve(
+    tmp_path: pathlib.Path, computer, python, needle
+) -> None:
+    small = _small_bundle(tmp_path)
+    version = (3, int(python[3:5]))
+    found = CHECK.check(str(small), version=version, computer=computer, from_index=True,
+                        python={"implementation": "cpython", "abi": python})
+    assert found and needle in " ".join(found), found
+    if "glibc" in needle or "older Linux" in needle:
+        assert CHECK.OLD_LINUX in found[0]
+
+
+def test_an_old_linux_is_told_that_neither_route_installs_there(tmp_path: pathlib.Path) -> None:
+    bundle = _bundle(tmp_path)
+    _with_wheels(bundle, "stubnative", ["cp311-cp311-manylinux_2_28_x86_64"])
+    found = " ".join(CHECK.check(str(bundle), version=(3, 11), computer=dict(LINUX_231, glibc=(2, 17))))
+    assert "glibc, is version 2.28 or later, and this computer's is 2.17" in found
+    assert CHECK.OLD_LINUX in found and "a newer Python does not help" in found
+
+
+def test_the_second_route_s_numbers_are_the_docs_and_the_builder_s() -> None:
+    """The glibc and macOS the locked files serve, as the check holds them, the builder targets and the pages say."""
+    builder = _load("build_offline_bundle", "tools/bundle/build_offline_bundle.py")
+    assert CHECK.INDEX_GLIBC == builder.DEFAULT_GLIBC == (2, 28)
+    assert CHECK.INDEX_MACOS == builder.MACOS_FLOOR
+    page = (REPO / "docs" / "running-on-a-shared-linux-computer.md").read_text(encoding="utf-8")
+    assert "\n### An older Linux\n" in page and "**2.28 or later**" in page
+    assert "sh scripts/install-from-public-index.sh" in page
+    assert "'An older Linux'" in CHECK.OLD_LINUX
+
+
+_INDEX_PIP = ('PIP_CONFIG_FILE=/dev/null "$venv_python" -m pip install --isolated --disable-pip-version-check '
+              '--index-url https://pypi.org/simple --only-binary=:all: --require-hashes -r "$lock" || stop')
+_INDEX_OWN = ('PIP_CONFIG_FILE=/dev/null "$venv_python" -m pip install --isolated --disable-pip-version-check '
+              '--no-index --no-deps --find-links "$wheels" synthtwin || stop')
+
+
+def index_script_problems(text: str) -> "list[str]":
+    """What in the second route's script could take a file the lock does not pin, or skip a check.
+
+    Exactly two pip commands: the libraries from https://pypi.org/simple alone, built wheels only, every hash the
+    lock pins checked, this computer's pip settings set aside; then synthtwin by its name from the wheelhouse with no
+    index and no dependencies. No other place to fetch from is named, nothing is downloaded by other means, the check
+    runs with --public-index after the Python is found and before the environment is made, and each step stops the
+    script when it fails.
+    """
+    problems: "list[str]" = []
+    flat = re.sub(r"\\\n\s*", " ", text)
+    lines = [" ".join(line.split()) for line in flat.splitlines() if not line.lstrip().startswith("#")]
+    pips = [line for line in lines if re.search(r"-m pip\b|\bpip install\b", line)]
+    wanted = [_INDEX_PIP, _INDEX_OWN]
+    if len(pips) != 2 or any(not line.startswith(want + " ") for line, want in zip(pips, wanted)):
+        problems += [f"the pip commands are not the two of the second route: {pips}"]
+    places = re.findall(r"[a-z]+://\S+", text)
+    if places != ["https://pypi.org/simple"]:
+        problems += [f"a place to fetch from other than the public index: {places}"]
+    for word in ("--extra-index-url", "--trusted-host", "--find-links http", "pip download", "curl ", "wget ",
+                 "--no-binary", "--pre"):
+        if word in text:
+            problems += [f"{word!r} in the script"]
+    check = '"$python" -I "$here/scripts/check_bundle.py" --public-index "$here" || stop'
+    venv = '"$python" -m venv --clear "$env_dir" || stop'
+    found = [next((at for at, line in enumerate(lines) if line.startswith(want + " ")), -1) for want in (check, venv)]
+    tried = next((at for at, line in enumerate(lines) if line.startswith("for candidate in python3 python ")), -1)
+    first_pip = lines.index(pips[0]) if pips else -1
+    if not 0 <= tried < found[0] < found[1] < first_pip:
+        problems += ["the check does not run after the Python is found, before the environment and pip"]
+    if "(3, 11) <= sys.version_info[:2] <= (3, 14)" + _KIND["install.sh"] not in text:
+        problems += ["a Python is served outside 3.11 to 3.14 or not the usual CPython"]
+    if 'if [ "$#" -ne 0 ]; then' not in text:
+        problems += ["an argument is not refused"]
+    # Release 40d's review, item 1: PYTHONPATH (or PYTHONHOME) would put libraries before the locked ones and let pip
+    # take one found there unchecked; both are refused before the check and anything else.
+    for variable in ("PYTHONPATH", "PYTHONHOME"):
+        refusal = f'[ -z "${{{variable}:-}}" ] || refuse_set {variable} "${variable}"'
+        at = next((at for at, line in enumerate(lines) if line == refusal), -1)
+        if not 0 <= at < found[0]:
+            problems += [f"{variable} is not refused before the check"]
+    return problems
+
+
+def test_the_second_route_s_script_takes_only_what_the_lock_pins() -> None:
+    text = INDEX_SCRIPT.read_text(encoding="utf-8")
+    assert index_script_problems(text) == []
+    assert '"$env_dir/bin/synthtwin" doctor\nstatus=$?' in text and text.rstrip().endswith('exit "$status"')
+    stops = re.findall(r'stop "((?:[^"\\]|\\.)*)"', re.sub(r"\\\n", "", text))
+    assert len(stops) >= 8 and all("again" in said or "$too_old_advice" in said or "$venv_advice" in said
+                                   for said in stops), stops
+
+
+@pytest.mark.parametrize("mutate", [
+    lambda text: text.replace("--index-url https://pypi.org/simple", "--index-url https://example.invalid/simple"),
+    lambda text: text.replace(" --only-binary=:all:", ""),
+    lambda text: text.replace('    --require-hashes -r "$lock" \\\n', '    -r "$lock" \\\n'),
+    lambda text: text.replace('PIP_CONFIG_FILE=/dev/null "$venv_python" -m pip install --isolated \\\n    '
+                              '--disable-pip-version-check \\\n    --index-url',
+                              '"$venv_python" -m pip install \\\n    --disable-pip-version-check \\\n    --index-url'),
+    lambda text: text.replace("--no-index --no-deps", "--no-deps"),
+    lambda text: text.replace(' --public-index "$here"', ' "$here"'),
+    lambda text: text.replace('--require-hashes -r "$lock" \\\n    || stop', '--require-hashes -r "$lock" \\\n    || say'),
+    lambda text: text.replace('say ""\n"$env_dir/bin/synthtwin" doctor',
+                              'curl -sSO https://example.invalid/x\nsay ""\n"$env_dir/bin/synthtwin" doctor'),
+    lambda text: text.replace("--index-url https://pypi.org/simple", "--index-url https://pypi.org/simple "
+                              "--extra-index-url https://example.invalid/simple"),
+    lambda text: text.replace(' and sys.implementation.name == "cpython"', ""),
+    # Release 40d's review, item 1: PYTHONPATH or PYTHONHOME let through, or read only after the check.
+    lambda text: text.replace('[ -z "${PYTHONPATH:-}" ] || refuse_set PYTHONPATH "$PYTHONPATH"\n', ""),
+    lambda text: text.replace('[ -z "${PYTHONHOME:-}" ] || refuse_set PYTHONHOME "$PYTHONHOME"\n', ""),
+    lambda text: text.replace('[ -z "${PYTHONPATH:-}" ] || refuse_set PYTHONPATH "$PYTHONPATH"\n', "").replace(
+        "\ncount=0\n", '\ncount=0\n[ -z "${PYTHONPATH:-}" ] || refuse_set PYTHONPATH "$PYTHONPATH"\n'),
+])
+def test_a_second_route_script_reaching_past_the_lock_is_red(mutate) -> None:
+    text = INDEX_SCRIPT.read_text(encoding="utf-8")
+    mutated = mutate(text)
+    assert mutated != text
+    assert index_script_problems(mutated), "the mutant passed"
+
+
+STAND_IN_PYTHON = """#!/bin/sh
+# A stand-in Python for the second route's script: the real Python answers everything but making the private
+# environment and pip, which are recorded (pip's exit code is PIP_EXIT's); the environment's Python is this stand-in.
+if [ "$1" = "-m" ] && [ "$2" = "venv" ]; then
+    shift 2
+    [ "$1" = "--clear" ] && shift
+    rm -rf "$1"
+    mkdir -p "$1/bin"
+    cp "$0" "$1/bin/python"
+    : > "$1/pyvenv.cfg"
+    printf 'venv %s\\n' "$1" >> "{record}"
+    exit 0
+fi
+if [ "$1" = "-m" ] && [ "$2" = "pip" ]; then
+    printf 'pip PIP_CONFIG_FILE=%s %s\\n' "${{PIP_CONFIG_FILE:-}}" "$*" >> "{record}"
+    case " $* " in
+        *" synthtwin "*)
+            printf '#!/bin/sh\\necho "stand-in doctor ran: $*"\\n' > "$(dirname "$0")/synthtwin"
+            chmod +x "$(dirname "$0")/synthtwin" ;;
+        *) exit "${{PIP_EXIT:-0}}" ;;
+    esac
+    exit 0
+fi
+exec "{real}" "$@"
+"""
+
+
+def _install_from_index(bundle: pathlib.Path, tmp_path: pathlib.Path, *arguments: str, **extra: str):
+    record = tmp_path / "record.txt"
+    stand_in = tmp_path / "python-stand-in"
+    stand_in.write_text(STAND_IN_PYTHON.format(record=record, real=_base_python()), encoding="utf-8", newline="\n")
+    stand_in.chmod(0o755)
+    env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": os.environ.get("HOME", str(bundle)),
+           "SYNTHTWIN_PYTHON": str(stand_in)}
+    env.update(extra)
+    ran = subprocess.run([shutil.which("sh") or "/bin/sh", "scripts/install-from-public-index.sh", *arguments],
+                         cwd=bundle, env=env, capture_output=True, text=True, timeout=300, check=False)
+    lines = record.read_text(encoding="utf-8").splitlines() if record.exists() else []
+    return ran, lines
+
+
+@posix_only
+def test_the_second_route_runs_its_steps_in_order(tmp_path: pathlib.Path) -> None:
+    """Run for real with a stand-in Python: the check with --public-index, a fresh environment, the libraries from
+    pypi.org with every hash, synthtwin from the wheelhouse, doctor -- and the route said on the screen."""
+    bundle = _small_bundle(tmp_path)
+    ran, lines = _install_from_index(bundle, tmp_path)
+    said = ran.stdout + ran.stderr
+    assert ran.returncode == 0, said
+    assert CHECK.ROUTE_FROM_INDEX in said and "stand-in doctor ran: doctor" in said and "synthtwin is installed." in said
+    assert [line.split()[0] for line in lines] == ["venv", "pip", "pip"], lines
+    assert lines[0] == f"venv {bundle / '.venv'}"
+    assert lines[1] == ("pip PIP_CONFIG_FILE=/dev/null -m pip install --isolated --disable-pip-version-check "
+                        f"--index-url https://pypi.org/simple --only-binary=:all: --require-hashes -r "
+                        f"{bundle / 'requirements-install.lock'}")
+    assert lines[2] == ("pip PIP_CONFIG_FILE=/dev/null -m pip install --isolated --disable-pip-version-check "
+                        f"--no-index --no-deps --find-links {bundle / 'wheelhouse'} synthtwin")
+
+
+@posix_only
+def test_the_second_route_stops_where_the_index_fails_and_before_anything_when_the_check_does(
+    tmp_path: pathlib.Path,
+) -> None:
+    bundle = _small_bundle(tmp_path)
+    ran, lines = _install_from_index(bundle, tmp_path, PIP_EXIT="1")
+    said = " ".join((ran.stdout + ran.stderr).split())
+    assert ran.returncode == 1 and "pip could not take the libraries from the public package index" in said
+    assert "bring in the whole synthtwin bundle for this computer, which carries every library, and install it " \
+        "with its sh scripts/install.sh, which needs no internet" in said and "'An older Linux'" in said
+    assert "stand-in doctor ran" not in said and len(lines) == 2
+    (tmp_path / "x").mkdir()
+    ran, lines = _install_from_index(bundle, tmp_path / "x", "extra")
+    assert ran.returncode == 1 and "this script takes no folder" in ran.stdout + ran.stderr and lines == []
+    other = _small_bundle(tmp_path / "changed")
+    with (other / "requirements-install.lock").open("a", encoding="utf-8", newline="\n") as handle:
+        handle.write("\n")
+    ran, lines = _install_from_index(other, tmp_path / "changed")
+    said = ran.stdout + ran.stderr
+    assert ran.returncode == 1 and "does not match its hash" in said and lines == [], "changed before the check"
+
+
+def test_the_second_route_s_script_must_be_listed_in_the_sums(tmp_path: pathlib.Path) -> None:
+    """Release 40d's review, item 2: the script that installs the second way is one of the files every bundle must
+    list in SHA256SUMS, so a line of it removed (and the script changed) is refused on either route."""
+    assert "scripts/install-from-public-index.sh" in CHECK.REQUIRED
+    small = _small_bundle(tmp_path)
+    sums = small / "SHA256SUMS"
+    sums.write_text("".join(line + "\n" for line in sums.read_text(encoding="utf-8").splitlines()
+                            if not line.endswith("  scripts/install-from-public-index.sh")),
+                    encoding="utf-8", newline="\n")
+    with (small / "scripts" / "install-from-public-index.sh").open("a", encoding="utf-8", newline="\n") as handle:
+        handle.write("echo changed\n")
+    found = " ".join(CHECK.check(str(small), version=(3, 11), computer=LINUX_231, from_index=True))
+    assert "SHA256SUMS gives no hash for scripts/install-from-public-index.sh" in found, found
+
+
+@posix_only
+@pytest.mark.parametrize("variable", ["PYTHONPATH", "PYTHONHOME"])
+def test_the_second_route_refuses_a_python_path_before_anything_is_made(tmp_path: pathlib.Path, variable) -> None:
+    """Release 40d's review, item 1: with PYTHONPATH naming a folder that holds a library of the locked version,
+    pip would take it as installed and check no hash, and synthtwin would load it; the script stops first."""
+    bundle = _small_bundle(tmp_path)
+    ran, lines = _install_from_index(bundle, tmp_path, **{variable: str(tmp_path / "shared site-packages")})
+    said = " ".join((ran.stdout + ran.stderr).split())
+    assert ran.returncode == 1, said
+    assert f"{variable} is set in this terminal window" in said and f"Type unset {variable}, press Enter" in said
+    assert lines == [] and not (bundle / ".venv").exists(), "something was made before the refusal"
+    ran, lines = _install_from_index(bundle, tmp_path, **{variable: ""})
+    assert ran.returncode == 0, "an empty variable is no folder"
+
+
+# -- the Linux bundle on glibc 2.31 and Python 3.11.4, both ways (lane ENV-2) -----------------------------------
+
+OLD_LINUX_JOB = "bundle-test-glibc-2-31"
+
+
+def old_linux_job_problems(text: str) -> "list[str]":
+    """Every way the workflow falls short of installing the Linux bundle, both ways, on the computer aimed at."""
+    try:
+        jobs = jobs_of(text)
+    except ValueError as error:
+        return [f"the workflow does not parse: {error}"]
+    job = jobs.get(OLD_LINUX_JOB, "")
+    if not job:
+        return [f"no {OLD_LINUX_JOB} job"]
+    problems: "list[str]" = []
+    if "\n    needs: bundle-build\n" not in "\n" + job:
+        problems += [f"{OLD_LINUX_JOB} does not wait for bundle-build"]
+    image = re.search(r"\n    container:\n      image: (\S+)\n", "\n" + job)
+    if image is None or not re.fullmatch(r"python:3\.11\.4-(slim-)?bullseye@sha256:[0-9a-f]{64}", image.group(1)):
+        problems += [f"the container is not Python 3.11.4 on Debian 11 pinned by its digest: {image and image.group(1)}"]
+    for needed in (
+        "grep -q ' 2\\.31$'",
+        "sys.version_info[:3] == (3, 11, 4)",
+        "name: synthtwin-bundle-linux_x86_64",
+        "offline sh scripts/install.sh",
+        'grep -q "^Route: every library comes from this bundle\'s own files, with no internet.$" install.log',
+        "|".join(NETWORK_WORDS),
+        'offline "$ST" profile',
+        'offline "$ST" generate',
+        'offline "$ST" validate',
+        *GOLDEN,
+        "sh scripts/install-from-public-index.sh 2>&1 | tee install.log",
+        'grep -q "^Route: the libraries come from the public package index (pypi.org)" install.log',
+        'offline "$ST" validate "$WORK/table-profile.json" --twin "$WORK/table-twin.csv"\n          cd',
+    ):
+        if needed not in job:
+            problems += [f"{OLD_LINUX_JOB} lacks {needed!r}"]
+    for line in job.splitlines():
+        spoken = line.strip()
+        if re.search(r'"\$ST" |-m pytest|scripts/install\.sh', spoken) and not spoken.startswith(("offline ", "#")):
+            problems += [f"{OLD_LINUX_JOB} runs this with pip's network open: {spoken}"]
+    gate = jobs.get("gate", "")
+    needs = gate[gate.index("needs:") : gate.index("]")] if "needs:" in gate else ""
+    if not re.search(rf"\b{OLD_LINUX_JOB},", needs) or f'"{OLD_LINUX_JOB}",' not in gate:
+        problems += [f"the gate does not require {OLD_LINUX_JOB}"]
+    return problems
+
+
+def test_ci_installs_the_linux_bundle_both_ways_on_glibc_2_31_and_python_3_11_4() -> None:
+    assert old_linux_job_problems(WORKFLOW.read_text(encoding="utf-8")) == []
+
+
+@pytest.mark.parametrize("old, new", [
+    ("      image: python:3.11.4-slim-bullseye@sha256:", "      image: python:3.11.4-slim-bullseye#sha256:"),
+    ("      image: python:3.11.4-slim-bullseye@", "      image: python:3.12-slim-bookworm@"),
+    ("          ldd --version | head -n 1 | grep -q ' 2\\.31$'\n", ""),
+    ("        bundle-test-glibc-2-31,\n", ""),
+    ('              "bundle-test-glibc-2-31",\n', ""),
+    ("          sh scripts/install-from-public-index.sh 2>&1", "          true 2>&1"),
+    ("          offline sh scripts/install.sh 2>&1 | tee install.log\n          test",
+     "          sh scripts/install.sh 2>&1 | tee install.log\n          test"),
+    ('          grep -q "^Route: every library', '          true "^Route: every library'),
+    ("    needs: bundle-build\n    runs-on: ubuntu-latest\n    container:",
+     "    needs: build\n    runs-on: ubuntu-latest\n    container:"),
+])
+def test_a_glibc_2_31_job_short_of_its_purpose_is_red(old: str, new: str) -> None:
+    text = WORKFLOW.read_text(encoding="utf-8")
+    assert old in text, old
+    assert old_linux_job_problems(text.replace(old, new, 1)), "the mutant passed"
+
+
+# -- the small package: made by CI, installed from the public index on glibc 2.31, kept 90 days (release 40d) -----
+#
+# The owner's decisions of 2026-12-04 (plan P4-D579): CI also builds the small package -- synthtwin's own wheel
+# with the bundle's lock, scripts and SHA256SUMS -- as a download, with the same locked fingerprints and the same
+# checks as the bundle; the docs present it first, as the simple way where a protected area allows downloads from
+# the public Python index, and the whole offline bundle second.
+
+SMALL_INTERNAL = "synthtwin-public-index-internal"
+SMALL_DOWNLOAD = "synthtwin-public-index"
+
+
+def _steps(block: str) -> "list[str]":
+    """A job's steps, in order, each the text from its `- ` to the next."""
+    return ["- " + step for step in ("\n" + block).split("\n      - ")[1:]]
+
+
+def small_package_problems(text: str) -> "list[str]":
+    """Every way the workflow falls short of making, checking, installing and keeping the small package."""
+    try:
+        jobs = jobs_of(text)
+    except ValueError as error:
+        return [f"the workflow does not parse: {error}"]
+    problems: "list[str]" = []
+    build = _steps(jobs.get("bundle-build", ""))
+    linux_only = "        if: matrix.platform == 'linux_x86_64'\n"
+    made = [at for at, step in enumerate(build) if "--platform public-index" in step]
+    checked = [at for at, step in enumerate(build) if '--public-index "$SMALL"' in step]
+    handed = [at for at, step in enumerate(build) if f"name: {SMALL_INTERNAL}\n" in step]
+    if len(made) != 1 or len(checked) != 1 or len(handed) != 1:
+        return problems + [f"bundle-build makes, checks and hands the small package {made} {checked} {handed}"]
+    make, check, hand = build[made[0]], build[checked[0]], build[handed[0]]
+    if not made[0] < checked[0] < handed[0]:
+        problems += ["bundle-build hands the small package on before it is checked"]
+    for step, words in ((make, "makes"), (check, "checks"), (hand, "hands on")):
+        if linux_only not in step:
+            problems += [f"bundle-build {words} the small package on every platform, not once on Linux"]
+    if "tools/bundle/build_bundle.py" not in make or "--wheelhouse" in make:
+        problems += ["the small package is not the builder's, or carries library wheels"]
+    if '--zip-into "$RUNNER_TEMP/small-zipped"' not in make:
+        problems += ["the small package is not zipped where it is handed on from"]
+    for needed in (
+        'cmp requirements-install.lock "$SMALL/requirements-install.lock"',
+        'cmp "$BUNDLE/requirements-install.lock" "$SMALL/requirements-install.lock"',
+        "sys.exit(\"The small package must hold synthtwin's own wheel alone.\")",
+        "if (small / held[0]).read_bytes() != (bundle / held[0]).read_bytes():",
+        'for PY in "$PY311" "$PY312" "$PY313" "$PY314"; do\n'
+        '            "$PY" -I "$SMALL/scripts/check_bundle.py" --public-index "$SMALL"\n'
+        "          done",
+    ):
+        if needed not in check:
+            problems += [f"the small package's check lacks {needed!r}"]
+    if "path: ${{ runner.temp }}/small-zipped/synthtwin-*-public-index.zip" not in hand or \
+            "if-no-files-found: error" not in hand:
+        problems += ["bundle-build may hand on no small package without failing"]
+    job = jobs.get(OLD_LINUX_JOB, "")
+    steps = _steps(job)
+
+    def where(needle: str) -> int:
+        return next((at for at, step in enumerate(steps) if needle in step), -1)
+
+    fetched = where(f"name: {SMALL_INTERNAL}\n")
+    unzipped = where('("second way", "small-zipped")')
+    installed = where("sh scripts/install-from-public-index.sh 2>&1 | tee install.log")
+    refused = where("if sh scripts/install-from-public-index.sh > refused.log 2>&1; then")
+    golden = where('offline env "PYTHONPATH=$RUNNER_TEMP/pytest-only" "$SMALL/.venv/bin/python" -m pytest')
+    kept = where(f"name: {SMALL_DOWNLOAD}\n")
+    if not 0 <= fetched < unzipped < installed < refused < golden < kept:
+        problems += [f"{OLD_LINUX_JOB} does not fetch, unzip, install, refuse a change, run and only then keep the "
+                     f"small package: {[fetched, unzipped, installed, refused, golden, kept]}"]
+        return problems
+    for at in (installed, refused, golden):
+        if "/ 'second way').glob('synthtwin-*-public-index')" not in steps[at]:
+            problems += [f"a step of the second way does not read the small package: {steps[at].splitlines()[0]}"]
+    for needed in ("data[len(data) // 2] ^= 1", 'glob("synthtwin-*.whl")',
+                   'grep -q "does not match its hash in SHA256SUMS" refused.log', "test ! -e .venv"):
+        if needed not in steps[refused]:
+            problems += [f"the small package's refusal lacks {needed!r}"]
+    for needed in ('offline "$ST" profile', 'offline "$ST" generate', 'offline "$ST" validate', *GOLDEN,
+                   'ST="$SMALL/.venv/bin/synthtwin"'):
+        if needed not in steps[golden]:
+            problems += [f"the small package's run lacks {needed!r}"]
+    keep = steps[kept]
+    for needed in ("uses: actions/upload-artifact@", "path: ci-artifacts/small-zipped/synthtwin-*-public-index.zip",
+                   "if-no-files-found: error", "retention-days: 90"):
+        if needed not in keep:
+            problems += [f"the small package's keeping lacks {needed!r}"]
+    # Release 40d's review, item 4: a step before the keeping that may fail without failing the job lets an
+    # untested package be kept just as a keeping after a failure would.
+    for step in steps[: kept + 1] + build[made[0] : handed[0] + 1]:
+        if "continue-on-error" in step or "always()" in step or "failure()" in step or "cancelled()" in step:
+            problems += [f"the small package may be kept after a failed step: {step.splitlines()[0]}"]
+    if text.count(f"name: {SMALL_DOWNLOAD}\n") != 1:
+        problems += [f"{SMALL_DOWNLOAD} is kept by more than the tested step"]
+    # In a container job the runner.temp context names the host's folder, not the container's RUNNER_TEMP.
+    for step in steps:
+        if "uses: actions/" in step and "${{ runner.temp }}" in step:
+            problems += [f"{OLD_LINUX_JOB} hands an artifact action the host's folder: {step.splitlines()[0]}"]
+    return problems
+
+
+def test_ci_makes_checks_installs_and_keeps_the_small_package() -> None:
+    text = WORKFLOW.read_text(encoding="utf-8")
+    assert small_package_problems(text) == []
+    assert old_linux_job_problems(text) == []
+
+
+def _moved_keep_first(text: str) -> str:
+    """The keeping step moved before the small package's install."""
+    job = jobs_of(text)[OLD_LINUX_JOB]
+    keep = next(step for step in _steps(job) if f"name: {SMALL_DOWNLOAD}\n" in step)
+    keep_text = "      " + keep.rstrip("\n") + "\n"
+    install = "      - name: The second way, the small package"
+    assert keep_text in text and install in text
+    return text.replace(keep_text, "", 1).replace(install, keep_text + install, 1)
+
+
+@pytest.mark.parametrize("mutate", [
+    lambda text: text.replace("            --platform public-index \\\n", "            --platform linux_x86_64 \\\n"),
+    lambda text: text.replace('          cmp "$BUNDLE/requirements-install.lock" "$SMALL/requirements-install.lock"\n',
+                              ""),
+    lambda text: text.replace('"$PY" -I "$SMALL/scripts/check_bundle.py" --public-index "$SMALL"', "true"),
+    lambda text: text.replace("          if (small / held[0]).read_bytes() != (bundle / held[0]).read_bytes():\n",
+                              "          if False:\n"),
+    lambda text: text.replace("      - name: Assemble the small package (synthtwin's own wheel, the bundle's lock)\n"
+                              "        if: matrix.platform == 'linux_x86_64'\n",
+                              "      - name: Assemble the small package (synthtwin's own wheel, the bundle's lock)\n"),
+    lambda text: text.replace("          retention-days: 90\n      - name: Write the small package's record",
+                              "          retention-days: 5\n      - name: Write the small package's record"),
+    lambda text: text.replace('("second way", "small-zipped")', '("second way", "zipped")'),
+    # Release 40d's review, item 5: the second way installing the whole bundle instead (not an equivalent folder).
+    lambda text: text.replace("/ 'second way').glob('synthtwin-*-public-index')))\")\"\n          cd \"$SMALL\"",
+                              "/ 'first way').glob('synthtwin-*')))\")\"\n          cd \"$SMALL\""),
+    lambda text: text.replace("          offline \"$ST\" validate \"$WORK/table-profile.json\" --twin \"$WORK/table-twin.csv\"\n"
+                              "          cd \"$GITHUB_WORKSPACE\"\n"
+                              "          offline env \"PYTHONPATH=$RUNNER_TEMP/pytest-only\" \"$SMALL",
+                              "          offline \"$ST\" validate \"$WORK/table-profile.json\" --twin \"$WORK/table-twin.csv\"\n"
+                              "          cd \"$GITHUB_WORKSPACE\"\n"
+                              "          offline env \"PYTHONPATH=$RUNNER_TEMP/pytest-only\" \"$SMALL").replace(
+        "      - name: The small package's synthtwin describes, builds and measures, and its golden tests pass, "
+        "pip's network refused\n        run: |",
+        "      - name: The small package's synthtwin describes, builds and measures, and its golden tests pass, "
+        "pip's network refused\n        continue-on-error: true\n        run: |"),
+    lambda text: text.replace("          if sh scripts/install-from-public-index.sh > refused.log 2>&1; then",
+                              "          if false; then"),
+    lambda text: text.replace(
+        'offline env "PYTHONPATH=$RUNNER_TEMP/pytest-only" "$SMALL/.venv/bin/python" -m pytest',
+        'env "PYTHONPATH=$RUNNER_TEMP/pytest-only" "$SMALL/.venv/bin/python" -m pytest'),
+    _moved_keep_first,
+    lambda text: text.replace("        id: small\n", "        id: small\n        if: always()\n"),
+    lambda text: text.replace("          path: ci-artifacts/small-zipped\n",
+                              "          path: ${{ runner.temp }}/small-zipped\n"),
+    lambda text: text.replace("          name: synthtwin-public-index-internal\n          path: ${{ runner.temp }}",
+                              "          name: synthtwin-public-index\n          path: ${{ runner.temp }}"),
+])
+def test_a_small_package_job_short_of_its_purpose_is_red(mutate) -> None:
+    text = WORKFLOW.read_text(encoding="utf-8")
+    mutated = mutate(text)
+    assert mutated != text
+    assert small_package_problems(mutated) or old_linux_job_problems(mutated), "the mutant passed"
+
+
+# The pages a person installs from, each with its part that teaches the install, read in order: the small package
+# (the simple way) before the whole offline bundle, under the generic condition and never a claim about a place.
+SIMPLE = "sh scripts/install-from-public-index.sh"
+OFFLINE = "sh scripts/install.sh"
+ALLOWED = "allows downloads from the public Python index"
+
+
+def _install_parts() -> "dict[str, str]":
+    page = (REPO / "docs" / "running-on-a-shared-linux-computer.md").read_text(encoding="utf-8")
+    manual = (REPO / "docs" / "MANUAL.md").read_text(encoding="utf-8")
+    readme = (REPO / "README.md").read_text(encoding="utf-8")
+    guide = (SCRIPTS / "INSTALL.txt").read_text(encoding="utf-8")
+    return {
+        "the page's summary": page[page.index("## 1. In short") : page.index("## 2. Before you start")],
+        "the page's install": page[page.index("## 3. Install: two ways") : page.index("### An older Linux")],
+        "the manual's quick start": manual[manual.index("## Quick start") : manual.index("4. **Check the computer")],
+        "README's Linux paragraph": readme[readme.index("**On Linux.**") : readme.index("**Then get the synthtwin")],
+        "INSTALL.txt's Linux part": guide[guide.index("On Linux\n--------") : guide.index("If it stops\n")],
+    }
+
+
+def docs_order_problems(parts: "dict[str, str]") -> "list[str]":
+    problems: "list[str]" = []
+    for name, part in parts.items():
+        flowing = " ".join(part.split())
+        simple, offline = flowing.find(SIMPLE), flowing.find(OFFLINE)
+        if name == "README's Linux paragraph":
+            offline = flowing.find("the whole Linux bundle below installs with no internet")
+        if not 0 <= simple < offline:
+            problems += [f"{name} does not offer the small package before the whole bundle ({simple}, {offline})"]
+        if ALLOWED not in flowing:
+            problems += [f"{name} does not say the condition: '{ALLOWED}'"]
+        for claim in ("the protected area allows", "protected areas allow", "is allowed everywhere"):
+            if claim in flowing:
+                problems += [f"{name} claims a place allows downloads: {claim!r}"]
+    install = " ".join(parts["the page's install"].split())
+    if install.find("### The simple way") > install.find("### The offline way") or "### The simple way" not in install:
+        problems += ["the page's install does not head the simple way first"]
+    return problems
+
+
+def test_the_docs_offer_the_small_package_first_as_the_simple_way() -> None:
+    assert docs_order_problems(_install_parts()) == []
+    # The download the docs name is the one CI keeps, for as long as it keeps it.
+    workflow = WORKFLOW.read_text(encoding="utf-8")
+    assert f"          name: {SMALL_DOWNLOAD}\n" in workflow and "          retention-days: 90\n" in workflow
+    page = " ".join((REPO / "docs" / "running-on-a-shared-linux-computer.md").read_text(encoding="utf-8").split())
+    readme = " ".join((REPO / "README.md").read_text(encoding="utf-8").split())
+    for text in (page, readme):
+        assert f"for 90 days as the download `{SMALL_DOWNLOAD}`" in text or \
+            f"for 90 days, as the download `{SMALL_DOWNLOAD}`" in text
+    assert BUILD.bundle_name(pathlib.Path("dist/synthtwin-0.1.0-py3-none-any.whl"), "public-index") == \
+        "synthtwin-0.1.0-public-index"
+    assert "`synthtwin-<version>-public-index.zip`" in page and "`synthtwin-<version>-public-index.zip`" in readme
+
+
+@pytest.mark.parametrize("name, mutate", [
+    ("the page's install", lambda part: part.replace("### The simple way", "### The later way").replace(
+        "### The offline way", "### The simple way")),
+    ("the manual's quick start", lambda part: part.replace(SIMPLE, "sh scripts/elsewhere.sh", 1)),
+    ("INSTALL.txt's Linux part", lambda part: " ".join(part.split()).replace(ALLOWED, "can reach the internet")),
+    ("the page's summary", lambda part: part.replace(SIMPLE, "the script")),
+    ("README's Linux paragraph", lambda part: part + " Every protected area allows downloads from the public "
+                                                     "Python index, so the protected area allows it."),
+])
+def test_docs_offering_the_bundle_first_or_claiming_a_place_are_red(name: str, mutate) -> None:
+    parts = _install_parts()
+    mutated = mutate(parts[name])
+    assert " ".join(mutated.split()) != " ".join(parts[name].split())
+    parts[name] = mutated
+    assert docs_order_problems(parts), "the mutant passed"

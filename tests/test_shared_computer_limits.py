@@ -417,3 +417,119 @@ def test_a_limit_moves_no_byte_the_command_writes(tmp_path, monkeypatch, capsys)
         if name.endswith(".csv"):
             continue
         assert plain[name] == limited[name], name
+
+
+# -- the notebook service's container (lane ENV-2) ----------------------------------------------------------------
+#
+# A notebook service with a terminal runs each person's session in a container (or a service unit) whose memory is
+# the figure chosen at login, from a menu (8 GB when left blank, up to 512 GB), on a computer much larger than any
+# session. The shapes below are the kernel's files as a session sees them on the hosts such services run on: a
+# container of a version-1 host (Ubuntu 20.04 and its kin mount version 1 by default) seeing its own group by its
+# full name, a container of a cluster scheduler on version 1, a container of a version-2 host in a namespace of its
+# own (its group reads "/"), and a service unit on a version-2 host with no container. Each is swept over the menu.
+
+ID = "4f1b9c0e" * 8
+NOTEBOOK_MENU_GIB = (8, 16, 32, 64, 128, 256, 512)
+NOTEBOOK_HOST_GIB = 1024
+V1_CONTROLLERS = ("pids", "memory", "cpu,cpuacct", "cpuset", "blkio", "devices", "freezer", "net_cls,net_prio",
+                  "perf_event", "hugetlb", "rdma")
+
+
+def _container_v1(root: pathlib.Path, group: str) -> pathlib.Path:
+    """A container on a version-1 host: every controller's line names ``group``, each tree mounted showing it."""
+    lines = [f"{number}:{name}:{group}" for number, name in enumerate(V1_CONTROLLERS, 2)]
+    lines += [f"1:name=systemd:{group}", "0::/system.slice/containerd.service"]
+    _write(root, "proc/self/cgroup", "\n".join(reversed(lines)) + "\n")
+    mounts = ["600 599 0:61 / /proc rw,nosuid,nodev,noexec,relatime - proc proc rw",
+              "602 600 0:63 / /sys/fs/cgroup rw,nosuid,nodev,noexec,relatime - tmpfs tmpfs rw,mode=755"]
+    for number, name in enumerate(V1_CONTROLLERS, 40):
+        mounts += [f"6{number} 602 0:{number} {group} /sys/fs/cgroup/{name} ro,nosuid,nodev,noexec,relatime "
+                   f"master:{number} - cgroup cgroup rw,{name}"]
+    _write(root, "proc/self/mountinfo", "\n".join(mounts) + "\n")
+    return root / "sys/fs/cgroup"
+
+
+def _notebook(root: pathlib.Path, shape: str, gib: int) -> None:
+    """A notebook session of ``gib`` GB in one of the four shapes, every group above it unlimited."""
+    limit = f"{gib * GIB}\n"
+    if shape == "v1-container":
+        trees = _container_v1(root, f"/docker/{ID}")
+        _write(trees / "memory", "memory.limit_in_bytes", limit)
+        _write(trees / "memory", "memory.stat", f"cache 4096\nrss 81920\nhierarchical_memory_limit {gib * GIB}\n")
+        _write(trees / "cpu,cpuacct", "cpu.cfs_quota_us", "200000\n")
+        _write(trees / "cpu,cpuacct", "cpu.cfs_period_us", "100000\n")
+    elif shape == "v1-cluster-container":
+        group = f"/kubepods/burstable/pod{ID[:8]}-{ID[8:12]}/{ID}"
+        trees = _container_v1(root, group)
+        _write(trees / "memory", "memory.limit_in_bytes", limit)
+        _write(trees / "memory", "memory.stat", f"hierarchical_memory_limit {gib * GIB}\n")
+    elif shape == "v2-container":
+        mount = _v2(root, "/")
+        _write(mount, "memory.max", limit)
+        _write(mount, "memory.high", "max\n")
+        _write(mount, "cpu.max", "200000 100000\n")
+    elif shape == "v2-service":
+        group = "/system.slice/notebook-someone.service"
+        mount = _v2(root, group)
+        _write(mount, "memory.max", "max\n")
+        _write(mount / "system.slice", "memory.max", "max\n")
+        _write(mount / group.lstrip("/"), "memory.max", limit)
+        _write(mount / group.lstrip("/"), "memory.high", "max\n")
+    else:
+        raise AssertionError(shape)
+
+
+NOTEBOOK_SHAPES = ("v1-container", "v1-cluster-container", "v2-container", "v2-service")
+
+
+@pytest.fixture
+def host(linux, monkeypatch):
+    """The notebook service's computer: 1,024 GB and 128 processors, larger than any session it hands out."""
+    monkeypatch.setattr(computer, "installed_memory", lambda: NOTEBOOK_HOST_GIB * GIB)
+    monkeypatch.setattr(computer.os, "cpu_count", lambda: 128)
+    return linux
+
+
+@pytest.mark.parametrize("gib", NOTEBOOK_MENU_GIB)
+@pytest.mark.parametrize("shape", NOTEBOOK_SHAPES)
+def test_a_notebook_session_s_memory_is_the_figure_chosen_at_login(host, shape, gib):
+    """A GENERATED SWEEP (4 shapes x the menu, 8 to 512 GB): the session's memory is read in every shape, and the
+    doctor says it is the session's, beside the computer's own 1,024 GB."""
+    _notebook(host, shape, gib)
+    assert computer.memory_limit() == gib * GIB, shape
+    assert computer.usable_memory() == gib * GIB
+    line = cli._check_memory(cli._total_memory()).line
+    assert f"This session or job may use {gib}.0 GB of memory, a limit the system it runs under sets" in line
+    assert "the computer itself has 1.0 TB" in line
+    if shape in ("v1-container", "v2-container"):
+        assert "it may use 2 of the computer's 128 processors (synthtwin runs each step on one)" in line
+
+
+@pytest.mark.parametrize("shape", NOTEBOOK_SHAPES)
+def test_the_default_session_of_8_gb_weighs_the_runs_the_page_names(host, monkeypatch, shape):
+    """The session left at the menu's 8 GB: 2,000,000 x 50 starts, 5,000,000 x 50 is refused before any work in the
+    session's words and asks for a larger session -- the computer's 1,024 GB would hold both."""
+    _notebook(host, shape, 8)
+    cells = _ordinary(50)
+    started, session = _weighed(monkeypatch, 2_000_000, 50, cells)
+    assert started is True, shape
+    started, session = _weighed(monkeypatch, 5_000_000, 50, cells)
+    assert started is False and session.step == results.STEP_MEMORY, shape
+    said = " ".join(session.refusal_words)
+    assert "It does not fit: this run may use 8.0 GB of memory, a limit the system it runs under sets" in said
+    assert "Please ask for a session or a job with at least" in said and "sold with" not in said
+    _notebook(host, shape, 32)
+    started, session = _weighed(monkeypatch, 5_000_000, 50, cells)
+    assert started is True, "chosen at 32 GB, the same run starts"
+
+
+def test_a_session_whose_limit_stands_above_what_it_sees_reads_the_computer(host):
+    """A container whose own group is unlimited and whose limit sits on a group above its namespace: no file it can
+    read says the limit, so the computer's figure stands and the doctor names no session limit. The page tells the
+    person to choose the memory at login for this reason; it is the one shape no reading can see."""
+    mount = _v2(host, "/")
+    _write(mount, "memory.max", "max\n")
+    assert computer.memory_limit() is None
+    assert computer.usable_memory() == NOTEBOOK_HOST_GIB * GIB
+    line = cli._check_memory(cli._total_memory()).line
+    assert "This session or job may use" not in line and "This computer has" in line

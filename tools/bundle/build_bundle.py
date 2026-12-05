@@ -31,6 +31,10 @@ The bundle folder holds:
                                  going on where it stopped
     scripts/job_script.py        a batch job script sized by the
                                  start-of-run estimate
+    scripts/install-from-public-index.sh
+                                 the second route: the libraries from
+                                 the public package index, each checked
+                                 against the lock's hash (lane ENV-2)
     wheelhouse/*.whl             every library wheel and synthtwin's own
     SHA256SUMS                   the SHA-256 of every file above
 
@@ -45,6 +49,16 @@ It makes the folder synthtwin-<version>-<platform> in --out and, given
 --zip-into, the zip synthtwin-<version>-<platform>.zip there, the name
 README gives it, holding that one folder; it prints both and the zip's
 SHA-256.
+
+THE SMALL PUBLIC-INDEX BUNDLE (lane ENV-2). Without --wheelhouse it
+makes the same folder with synthtwin's own wheel alone in its
+wheelhouse -- a few megabytes of synthtwin's own code, for any system --
+which only scripts/install-from-public-index.sh installs from (the
+libraries then come from the public package index, each checked against
+the lock's hash); `--platform public-index` names it so:
+
+    python tools/bundle/build_bundle.py --synthtwin-wheel FILE \
+        --platform public-index --out DIR [--zip-into DIR]
 """
 
 import argparse
@@ -73,6 +87,8 @@ COPIED = {
     "SHARED-LINUX-COMPUTER.md": "docs/running-on-a-shared-linux-computer.md",
     "scripts/run-journey.sh": "scripts/linux/run-journey.sh",
     "scripts/job_script.py": "scripts/linux/job_script.py",
+    # Lane ENV-2: the second route, the libraries from the public package index.
+    "scripts/install-from-public-index.sh": "scripts/linux/install-from-public-index.sh",
 }
 
 NOTICES = "THIRD-PARTY-NOTICES.txt"
@@ -181,7 +197,7 @@ def notices(wheels: "list[pathlib.Path]") -> str:
 
 
 def assemble(
-    wheelhouse: pathlib.Path,
+    wheelhouse: "pathlib.Path | None",
     synthtwin_wheel: pathlib.Path,
     out: pathlib.Path,
     repo: pathlib.Path = REPO,
@@ -189,10 +205,11 @@ def assemble(
     """Make the bundle folder ``out``; return the problems, empty when made.
 
     ``out`` must not exist yet. Nothing is written when the wheelhouse
-    has a problem.
+    has a problem. A ``wheelhouse`` of None makes the small public-index
+    bundle: synthtwin's own wheel alone, no library wheel.
     """
     lock = repo / "requirements-install.lock"
-    problems = wheelhouse_problems(wheelhouse, lock)
+    problems = wheelhouse_problems(wheelhouse, lock) if wheelhouse is not None else []
     if not re.fullmatch(r"synthtwin-[^-]+-py3-none-any\.whl", synthtwin_wheel.name):
         problems += [f"{synthtwin_wheel.name} is not a synthtwin wheel for any Python"]
     if out.exists():
@@ -203,7 +220,7 @@ def assemble(
     (out / "scripts").mkdir()
     for placed, source in COPIED.items():
         shutil.copyfile(repo / source, out / placed)
-    wheels = sorted(path for path in wheelhouse.iterdir() if path.is_file())
+    wheels = sorted(path for path in wheelhouse.iterdir() if path.is_file()) if wheelhouse is not None else []
     for wheel in wheels:
         shutil.copyfile(wheel, out / "wheelhouse" / wheel.name)
     shutil.copyfile(synthtwin_wheel, out / "wheelhouse" / synthtwin_wheel.name)
@@ -241,7 +258,8 @@ def zip_folder(folder: pathlib.Path, target: pathlib.Path) -> str:
 
 def main(argv: "list[str] | None" = None) -> int:
     parser = argparse.ArgumentParser(prog="build_bundle", description=__doc__.split("\n")[0])
-    parser.add_argument("--wheelhouse", required=True, type=pathlib.Path)
+    parser.add_argument("--wheelhouse", type=pathlib.Path,
+                        help="the checked library wheels; leave it out for the small public-index bundle")
     parser.add_argument("--synthtwin-wheel", required=True, type=pathlib.Path)
     parser.add_argument("--platform", required=True)
     parser.add_argument("--out", required=True, type=pathlib.Path)

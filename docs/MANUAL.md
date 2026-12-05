@@ -17,39 +17,57 @@ what.
 Six steps take you from your table to a checked twin. The commands below
 are for a Linux research computer reached through a notebook service
 with a terminal, or any other Linux computer. On a Mac the steps are the
-same with the macOS bundle (its name ends in `macos_arm64` where the
-Linux one's ends in `linux_x86_64`) and `shasum -a 256` where step 1
-types `sha256sum`. On a protected Windows computer, steps 1 to 3 are the
+same with the small package or the macOS bundle (its name ends in
+`macos_arm64` where the Linux one's ends in `linux_x86_64`) and `shasum
+-a 256` where step 1 types `sha256sum`. On a protected Windows computer, steps 1 to 3 are the
 ready folder's (`windows-install.md`, beside this page) and steps 4 to 6
 are typed the same way in the window it opens.
 
-**What you need first.** The synthtwin bundle for your kind of computer
-(for Linux, a zip named like `synthtwin-0.1.0-linux_x86_64.zip`) and the
-SHA-256 published beside it, brought into the protected area the way
-your institution lets files in; Python 3.11, 3.12, 3.13 or 3.14 on that
+**What you need first.** If your protected area allows downloads from
+the public Python index, synthtwin's small package (a zip named like
+`synthtwin-0.1.0-public-index.zip`, a few megabytes; its libraries come
+from the index as it installs); otherwise the whole synthtwin bundle for
+your kind of computer (for Linux, a zip named like
+`synthtwin-0.1.0-linux_x86_64.zip`, which carries every library). Either
+with the SHA-256 published beside it, brought into the protected area
+the way your institution lets files in; Python 3.11, 3.12, 3.13 or 3.14 on that
 computer (type `python3 --version`; on many shared computers
 `module avail python` lists others and `module load` switches one on);
 and your table as one file of at least 20,000 rows, in a folder that is
 kept (never a scratch or temporary folder).
 
-**Open a terminal.** On a notebook service, open a terminal rather than
-a notebook: on its start page (often called the Launcher) choose the
-tile named Terminal, or from the menu choose File, then New, then
-Terminal. A window with a blinking cursor opens. You type a command
+**Open a terminal.** On a notebook service, choose the session's
+memory when you start it -- at least 16 GB, 32 GB for a table of 2
+million rows or more (`running-on-a-shared-linux-computer.md`, section
+6) -- then open a terminal rather than a notebook: on its start page
+(often called the Launcher) choose the tile named Terminal, or from the
+menu choose File, then New, then Terminal. A window with a blinking cursor opens. You type a command
 there and press Enter. If you cannot find it, ask the computer's staff
 for "a terminal in the notebook service".
 
-1. **Check that the bundle arrived whole.** In the folder that holds the
-   zip:
+1. **Check that the zip arrived whole.** In the folder that holds it,
+   for the small package:
 
    ```
-   sha256sum synthtwin-*-linux_x86_64.zip
+   sha256sum synthtwin-*-public-index.zip
    ```
 
+   or, for the whole bundle, `sha256sum synthtwin-*-linux_x86_64.zip`.
    It prints one long line of letters and figures. It must start with
-   the SHA-256 published beside the bundle; if it does not, bring the
-   bundle in again.
-2. **Unzip and install it** (once):
+   the SHA-256 published beside the zip; if it does not, bring it in
+   again. (A zip downloaded from the project's automatic tests comes
+   zipped once more: unzip that download first, before it is brought in,
+   and bring in the zip inside it.)
+2. **Unzip and install it** (once). The small package, the simple way,
+   if your protected area allows downloads from the public Python index:
+
+   ```
+   unzip synthtwin-*-public-index.zip
+   cd synthtwin-*-public-index
+   sh scripts/install-from-public-index.sh
+   ```
+
+   Otherwise the whole bundle, with no internet:
 
    ```
    unzip synthtwin-*-linux_x86_64.zip
@@ -57,16 +75,23 @@ for "a terminal in the notebook service".
    sh scripts/install.sh
    ```
 
-   It checks every file against its hash, installs from the bundle with
-   no internet, runs `synthtwin doctor` and ends with "synthtwin is
-   installed" and the line to switch it on. If your Python is not the
-   one `python3` names, put `SYNTHTWIN_PYTHON=/full/path/to/python3.11`
-   before `sh` on the same line.
-3. **Switch synthtwin on**, in this window and in every new terminal:
+   Either checks every file against its hash -- the small package's
+   libraries too, as they come from the index -- runs `synthtwin doctor`
+   and ends with "synthtwin is installed" and the line to switch it on.
+   If your Python is not the one `python3` names, put
+   `SYNTHTWIN_PYTHON=/full/path/to/python3.11` before `sh` on the same
+   line.
+3. **Switch synthtwin on**, in this window and in every new terminal,
+   in the folder you unzipped (`synthtwin-0.1.0-public-index` or
+   `synthtwin-0.1.0-linux_x86_64`):
 
    ```
-   source /full/path/to/synthtwin-0.1.0-linux_x86_64/.venv/bin/activate
+   source .venv/bin/activate
    ```
+
+   From another folder, give the full path:
+   `source /full/path/to/synthtwin-0.1.0-public-index/.venv/bin/activate`
+   (or the bundle's folder in its place).
 
 4. **Check the computer against your table:**
 
@@ -112,10 +137,11 @@ for "a terminal in the notebook service".
 **A run that takes hours, kept going when the window closes.** The
 bundle's journey helper runs the same steps one after another with no
 questions, and, typed again, goes on from the first step that did not
-finish. In the bundle's folder:
+finish. In the folder you unzipped (the small package's or the
+bundle's):
 
 ```
-nohup sh scripts/run-journey.sh /full/path/to/my-table.csv -- --person patient_no > journey.log 2>&1 &
+sh scripts/run-journey.sh --background /full/path/to/my-table.csv -- --person patient_no
 ```
 
 Name your patient column after `--person`: nobody is at the keyboard to
@@ -126,13 +152,21 @@ nothing, and gives the line to type, naming the columns of a text
 table's first row whose names say a person. Where every row is a
 different patient, or no column says whose rows they are, put
 `--no-person` before the table's path instead. The other questions keep
-synthtwin's cautious readings and are written into the questions file. The run goes
-on when the browser is closed; `tail -f journey.log` shows how far it is
-(Ctrl+C stops the watching, not the run). If the session itself ends,
-the run stops with it: open a terminal again, go to the bundle's folder
-and type the same `nohup` line; the finished steps are skipped. For anything over a few hours a batch job is safer:
-`running-on-a-shared-linux-computer.md`, section 5, says how synthtwin
-writes the job script for you.
+synthtwin's cautious readings and are written into the questions file.
+`--background` makes these checks on the screen, then starts the run on
+its own (under `nohup`, which every Linux has) and returns at once with
+the lines that show how far it is (`--status` in place of
+`--background`), follow it (`tail -f`) and stop it (`--stop`); what it
+says goes into `.journey/journey.log` inside the folder of its files.
+The run goes on when the browser is closed. If the session itself ends,
+the run stops with it -- and some notebook services end a session that
+nobody has clicked in for some hours (18 on some), a running program not
+counting: open the notebook page and click in it before then, and again
+each time until the run is finished. If the session ended all the same,
+open a terminal again, go to the folder you unzipped and type the same line;
+the finished steps are skipped. For a run of several days a batch job is
+safer: `running-on-a-shared-linux-computer.md`, section 5, says how
+synthtwin writes the job script for you.
 
 **How long it takes.** Measured on invented tables on a recent Apple
 laptop, the whole journey with one round of answers: 20,000 rows by 20
@@ -148,8 +182,9 @@ expects.
 (`my-table-twin-report.txt`), only after `RESULT: PASS`, and only after
 your institution approves. Everything else stays inside: the table, the
 description, its summary, the questions file, the quality report, the
-checks' report, `journey.log` (it repeats what the screen printed,
-real labels and counts among it) and synthtwin's private folder.
+checks' report, the journey's log (`.journey/journey.log`, or a
+`journey.log` you named: it repeats what the screen printed, real labels
+and counts among it) and synthtwin's private folder.
 
 **The three things that most often stop a run, and the fix.**
 
@@ -319,10 +354,13 @@ checked by its SHA-256, unzipped, started by double-clicking
 `START-HERE`. It needs no internet, no administrator and no Python.
 `windows-install.md`, beside this page, walks through it step by step.
 
-**On a Mac or Linux computer** use the offline bundle for that computer
+**On a Mac or Linux computer**, if your protected area allows downloads
+from the public Python index, the small package and its script
+(`sh scripts/install-from-public-index.sh`) are the simple way, as the
+quick start says; otherwise use the offline bundle for that computer
 and its install script (`sh scripts/install.sh`), as the front page's
 "Installing" says. Each time you open a new terminal window, switch
-synthtwin's private environment on first, in the bundle's folder
+synthtwin's private environment on first, in the folder you unzipped
 (`source .venv/bin/activate`).
 
 Then check the computer against your table. It never opens the table;
@@ -341,7 +379,11 @@ job scheduler, a protected storage area) read
 `running-on-a-shared-linux-computer.md`, beside this page, first. The
 Linux bundle needs the computer's own Python 3.11 to 3.14 and a Linux
 whose system library is version 2.28 or later (`ldd --version` says
-which). A notebook session or a batch job may use only a share of the
+which; on an older one, its section 3, "An older Linux", says what to
+do). If your protected area allows downloads from the public Python
+index, the small package and `sh scripts/install-from-public-index.sh`
+are the simple way: the same libraries from there, each checked against
+the hash the lock pins, and synthtwin itself from the package. A notebook session or a batch job may use only a share of the
 computer's memory; `synthtwin doctor` says how much this session or job
 may use, and synthtwin weighs every run against that share, never
 against the whole computer.

@@ -5,14 +5,28 @@ data: often an **interactive notebook service** (a web page with
 notebooks and a terminal), a **batch job scheduler** (you hand it a job,
 it runs the job when a computer is free) and a **protected storage
 area** that holds the data. This page says how to install synthtwin
-there with no internet, how to run it, how to keep a long run going, how
-much memory and time to ask for, and where to keep the files. It uses
-generic words; your computer's staff know the local names.
+there, with the public Python index or with no internet, how to run it,
+how to keep a long run going, how much memory and time to ask for, and
+where to keep the files. It uses generic words; your computer's staff
+know the local names.
 
 ## 1. In short
 
-- Install from the **Linux bundle**, with no internet: unzip it, then
-  `sh scripts/install.sh` (section 3).
+- Install one of two ways, each checking every file by its hash. **The
+  simple way**, if your protected area allows downloads from the public
+  Python index (pypi.org): bring in synthtwin's **small package**, a few
+  megabytes, and type `sh scripts/install-from-public-index.sh`; the
+  libraries come from the index, each checked against the hash the
+  package pins for it. **Otherwise**, bring in the whole **Linux
+  bundle**, which carries every library, and type `sh
+  scripts/install.sh`, with no internet (section 3). Both need a Linux
+  whose system library is version 2.28 or later; on an older one read
+  "An older Linux" in section 3.
+- On a **notebook service**, choose at least **16 GB** of memory when you
+  start the session (32 GB for a table of 2 million rows or more), open a
+  **Terminal**, and start a long run with `--background`: it goes on when
+  the browser closes. Come back to the page before the service ends an
+  idle session (sections 4 and 5).
 - Check with `synthtwin doctor my-table.csv`. On a shared computer it
   says how much memory **this session or job** may use, which is often
   far less than the computer has, and synthtwin weighs every run against
@@ -40,8 +54,12 @@ generic words; your computer's staff know the local names.
    shared computers other versions are offered as modules: `module avail
    python` lists them and `module load` with the name shown switches one
    on.
-3. **Is there internet inside the protected area?** This page assumes
-   there is none: the bundle carries everything.
+3. **May programs be downloaded from the public Python index (pypi.org)
+   inside the protected area?** If so, the small package is the simple
+   way (section 3); if not, the whole bundle carries everything (section
+   3, the offline way). Ask too how files come into the protected area
+   and how results leave it, and who approves each
+   (`FIRST-RUN-CHECKLIST.md`).
 4. **How much memory, and how many hours, may one notebook session or
    one batch job have?** Does an idle notebook session end, and after
    how long? Does a running program count as activity?
@@ -50,7 +68,80 @@ generic words; your computer's staff know the local names.
    share**, and is there a disk of the computer itself that is kept for
    me (section 7)?
 
-## 3. Install, with no internet
+## 3. Install: two ways
+
+Both ways install the same files: `requirements-install.lock` pins each
+library by its SHA-256, and pip checks every file against it. Both make a
+private environment, `.venv`, inside the folder you unzipped, and both
+end with `synthtwin doctor`. The first check of each prints the way it
+is taking, beginning `Route:`.
+
+### The simple way: the small package, the libraries from the public Python index
+
+Use it if your protected area allows downloads from the public Python
+index (pypi.org); ask the staff if you do not know (section 2). To see
+whether a terminal reaches the index, type:
+
+```
+python3 -c "import urllib.request; urllib.request.urlopen('https://pypi.org/simple/', timeout=15); print('reached')"
+```
+
+`reached` means it does; an error ending in `timed out` or `Network is
+unreachable` means it does not, and the offline way below is the one.
+
+1. **Get the small package**, `synthtwin-<version>-public-index.zip`: a
+   few megabytes holding synthtwin's own code, the lock that pins every
+   library by its SHA-256, and the scripts, the same for every computer.
+   The project's automatic tests make it, install it from the public
+   index on a Linux of system library 2.31 and Python 3.11.4, and keep
+   it for 90 days as the download `synthtwin-public-index` on the test
+   run's page, with its SHA-256 written beside it (README, "Then get the
+   synthtwin bundle", says where). GitHub hands that download over
+   zipped once more: unzip it first, on the computer you downloaded it
+   to, and take the `synthtwin-<version>-public-index.zip` inside it.
+   Bring that zip into a folder of yours that is kept, the way your
+   institution has files enter the protected area.
+2. **Check it arrived whole, unzip it and go into its folder:**
+
+   ```
+   sha256sum synthtwin-*-public-index.zip
+   unzip synthtwin-*-public-index.zip
+   cd synthtwin-*-public-index
+   ```
+
+   The line `sha256sum` prints must start with the SHA-256 published
+   beside the package; if it does not, bring it again. (Where `unzip` is
+   missing, `python3 -m zipfile -e synthtwin-<version>-public-index.zip
+   .` does the same.)
+3. **Install:**
+
+   ```
+   sh scripts/install-from-public-index.sh
+   ```
+
+   It checks every file of the package against its hash and this
+   computer against what the locked libraries serve, makes `.venv`, then
+   lets pip take each library from pypi.org -- named on the command, no
+   other place, and no pip setting of this computer read -- built files
+   only, each checked against the hash the lock pins; synthtwin itself
+   comes from the package, with no internet. It ends with `synthtwin
+   doctor`. If your Python is not the one typed first, name it:
+   `SYNTHTWIN_PYTHON=/full/path/to/python3.11 sh
+   scripts/install-from-public-index.sh`. If pip cannot reach pypi.org,
+   use the offline way.
+4. **Each time you open a terminal**, switch synthtwin on:
+
+   ```
+   source /full/path/to/synthtwin-<version>-public-index/.venv/bin/activate
+   ```
+
+   A batch job calls it by its full path instead (section 5).
+
+The whole Linux bundle below holds the same script, so where the bundle
+is already inside, `sh scripts/install-from-public-index.sh` in its
+folder takes the same way.
+
+### The offline way: the whole bundle, with no internet
 
 1. **Get the bundle for Linux**, `synthtwin-<version>-linux_x86_64.zip`
    (the README says where), and its SHA-256, the line of letters and
@@ -98,9 +189,78 @@ generic words; your computer's staff know the local names.
 
    A batch job calls it by its full path instead (section 5).
 
+### An older Linux
+
+Type `ldd --version`: the first line ends with the system library's
+version. The libraries synthtwin is tested with are built for **2.28 or
+later** (pyarrow needs 2.28; numpy, scipy and pandas 2.24 to 2.27). On an
+older Linux -- Red Hat Enterprise Linux 7, CentOS 7 and the systems built
+like them have 2.17, Ubuntu 18.04 has 2.27 -- **neither way installs**:
+the public package index holds the same files, and the install stops at
+its first check and says so. A newer Python does not change this, since
+the system library belongs to the computer, not to Python. What to do:
+
+- **Run synthtwin on a computer of your institution with a newer Linux
+  that reaches the same protected data.** Many institutions whose batch
+  computers are older offer a notebook service on a newer Linux that
+  opens the same protected storage area; type `ldd --version` in its
+  terminal. The twin made there is the twin.
+- **Ask the staff whether the batch computers run containers** (often
+  Apptainer, formerly Singularity). A container of a newer Linux brings
+  its own system library, and the bundle installs inside it. Not tested.
+- **Conda's own packages.** The locked versions of the libraries are
+  also published as conda packages built for system library 2.17. They
+  are not the files the lock pins and synthtwin has not been tested with
+  them: ask whoever looks after synthtwin before relying on a twin made
+  with them.
+
+**Only Python too old** (the system library is 2.28 or later, but no
+Python 3.11 to 3.14 is offered, even as a module): conda can make one in
+your home folder, from its installer brought in as your institution
+allows (Miniforge, from conda-forge, needs no administrator):
+
+```
+sh Miniforge3-Linux-x86_64.sh -b -p "$HOME/miniforge3"
+"$HOME/miniforge3/bin/conda" create -y -p "$HOME/python311" python=3.11
+SYNTHTWIN_PYTHON="$HOME/python311/bin/python3.11" sh scripts/install.sh
+```
+
+(`conda create` takes Python from conda's own index, so it needs the
+internet or an offline conda folder; synthtwin's libraries then come from
+the bundle as usual.)
+
 ## 4. Run it in a terminal
 
-On a notebook service, open a **Terminal** (not a notebook cell). Then:
+### On a notebook service
+
+1. **When you start the session**, choose the memory: at least
+   **16 GB**, and more for a large table (section 6 gives the figure for
+   each size; the smallest a service offers, often 8 GB, holds only
+   small tables, and the notebook page itself shares it). Two processors
+   are enough: synthtwin runs each step on one. Name the protected
+   storage area where the login form asks for it, as the staff tell you;
+   it appears as a folder in the session.
+2. **Open a Terminal**, not a notebook: on the start page (often called
+   the Launcher) choose the tile named Terminal, or File, then New, then
+   Terminal.
+3. **Check the session**: `synthtwin doctor /full/path/to/my-table.csv`.
+   Its memory line must say "This session or job may use" and the figure
+   you chose. If it says only "This computer has" a figure far above what
+   you chose, the session's limit cannot be read from inside it: trust
+   the figure you chose, not the one shown.
+4. **Start the run** as section 5 says: in the background for anything
+   over a few minutes.
+5. **Where the results go.** Everything a run writes goes into the
+   folder `my-table-synthtwin` beside the table, the journey's log in its
+   `.journey` folder among them: keep the table in the protected storage
+   area and its folder is there too. The inside record goes into
+   synthtwin's private folder, in your home folder unless you name
+   another (section 7). Nothing leaves until section 8 says it may; a
+   service that keeps no backup of its home folders loses what is only
+   there, so keep the table and the bundle where your institution keeps
+   them.
+
+### In any terminal
 
 ```
 synthtwin doctor /full/path/to/my-table.csv
@@ -150,18 +310,52 @@ reads only its own. Submit it the way your computer takes jobs, usually
 stopped before the end, submit the same file again: it goes on from the
 first unfinished step. Each single step must fit in one job's time.
 
-**In a notebook terminal (a few hours).**
+**In a notebook terminal.** In the bundle's folder:
 
 ```
-nohup sh scripts/run-journey.sh /full/path/to/my-table.csv -- --person patient_no > journey.log 2>&1 &
+sh scripts/run-journey.sh --background /full/path/to/my-table.csv -- --person patient_no
 ```
 
-The run then goes on when the browser is closed; `tail -f journey.log`
-shows how far it is. If the session itself ends, the run stops with it:
-open a session again and type the same line, and it goes on from the
-first unfinished step. Do not try to keep a session open with a program
-that pretends you are active; ask the staff for a longer session, or use
-the batch scheduler.
+It makes every check on the screen first (who each row is about, the
+table, the folder), then starts the journey on its own, under `nohup`
+(which every Linux has; no other program is needed), and returns at
+once with three lines to type later:
+
+```
+sh scripts/run-journey.sh --status /full/path/to/my-table.csv
+tail -f /full/path/to/my-table-synthtwin/.journey/journey.log
+sh scripts/run-journey.sh --stop /full/path/to/my-table.csv
+```
+
+`--status` says which steps finished, whether the journey is running
+now and its last lines; `tail -f` follows it (Ctrl+C stops the watching,
+not the run); `--stop` stops it and the step it is in. What it says goes
+into `.journey/journey.log` inside the folder of its files, which stays
+in the protected area with them. One journey of a table runs at a time:
+a second started in the same session is refused, but one started in
+another session, or twice at the same moment, is not seen, so start
+each table's journey once and use `--status` to see how far it is.
+
+**Closing the browser does not stop it; an ended session does.** Some
+notebook services end a session nobody has clicked in for a number of
+hours (18 on some), and a running program does not count as a click.
+Open the notebook page and click in it before that many hours have
+passed, and again each time, until the journey is finished: the
+journey's first words say when it started and, where the limit is 18
+hours, the time to come back by. Where the limit is 18 hours, a run of
+30 hours needs one visit in between, and one of 62 hours three. A
+service may also close for planned maintenance, which ends every
+session: ask the dates before a run of more than a day. If the session
+ended all the same, start a session again and type the same
+`--background` line: the finished steps are skipped and the journey goes
+on from the step it was in. Do not try to keep a session open with a
+program that pretends you are active; for a run of several days, ask the
+staff for a batch job instead.
+
+The `nohup` line of earlier releases still works the same way:
+`nohup sh scripts/run-journey.sh /full/path/to/my-table.csv -- --person
+patient_no > journey.log 2>&1 &` (keep `journey.log` inside the
+protected area).
 
 The journey asks nothing, so name on its line what only you know:
 everything after `--` goes to the describe step, for example
@@ -208,7 +402,27 @@ may give more or less):
 These ask for more than a run usually uses (an invented table of
 2,000,000 rows by 50 columns used 3.9 GB at its highest step and took
 about 14 hours on a fast laptop), because a job stopped for want of
-memory or time loses the step it was in. synthtwin runs each step on
+memory or time loses the step it was in.
+
+**On a notebook service**, the memory chosen when the session starts is
+the session's limit: synthtwin reads it and weighs every run against it,
+and the notebook page and its programs share it. What to choose, from
+synthtwin's own estimate on ordinary columns (the doctor and the first
+lines of a run say it for your table):
+
+| Table | Choose at the session's start | synthtwin's estimate of the hours, on a fast computer |
+|---|---|---|
+| up to 500,000 rows by 50 columns | 16 GB | about 3 |
+| 1,000,000 rows by 50 columns | 16 GB | about 6 |
+| 2,000,000 rows by 50 columns | 32 GB | about 10 (measured: 13 to 14 with answered questions) |
+| 5,000,000 rows by 50 columns | 64 GB | about 28 |
+| 10,000,000 rows by 50 columns | 128 GB | about 62 |
+| 200,000 rows by 300 columns | 16 GB | about 33 |
+| 1,000,000 rows by 100 columns | 32 GB | about 14 |
+
+At a session's smallest size, often 8 GB, a table of 2,000,000 rows by 50
+columns may not fit, and one of 5,000,000 rows does not: synthtwin says
+so before any work, writes nothing and names the memory to choose. synthtwin runs each step on
 **one processor** today: asking for more processors does not make it
 faster. [memory-and-time.md](memory-and-time.md) gives the memory and
 hours of many more sizes.
@@ -299,7 +513,30 @@ it, never leaves.
 - The Linux bundle is built and installed by the project's automatic
   tests on a clean Linux computer with the network denied, under Python
   3.11 to 3.14, and then describes, builds and measures an invented
-  table there.
+  table there. That computer's system library is newer than 2.28; every
+  library file the lock pins for Linux was read for the oldest system
+  library it needs (none needs more than 2.28), and pip, told of a
+  computer with system library 2.31 and Python 3.11.4, found every
+  library in the bundle alone and on the public package index, each with
+  its pinned hash.
+- The automatic tests also install inside a container of system library
+  2.31 and Python 3.11.4 (Debian 11, built like Ubuntu 20.04): the Linux
+  bundle with no internet, and the small package with its libraries from
+  the public Python index, each then describing, building and measuring
+  an invented table there and passing the golden tests; a small package
+  with one changed byte is refused before anything is made. Only a small
+  package that passed is kept as the download. That test is new: its
+  first run comes with the release that carries it. The simple way's
+  script is also tested with a stand-in Python that records what pip is
+  asked to do. On a Mac the small package's way is tested only with that
+  stand-in.
+- The journey started with `--background` is tested from a real terminal
+  that is shut down while a step runs, as a notebook service shuts one:
+  every step finished. `--status` and `--stop` are tested with a
+  stand-in synthtwin.
+- A notebook service's session limit is read from made-up copies of the
+  files Linux keeps for a container of each kind such services use, at
+  every memory from 8 to 512 GB.
 - Reading a session's or job's memory and processors is tested on
   made-up copies of the files a Linux computer keeps for every program
   (both kinds of limit Linux has, at every depth), not on a real shared

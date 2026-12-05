@@ -1154,7 +1154,13 @@ path is exercised on every run rather than described and never tried. No
 package index serves synthtwin: the owner's D3 (2026-10-20, plan
 P4-D416) makes the hash-checked offline bundle the only distribution,
 and `pyproject.toml`'s version bounds govern only what the bundle and
-CI install. The bounds are not guesses: the `minimums` job
+CI install. Since the owner's decision of 2026-12-04 (plan P4-D578) the
+libraries, never synthtwin itself, may instead come from the public
+package index where a computer is allowed to download from it:
+`scripts/install-from-public-index.sh` installs only the files
+`requirements-install.lock` pins, each checked against its SHA-256,
+built wheels alone, with the computer's own pip settings set aside, and
+synthtwin from the wheel of the small package it sits in, with no index. The bounds are not guesses: the `minimums` job
 installs exactly the declared floors on the oldest supported interpreter
 and runs the whole test suite against them.
 

@@ -38,6 +38,27 @@ with a message in plain words when it may not. It refuses:
   what to do);
 * a file it cannot read (a folder this computer will not let it read):
   the message names the file and what to do, never a traceback.
+
+THE TWO ROUTES (lane ENV-2; the owner's decision of 2026-12-04 that on a
+shared Linux computer the libraries may come from the public package
+index or from an offline folder). Run as above, the check is the first
+step of `scripts/install.sh`, which installs every library from the
+bundle's own files with no internet, and on success it says so. Run as
+
+    python -I scripts/check_bundle.py --public-index BUNDLE_FOLDER
+
+it is the first step of `scripts/install-from-public-index.sh`, which
+takes the libraries from the public package index (pypi.org) instead --
+the same files, each checked against the hash the lock pins -- and only
+synthtwin's own wheel from the bundle. Then the bundle's library wheels
+are not needed (the small public-index bundle holds none) and are not
+judged against this computer; every other rule above stands, and this
+computer itself is held to what the locked files serve: a 64-bit Intel
+or AMD Linux whose glibc is `INDEX_GLIBC` or later, or a Mac with an
+Apple chip on macOS `INDEX_MACOS` or later. Where the first route cannot
+serve this computer's Python, its refusal names the second; where the
+Linux is too old for the locked files, it says that neither route
+installs there and what to do instead.
 """
 
 import hashlib
@@ -55,13 +76,42 @@ import sysconfig
 FLOOR = (3, 11)
 NEWEST = (3, 14)
 
+# What the locked library files serve, read from every hash the lock
+# pins (lane ENV-2: the newest glibc any locked Linux wheel needs is
+# pyarrow's manylinux_2_28; the bundle's macOS wheels are macOS 12's):
+# the public-index route holds this computer to it, since no file of the
+# bundle says it there. tests/test_bundle.py holds these to the docs.
+INDEX_GLIBC = (2, 28)
+INDEX_MACOS = (12, 0)
+
+# The words every refusal of an old Linux ends with: neither route
+# installs there, since both carry the same locked files.
+OLD_LINUX = (
+    "The public package index offers the same files, so "
+    "scripts/install-from-public-index.sh stops here too, and a newer Python "
+    "does not help: the system library is the computer's. SHARED-LINUX-"
+    "COMPUTER.md in this folder, under 'An older Linux', says what to do: "
+    "run synthtwin on a computer of your institution with a newer Linux that "
+    "reaches the same protected data (a notebook service often has one), or "
+    "ask whoever looks after this computer."
+)
+
+# The second route, named where the first cannot serve this computer.
+INDEX_ROUTE = (
+    "Where this computer reaches the public package index and your "
+    "institution allows it, sh scripts/install-from-public-index.sh takes the "
+    "same files from there instead, each checked against the hash the lock pins."
+)
+
 # The files every bundle lists in SHA256SUMS besides its wheels: the lock
-# pip installs from and the three scripts that read it.
+# pip installs from and the four scripts that read it (the second route's
+# since release 40d's review, item 2).
 REQUIRED = (
     "requirements-install.lock",
     "scripts/install.sh",
     "scripts/install.bat",
     "scripts/check_bundle.py",
+    "scripts/install-from-public-index.sh",
 )
 
 _SUM_LINE = re.compile(r"([0-9a-f]{64})  ([^\r\n]+)")
@@ -134,9 +184,10 @@ def _linux_python_advice(versions):
     return (
         "Ask whoever looks after this computer for Python " + versions + " (many shared "
         "Linux computers offer one as a module: type module avail python, then module "
-        "load and a name it lists), and run the install script again; to name the Python "
-        "it is to use, type SYNTHTWIN_PYTHON= and that Python's full path before sh "
-        "scripts/install.sh (INSTALL.txt in this folder says more)."
+        "load and a name it lists; where none is offered, conda can make one in your home "
+        "folder, as SHARED-LINUX-COMPUTER.md in this folder says), and run the install "
+        "script again; to name the Python it is to use, type SYNTHTWIN_PYTHON= and that "
+        "Python's full path before sh scripts/install.sh (INSTALL.txt in this folder says more)."
     )
 
 
@@ -478,10 +529,7 @@ def _platform_problem(wheels, computer):
             "script again; if this Mac cannot take it, send this message to whoever "
             "looks after synthtwin."
         )
-    return made_for + ", and this computer's is " + _dotted(have) + ". " + (
-        "Ask whoever looks after this computer for a newer Linux, or send this "
-        "message to whoever looks after synthtwin."
-    )
+    return made_for + ", and this computer's is " + _dotted(have) + ". " + OLD_LINUX
 
 
 def _marker(text):
@@ -651,8 +699,12 @@ def _digest(folder, relative):
     return hasher.hexdigest()
 
 
-def check(folder, version=None, system=None, computer=None, python=None):
+def check(folder, version=None, system=None, computer=None, python=None, from_index=False):
     """Every reason the bundle in `folder` may not be installed from.
+
+    With `from_index` the libraries come from the public package index
+    (the second route): the bundle's library wheels are neither needed
+    nor judged, and this computer is held to `_index_problem` instead.
 
     `version` is the (major, minor) of the Python that will install and
     `python` its `implementation` (cpython) and its ABI tag (cp313, or
@@ -675,7 +727,7 @@ def check(folder, version=None, system=None, computer=None, python=None):
     computer = dict(computer or {})
     computer["system"] = system or computer.get("system") or _this_system()
     try:
-        return _check(folder, version, computer, python, real)
+        return _check(folder, version, computer, python, real, from_index)
     except _Unreadable as unreadable:
         # Codex's review of lane DEP-2, item 6: a folder an institution's
         # settings keep from being read gave a traceback, and the script
@@ -690,7 +742,7 @@ def check(folder, version=None, system=None, computer=None, python=None):
         ]
 
 
-def _check(folder, version, computer, python, real):
+def _check(folder, version, computer, python, real, from_index=False):
     system = computer["system"]
     if not FLOOR <= version <= NEWEST:
         return [
@@ -792,6 +844,9 @@ def _check(folder, version, computer, python, real):
             + ". Download the synthtwin bundle again, unzip it whole into a "
             "new folder, and run the install script from there."
         ]
+    if from_index:
+        unfit = _index_problem(computer, str(python.get("abi")), version)
+        return [unfit] if unfit is not None else []
     pythons = set()
     abis = set()
     systems = set()
@@ -824,7 +879,7 @@ def _check(folder, version, computer, python, real):
         return [
             "this bundle holds the libraries for Python " + _in_words(pythons)
             + ", and the Python found is " + _dotted(version) + ". "
-            + _linux_python_advice(_in_words(pythons))
+            + _linux_python_advice(_in_words(pythons)) + " " + INDEX_ROUTE
         ]
     if pythons and version not in pythons:
         return [
@@ -868,7 +923,7 @@ def _check(folder, version, computer, python, real):
             "take, so it is not whole. Download the synthtwin bundle made for this "
             "computer again, unzip it whole into a new folder, and run the install "
             "script from there; if it stops here again, send this message to whoever "
-            "looks after synthtwin."
+            "looks after synthtwin. " + INDEX_ROUTE
         ]
     return []
 
@@ -880,17 +935,95 @@ def _in_names(names):
 
 
 def main(argv=None):
-    arguments = sys.argv[1:] if argv is None else argv
-    if len(arguments) != 1:
-        print("Give the bundle's folder: python -I scripts/check_bundle.py FOLDER")
+    arguments = list(sys.argv[1:] if argv is None else argv)
+    from_index = arguments[:1] == ["--public-index"]
+    if from_index:
+        arguments = arguments[1:]
+    if len(arguments) != 1 or arguments[0].startswith("--"):
+        print("Give the bundle's folder: python -I scripts/check_bundle.py [--public-index] FOLDER")
         return 2
-    found = check(arguments[0])
+    found = check(arguments[0], from_index=from_index)
     if found:
         for problem in found:
             print("The installation stopped: " + problem)
         return 1
     print("The bundle's files match their hashes.")
+    print(ROUTE_FROM_INDEX if from_index else ROUTE_OFFLINE)
     return 0
+
+
+# The route the check recommends, said once it passed (lane ENV-2).
+ROUTE_OFFLINE = (
+    "Route: every library comes from this bundle's own files, with no internet."
+)
+ROUTE_FROM_INDEX = (
+    "Route: the libraries come from the public package index (pypi.org), each "
+    "file checked against the hash the lock pins; synthtwin itself from this bundle."
+)
+
+
+def _index_problem(computer, abi, version):
+    """Why the locked files on the public package index do not serve this computer, in plain words, or None.
+
+    The second route names no file of the bundle for this computer, so
+    the computer is held to what the locked files serve (`INDEX_GLIBC`,
+    `INDEX_MACOS`) and to the usual CPython build; a fact not known
+    (None) is not judged, as elsewhere in this check.
+    """
+    system = computer.get("system")
+    machine = computer.get("machine")
+    if abi.endswith("t"):
+        return (
+            "the Python found is the free-threaded build of Python " + _dotted(version)
+            + ", and synthtwin's libraries are installed for its usual build. Run the "
+            "script with the usual Python " + _dotted(version) + " (python" + _dotted(version)
+            + ", not python" + _dotted(version) + "t), and run it again."
+        )
+    if system == "Linux":
+        if machine is not None and machine != "x86_64":
+            return (
+                "the public-index route serves Linux on a 64-bit Intel or AMD processor, and "
+                "this computer's Python runs on " + _chip_words({str(machine)}, system) + ". "
+                "There is no tested synthtwin build for it yet: send this message to whoever "
+                "looks after synthtwin."
+            )
+        libc = computer.get("libc")
+        if libc not in (None, "glibc") and computer.get("glibc") is None:
+            return (
+                "the locked libraries are made for a Linux whose system library is glibc, and "
+                "this computer's is not (as on Alpine Linux). Install synthtwin on a Linux "
+                "whose system library is glibc, such as Ubuntu, Debian, Fedora or Red Hat, or "
+                "send this message to whoever looks after synthtwin."
+            )
+        have = computer.get("glibc")
+        if have is not None and tuple(have) < INDEX_GLIBC:
+            return (
+                "the locked libraries need a Linux whose system library, glibc, is version "
+                + _dotted(INDEX_GLIBC) + " or later, and this computer's is " + _dotted(have)
+                + ". " + OLD_LINUX
+            )
+        return None
+    if system == "macOS":
+        if machine is not None and machine != "arm":
+            return (
+                "the public-index route serves Macs with an Apple chip (M1 or later), and this "
+                "Mac's Python runs on " + _chip_words({str(machine)}, system) + ". If this Mac "
+                "has an Apple chip, the Python found is one made for Intel Macs: "
+                + _python_advice()
+            )
+        have = computer.get("macos")
+        if have is not None and tuple(have) < INDEX_MACOS:
+            return (
+                "the locked libraries need macOS " + _mac_words(INDEX_MACOS) + " or later, and "
+                "this Mac runs macOS " + _dotted(have) + ". Update macOS (Apple menu, then System "
+                "Settings, General, Software Update), then run the script again."
+            )
+        return None
+    return (
+        "the public-index route is for Linux and macOS, and this computer runs "
+        + str(system) + ". On Windows use scripts\\install.bat, or the ready folder "
+        "for a protected Windows computer."
+    )
 
 
 if __name__ == "__main__":
