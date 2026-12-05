@@ -1,0 +1,1001 @@
+# synthtwin: the manual
+
+This manual is for the physician who holds the table and makes its
+twin: you run synthtwin on the protected computer, answer its questions,
+check the twin and hand it on. It says what to type, what each question
+means, what the twin is and is not, what it can and cannot tell you, and
+what to do when synthtwin refuses something. The project's front page,
+`README.md`, is the long account for whoever reviews or changes
+synthtwin; this page is the short one. The messages quoted here are
+release 40's own words. Before the first run on a real table, go
+through `FIRST-RUN-CHECKLIST.md`, beside this page: what to settle
+before, during and after the run, what may be copied out and who signs
+what.
+
+## Quick start
+
+Six steps take you from your table to a checked twin. The commands below
+are for a Linux research computer reached through a notebook service
+with a terminal, or any other Linux computer. On a Mac the steps are the
+same with the small package or the macOS bundle (its name ends in
+`macos_arm64` where the Linux one's ends in `linux_x86_64`) and `shasum
+-a 256` where step 1 types `sha256sum`. On a protected Windows computer, steps 1 to 3 are the
+ready folder's (`windows-install.md`, beside this page) and steps 4 to 6
+are typed the same way in the window it opens.
+
+**What you need first.** If your protected area allows downloads from
+the public Python index, synthtwin's small package (a zip named like
+`synthtwin-0.1.0-public-index.zip`, a few megabytes; its libraries come
+from the index as it installs); otherwise the whole synthtwin bundle for
+your kind of computer (for Linux, a zip named like
+`synthtwin-0.1.0-linux_x86_64.zip`, which carries every library). Either
+with the SHA-256 published beside it, brought into the protected area
+the way your institution lets files in; Python 3.11, 3.12, 3.13 or 3.14 on that
+computer (type `python3 --version`; on many shared computers
+`module avail python` lists others and `module load` switches one on);
+and your table as one file of at least 20,000 rows, in a folder that is
+kept (never a scratch or temporary folder).
+
+**Open a terminal.** On a notebook service, choose the session's
+memory when you start it -- at least 16 GB, 32 GB for a table of 2
+million rows or more (`running-on-a-shared-linux-computer.md`, section
+6) -- then open a terminal rather than a notebook: on its start page
+(often called the Launcher) choose the tile named Terminal, or from the
+menu choose File, then New, then Terminal. A window with a blinking cursor opens. You type a command
+there and press Enter. If you cannot find it, ask the computer's staff
+for "a terminal in the notebook service".
+
+1. **Check that the zip arrived whole.** In the folder that holds it,
+   for the small package:
+
+   ```
+   sha256sum synthtwin-*-public-index.zip
+   ```
+
+   or, for the whole bundle, `sha256sum synthtwin-*-linux_x86_64.zip`.
+   It prints one long line of letters and figures. It must start with
+   the SHA-256 published beside the zip; if it does not, bring it in
+   again. (A zip downloaded from the project's automatic tests comes
+   zipped once more: unzip that download first, before it is brought in,
+   and bring in the zip inside it.)
+2. **Unzip and install it** (once). The small package, the simple way,
+   if your protected area allows downloads from the public Python index:
+
+   ```
+   unzip synthtwin-*-public-index.zip
+   cd synthtwin-*-public-index
+   sh scripts/install-from-public-index.sh
+   ```
+
+   Otherwise the whole bundle, with no internet:
+
+   ```
+   unzip synthtwin-*-linux_x86_64.zip
+   cd synthtwin-*-linux_x86_64
+   sh scripts/install.sh
+   ```
+
+   Either checks every file against its hash -- the small package's
+   libraries too, as they come from the index -- runs `synthtwin doctor`
+   and ends with "synthtwin is installed" and the line to switch it on.
+   If your Python is not the one `python3` names, put
+   `SYNTHTWIN_PYTHON=/full/path/to/python3.11` before `sh` on the same
+   line.
+3. **Switch synthtwin on**, in this window and in every new terminal,
+   in the folder you unzipped (`synthtwin-0.1.0-public-index` or
+   `synthtwin-0.1.0-linux_x86_64`):
+
+   ```
+   source .venv/bin/activate
+   ```
+
+   From another folder, give the full path:
+   `source /full/path/to/synthtwin-0.1.0-public-index/.venv/bin/activate`
+   (or the bundle's folder in its place).
+
+4. **Check the computer against your table:**
+
+   ```
+   synthtwin doctor /full/path/to/my-table.csv
+   ```
+
+   One line per check, each marked `ok`, `note` or `PROBLEM`. It never
+   opens the table; it weighs its size against the memory this session
+   or job may use, which on a shared computer is often far less than
+   the computer has, and says so ("This session or job may use ... of
+   memory, a limit the system it runs under sets"). "Every check
+   passed" means go on. Do what each `PROBLEM` line says first.
+5. **Make the twin:**
+
+   ```
+   synthtwin twin /full/path/to/my-table.csv
+   ```
+
+   synthtwin reads the whole table, then puts its questions on the
+   screen in one round (section 5; a few may follow once the files are
+   written): who each row is about (type the
+   name of the column that says which patient a row belongs to, for
+   example `patient_no`), then lists of columns where Enter keeps
+   synthtwin's cautious reading. A last screen headed "BEFORE ANYTHING
+   IS WRITTEN" says what will be hidden, capped at 90, left blank and
+   released; Enter there starts the writing. Everything goes into the
+   folder `my-table-synthtwin` beside the table (section 4). On a large
+   table the questions appear only after the whole table has been read,
+   which takes hours: for a table of more than a few hundred thousand
+   rows use the long run below instead.
+6. **Check the twin against your table** before it leaves:
+
+   ```
+   synthtwin check /full/path/to/my-table.csv
+   ```
+
+   Five checks, each PASS or FAIL, then the answer on the last line:
+   `RESULT: PASS. The twin passed all five checks. It may leave this
+   computer once your institution approves` or `RESULT: FAIL ... Do not
+   let this twin leave this computer`, with what to do next (section 6).
+
+**A run that takes hours, kept going when the window closes.** The
+bundle's journey helper runs the same steps one after another with no
+questions, and, typed again, goes on from the first step that did not
+finish. In the folder you unzipped (the small package's or the
+bundle's):
+
+```
+sh scripts/run-journey.sh --background /full/path/to/my-table.csv -- --person patient_no
+```
+
+Name your patient column after `--person`: nobody is at the keyboard to
+answer that question, and without it the twin keeps nothing about each
+patient's rows. The journey will not start until its line says it: a
+line with neither `-- --person` nor `--no-person` stops at once, writes
+nothing, and gives the line to type, naming the columns of a text
+table's first row whose names say a person. Where every row is a
+different patient, or no column says whose rows they are, put
+`--no-person` before the table's path instead. The other questions keep
+synthtwin's cautious readings and are written into the questions file.
+`--background` makes these checks on the screen, then starts the run on
+its own (under `nohup`, which every Linux has) and returns at once with
+the lines that show how far it is (`--status` in place of
+`--background`), follow it (`tail -f`) and stop it (`--stop`); what it
+says goes into `.journey/journey.log` inside the folder of its files.
+The run goes on when the browser is closed. If the session itself ends,
+the run stops with it -- and some notebook services end a session that
+nobody has clicked in for some hours (18 on some), a running program not
+counting: open the notebook page and click in it before then, and again
+each time until the run is finished. If the session ended all the same,
+open a terminal again, go to the folder you unzipped and type the same line;
+the finished steps are skipped. For a run of several days a batch job is
+safer: `running-on-a-shared-linux-computer.md`, section 5, says how
+synthtwin writes the job script for you.
+
+**How long it takes.** Measured on invented tables on a recent Apple
+laptop, the whole journey with one round of answers: 20,000 rows by 20
+columns about 2 minutes, by 50 columns about 7 minutes; 100,000 rows by
+50 columns about 35 minutes; 500,000 by 50 about 2.7 hours; 2,000,000 by
+50 about 14 hours. A shared computer's processor may be slower.
+`memory-and-time.md`, beside this page, gives the memory and hours of
+every size, and synthtwin itself says before a long run what it
+expects.
+
+**What may leave the protected area.** Only the twin
+(`my-table-twin.csv`, or a file of your table's kind) and its report
+(`my-table-twin-report.txt`), only after `RESULT: PASS`, and only after
+your institution approves. Everything else stays inside: the table, the
+description, its summary, the questions file, the quality report, the
+checks' report, the journey's log (`.journey/journey.log`, or a
+`journey.log` you named: it repeats what the screen printed, real labels
+and counts among it) and synthtwin's private folder.
+
+**The three things that most often stop a run, and the fix.**
+
+| The screen says | The plain fix |
+| --- | --- |
+| "synthtwin makes twins of large tables only, and this table is below its floor" | The table has fewer than 20,000 rows that hold a value, or fewer than 1,000 patients where patients have several rows. Describe the whole extract, not a sample; combine sites or years into one table. |
+| "It does not fit on this computer" or "It does not fit: this run may use ..." | The run needs more memory than this computer, session or job has. Ask for a session or a job with at least the memory the message names, or keep only the columns your analysis needs, saved as a table of their own. |
+| "synthtwin stopped because something is already at one of the names it would write" | An earlier run's files are there. Add `--replace` to the same command to write over them, or move them away. |
+
+## 1. What the twin is, and what it is not
+
+**What it is.** A made-up table with the same columns, the same number
+of rows and the same kind of file as yours (a SAS dataset's twin is SAS
+transport). Each column behaves like your column: the same kinds of
+values, the same spread, the same common labels and the same share of
+empty cells. The relations between columns come from the inside record,
+a model of your table that synthtwin fits on the protected computer and
+keeps there: a twin drawn from it keeps how a number or a label depends
+on the columns before it, which cells are empty together and, where a
+column says which patient a row belongs to, each patient's rows in order
+with their dates as one timeline. Every date it draws keeps the real
+month, weekday and time of day, with the day of the month made up.
+Record numbers, names, places and the other identifiers the Safe Harbor
+rule lists (45 CFR 164.514(b)(2)) are made up wherever synthtwin reads a
+column as one of them or you name it so.
+
+Release 40 carries more of a table's own rules inside those relations,
+each measured on the project's invented tables of 20,000 rows: a
+question asked only after a yes stays empty exactly where it was not
+asked; a number stays within the bound another sets (years smoked
+within the age less twelve); a stored case length equals its two clock
+times; a yes or no keeps its effect on later numbers; and, inside each
+patient, a visit's lines are numbered from 1, with at most one primary
+line a visit and no code twice on a visit (each such rule broke on at
+most 0.13 per cent of groups, against 5 to 100 per cent before).
+
+**Safe Harbor-informed, not the Safe Harbor method.** synthtwin follows
+the identifiers the Safe Harbor rule lists: it makes up the columns it
+reads as one of them, and writes an age over 89 as 90. Its dates fall
+short of that rule: the rule removes every part of a date about a
+person but its year, and a date drawn from the inside record keeps its
+real month. So the twin is not de-identified by the Safe Harbor method
+on its own, and whether it may leave, and to whom, is for your
+institution to decide.
+
+**What it is for.** Writing and testing your analysis code, with any
+help you like, on a table that may leave the protected computer once
+your institution approves. The finished code is meant to run unchanged
+on the real table, back on the protected computer, and that run gives
+the results.
+
+**How well it works, measured on invented tables**, never on real data
+(release 40; section 9 says more): 45 analysis scripts -- comparisons,
+regressions, survival, mixed models, ordinal and multinomial models,
+prediction, missing-data methods -- each ran on 9 twins of one of the
+project's invented tables of 20,000 rows. All 405 runs ran unchanged on
+the twin, and the twin reached the same statistical conclusion as the
+real table 1.085 times as often as a second real sample of the same
+size did. On 35 more advanced analyses (315 runs) every run ran, and the
+twin agreed 1.033 times as often as the second real sample. This is a
+measurement on invented tables, not a promise about yours.
+
+**What it is not.**
+
+- **Not a result.** Numbers computed on the twin are not research
+  results. The relations are approximate, and the twin can show one your
+  table does not have: check on your table any effect the twin shows,
+  and never read a negative finding from the twin.
+- **Not your rows.** synthtwin samples or copies no row of your table:
+  every cell is worked out from the description, the inside record and
+  a seed. That says where the values come from. It does not say no twin
+  row can equal a real one: holding the published counts exactly can
+  force a twin row to match a real one, with nothing copied.
+- **Not a privacy guarantee.** synthtwin offers no formal privacy
+  guarantee. All six files a run leaves in its folder -- the
+  description, the plain-language summary beside it, the questions
+  file, the twin, the twin's report and the quality report -- carry
+  facts computed from your real data, so your institution's rules for
+  real-derived material apply to all six.
+- **Not a twin of a moved description.** A twin built from the
+  description alone, on a computer where the inside record does not
+  stand, carries nothing between columns but the tables of counts the
+  description publishes. Make the twin on the protected computer.
+
+## 2. Before you start
+
+- **One table**, the final analysis table: synthtwin does not join
+  tables. Several rows per patient are fine.
+- **At least 20,000 rows**, and at least 1,000 patients where patients
+  have several rows. synthtwin refuses anything smaller and writes
+  nothing.
+- **A file it reads**:
+
+  | Your file | Read | The twin is written as |
+  | --- | --- | --- |
+  | CSV or other delimited text (comma, semicolon, tab, vertical bar) | yes | the same |
+  | Excel workbook (`.xlsx`, `.xlsm`) | yes | a workbook |
+  | Excel 97-2003 workbook (`.xls`), Excel binary workbook (`.xlsb`), OpenDocument spreadsheet (`.ods`) | yes | a workbook (`.xlsx`) |
+  | Excel 2003 XML (`.xml`), a web page holding a table saved as `.xls` (many systems "export to Excel" so) | yes | a workbook (`.xlsx`) |
+  | Parquet | yes | Parquet, uncompressed |
+  | SAS transport (`.xpt`) | yes | SAS transport |
+  | SAS dataset (`.sas7bdat`) | yes | SAS transport (`.xpt`) |
+  | Stata (`.dta`) | yes | Stata |
+  | SPSS (`.sav`) | yes | SPSS, uncompressed |
+  | Arrow (Feather), ORC, SPSS portable | refused by name | -- |
+  | FHIR or HL7 messages | not read | -- |
+
+  Column types, display formats, labels and value labels are kept
+  where they may be published, so code that loads the real file loads
+  the twin the same way. A file's own label, notes, author and dates are
+  never read into the description.
+- **A workbook gets the twin its CSV gets.** A table read from an
+  Excel workbook gets a workbook twin drawn from the inside record, as
+  the same table saved as CSV does: measured on invented tables of
+  20,000 rows, every cell of the two twins reads the same and the two
+  descriptions differ only in what they say about the workbook itself
+  (its sheet, its cells' kinds and formats). If you save a workbook as
+  CSV anyway, use File, Save As, "CSV UTF-8 (Comma delimited)", and do
+  not open and save that CSV in Excel again: Excel rewrites codes such
+  as `0250` and dates.
+- **The other workbook kinds.** An `.xls`, `.xlsb` or `.ods` workbook
+  is read as the same table saved as `.xlsx` is: on invented tables of
+  20,000 rows its description is the `.xlsx`'s byte for byte and its
+  twin -- an `.xlsx` workbook, said at the start -- the same cell for
+  cell. An Excel 2003 XML workbook, and a web page holding a table that
+  a system saved as `.xls`, are read as a spreadsheet opening them shows
+  them (a page's cell is a number where it is written plainly or marked
+  as one, text otherwise, so a code such as `0250` stays text); measured
+  on the same tables, each reads cell for cell as the table saved as
+  CSV. Their twin is an `.xlsx` workbook too. A workbook protected by a
+  password, or saved by Excel 95 or earlier, is refused: remove the
+  password, or save it again as `.xlsx`.
+- **A workbook of several sheets.** With no `--sheet`, the table is the
+  visible sheet holding the most cells; name another with `--sheet`. A
+  notes sheet, a codebook or a second table beside it is not described:
+  the twin writes those sheets EMPTY, in their places, and the run says
+  which sheet it read. A hidden sheet is never taken as the table
+  unless you name it. A row of totals under the table is refused, as a
+  CSV's is: delete it and run again.
+- **Memory and time.** The whole table is read into memory. Measured
+  twice on an invented table of 2,000,000 rows by 50 columns, before
+  this release, on Apple computers, the whole journey took about 13 and
+  14 hours and its heaviest step used about 4 GB of memory (4.1 and 3.9
+  GB), half of an 8 GB computer. Close other
+  programs, keep the computer plugged in, and choose a day without a
+  planned restart. The page `memory-and-time.md`, beside this one, gives
+  the memory and hours of each table size on 8, 16 and 24 GB computers,
+  and what to do when a table does not fit. Before a run on a delimited
+  file synthtwin estimates what this table needs and weighs it against
+  the memory this computer -- or, on a shared computer, this session or
+  job -- may use. Before a long run, or where the answer is not a plain
+  yes, it says one of: it fits; it fits only if other programs are
+  closed; it may not fit; or it does not fit, in which case it stops
+  before any work and writes nothing. A workbook or a file from another
+  system is not weighed before it is read; the steps that build and
+  measure the twin weigh themselves from the description. A workbook's
+  sheet is read as large as this computer's memory holds, about 500
+  bytes a cell (on an 8 GB computer about 13 million cells: a sheet of
+  a million rows and 12 columns; measured: 250,000 rows by 9 columns
+  took 10 minutes and 1.1 GB); a larger sheet is refused in words that
+  say to save it as CSV, which is read a group of columns at a time.
+
+## 3. Install
+
+**On a protected Windows computer** use the ready folder: one zip,
+checked by its SHA-256, unzipped, started by double-clicking
+`START-HERE`. It needs no internet, no administrator and no Python.
+`windows-install.md`, beside this page, walks through it step by step.
+
+**On a Mac or Linux computer**, if your protected area allows downloads
+from the public Python index, the small package and its script
+(`sh scripts/install-from-public-index.sh`) are the simple way, as the
+quick start says; otherwise use the offline bundle for that computer
+and its install script (`sh scripts/install.sh`), as the front page's
+"Installing" says. Each time you open a new terminal window, switch
+synthtwin's private environment on first, in the folder you unzipped
+(`source .venv/bin/activate`).
+
+Then check the computer against your table. It never opens the table;
+it asks the computer for the file's size:
+
+```
+synthtwin doctor my-table.csv
+```
+
+Each line marked PROBLEM says what to do. On Windows the memory line
+says `note`, because Windows does not let it read the memory: read it in
+Task Manager instead.
+
+**On a shared Linux research computer** (a notebook service, a batch
+job scheduler, a protected storage area) read
+`running-on-a-shared-linux-computer.md`, beside this page, first. The
+Linux bundle needs the computer's own Python 3.11 to 3.14 and a Linux
+whose system library is version 2.28 or later (`ldd --version` says
+which; on an older one, its section 3, "An older Linux", says what to
+do). If your protected area allows downloads from the public Python
+index, the small package and `sh scripts/install-from-public-index.sh`
+are the simple way: the same libraries from there, each checked against
+the hash the lock pins, and synthtwin itself from the package. A notebook session or a batch job may use only a share of the
+computer's memory; `synthtwin doctor` says how much this session or job
+may use, and synthtwin weighs every run against that share, never
+against the whole computer.
+
+## 4. Make the twin: one command
+
+```
+synthtwin twin my-table.csv
+```
+
+synthtwin reads your table, asks its questions in one round (section
+5), and only then writes. Everything goes into one folder beside your
+table, `my-table-synthtwin`:
+
+- `my-table-twin.csv` (or a file of your table's kind) -- the twin;
+- `my-table-twin-report.txt` -- what the twin carries; a twin drawn from
+  the inside record opens it with "THIS TWIN WAS DRAWN FROM THE INSIDE
+  RECORD" and the columns drawn;
+- `my-table-profile.json` and `my-table-profile.txt` -- the description,
+  and the same in words;
+- `my-table-questions.json` -- your answers, kept, so the next run in
+  this folder asks nothing;
+- `my-table-twin-quality.txt` -- the quality report: which of the
+  description's facts the twin meets and which it misses.
+
+`synthtwin check` later adds `my-table-twin-checks.txt` (section 6).
+
+The inside record is written in your account's own private folder, not
+beside the table; the screen names its place and size ("The inside
+record (stays on this computer): ...") and never shows what it holds.
+The same folder holds synthtwin's private key ("A new private key was
+made at ... Keep it"), its record of the tables described before, and a
+private report of each run ("for you alone"). None of them leaves. The
+screen ends with the command that checks the twin against your table
+before it leaves (section 6).
+
+**The exit status.** A script or a batch scheduler reads synthtwin's
+exit status: 0 nothing was missed, 3 something was, 1 a step could not
+run, 2 the command line could not be used. `synthtwin twin` ends with 3
+only where the quality report missed an obligation it could check, and
+then the screen says how many beside "Automation saw exit code 3"; an
+ordinary run ends with 0 beside "No checkable obligation was missed".
+The twin's report may still name, under "WHERE THE TWIN DOES NOT MATCH
+THE DESCRIPTION", published facts the twin holds only approximately
+(a field width a few cells off), and the quality report counts, in its
+section "BETWEEN COLUMNS", the tables of counts between columns it
+missed; neither moves the exit status, as neither moves `generate`'s or
+`validate`'s own. Read those lines and check that none of them touches
+your analysis.
+
+### Keep the private record off a network drive if you can; if you cannot, it still works
+
+The inside record is a detailed model of your table, so it belongs where
+the table is: inside the protected data area, in a folder only you can
+open. On a Mac or Linux computer the private folder is
+`.local/share/synthtwin` in your home folder (on a Mac,
+`Library/Application Support/synthtwin`), or `synthtwin` inside the
+folder the variable `XDG_DATA_HOME` names; on Windows it is in your
+account's own local application data folder. On shared research
+computers the home folder and the protected data area are often a
+**network drive**: a disk reached over the network and shared by many
+computers.
+
+- **If you can, keep it on the computer's own disk.** Ask whoever looks
+  after the computer for a private folder on its own disk that is kept,
+  and point synthtwin at it before every run, in every terminal and in a
+  batch job's script:
+  `export XDG_DATA_HOME=/that/folder` and then
+  `mkdir -p "$XDG_DATA_HOME" && chmod 700 "$XDG_DATA_HOME"`.
+- **If you cannot, it still works.** synthtwin never refuses a network
+  drive for it. It writes the inside record there and builds the twin
+  from it exactly as on the computer's own disk: the same description
+  and the same twin, byte for byte. It says so before any work, at the
+  start of the run and in `synthtwin doctor`, in a message that begins
+  "Your private synthtwin folder, ..., is on a network drive or another
+  disk".
+- **The precautions on a network drive.** (1) Check that the folder is
+  yours alone: no other account or group may open it. synthtwin makes it
+  so where the drive allows it; some drives do not, and the message then
+  says the folder shows open to other accounts: ask the staff to close
+  it. The same holds for synthtwin's private key beside the record: where
+  the drive shows it readable by others, the run starts with a line
+  beginning "WARNING: synthtwin's private key" and goes on. (2) Check
+  that the folder lies inside the protected data area, where your
+  institution's rules for the real table apply. (3) A network drive may
+  be kept in copies you do not see (backups, snapshots): they hold the
+  inside record too, so they belong to the protected area as the table
+  does. (4) Never move or copy the inside record yourself; synthtwin
+  never copies it. Only the twin and its report leave, after the checks
+  of section 6.
+
+synthtwin does refuse, for the inside record, a temporary folder, a
+downloads folder, a folder a cloud service keeps in step with other
+computers, a folder under version control, and, on the computer's own
+disk, a folder other accounts can open. Then the run goes on and the
+twin is built from the description alone, without the relations
+between columns; for every refusal but the temporary folder the screen
+says so at the end of the describing step ("The inside record was not
+written: ... The twin will be built from the description alone"). Point
+`XDG_DATA_HOME` at a private folder that is kept and run again.
+
+A large table can keep the screen still for a long time: that is
+normal. Do not click inside a Windows window while it works (a click
+pauses it; press Esc if the title begins with "Select"). To stop, press
+Ctrl+C.
+
+### A long run
+
+A run goes in four steps -- describe, build the twin, measure it, the
+five checks -- and each writes its files whole when it finishes. A run
+stopped from outside (a closed session, a job past its hours, a restart)
+loses only the step it was in; that step starts again from its beginning
+next time. `synthtwin twin` itself does not go on where it stopped: run
+again, it stops at the files an earlier run left, and with `--replace`
+it starts over. The bundle's `scripts/run-journey.sh` runs the
+four steps one after another and, started again, goes on from the first
+step that did not finish, and `scripts/job_script.py` writes a batch
+job's script with the memory and hours synthtwin's own estimate asks
+for. Both are described in `running-on-a-shared-linux-computer.md`,
+section 5; their tested case is a delimited file whose first row names
+its columns.
+
+The journey asks nothing. Everything after `--` on its line goes to the
+describing step, so name what only you know there: `-- --person
+patient_no` for the patient column, `--identifier` and `--code` for
+record numbers and codes. Every line that describes the table, `--again`
+included, names the patient column or says `--no-person` (before the
+table's path); otherwise the journey stops before any work and says
+what to type. A line that only goes on after a finished describing step
+needs neither. The questions it could not ask are written
+into the folder's questions file with the cautious reading each kept.
+To answer them, write your answers there (section 5), then run the
+journey again with `--again` before the table's path. Where an answer
+changes what the description publishes, the describing step stops with
+"This table was described before under the name ...". If, as this
+manual asks, the earlier description never left the protected area, add
+`--replace-description` after `--` and run the same line again:
+
+```
+sh scripts/run-journey.sh --again /full/path/to/my-table.csv -- --person patient_no --replace-description
+```
+
+To make another twin of the same table, with nothing asked again:
+
+```
+synthtwin twin my-table.csv --replace --seed 2
+```
+
+## 5. The questions, and what Enter does
+
+Some things your values cannot settle: whether a column of numbers is a
+measurement or a code, whether a column names a person, whether a
+five-figure number is a ZIP code. At a keyboard, synthtwin reads the
+whole table first and then puts every such question on the screen in
+one round, before it writes anything, grouped by kind.
+`synthtwin profile`, typed at a keyboard, asks the same round. With
+nobody at the keyboard (a script, the journey, a batch job) nothing is
+asked: every question keeps its cautious reading and is written into
+the questions file.
+
+The round may open with two lists about single columns:
+
+- **`COLUMN(S) CAN BE READ MORE THAN ONE WAY`**: one column at a time,
+  with what synthtwin saw and the readings on offer, each with what it
+  would publish. Type the number or word of an answer; Enter leaves the
+  question open, as a run with nobody at the keyboard leaves it. Where a
+  column's values repeat like a patient key, its question asks "What
+  does this column hold?" and offers "the people the rows are about":
+  choose it for your patient column.
+- **`COLUMN(S) LOOK LIKE RECORD NUMBERS`**: Enter keeps every one of
+  them hidden; if one is really a measurement or a code, type its name
+  and the word, for example `test_code code`.
+
+Then the questions, each headed `QUESTION 1 OF 3` and so on; a table
+shows only the kinds it raises:
+
+1. **Who is each row about?** The screen asks: "Can one person (a
+   patient, a participant or another subject) stand on more than one row
+   of this table?" and offers `[1] no: every row describes a different
+   person` and `[2] yes, but no column says whose rows they are`. Where a
+   column says which patient a row belongs to, type that column's name
+   instead, exactly as the first row of your table writes it (for example
+   `patient_no`), and press Enter. Enter alone means "not sure": the
+   table is described, but nothing that links two columns is published,
+   and the twin keeps nothing about each patient's rows. Where the
+   patient column was already settled in the first list, this question
+   is not asked.
+2. **Columns that may name a person, a place or a date**, the
+   identifiers of the Safe Harbor rule of 45 CFR 164.514(b)(2). Enter
+   keeps every one of them hidden: none of their values is published,
+   and the twin writes made-up values in their layouts.
+3. **Ages over 89.** Enter reads every listed column as an age: each
+   value from 90 up is read as 90 ("90 or more") in the description and
+   in the twin. Type the name of a column that is not an age (a
+   laboratory value, a score); type a name and a unit, for example
+   `age months`, for an age counted in months, weeks or days.
+4. **Numbers that may be dates of people.** Enter leaves each value that
+   reads as a date blank in the description and in the twin.
+5. **Number columns: measurements or codes?** Enter keeps the reading
+   for every one. Type a name and `code` (a coding system) or `record
+   number` (a key nothing should publish) to change one.
+
+In each list, **Enter alone keeps every column as synthtwin read it**,
+which is how a run with nobody at the keyboard reads it. For a column
+that may identify a person that is the cautious reading: its values are
+held back and the twin writes made-up values there. **Typing a column's
+name changes that column's reading**; nothing else does. A last screen,
+"BEFORE ANYTHING IS WRITTEN", lists what the twin will hide, which ages
+it caps at 90, which values that read as dates it leaves blank and what
+your answers release. Enter there describes the table and builds the
+twin; a question's number answers it again.
+
+After the files are written, a few questions may follow under "MORE
+QUESTION(S), FROM THE QUESTIONS FILE" (for example whether a column
+whose rare labels are held back names a person, a place or a date, and
+so whether those labels may be named): answer one and synthtwin
+describes the table again with it, or press Enter to leave it open,
+keeping its cautious reading. The run's last lines say how many
+questions are still open and the command that puts them on the screen
+again.
+
+To stop in the first round, before "BEFORE ANYTHING IS WRITTEN" is
+answered, press Ctrl+C, or Ctrl+D on a Mac or Linux computer (Ctrl+Z,
+then Enter, on Windows): nothing is written ("You ended the run before
+answering every question, so nothing was written"), and the same
+command asks again. In the later round, after the files are written,
+Ctrl+D (Ctrl+Z, then Enter) ends your answers there: the run goes on
+and builds the twin, every question left keeping its cautious reading.
+Ctrl+C stops a run at any moment. Your answers stay in
+`my-table-questions.json` in the folder; to change one, write another
+of the offered answers beside `your_answer` there (for example `code`
+where the question offers `measurement`, `code` and `identifier`), save
+it, and run the same command again with `--replace`
+(`synthtwin twin my-table.csv --replace`). Nothing is asked again: the
+run reads your edited answer and writes every file anew. Where your
+answer changes what the description publishes, synthtwin stops instead
+with "This table was described before under the name ...": add
+`--replace-description` to the same command, as its message says, when
+the earlier description never left the protected computer.
+
+## 6. What may leave the protected computer
+
+**Only the twin and its report, and only after your institution's
+approval.** Read the report first: it says what the twin carries.
+
+The description, the summary, the questions file, the quality report,
+the checks' report, any log of the screen (such as the journey's
+`journey.log` or a batch job's log) and synthtwin's private folder --
+the inside record, the private reports, the key and the record of
+earlier descriptions -- stay on the protected computer. The table
+itself, and any part, sample or copy of it, never leaves.
+
+**Before the twin leaves, run the five twin-versus-real checks**, with
+the same table you gave `synthtwin twin`:
+
+```
+synthtwin check my-table.csv
+```
+
+They read the twin in `my-table-synthtwin` against your table, on the
+protected computer: C1 copied rows; C2 rows closer to a real one than
+chance allows; C3 copied patients; C4 real identifiers, ages past 90 and
+rare real dates; and C5 combinations only one real row holds. C2 splits
+your table in two by person three ways and averages what it reads at
+the three, so its answer does not hang on how one split happened to
+fall: on invented tables, new samples of the same invented population
+failed it 9 times in 396 read at one split and none of 132 times read
+at three. A twin with a quarter of one per cent of its rows copied exactly
+from the table, which one split missed, fails it now, and so does one
+with half of one per cent moved a hair from real ones; rows that sit
+only a little nearer the real ones than new patients' would, or a few
+copied with small changes, can pass it, as they could at one split by
+luck. C2 takes about three times as long as one split did: measured
+on a table of 2,000,000 rows, 3.3 minutes against 1.1, so the five
+checks take about 23 minutes there where they took 20. The
+screen shows counts and a verdict for each check, never a value of
+either table, and the same report is written beside the twin as
+`my-table-twin-checks.txt` (it stays on the protected computer). A check
+marked `n/a` found nothing on this table to measure and counts as
+passed. The last line is the answer:
+
+- `RESULT: PASS` -- all five checks passed; the twin may leave once
+  your institution approves.
+- `RESULT: FAIL` -- do not let the twin leave. Make another twin with
+  another seed (`synthtwin twin my-table.csv --replace --seed 2`) and
+  run `synthtwin check my-table.csv` again, as the screen says. If the
+  same check fails again, keep every twin of this table on the
+  protected computer and ask the project, naming the check that failed.
+- `RESULT: FAIL (C2)` followed by "Another seed will not help here" --
+  columns whose age question is still open are written with every value
+  from 90 up as 90, which draws the twin's rows toward the middle of the
+  real rows. If those columns are not ages, write `no` beside
+  `your_answer` for each in the questions file and type the two lines
+  the screen prints; if they are ages, keep every twin on the protected
+  computer and ask the project.
+
+It works the same in the Windows ready folder's window and in an
+ordinary install. If you made the twin with `--out-dir`, give the check
+the same `--out-dir`; `--twin` names a twin file of your own choosing.
+
+## 7. Write the code on the twin, run it unchanged on the real table
+
+1. Load the twin exactly as you will load the real table: the same
+   column names, in the same order, in the same kind of file.
+2. Write and test the whole analysis on the twin, with whatever help you
+   like.
+3. Bring the finished code back to the protected computer, point it at
+   the real table, and run it there. That run gives the results.
+
+What can differ between the two runs, and why:
+
+- **The day of the month** of a drawn date is made up, so an analysis
+  of the exact calendar day (a holiday, a pattern by day of the month)
+  cannot match. Weekday, month and time of day are kept.
+- **Identifiers are made up.** Joining the twin to another table by a
+  record number finds nothing real; two twins of one study join by the
+  patient column only when made with `--linked-to`.
+- **Rare values are pooled.** A label fewer than 11 rows hold is not
+  named, so the twin writes made-up labels for those rows. Code that
+  names a rare label finds it on the real table and not on the twin.
+- **Ages are capped.** A column read as an age holds 90 for every age
+  from 90 up, on the twin as in the description.
+- **A step that depends on more than the twin holds**, such as a cut
+  into quartiles of a column whose ends are not published, can succeed
+  on the twin and fail on the real table.
+- **Effects are approximate.** Check on your table any effect the twin
+  shows; never read a negative finding from the twin.
+
+## 8. When something is refused, or warned
+
+synthtwin never stops without saying what went wrong and what to do
+next, and a refused run writes nothing, so it is safe to correct and run
+again. A warning lets the run go on. Find the first words on your
+screen below; the message itself always says more, in your table's own
+names.
+
+**The three that come up most often.**
+
+| The screen says | What it means | What to do |
+| --- | --- | --- |
+| "synthtwin makes twins of large tables only, and this table is below its floor" | Fewer than 20,000 rows that hold a value, or fewer than 1,000 people where one person has several rows. | Describe the whole extract, not a sample; combine sites or years into one table. |
+| "It does not fit on this computer" / "It does not fit: this run may use ..." | A step would need more memory than this computer, session or job may use. Nothing was written. | Use a computer, session or job with at least the memory the message names; or keep only the columns your analysis needs, saved as a table of their own; or a random sample of the rows (the twin then has the sample's rows). |
+| "synthtwin stopped because something is already at one of the names it would write" | An earlier run's files are at the names this run writes. | Add `--replace` to the same command, or move the old files away, or give `--out-dir` another folder. |
+
+**The table's size and the people in it.**
+
+| The screen says | What it means | What to do |
+| --- | --- | --- |
+| "... reads as 1 person, below its floor of 1,000 people, because rows sharing a value of ANY of ..." | Two or more columns of record numbers repeat, and a number several people share (a clinician's) joins them into one person. | Name the patient column with `--person` and its name, as the message lists. |
+| "This table holds 48 rows, and synthtwin describes a table of 100 rows or more" | A table under 100 rows. You normally see the floor message above instead. | Describe the fuller table. |
+| "... fits only if other programs are closed" (a warning) | The run fits this computer's memory only without the programs people keep open beside it. The run starts. | Close the other programs now and keep them closed; if the computer slows to a crawl, stop it (Ctrl+C) and use a larger computer. |
+| "But it MAY NOT FIT" (a warning) | The table's first lines suggest it fits, but more different values further down, or rows typed by a key, could need more. The run starts. | Watch it; if it slows to a crawl, stop it (Ctrl+C) and use the memory the message names, fewer columns or a random sample. |
+| "synthtwin cannot read how much memory this computer has" (a warning, on Windows) | Windows does not let synthtwin read the memory. The run starts. | Read Installed RAM (Settings, System, About) and do what the message says for that much memory. |
+| "Expected on a computer as fast as the one synthtwin was measured on ..." | Not a warning: before a long run at a terminal, each step's hours and memory. | Leave the window open until the run ends. |
+| "There was not enough memory to read ...", "... to finish describing ...", "... to build the twin ...", "... to finish checking a file ...", "... to check the twin against ...", "... to read the description ..." | The computer ran out of memory during a step. Nothing was written. | Close other programs and run again; or use more memory, fewer columns, or a random sample of rows (not the first rows). |
+
+**The table file.**
+
+| The screen says | What it means | What to do |
+| --- | --- | --- |
+| "There is no file at ...", "... is a folder, not a file", "... could not be opened (permission denied)" | The path does not lead to a table you can read. | Check the spelling of the path; give the file itself; check you may read it and that no program holds it open. |
+| "The file ... is empty", "... has column names but no data rows" | Nothing to describe. | Give the file that holds the rows. |
+| "The file ... looks like it was saved as UTF-32 text, or as UTF-16 text without the byte-order mark" | Not a text encoding synthtwin reads. | Save it again as "CSV UTF-8". |
+| "The rows in ... do not all have the same number of values", "The rows of ... end in a comma with nothing after it", "There is an empty line in ...", "The first row of ... ends in an empty name in quotation marks", "... could not be read as a CSV table", "One value in ... is longer than 10000000 characters" | The file's layout is broken somewhere: usually a value holding a comma without quotation marks, or a quotation mark never closed. | Fix the place the message names, or save the table again from the program that made it, then run again. |
+| "The last row of ... opens with a word that names a total" | A row of totals under the table. | Delete that row and run again. |
+| "The last ... line(s) of ... hold fewer or more values than the ... columns its first row names" | A note or footer the saving program wrote under the table (`Report generated ...`). | Delete those last lines, and a row of totals just above them if there is one. |
+| "... one cell holds a run of figures, signs and spaces so long ..." | A cell holds thousands of figures. | Describe the table without that column, or with those cells split. |
+| "The file ... changed while synthtwin was reading it", "synthtwin read ... twice and got two different answers", "... the two readings do not agree about the name of column ...", "... about the value in row ..." | The file changed during the run, or holds a stray mark two readers read differently. | Make sure nothing else is writing to it; save it again as "CSV UTF-8"; run again. |
+| "... is a workbook protected by a password", "... saved by Excel 95 or earlier", "... an Office compound file that holds no workbook", "... holds a web page or markup rather than a workbook, and no table", "... packed in a way synthtwin cannot open", "... begins like a spreadsheet workbook but the rest of it could not be opened", "... whose inside is damaged", "... contains a document type declaration" | The workbook cannot be read as it is (`.xls`, `.xlsb` and `.ods` are read). | Open it in your spreadsheet program, remove any password, and save it as an ordinary `.xlsx` (or as CSV UTF-8, which also keeps the relations: section 2). |
+| "synthtwin read your table from the sheet ..." (a caution) | The workbook holds rows on more than one sheet, or the table's sheet is not the first: the sheet read is named, and the others holding rows are written EMPTY in the twin. | Nothing, if that is your table's sheet; otherwise name it with `--sheet`. |
+| "... has no sheet called ...", "... has no sheet synthtwin can read", "... holds no cells at all" | The sheet named is not there, or is hidden or empty. | Name the table's sheet with `--sheet`, as the message lists them; unhide it. |
+| "... is an Excel 97-2003 workbook (.xls)", "... an Excel binary workbook (.xlsb)", "... an OpenDocument spreadsheet (.ods)", "... an Excel 2003 XML workbook", "... a web page holding a table" (a caution) | Read as it is; its twin is an `.xlsx` workbook. | Give your code the twin's name. On the real file the same code needs a reader for that kind: in pandas, `xlrd` for `.xls`, `pyxlsb` for `.xlsb`, `odfpy` for `.ods` (an Excel 2003 XML or web-page workbook is read by none of them: save the real file as `.xlsx`). |
+| "... holds more than ... cells", "... stretches across more than ... cells", "... reaching past row 1048576", "... reaching past column 16384", "... a cell with more than 32767 characters" | The sheet is larger than this computer's memory holds read from a workbook (a million cells where the run does not weigh the computer), or holds stray cells far from the table. | Delete stray cells; or save the sheet as CSV and twin that: a CSV is read a group of columns at a time. |
+| "... expands to more than ... megabytes", "... a part that expands to more than 200 times ...", "... more than 4096 parts", "... more than ... entries", "... a part named as though it belonged outside the file" | The workbook is shaped the way files built to exhaust a reader are. | Check that it is the table you meant; save it as CSV. |
+| "... holds cells wearing more than one number format ...", "... holds numbers wearing more than one kind of number format ..." | One column mixes number formats (decimals, percentages, dates). | Give every cell of that column one number format and save again. |
+| "... is an Arrow (Feather) file, which this release of synthtwin does not read" (also ORC and SPSS portable) | A file kind refused by name. | Save it as CSV, Parquet, Stata, SAS or SPSS (`.sav`). |
+| "... begins like a Parquet file but could not be read as one", "... keeps some of its columns in other files", "... holds lists, maps or groups of fields in each cell", "... is stored as a kind of value synthtwin does not read", "... holds a date before the year 1 or after the year 9999" | The file from another system holds something synthtwin cannot read or write back. | Do what the message says (save again, one file, flat columns, a mistyped date); saving it as CSV is always read. |
+| "The twin's column ... could not be written into a ... file" | A twin value does not fit the file's storage. Nothing was written. | Describe the table again with this release; if it stays, twin a CSV copy. |
+
+**The command line and its options.**
+
+| The screen says | What it means | What to do |
+| --- | --- | --- |
+| "The smallest group size can be raised but not lowered", "... must be a whole number written in figures", "... must be a whole number of 1 or more" | `--smallest-group` was given a number under 11 or no number. | Give a whole number of 11 or more, or leave the option out. |
+| "The seed has to be written in plain figures", "The seed ... is larger than the largest seed" | `--seed` was not a whole number from 0 to 18446744073709551615. | Give such a number, for example `--seed 2`. |
+| "--delimiter takes one of four characters", "You said the columns of ... are separated by ...", "... is a workbook ... no character between its columns to declare" | The separator given is not one synthtwin reads, contradicts the file, or was given for a workbook. | Give a comma, semicolon, vertical bar or `tab`, or leave the option out. |
+| "--century takes a column's name ...", "--date-count takes a column's name and then the system ...", "--metadata-rows takes 0 or 2 ..." | An option was given a value it does not take. | Use one of the values the message lists. |
+| "The column ... was named with both --identifier and --code", "... both --decimal-comma and --code", "You named the value ... with --missing-value, and you also used --decimal-comma" | Two options ask for opposite things. | Keep the one you meant. |
+| "You asked synthtwin to treat a column called ... but this table has no column with that name" | A column name was misspelled. | Write it as the message lists the table's columns. |
+
+**Where files go, and names already taken.**
+
+| The screen says | What it means | What to do |
+| --- | --- | --- |
+| "The ... path ... was not accepted: it looks like a web or network address", "... it starts with two slashes", "... a special Windows device prefix", "... is a link" (on Windows), "... could not be safely examined", "... when fully spelled out it leads to ..." | synthtwin takes only plain paths on this computer. On Windows a link (a synced Documents or Desktop folder among them) and a network place typed as `\\server\share` are refused. | Copy the table into a folder of your own on this computer (on Windows, `C:\Users\YOU\twin-work`) and give that path. |
+| "The table ... is on a network drive" (a warning) | A Windows mapped drive (such as `Z:`): it is read where it is, and the run goes on. | Check that the share is private to you and inside the protected data area; if you can, copy the table onto the computer's own disk. |
+| "The folder ... does not exist, so synthtwin cannot write ...", "synthtwin cannot make the folder ...", "Something that is not a folder is already at ..." | The folder for the files is missing, cannot be made here, or its name is taken. | Make the folder first, give `--out-dir` a folder you can save files in, or move what stands at that name. |
+| "synthtwin stopped because something is already at the name it would write" (the quality report) | An earlier quality report is there. | Add `--replace`, or move it. |
+| "synthtwin cannot write to ..., because a folder of that name is already there", "... because something that is not an ordinary file is already there", "... could not be written to ... Please check that you have permission" | The name is taken by a folder or a special file, or the folder refuses writing. | Move it, choose another `--out-dir`, check your permission, and close the file in Excel or any other program. |
+| "... would have replaced your own table ...", "... would have replaced the description at ...", "... are two names for the same file", "The checks' report would be written at ..., which is your table or the twin itself ..." | A link points one output back at an input. Nothing was written. | Remove the link, or give `--out-dir` another folder. |
+| "synthtwin will not write its questions to ..." (a warning) | A file of your own stands where the questions file goes. The description is written; the questions are named on the screen. | Move that file, or run again with `--out-dir` a folder of its own. |
+| "synthtwin could not make itself a working file beside ..." | Leftovers of an interrupted run (`.synthtwin-part-` files). | Check them, delete them, run again. |
+| "synthtwin could not put things back as they were" | A run that stopped could not restore every file; the message lists what is at each name. | Check each named file before using it, and finish by hand. |
+
+**The private folder, its key and the record of earlier descriptions.**
+
+| The screen says | What it means | What to do |
+| --- | --- | --- |
+| "This table was described before under the name '...', and this run would publish a different description of it" | An answer, a setting or a newer release changes what the description publishes; someone holding both descriptions could narrow a small group of patients. | If the earlier description never left the protected computer, run the same command again with `--replace-description`; otherwise share only the earlier one. |
+| "This table was described before under the name '...'. Describing it again under another name ..." | The same table under a new name. | Run again with `--name` and the old name the message gives. |
+| "A different table was described before under the name ..." | Another table already has this name. | If it is a newer extract of the same table, share only one of the two descriptions; if a different table, run again with `--name` and a new name. |
+| "This table was described before with a different private key", "The private key at ... is missing ...", "The private key at ... is damaged ...", "The record of earlier descriptions at ... cannot be read" | The key or the record of earlier descriptions in the private folder was lost, replaced or damaged. | Put the old file back, as the message says; only if no earlier description of these tables was ever shared, follow its `--new-key` or `--replace-description` advice. |
+| "--new-key makes a new private key only where ..." | `--new-key` was given where it is not needed. | Run again without it. |
+| "Another synthtwin profile is running on this installation" | Two runs at once, or a run that stopped with the computer. | Wait for the other run; if none is running, delete the lock file the message names. |
+| "The private key at ... can be read or changed by other accounts", "The data folder at ... can be changed by other accounts" | On the computer's own disk, the private folder or key is open to others. | `chmod 600` the key or `chmod 700` the folder, as the message writes it, and run again. |
+| "Your private synthtwin folder, ..., is on a network drive or another disk" (a warning) | The inside record will be written on a network drive; the run goes on, and the twin is the same as on the computer's own disk. | Section 4, "Keep the private record off a network drive if you can". |
+| "WARNING: synthtwin's private key at ... is on a network drive ...", "WARNING: synthtwin's data folder at ... is on a network drive ..." (warnings) | On that drive other people may be able to read the key or change the folder. The run goes on. | Ask whoever looks after the drive to make your folder private to you, or point `XDG_DATA_HOME` at a private folder on the computer's own disk. |
+| "The inside record was not written: ... The twin will be built from the description alone" | The private folder is a downloads folder, a cloud-synced folder, a folder under version control, outside your private data folder, or open to other accounts on this disk. The twin loses the relations between columns. | Stop; point `XDG_DATA_HOME` at a private folder that is kept (`chmod 700`), and run again. |
+| "The ... was written beside another version of this description, so the twin is built from the description alone" | The description was changed or rewritten after the record. | Describe the table again. |
+| "A new private key was made at ...", "No record of earlier descriptions was found ..." | Not warnings: the first run of this installation. | Keep the key: describing the same table again needs it. |
+
+**The questions and the answers file.**
+
+| The screen says | What it means | What to do |
+| --- | --- | --- |
+| "You ended the run before answering every question, so nothing was written" | Ctrl+D (Ctrl+Z on Windows) at a question. | Run the same command again to answer. |
+| "The questions file at ... answers the column ... with ..., which is not one of the answers that question offers" | An answer written in the questions file is not on its list. | Write one of the answers the message lists, or leave it blank. |
+| "There is no file at ... That is where synthtwin looked for your answers", "Your answers file ... could not be opened", "... is a folder, not a file", "... is not readable as text", "... holds curly quotation marks", "... is not a synthtwin questions file", "... has something at ... that is not a question", "... has no column name", "... has no measurement name", "... has lost the list of answers it offers", "... names 'column' twice", "... more than 64 deep", "... a number written with more than 4096 characters", "... ran out of memory reading your answers file" | The file after `--answers` is not a questions file synthtwin can read, or was damaged by editing. | Name the right file; put straight quotation marks back and save it as plain text; or run without `--answers` and answer the fresh questions file. |
+| "Line ... of your answers file at ..." | One line of a text file of answers (`column = answer`) cannot be used: the message says which and why. | Fix or delete that line as the message says. |
+| "Your answers file ... is written as lines 'column = answer' ... and there is none at ..." | A text file of answers needs the questions file of an earlier run. | Run once without `--answers` first. |
+| "Your answers in ... say one spelling is both a value and 'no value'", "... say two things about the codes in the column ...", "... say two things about the measurement ..." | Two answers contradict each other. | Leave one of the two blank. |
+| "The questions file ... answers a question about how the file is read ... and also names ..." | A file-wide answer and a column answer in one run. | Do it in two runs, as the message says. |
+| "synthtwin stopped because the answers kept in ... were given about another file ...", "... does not say which file its answers were given about", "... were given when the table was read with ..." | `synthtwin twin` will not hand back answers given about another table or another reading of this one. | Move that questions file away and run with `--replace`, or give `--out-dir` another folder, or repeat the options of the first run. |
+| "The column ... was named with --century, but ...", "... with --decimal-comma, but ...", "... with --date-count ..., but its cells did not read ...", "... with --date-column, but ...", "... with --twelve-hour, but ...", "... with --twelve-hour, and its times were read that way. Too few of its rows write a time ...", "You named the column ... with --decimal-comma, and then answered ...", "The column ... was answered as clock times written as figures, but ...", "Your answer in the questions file about the codes ... did not reach ...", "You answered in the questions file about the codes ..., but ..." (warnings) | An option or answer did not reach the column it names; the description is right about everything else. | Check the column's name, and run again without that option, or as the message says. |
+
+**The description file** (`synthtwin generate` and `synthtwin validate`
+read it).
+
+| The screen says | What it means | What to do |
+| --- | --- | --- |
+| "There is no file at ... That is where synthtwin looked for the description of your table", "The description at ... could not be opened", "... is a folder, not a file. Please give the path of the description itself" | The path does not lead to a description. | Give the file whose name ends in `-profile.json`. |
+| "This description was written by a newer version of synthtwin" | An older synthtwin met a newer description. | Update synthtwin; do not describe the table again on this computer. |
+| "This description was written by an older version of synthtwin" | A description from an older release. | Describe the table again, with every option you gave the first time. |
+| "... was written with the smallest group size lowered to 1 ..." | A description an earlier version allowed and this one refuses. | Describe the table again; delete the old description and every file made from it. |
+| "... stopped making sense at line ...", "... is not in the exact form synthtwin writes", "The description has no entry called ...", "... has an entry called ... and this version of synthtwin does not know it", "The description does not hold together ...", "... holds something written as a number that is not a number", "... holds a character that cannot be written as text", "... nested inside one another more than 32 deep", "... a number written with more than 64 characters", "... is not readable as text", "The entry called ... holds ...", "The description's chain between columns breaks its rule ..." | The description was edited, cut short or written by something else. synthtwin builds no twin from a description it cannot prove unchanged. | Describe the table again with `synthtwin profile`, and use the file exactly as it is written: never open and save it in an editor. |
+| "The description says something under 'grain' ..." | A newer synthtwin wrote it. | Update synthtwin. |
+| "synthtwin stopped because the description asks for a table that cannot exist" | Two published facts cannot both hold. | Describe the table again. |
+| "Column number ... holds numbers shown as times of day ...", and the reading refusals that end "this file may not be your own table" | `validate` was pointed at a file it could not read, or the description is older than the file. | Do what the message says; describe the table again where it asks. |
+
+**The five checks.**
+
+| The screen says | What it means | What to do |
+| --- | --- | --- |
+| "There is no twin at ... to check" | No twin in the folder `synthtwin twin` writes. | Make the twin first; or give `--out-dir` the folder you used, or `--twin` the twin's file. |
+| "RESULT: FAIL (...). Do not let this twin leave this computer" | A check found the twin too close to the real table. | Make another twin with another seed and check it again; if the same check fails again, keep every twin inside and ask the project (section 6). |
+| "RESULT: FAIL (C2) ... Another seed will not help here" | Columns whose age question is open, written with every value from 90 up as 90. | Answer `no` for columns that are not ages, as the screen says; otherwise keep every twin inside and ask the project. |
+| "There was not enough memory to check the twin against ..." | The checks ran out of memory. | Close other programs, or use more memory. |
+
+**A fault in synthtwin itself.** "This is a fault in synthtwin itself"
+(the description's own check or a step that went too deep), "This means a
+mistake in synthtwin; please report it" (a twin cell its encoding cannot
+write) and "The inside record was not written: its fit stopped, a mistake
+in synthtwin" are never caused by your table. Report the command you ran
+and the size of the table to whoever looks after synthtwin for you,
+never your data. Where the fit stopped, the description is written and
+the twin is built from the description alone.
+
+**`synthtwin doctor`'s `PROBLEM` lines** each say what to do: a Python
+older than 3.11 (install a newer one, then the bundle again); a library
+that "could not be loaded" or "is missing" (run the install script
+again); an output folder that does not exist or takes no file (name one
+with `--out-dir`); a table "large for this computer's" memory, or for
+"the ... this session or job may use" (close other programs, use more
+memory, or describe a smaller extract of rows taken from the whole
+table).
+
+**On Windows**, `windows-install.md`, section 7, lists the ready
+folder's own messages (START-HERE's checks, blocked programs).
+
+## 9. What a twin can and cannot tell you
+
+A twin is for writing and testing code. Every number that goes into a
+paper comes from running that code on the real table. This section says
+how far the twin's own numbers go on the way there.
+
+**How it was measured.** The project keeps seven invented tables of
+20,000 rows with relations written into them (a cohort with one row a
+patient; visits with several rows a patient; a long table of bedside
+readings keyed by item; operating-room clock times; medication orders
+joinable to the cohort; laboratory results; accounts), plus a control
+table of unrelated columns, and two more for the further scripts below
+(a cohort measured two ways, and operations with their surgeons and
+anaesthetists). Each is twinned with the commands you type, every
+question answered truthfully, at 3 table seeds by 3 twin seeds. The same
+analysis scripts then run on the real table, on the twin and on a second
+real sample of the same size. A twin's run reaches **the same
+conclusion** where every main estimate keeps the real sign wherever the
+real p-value is under 0.05, stays on the same side of the 5 per cent
+line (a real p-value between 0.01 and 0.10 is not held to it), lies
+within about 2.8 standard errors of the real estimate, has a standard
+error 0.8 to 1.25 times the real one and an overlapping confidence
+interval, and nine in ten of all its estimates do the same.
+
+**What the twin reached in release 40, at 20,000 rows.**
+
+- The 45 headline scripts (405 runs): Table 1 summaries; group tests
+  (t-tests, chi-squared and rank tests); linear and logistic regression;
+  counts (Poisson, two-part and negative binomial); survival
+  (Kaplan-Meier curves, Cox and exponential models); repeated measures
+  (random intercepts and slopes, generalised estimating equations, an
+  intraclass correlation); time trends; reshaping and linking within a
+  table; propensity scores; prediction; missing-data methods; ordinal
+  and multinomial models. Every run ran unchanged on the twin, and the
+  twin reached the real table's conclusion 1.085 times as often as the
+  second real sample did -- about 97 per cent of runs, against about 90
+  per cent for the second sample.
+- The 35 further scripts (315 runs): time-varying measurements;
+  repeated-measures analysis of variance, paired and rank tests,
+  Cochran's Q and McNemar; agreement of two methods (Bland-Altman) and
+  of two readers; ROC areas, sensitivity and specificity, with repeated
+  measurements too; interactions; propensity matching; rates with an
+  offset; adjustment for many tests; contingency tables and trend
+  tests; Cox models with an interaction, a time-varying effect or a
+  shared frailty; competing risks (cumulative incidence, Fine-Gray);
+  mixed logistic models and random slopes; crossed random effects;
+  zero-inflated and hurdle counts; quantile regression; lasso and ridge;
+  multiple imputation; mediation; splines. Every run ran, and the twin
+  agreed 1.033 times as often as the second real sample.
+- At 100,000 rows, measured once (one table seed, two twins): the twin
+  reached the real table's conclusion in 0.909 of its runs, against
+  0.955 for a fresh real sample; 20 of 162 twin runs differed from the
+  real table. Release 39's list of the analyses that differed at this
+  size named a multiple-testing adjustment on one association, a
+  one-year difference and a Cox model with a time-varying effect on one
+  table, patients' trajectories over visits, the five-minute marks and
+  the last week of the long table of bedside readings, and the
+  intraclass correlation of a laboratory value; release 40 made none of
+  its 162 runs worse.
+
+So on tables like these, taken together, the analyses above --
+regressions, survival models, mixed models and tests without a model
+among them -- reached the real table's conclusions at least as often as
+a second real sample of the same size did. That is the measure's limit
+too: the tables and the scripts are the project's own, every figure is
+an agreement over many scripts, it was measured at 20,000 rows and once
+at 100,000, and a single analysis on your table can still differ.
+
+**What is not yet reliable on the twin** (each named as a limit in the
+project's change log or plans, with its owner):
+
+- **The calendar day.** A drawn date's day of the month is made up.
+  Days around a daylight-saving change, and timestamps whose written
+  offsets swing between extremes, can land on a different calendar day.
+  Dates written only in part (a month and a year) are not all carried.
+- **Chains of numbers on wide tables.** On the wide invented table, a
+  yes or no's effect on a later number came within 20 per cent of the
+  real on 49 of 54 numbers (at 100,000 rows by 100 columns); four
+  chained numbers were off on release 40 as on release 39, and where a
+  number's shape is far from a normal curve the effect can come out 2
+  to 20 per cent high. On long chains of numbers, each patient's own
+  level of a measurement came out at about a third of its real size.
+- **A number held once a patient** on a table of several rows a patient
+  (written the same on every row of the patient) is described as record
+  numbers: its values are made up and carry no relation, and no answer
+  brings it back yet.
+- **Rows of totals and lines under a table** are refused, not carried:
+  delete them first.
+- **Very large tables.** A table that does not fit the computer's memory
+  cannot be twinned yet: reading it in pieces is planned and not built.
+  The agreement above has not been measured on tables larger than
+  100,000 rows.
+- **Groups that are not inside a patient** (a site, a ward) are carried
+  only as far as the relations carry them.
+- **Rare labels and codes.** A label or code fewer than 11 rows hold is
+  made up in the twin.
+
+**Before you trust a result, check:**
+
+1. It was computed on the real table, inside the protected area, by the
+   code you developed on the twin -- not on the twin.
+2. The code ran unchanged on the real table; anything you changed there
+   was checked again.
+3. The twin's report names no column your analysis rests on among those
+   made up (identifiers, rare labels, held columns) or held only
+   approximately.
+4. The analysis does not rest on the day of the month, on a rare label
+   or code, on an identifier's value, on ages above 89 or on the exact
+   ends of a column.
+5. Its kind is among the analyses measured above. Where it rests on
+   something not yet reliable on the twin, check on the real table that
+   every step of the code still does what it did on the twin (the same
+   groups, the same rows kept, the same model fitted).
+6. No conclusion, positive or negative, was drawn from the twin.
+7. Only the results your institution allows leave the protected area.
+
+## 10. Limits to know
+
+- One table at a time; tables are not joined by their contents.
+- Groups of rows other than the patient (per site, per ward) are not
+  modelled beyond what the relations carry; where no column names the
+  patient, rows are built on their own.
+- Free text and structured notes are made up in the layouts at least 11
+  different people write: only words that many people write reach the
+  twin, and every number in them is drawn anew.
+- A SAS dataset's twin is SAS transport; Parquet and SPSS twins are
+  written uncompressed, so a twin can take several times the disk space
+  of a compressed source file; an SPSS file's label, its documents and
+  the value labels of its text columns are not kept.
+- The quality report checks only what the description publishes. It
+  cannot tell a synthetic file from a real one, and it does not check
+  the relations the inside record carries.
+- The twin changes where your rows go; it does not change which rules
+  you are under. Whether an approval or a privacy rule is satisfied is
+  for the people who set it to decide, with the account of which real
+  facts each file carries.

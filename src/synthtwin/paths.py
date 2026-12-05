@@ -20,6 +20,16 @@ operations is fixed by the plan and is security-relevant:
     reparse points.
 3.  On POSIX, symbolic links are permitted: the path is resolved and
     the resolved string is re-validated against the same lexical rules.
+4.  On Windows the resolved string is re-validated too, with ONE
+    difference since the owner's decision of 2026-12-01 (lane NET: warn,
+    never block, on a network drive): a drive letter the person typed
+    that Windows resolves to the share it is mapped to (``\\server\share``)
+    is a MAPPED NETWORK DRIVE -- a drive the operating system presents as
+    a local path and reads for synthtwin -- and is accepted; the commands
+    say so before any work (`network_share`). A share form TYPED as such,
+    a URL, a device or namespace form, and a link on the way are refused
+    exactly as before, and synthtwin itself still speaks no network
+    protocol: it opens the path as a file.
 
 Links are legitimately rare in this tool's audience workflows; the
 Windows restriction and its rationale are documented in SECURITY.md,
@@ -224,7 +234,7 @@ def _resolve_local(
 
 
 def validate_local_path(raw: str, *, purpose: str) -> pathlib.Path:
-    """Validate ``raw`` as a plain local path; return the resolved path.
+    r"""Validate ``raw`` as a plain local path; return the resolved path.
 
     ``purpose`` names what the path is for (for example "input",
     "output", or "temp") and appears in every error message.
@@ -241,7 +251,14 @@ def validate_local_path(raw: str, *, purpose: str) -> pathlib.Path:
     read or followed, a path with an existing component that could not
     be safely examined is rejected as well, and resolution runs only
     after that walk; on POSIX, symbolic links are followed and the
-    resolved string is re-validated against the same lexical rules.
+    resolved string is re-validated against the same lexical rules; on
+    Windows the resolved string is re-validated as well, and the one
+    resolved form accepted there is a mapped network drive's share
+    (``\\server\share``, `_mapped_share`; lane NET, the owner's decision
+    of 2026-12-01), which `network_share` names for the caution the
+    commands give before any work; such a path is returned as the drive
+    letter typed, made absolute, so validating the returned path again
+    takes the same road and accepts it.
 
     Raises PathValidationError (a ValueError) with a plain-language
     explanation of what was rejected and what to do instead.
@@ -271,13 +288,92 @@ def validate_local_path(raw: str, *, purpose: str) -> pathlib.Path:
 
     # Re-validate the resolved string against the same lexical rules.
     # Mandated on POSIX by D6.1(iii); also applied on Windows as an
-    # extra safety net (for example a drive letter mapped to a shared
-    # network location resolving to a '\\server' form).
+    # extra safety net, where since lane NET (the owner's decision of
+    # 2026-12-01) a drive letter mapped to a shared network location,
+    # resolving to its '\\server\share' form, is the one form let through:
+    # a mapped network drive, said before any work, never refused.
     resolved_reason = _rejection_reason(str(resolved))
-    if resolved_reason is not None:
+    if resolved_reason is not None and not _mapped_share(str(resolved)):
         raise PathValidationError(
             f"The {purpose} path {raw!r} was not accepted: when fully "
             f"spelled out it leads to {str(resolved)!r}, and "
             f"{resolved_reason} {_ADVICE}"
         )
+    if resolved_reason is not None:
+        # ...a mapped network drive is returned as the drive letter the person typed, made whole, never as the
+        # share it resolves to: every reader validates the path it opens again, and the share form, read as a
+        # raw path, is refused as a share typed as such (release 40's outside review, item 5).
+        typed = pathlib.Path(raw)
+        return typed if typed.is_absolute() else pathlib.Path(os.getcwd()) / typed
     return resolved
+
+
+def _platform() -> str:
+    """The running platform's name, ``sys.platform``, read in one place so a test can stand in another."""
+    return sys.platform
+
+
+def share_head(text: str) -> str:
+    r"""The ``\\server\share`` head of a resolved path in the share form, '' for any other form.
+
+    The share form is two separators, then a server name and a share name
+    (either slash style); a device or namespace form (``\\.\``, ``\\?\``)
+    is not one. Purely lexical; no I/O; raises nothing.
+    """
+    if not isinstance(text, str) or len(text) < 3 or not (_is_sep(text[0]) and _is_sep(text[1])):
+        return ""
+    if _is_sep(text[2]) or (text[2] in ".?" and (len(text) == 3 or _is_sep(text[3]))):
+        return ""
+    parts: "list[str]" = []
+    piece = ""
+    for character in text[2:]:
+        if _is_sep(character):
+            parts += [piece]
+            piece = ""
+            if len(parts) == 2:
+                break
+        else:
+            piece += character
+    if len(parts) < 2:
+        parts += [piece]
+    if len(parts) < 2 or not parts[0] or not parts[1]:
+        return ""
+    return "\\\\" + parts[0] + "\\" + parts[1]
+
+
+def _mapped_share(resolved: str) -> bool:
+    r"""Whether a resolved path is a mapped network drive's share: on Windows alone, the ``\\server\share`` form (lane NET).
+
+    Reached only for a path whose RAW form passed the lexical rules (no
+    share form typed, no URL, no device form) and whose Windows walk found
+    no link on the way, so the share form can only be Windows' own
+    resolution of a drive letter mapped to a share. Off Windows it is never
+    accepted (POSIX re-validation, plan D6.1 (iii)). No I/O; raises nothing.
+    """
+    return _platform() == "win32" and bool(share_head(resolved))
+
+
+def network_share(path: "str | pathlib.Path") -> str:
+    r"""The share a path validated by `validate_local_path` lies on, '' where it lies on none (lane NET).
+
+    On Windows, a mapped network drive: the ``\\server\share`` head of
+    the resolved path (`_mapped_share`). Elsewhere '' (a network mount on
+    macOS or Linux is the operating system's own and reads as a local
+    path; the inside record's guard reads the mount table for its own
+    caution). The commands give their caution before any work where this
+    names a share: the data is on a network drive, best avoided, and what
+    to check. On Windows a path given as a drive letter is resolved as
+    the gate resolves it (its link walk first), the one reading of the
+    file system here; raises nothing.
+    """
+    text = f"{path}"
+    if _platform() != "win32":
+        return ""
+    if _mapped_share(text):
+        return share_head(text)
+    # ...a drive letter, as `validate_local_path` returns a mapped drive: resolved as the gate resolves it.
+    try:
+        resolved = f"{_resolve_local(text, purpose='network drive')}"
+    except (PathValidationError, OSError, ValueError):
+        return ""
+    return share_head(resolved) if _mapped_share(resolved) else ""
