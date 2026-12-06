@@ -14,7 +14,12 @@ whose twin is thinned to one row at the mark, as the proof's twin was:
   floor's people hold it, on exactly the floor's rows, and the count of different spellings is the twin's own
   (mutants: a spelling's last cell taken; a person the mark holds taken again). AT THIS SIZE THE TWIN AS MADE holds
   the mark on its floor already (the high tail's draw reaches past it); the thinning is the proof's twin's shape;
-* `cli._twin_drawn` runs the pass on the twin it hands back (mutant: the pass not called).
+* `cli._twin_drawn` runs the pass on the twin it hands back (mutant: the pass not called);
+* (lane WBMISS) a column written as a workbook's number cells read back -- whole doubles `85`, the rest `85.5`, the
+  mark `90` beside `90.0` -- keeps its census of forms and widths: a cell is written as the mark in its own form where
+  the twin holds the mark in that form, those cells first (mutant: the mark's first spelling on every cell, as the
+  900,000-row workbook's twin wrote ten `8x.x` cells `90`); where the floor needs cells of a form the mark is not held
+  in, they are still taken, in its first spelling, and the floor is met as before.
 """
 
 from __future__ import annotations
@@ -123,3 +128,91 @@ def test_the_twin_handed_back_holds_the_mark(made, monkeypatch) -> None:  # type
     pids = twinstore.column_cells(twin.held_columns[header.index("pid")])
     distinct, pooled = _pooled_distinct(ages, pids)
     assert pooled == distinct
+
+
+# -- lane WBMISS: the mark written in the form of the cell it replaces ---------------------------------------------------
+
+
+def _two_forms(loaded: contract.Profile, marks: "tuple[str, ...]", plain: int, decimal: int) -> "tuple[list[str], list[str], float, float]":
+    """A twin's three columns as a workbook's number cells read back: 1,000 people of 20 rows; the mark written on one
+    row of person 0 for each spelling in ``marks``; ``decimal`` people from person 1 holding one cell each of a value
+    with a point between the published 99th percentile and the mark, and ``plain`` people after them one cell each of
+    a whole value there (each value held by many cells, so every cell is a repeat); every other cell `50.5` or `50`."""
+    age = [block for block in loaded.columns if block.name == "age"][0]
+    p99 = age.facts.percentiles.p99  # type: ignore[union-attr]
+    assert age.top_coded == 90 and age.top_category_pooled == 11 and p99 is not None and p99 < 88.0
+    whole = float(int(p99) + 1)
+    pointed = whole + 0.5
+    pids = [f"P{row // ROWS_A_PERSON:05d}" for row in range(1000 * ROWS_A_PERSON)]
+    ages = ["50.5" if row % 2 else "50" for row in range(len(pids))]
+    for at, mark in enumerate(marks):
+        ages[at] = mark
+    for person in range(1, 1 + decimal):
+        ages[person * ROWS_A_PERSON] = f"{pointed:.1f}"
+    for person in range(1 + decimal, 1 + decimal + plain):
+        ages[person * ROWS_A_PERSON] = f"{int(whole)}"
+    return pids, ages, whole, pointed
+
+
+def _forms(cells: "list[str]") -> "dict[tuple[str, int, int], int]":
+    counted: "dict[tuple[str, int, int], int]" = {}
+    for cell in cells:
+        form = generation._written_form(cell)
+        counted[form] = counted.get(form, 0) + 1
+    return counted
+
+
+def _held(loaded: contract.Profile, pids: "list[str]", ages: "list[str]") -> "list[str]":
+    header = ["pid", "age", "sbp"]
+    columns = (twinstore.held_column(pids), twinstore.held_column(ages), twinstore.held_column(["120"] * len(pids)))
+    kept, changed = generation.top_category_held(loaded, columns, header)
+    assert changed == {"age"}
+    return twinstore.column_cells(kept[1])
+
+
+def test_a_workbook_column_keeps_its_forms_where_the_mark_is_held_in_them(made) -> None:  # type: ignore[no-untyped-def]
+    loaded = made[0]
+    # The mark written `90` alone, as the 900,000-row workbook's twin wrote its first mark cell; twenty cells with a
+    # point stand above twenty whole ones, so the old pass took ten cells with a point and wrote them `90`.
+    pids, ages, _whole, _pointed = _two_forms(loaded, ("90",), 20, 20)
+    after = _held(loaded, pids, ages)
+    marked = [row for row in range(len(after)) if after[row] == "90"]
+    assert len(marked) == 11 and len({pids[row] for row in marked}) == 11
+    assert _forms(after) == _forms(ages)  # the census of forms and widths stands
+    assert len(set(after)) == len(set(ages))
+    # Held in both forms, each cell takes its own: the ten largest repeats are the cells with a point.
+    pids, ages, _whole, pointed = _two_forms(loaded, ("90", "90.0"), 20, 20)
+    after = _held(loaded, pids, ages)
+    assert _forms(after) == _forms(ages)
+    assert sum(1 for cell in after if cell == "90.0") == 11 and sum(1 for cell in after if cell == "90") == 1
+    assert sum(1 for cell in after if cell == f"{pointed:.1f}") == 10
+
+
+def test_the_floor_is_still_met_where_no_cell_of_the_marks_form_is_left(made) -> None:  # type: ignore[no-untyped-def]
+    loaded = made[0]
+    # The mark `90` and only cells with a point in the tail: they are taken in the mark's first spelling, as before.
+    pids, ages, _whole, _pointed = _two_forms(loaded, ("90",), 0, 20)
+    after = _held(loaded, pids, ages)
+    marked = [row for row in range(len(after)) if after[row] == "90"]
+    assert len(marked) == 11 and len({pids[row] for row in marked}) == 11
+    # Four whole cells of the mark's form, three of them repeats (one cell of each spelling is kept), then cells with a
+    # point for the seven the floor still needs.
+    pids, ages, whole, pointed = _two_forms(loaded, ("90",), 4, 20)
+    after = _held(loaded, pids, ages)
+    assert sum(1 for cell in after if cell == "90") == 11
+    assert sum(1 for cell in after if cell == f"{int(whole)}") == 1
+    assert sum(1 for cell in after if cell == f"{pointed:.1f}") == 13
+
+
+def test_a_cells_form_is_the_censuses_form() -> None:
+    form = generation._written_form
+    # One form: a point and one figure after it, whatever the width before it.
+    assert form("88.7") == form("90.0") == form("9.5") != form("90.00")
+    # Written without a point: its width, and its sign.
+    assert form("88") == form("90") != form("90.0") and form("90") != form("100") and form("-88") != form("88")
+    assert form("+88.5") != form("88.5")
+    # Leading noughts keep their width, with or without a point.
+    assert form("088") == form("090") != form("90") and form("05.5") != form("5.5")
+    # Only text is read (the offline audit's gate).
+    with pytest.raises(TypeError):
+        form(90.0)  # type: ignore[arg-type]

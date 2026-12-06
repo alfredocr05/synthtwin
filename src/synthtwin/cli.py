@@ -7962,8 +7962,14 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
 
     skipped = tuple(specs[place].name for place in range(len(specs))
                     if specs[place].why_kept in inside_relations.RECORD_NUMBERS)
+    # ...AND THE HELD DATE COLUMNS (lane DATES): each column the description holds as record numbers whose cells it
+    # reads as dates, stamps, counted dates or a birth's four-figure years, read by the census under that reading, so
+    # the twin writes a usable calendar (`inside_dates.HELD_DATES_ON_THE_CALENDAR`, `inside_dates.BIRTH_YEARS_KEPT`).
+    held_readings, held_centuries = _inside_held_date_readings(holding)
     gathered: "inside_dates.Census | None" = inside_dates.census(person, _inside_date_readings(published), skipped,
-                                                                 True, _inside_dated_held(published))
+                                                                 True, _inside_dated_held(published), held_readings,
+                                                                 held_centuries, _text_zone_floor(settings_block),
+                                                                 _inside_partial_dates(holding))
     # THE TIES' SOURCES (lane STATS-B): each modelled column's cells on a fixed spread of at most
     # `inside_dates.TIE_ROWS` rows, so a chain's gap can be fitted on the other columns of its row once the dates zone
     # is built (`inside_dates.tie_chains`); at most 200,000 cells a column, never the table (lane STATS-E: 8,000
@@ -8016,8 +8022,12 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
                     order_finder = None
             if groups_finder is not None:
                 try:
+                    # ...a held column of dates the dates zone writes (lane DATES) is no group's key: the groups zone
+                    # would deal its dates again, sorted, one a group in the order the groups stand (a birth a person
+                    # dealt to the persons in their rows' order, its last value written again where values ran short).
                     inside_groups.see(groups_finder, name, cells, sample,
-                                      specs[place].why_kept in inside_relations.RECORD_NUMBERS,
+                                      specs[place].why_kept in inside_relations.RECORD_NUMBERS
+                                      and not (name in held_readings and inside_dates.writes_held_dates()),
                                       inside_groups.hole_spellings(blocks[place] if place < len(blocks) else None))
                 except (ValueError, ArithmeticError, IndexError, KeyError, TypeError, MemoryError):
                     groups_finder = None
@@ -8177,6 +8187,12 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
                 inside_dates.tie_chains(built, gathered, tie_at, tie_sources)
             except (ValueError, ArithmeticError, IndexError, KeyError, TypeError, MemoryError):
                 pass
+            # ...and each birth's tie to the other columns of its row (lane DATES, `inside_dates.tie_births`): an
+            # addition, so a fit that stops leaves the zone as it was.
+            try:
+                inside_dates.tie_births(built, gathered, tie_at, tie_sources)
+            except (ValueError, ArithmeticError, IndexError, KeyError, TypeError, MemoryError):
+                pass
             # ...and each number stored as the gap between two of its dates (lane CLOCK-1): an addition, so a search
             # that stops leaves the zone as it was built.
             try:
@@ -8186,8 +8202,9 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
             except (ValueError, ArithmeticError, IndexError, KeyError, TypeError, MemoryError):
                 pass
             # ...and a zone holding no date column of its own is kept where it
-            # counted dates the description holds (lane ZOO-Y, plan P4-D517).
-            if built["order"] or inside_dates.held_columns(built):
+            # counted dates the description holds (lane ZOO-Y, plan P4-D517), or births (lane DATES).
+            if (built["order"] or inside_dates.held_columns(built) or inside_dates.birth_columns(built)
+                    or inside_dates.partial_columns(built)):
                 dates_zone = built
         except (ValueError, ArithmeticError, IndexError, KeyError, TypeError, MemoryError):
             dates_zone = None
@@ -8200,6 +8217,22 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
         from synthtwin import inside_bounds
 
         bounds_zone = inside_bounds.zone_of(tie_sources, len(tie_at))
+        # ...each total held to its items only where it is their sum on EVERY row, where the ties read fewer rows
+        # than the table holds (release 40e's outside review, item 7).
+        if bounds_zone is not None and len(tie_at) < rows:
+            place_of: "dict[str, int]" = {}
+            for place in range(len(read.column_names)):
+                place_of[read.column_names[place]] = place
+            dropped: "list[str]" = []
+            for total_name, item_names in inside_bounds.sum_rules(bounds_zone):
+                check = inside_bounds.sum_check_begun(reading.column_values(read, place_of[total_name]), rows)
+                for item_name in item_names:
+                    if not inside_bounds.sum_check_item(check, reading.column_values(read, place_of[item_name])):
+                        break
+                if not inside_bounds.sum_check_stands(check):
+                    dropped += [total_name]
+                del check
+            bounds_zone = inside_bounds.sums_dropped(bounds_zone, dropped)
     except (ValueError, ArithmeticError, IndexError, KeyError, TypeError, MemoryError):
         bounds_zone = None
     # THE IDENTITIES (lane STATS-B): a record-number column equal to another on the rows of some levels of a label.
@@ -8497,17 +8530,24 @@ def _links_zone_of(key: str, key_cells: "list[str]", named: str, floor: int) -> 
     return None
 
 
-def _inside_report_head(drawn: "list[str]") -> str:
+def _inside_report_head(drawn: "list[str]", births_written: bool = False) -> str:
     """The lines a twin drawn from the inside record opens its report with ('' for a twin built from the description alone).
 
     They say what the rest of the report cannot: which columns were drawn
     from the record, what those carry, and that the report's sentences on
     columns built from the description alone speak of the other columns
-    only. No value and no count of the record is printed.
+    only. No value and no count of the record is printed. ``births_written``:
+    the record wrote a column of births (lane DATES), which they then name.
     """
     if not drawn:
         return ""
     named = _joined([parsing.visible(name) for name in drawn], ", ")
+    # ...a birth's own sentence only where the twin holds births the record wrote (lane DATES,
+    # `generation.INSIDE_BIRTHS_NOTE`): every other twin's report opens as before.
+    births = ("clock with the day of the month made up, and a birth keeps the real years\n"
+              "alone, its month and day made up. Every other column is the\n"
+              if births_written else
+              "clock with the day of the month made up. Every other column is the\n")
     return (
         "THIS TWIN WAS DRAWN FROM THE INSIDE RECORD, which stays on this computer.\n"
         f"These {len(drawn)} column(s) were drawn from it: {named}.\n"
@@ -8515,7 +8555,7 @@ def _inside_report_head(drawn: "list[str]") -> str:
         "it, each row's cell chosen by its relations to the drawn columns before it\n"
         "(interactions, curves and steps at a class's cut points included), fitted on\n"
         "the real table inside; a date among them keeps the real month, weekday and\n"
-        "clock with the day of the month made up. Every other column is the\n"
+        f"{births}"
         "description's own twin's, made by every rule it keeps. Where the report below\n"
         "speaks of columns built from the description alone, it speaks of those other\n"
         "columns only. The relations are approximate: check on your table any effect\n"
@@ -8623,6 +8663,101 @@ def _inside_dated_held(published: "dict[str, object]") -> "tuple[str, ...]":
         if isinstance(remarks, list) and held_remark in remarks:
             found += [block["name"]]
     return tuple(found)
+
+
+def _inside_partial_dates(document: object) -> "tuple[str, ...]":
+    """The date columns some of whose cells the description reads as no date (`n_unparsed` above nought), whose cells
+    known to the month alone the dates zone counts (lane DATES, `inside_dates.MONTH_ONLY_DATES_KEPT`). Read by
+    subscript and type checks alone; raises nothing; no I/O."""
+    found: "list[str]" = []
+    columns = document["columns"] if isinstance(document, dict) and "columns" in document else None
+    for block in columns if isinstance(columns, list) else []:
+        if not isinstance(block, dict) or "name" not in block or not isinstance(block["name"], str):
+            continue
+        if "role" not in block or block["role"] != "datetime":
+            continue
+        unparsed = block["n_unparsed"] if "n_unparsed" in block else None
+        if isinstance(unparsed, int) and not isinstance(unparsed, bool) and unparsed > 0:
+            found += [block["name"]]
+    return tuple(found)
+
+
+def _inside_held_date_readings(document: object) -> "tuple[dict[str, typing.Any], dict[str, int]]":
+    """The held date columns of a description, with their readings, for the dates zone (lane DATES).
+
+    A column the description holds as record numbers (role `identifier`)
+    whose `time_grain` is held and reads dates or stamps under a member of
+    the zone's date vocabulary (`inside_dates.TEXT_MEMBERS`), dates under
+    one of the product's date layouts (`inside_dates.LAYOUT_READING`, a
+    two-figure year in its declared window), or counted dates under a
+    counting system (`date_counts.MEMBERS`); one with no grain whose remark
+    names the counting system the person declared for it (a declaration
+    the description could not use, `REMARK_COUNTED_DATES_NOT_READ`, or did,
+    `REMARK_DATES_WRITTEN_AS_COUNTS`); and one with no grain whose name
+    says it holds years of birth
+    (`inside_dates.names_birth_years`: a ZIP code that lost its nought reads
+    as a year, so cells alone never make a column of years), read as
+    four-figure years. With each two-figure one's century: the first year of
+    the window the person chose (`century_windows`). Read by subscript and
+    type checks alone; raises nothing; no I/O.
+    """
+    from synthtwin import date_counts, inside_dates
+
+    readings: "dict[str, inside_dates.Reading]" = {}
+    centuries: "dict[str, int]" = {}
+    if not isinstance(document, dict):
+        return readings, centuries
+    settings = document["settings"] if "settings" in document else None
+    windows: "dict[str, int]" = {}
+    listed = settings["century_windows"] if isinstance(settings, dict) and "century_windows" in settings else None
+    for pair in listed if isinstance(listed, list) else []:
+        if isinstance(pair, list) and len(pair) == 2 and isinstance(pair[0], str):
+            first = pair[1]
+            if isinstance(first, int) and not isinstance(first, bool):
+                windows[pair[0]] = first
+            elif isinstance(first, str) and len(first) >= 4 and all(each in "0123456789" for each in first[:4]):
+                windows[pair[0]] = int(first[:4])
+    # A COLUMN THE PERSON SAID WRITES ITS DATES AS COUNTS, held whole (its Safe Harbor question answered `yes`): its
+    # block carries no grain and the settings no declaration, but its remark names the counting system the person
+    # gave it, word for word (`taxonomy.REMARK_COUNTED_DATES_NOT_READ`, `REMARK_DATES_WRITTEN_AS_COUNTS`), so each
+    # system's sentence is written again and compared whole.
+    from synthtwin import taxonomy
+
+    declared_by: "dict[str, str]" = {}
+    for system in date_counts.MEMBERS:
+        for form in (taxonomy.REMARK_COUNTED_DATES_NOT_READ, taxonomy.REMARK_DATES_WRITTEN_AS_COUNTS):
+            declared_by[taxonomy.rendered(form, (system,))] = system
+    columns = document["columns"] if "columns" in document else None
+    for block in columns if isinstance(columns, list) else []:
+        if not isinstance(block, dict) or "name" not in block or not isinstance(block["name"], str):
+            continue
+        if "role" not in block or block["role"] != "identifier":
+            continue
+        name = block["name"]
+        grain = block["time_grain"] if "time_grain" in block else None
+        remarks = block["remarks"] if "remarks" in block else None
+        for remark in remarks if isinstance(remarks, list) else []:
+            if isinstance(remark, str) and remark in declared_by and grain is None:
+                readings[name] = inside_dates.Reading("count", declared_by[remark])
+        if name in readings:
+            continue
+        if isinstance(grain, dict):
+            rung = grain["rung"] if "rung" in grain else None
+            kind = grain["kind"] if "kind" in grain else None
+            member = grain["reading"] if "reading" in grain else None
+            if rung != "held" or not isinstance(member, str):
+                continue
+            if kind in ("date", "stamp") and member in inside_dates.TEXT_MEMBERS:
+                readings[name] = inside_dates.Reading("text", member)
+            elif kind == "date" and parsing.is_layout_format(member) and not parsing.layout_has_clock(member):
+                readings[name] = inside_dates.Reading(inside_dates.LAYOUT_READING, member)
+            elif kind == "counted" and member in date_counts.MEMBERS:
+                readings[name] = inside_dates.Reading("count", member)
+        elif grain is None and inside_dates.names_birth_years(name):
+            readings[name] = inside_dates.Reading(inside_dates.YEAR_READING, inside_dates.YEAR_READING)
+        if name in readings and name in windows:
+            centuries[name] = windows[name]
+    return readings, centuries
 
 
 def _text_zone_floor(settings_block: object) -> int:
@@ -9092,19 +9227,28 @@ def _outcome_of_a_drawn_twin(description: str, measured: str, outcome: "typing.A
             # description whose chain is filled, and a refused reading would excuse nothing.
             within = _within_the_real_months(record["zones"], measured, guarded, contract.load_profile(description))
         text_filled = _text_held_filled(record["zones"])
+        zone_written = _held_dates_written_by_the_zone(record["zones"])
+        month_only: "set[str]" = set()
+        for each in _month_only_written(record["zones"]):
+            if parsing.visible(each) in drawn:
+                month_only = month_only | {each}
     except (inside.InsideError, inside_relations.RelationsError, errors.ProfileError, OSError, KeyError, TypeError,
             ValueError):
         return outcome
     changed = [
         dataclasses.replace(check, verdict=validation.AUTHORIZED_DEVIATION,
-                            citation=_INSIDE_HELD_TEXT_CITATION if check.column in text_filled else _INSIDE_HELD_CITATION)
-        if check.verdict == validation.MISSED and check.column in held_filled and check.fact not in _INSIDE_HELD_KEPT_FACTS
+                            citation=_INSIDE_HELD_TEXT_CITATION if check.column in text_filled
+                            else _INSIDE_HELD_WRITTEN_CITATION if check.column in zone_written
+                            else _INSIDE_HELD_CITATION)
+        if _held_check_excused(check, held_filled, zone_written)
         else dataclasses.replace(check, verdict=validation.AUTHORIZED_DEVIATION, citation=_INSIDE_CITATION)
         if check.verdict == validation.MISSED and check.column in made_up and check.fact in _INSIDE_EXCUSED_DATE_FACTS
         and (check.fact not in _INSIDE_RANGE_GUARDED_FACTS or check.column in within)
         else dataclasses.replace(check, verdict=validation.AUTHORIZED_DEVIATION, citation=_INSIDE_WINDOW_CITATION)
         if check.verdict == validation.MISSED and check.column in made_up and check.fact in _INSIDE_WINDOWED_DATE_FACTS
         and _within_its_sampling_window(check.published, check.achieved)
+        else dataclasses.replace(check, verdict=validation.AUTHORIZED_DEVIATION, citation=_INSIDE_MONTH_ONLY_CITATION)
+        if check.verdict == validation.MISSED and check.column in month_only and check.fact in _INSIDE_MONTH_ONLY_FACTS
         else check
         for check in outcome.checks
     ]
@@ -9198,7 +9342,11 @@ def _drawn_in_report(opening: str) -> "set[str]":
 
 
 def _held_dates_filled(zones: object) -> "set[str]":
-    """The columns whose dates the description held and the dates zone counted to fill (`inside_dates.fill_held`)."""
+    """The columns whose dates the description held and the dates zone counted to fill (`inside_dates.fill_held`), or
+    wrote (lane DATES, `inside_dates.held_dates_written`: a held column of dates read as every date column is, and a
+    column of births written from its years): the description describes each as record numbers, without its dates."""
+    from synthtwin import inside_dates
+
     filled: "set[str]" = set()
     if isinstance(zones, dict) and "dates" in zones:
         dates = zones["dates"]
@@ -9207,6 +9355,9 @@ def _held_dates_filled(zones: object) -> "set[str]":
                 entry = dates["mixed"][each]
                 if isinstance(each, str) and isinstance(entry, dict) and "held" in entry and entry["held"] is True:
                     filled = filled | {each}
+        if isinstance(dates, dict):
+            for each in inside_dates.held_dates_written(dates):
+                filled = filled | {each}
     return filled
 
 
@@ -9347,6 +9498,74 @@ _INSIDE_HELD_TEXT_CITATION = ("the description reads this column's dates as blan
 _INSIDE_REPORT_HEAD = "THIS TWIN WAS DRAWN FROM THE INSIDE RECORD"
 _INSIDE_CITATION = ("the twin's date column was made up by the inside record's dates zone (weekday and clock kept, "
                     "the day of the month made up), so its counts at the day's grain are not the description's")
+# ...and of a held column of dates the dates zone wrote itself (lane DATES): the description describes it as record
+# numbers, without its dates.
+# ...AND OF A HELD COLUMN THE DATES ZONE WROTE ITSELF (lane DATES; release 40e's outside review, item 9): only its
+# counts of different values, which made-up days on the real calendar cannot meet -- never its presence, its missing
+# cells, its lengths or its forms, which the zone writes as the description's twin wrote them, so a birth or a held
+# date the zone dropped or wrote in another form is MISSED as on any column.
+_INSIDE_HELD_WRITTEN_FACT_ENDS = frozenset({"n_distinct", "n_distinct_folded", "n_distinct_by_occurrences"})
+
+
+def _held_check_excused(check: "typing.Any", held_filled: "set[str]", zone_written: "set[str]") -> bool:
+    """Whether a check of a drawn twin's held date column is excused (an authorized deviation): a MISSED check of a
+    column the record's dates zone filled (`_held_dates_filled`) but its name, place and role -- and, of a column the
+    zone wrote itself (`zone_written`), its counts of different values alone. ``check`` is a `validation.Check`. A
+    fixed function of the three; no I/O."""
+    from synthtwin import validation
+
+    if check.verdict != validation.MISSED or check.column not in held_filled or check.fact in _INSIDE_HELD_KEPT_FACTS:
+        return False
+    if check.column in zone_written:
+        fact = f"{check.fact}"
+        tail = fact
+        for at in range(len(fact)):
+            if fact[at] == ".":
+                tail = fact[at + 1:]
+        return tail in _INSIDE_HELD_WRITTEN_FACT_ENDS
+    return True
+
+
+_INSIDE_HELD_WRITTEN_CITATION = ("the description holds this column of dates as record numbers, and the inside "
+                                 "record's dates zone wrote its dates -- a birth from the real distribution of its "
+                                 "years, its month and day made up, any other date with its weekday and clock kept "
+                                 "and its day of the month made up -- so the column's counts are not the "
+                                 "description's")
+
+
+# ...and of a date column whose cells known to the month alone the dates zone wrote (lane DATES): only the count of its
+# different values, which the description's stand-ins (each its own value) reached and the months of the real years
+# cannot (a registry of 29 years holds at most 348 different months).
+_INSIDE_MONTH_ONLY_FACTS = frozenset({"datetime.n_distinct", "datetime.n_distinct_folded"})
+_INSIDE_MONTH_ONLY_CITATION = ("the inside record's dates zone wrote this column's cells known to the month alone as "
+                               "month-only dates in their own layout, where the description's twin wrote stand-ins, "
+                               "each its own value; the months the real years give are fewer, so the column's count "
+                               "of different values is not the description's")
+
+
+def _month_only_written(zones: object) -> "set[str]":
+    """The date columns whose cells known to the month alone the record's dates zone wrote (lane DATES)."""
+    from synthtwin import inside_dates
+
+    found: "set[str]" = set()
+    if isinstance(zones, dict) and "dates" in zones and isinstance(zones["dates"], dict):
+        try:
+            for each in inside_dates.partial_columns(zones["dates"]):
+                found = found | {each}
+        except inside_dates.DatesError:
+            return set()
+    return found
+
+
+def _held_dates_written_by_the_zone(zones: object) -> "set[str]":
+    """The held date columns the record's dates zone wrote itself (lane DATES, `inside_dates.held_dates_written`)."""
+    from synthtwin import inside_dates
+
+    found: "set[str]" = set()
+    if isinstance(zones, dict) and "dates" in zones and isinstance(zones["dates"], dict):
+        for each in inside_dates.held_dates_written(zones["dates"]):
+            found = found | {each}
+    return found
 
 
 def _inside_record_for(description: str) -> "dict[str, object] | None":
@@ -16427,7 +16646,8 @@ def _relation_bounds_held(twin: "typing.Any", record: "dict[str, object]") -> "t
 
 
 def _held_by_the_clock_zones(record: "dict[str, object]", every: "set[str]") -> "frozenset[str]":
-    """The columns the record's bounds zone cuts on (each cut's count and number) and the dates zone's stored durations
+    """The columns the record's bounds zone cuts on (each cut's count and number) or holds as a total and its items
+    (lane VALUES) and the dates zone's stored durations
     read (lane CLOCK-1), which the relations zone's last hold leaves as they stand (release 40's outside review, item
     8: trading one broke a gap already placed by it, or a cut already held on it); ``every`` column where a zone
     cannot be read. A column of the bounds zone's ORDERS stays the last hold's to trade: the two lanes read the same
@@ -16442,6 +16662,9 @@ def _held_by_the_clock_zones(record: "dict[str, object]", every: "set[str]") -> 
     try:
         if inside_bounds.ZONE in zones and isinstance(zones[inside_bounds.ZONE], dict):
             out |= set(inside_bounds.cut_columns(typing.cast("dict[str, object]", zones[inside_bounds.ZONE])))
+            # ...and every column a total of the zone holds to its items (lane VALUES): traded once more, a total or
+            # an item would leave its sum.
+            out |= set(inside_bounds.sum_columns(typing.cast("dict[str, object]", zones[inside_bounds.ZONE])))
         if "dates" in zones and isinstance(zones["dates"], dict):
             out |= set(inside_dates.duration_columns(typing.cast("dict[str, object]", zones["dates"])))
     except (inside_bounds.BoundsError, inside_dates.DatesError, ArithmeticError, IndexError, KeyError, TypeError,
@@ -17241,6 +17464,7 @@ def _run_generate(
     """
     from synthtwin import (
         contract,
+        generation,
         rendering,
         sheetwriting,
         writing,
@@ -17400,7 +17624,9 @@ def _run_generate(
             )
             return results.REFUSED
         twin_stream = rendering.twin_csv_pieces(twin)
-    report_text = parsing.visible_lines(_inside_report_head(drawn_inside) + link_said + rendering.report(loaded, twin))
+    births_written = any(each.note == generation.INSIDE_BIRTHS_NOTE for each in twin.remarks)
+    report_text = parsing.visible_lines(_inside_report_head(drawn_inside, births_written) + link_said
+                                        + rendering.report(loaded, twin))
 
     # THE RESULT TAKES THE TWIN'S MISSES AS ITS REPORT IS SHOWN (plan
     # P4-D395 part 1): a run stopped after this keeps them, one stopped
@@ -17416,6 +17642,20 @@ def _run_generate(
     _warn(
         rendering.made_up_warning(loaded), caution=results.CAUTION_MADE_UP_COLUMNS
     )
+    # ...AND WHO THE ROWS ARE ABOUT, where a repeating record number's question
+    # is open and no column names the person (lane VALUES): the twin gives each
+    # of its values the same number of rows, said here and in the report.
+    unnamed = rendering.person_not_named_warning(loaded)
+    if unnamed:
+        _warn(unnamed, caution=results.CAUTION_PERSON_NOT_NAMED)
+    # ...AND THE DATES THE INSIDE RECORD DID NOT PUT ON THE CALENDAR (release
+    # 40e): a column held as record numbers or in people whose twin is made up
+    # in years no date of the table takes, said by name, with how to have it
+    # drawn from the record -- above all where the twin was built from the
+    # description alone because the record was not found at its place.
+    off_the_calendar = rendering.dates_off_the_calendar_warning(loaded, twin)
+    if off_the_calendar:
+        _warn(off_the_calendar, caution=results.CAUTION_DATES_OFF_THE_CALENDAR)
     _say(
         f"These two files will be written:\n"
         f"  {shown_twin_path}\n  {shown_report_path}"

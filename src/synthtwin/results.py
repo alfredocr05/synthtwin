@@ -182,6 +182,16 @@ CAUTION_DATA_ON_A_NETWORK_DRIVE = "data-on-a-network-drive"
 # written as another kind; each said at the start, the run going on.
 CAUTION_SHEETS_NOT_DESCRIBED = "sheets-not-described"
 CAUTION_FILE_KIND = "file-kind"
+# ...and lane VALUES's: a repeating record number whose question is open where
+# no column is named as the person, so the twin gives each of its values the
+# same number of rows and keeps no patient's rows together; said by generate
+# (and so by every twin run, at the keyboard or not) and high in its report.
+CAUTION_PERSON_NOT_NAMED = "person-not-named"
+# ...and release 40e's: a date column held as record numbers or in people that
+# the inside record's dates zone did not write -- above all on a twin built from
+# the description alone -- so its twin dates are made up in years no date of the
+# table takes; said by generate, by name, with how to have it drawn.
+CAUTION_DATES_OFF_THE_CALENDAR = "dates-off-the-calendar"
 CAUTIONS = (
     CAUTION_MADE_UP_COLUMNS,
     CAUTION_LOWERED_FLOOR,
@@ -209,6 +219,8 @@ CAUTIONS = (
     CAUTION_DATA_ON_A_NETWORK_DRIVE,
     CAUTION_SHEETS_NOT_DESCRIBED,
     CAUTION_FILE_KIND,
+    CAUTION_PERSON_NOT_NAMED,
+    CAUTION_DATES_OFF_THE_CALENDAR,
 )
 
 # -- the kinds of file a run writes (part 1, `files`) -----------------

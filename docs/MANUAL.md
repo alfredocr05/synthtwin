@@ -221,6 +221,32 @@ patient, a visit's lines are numbered from 1, with at most one primary
 line a visit and no code twice on a visit (each such rule broke on at
 most 0.13 per cent of groups, against 5 to 100 per cent before).
 
+**Birth dates and the other hidden dates** (release 40e, the owner's
+decisions of 2026-12-05). A column of births that synthtwin keeps
+hidden -- a birth date in any spelling, a two-figure year among them, a
+birth year, or a birth written as a day count -- keeps, on a twin drawn
+from the inside record, the real distribution of birth YEARS and
+nothing finer: a year fewer than eleven patients share is pooled with
+its neighbours, every year that shows an age of 90 or more is written
+as one year (1937: this release's reference year, 2027, less 90), and
+the month and day are made up, evenly over the year. Each patient has
+one birth date, never after their own visits, and where an age column
+agrees with the birth, the twin's birth agrees with the twin's age. On
+the project's invented tables of 20,000 rows, ages computed from a
+twin's births had the real median (58 against 58) and none was below
+nought; before this release every one was. No birth on the twin is any
+patient's own date, but a made-up date can fall by chance on another
+patient's real birthday, as often as it does in a second sample of
+real patients. The other hidden dates -- a case date kept as an Excel
+day number, visit, admission and discharge dates written as day counts
+-- follow the rule of every date: the real month and weekday pattern,
+the day of the month made up, written back as counts. Dates known only
+to the month (`03/2019`) stay month-only dates in their own layout. A
+twin built from the description alone, without the inside record,
+still writes these columns in years no date of your table takes, and
+`synthtwin generate` names them on the screen (caution
+`dates-off-the-calendar`).
+
 **Safe Harbor-informed, not the Safe Harbor method.** synthtwin follows
 the identifiers the Safe Harbor rule lists: it makes up the columns it
 reads as one of them, and writes an age over 89 as 90. Its dates fall
@@ -570,7 +596,12 @@ shows only the kinds it raises:
    table is described, but nothing that links two columns is published,
    and the twin keeps nothing about each patient's rows. Where the
    patient column was already settled in the first list, this question
-   is not asked.
+   is not asked. Where a column of record numbers repeats and nobody has
+   said whether it names the patient, the twin gives each of its values
+   the same number of rows, and the screen and the twin's report say so
+   under "WHO THE ROWS ARE ABOUT: NOBODY HAS SAID": visits per patient,
+   a first visit, repeated measures and random effects computed on that
+   twin do not follow your table until the column is named.
 2. **Columns that may name a person, a place or a date**, the
    identifiers of the Safe Harbor rule of 45 CFR 164.514(b)(2). Enter
    keeps every one of them hidden: none of their values is published,
@@ -988,6 +1019,21 @@ project's change log or plans, with its owner):
 - Free text and structured notes are made up in the layouts at least 11
   different people write: only words that many people write reach the
   twin, and every number in them is drawn anew.
+- The year written for an age of 90 or more is 1937 for every table
+  (this release's reference year, 2027): in a table counted earlier,
+  patients aged 87 to 89 then are written in that year too, and on the
+  twin everyone of 90 or more reads 86 or 87 in 2024, so an analysis of
+  "90 or older" computed from a twin's births counts nobody. Use the
+  age column where your table has one.
+- A birth, visit or admission date the inside record writes is drawn on
+  its own calendar, so a key made of the patient, a visit's day number
+  and a line number can repeat on the twin where it never does in your
+  table.
+- A twin built from the description alone -- the description moved,
+  renamed or copied to another folder, computer or account after
+  `synthtwin profile` wrote it, or the inside record refused by its
+  folder -- carries no relation between columns and writes hidden dates
+  in years no date of your table takes; the screen says which columns.
 - A SAS dataset's twin is SAS transport; Parquet and SPSS twins are
   written uncompressed, so a twin can take several times the disk space
   of a compressed source file; an SPSS file's label, its documents and

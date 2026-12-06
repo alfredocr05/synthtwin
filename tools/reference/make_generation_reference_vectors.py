@@ -5967,6 +5967,40 @@ def saturated_levels(
     return [float(value) for value in given]
 
 
+def twice_written_surplus(column, total, integer_valued, numeric):
+    """How many of a column's ``total`` strata are whole numbers it writes twice -- G6.5a, plan P4-D193.
+
+    Read from the method: a column at ONE fraction width of a figure or more
+    beside point-free cells, in the ``decimal`` and ``plain`` forms only,
+    with no field width, no mark between thousands and no second negative
+    notation, whose strata are its spellings and no fewer than its numbers,
+    writes ``S`` = the strata less its numbers whole numbers two ways; nought
+    on every other column.  G6.5a's push asks such a column with ``S``
+    strata more than its numbers (lane WBMISS).
+    """
+    wanted = column.get("n_distinct_values")
+    widths = column.get("fraction_widths", {})
+    if integer_valued or wanted is None or total < 2:
+        return 0
+    if column.get("n_distinct") != total or total < wanted:
+        return 0
+    if len(widths) != 1 or column.get("pad_widths") or column.get("thousands_marks"):
+        return 0
+    if any(count > 0 for count in column.get("negative_notations", {}).values()):
+        return 0
+    if any(
+        count > 0 and style not in ("decimal", "plain")
+        for style, count in column["numeric_styles"].items()
+    ):
+        return 0
+    if sum(widths.values()) >= numeric:
+        return 0
+    key = next(iter(widths))
+    if not (key.isdigit() and int(key) >= 1):
+        return 0
+    return total - wanted
+
+
 def twice_written(column, values, sizes, bands, ladder, integer_valued, numeric, demand):
     """A whole number written two ways is held by two strata -- G6.5a, plan P4-D193.
 
@@ -6204,7 +6238,7 @@ def saturated_bands(
 def apart_values(
     wanted, figures, values, sizes, starts, bands, ladder, numeric,
     mode=None, point_free=False, integer_valued=False, keep_whole=False,
-    gaps=(), pinned=False, kept=(),
+    gaps=(), pinned=False, kept=(), surplus=0,
 ):
     """Two strata are two cells, so they are written two ways -- G6.5a.
 
@@ -6322,10 +6356,11 @@ def apart_values(
         if len(held) == before_round:
             break
     # AND A COLLISION THE WALKS LEAVE IS PUSHED ALONG ITS BAND TO THE
-    # NEAREST FREE POINT (the carried numbers repair pass of 2026-09-19).
+    # NEAREST FREE POINT (the carried numbers repair pass of 2026-09-19),
+    # on a column writing whole numbers twice too (lane WBMISS).
     return pushed_apart(
         wanted, figures, moved, texts, held, bands, ladder, gaps,
-        point_free, integer_valued, keep_whole, kept,
+        point_free, integer_valued, keep_whole, kept, surplus,
     )
 
 
@@ -6338,7 +6373,7 @@ def pushing_on(figures):
 
 def pushed_apart(
     wanted, figures, moved, texts, held, bands, ladder, gaps, point_free,
-    integer_valued, keep_whole, kept=(),
+    integer_valued, keep_whole, kept=(), surplus=0,
 ):
     """A collision the walks leave, pushed along its band -- G6.5a.
 
@@ -6368,12 +6403,16 @@ def pushed_apart(
     ``integer_valued``), a whole stratum is no mover (lane ZOO-Y, plan
     P4-D517).  Grid points are held as exact fractions of one unit of the
     last figure, and a point is compared with the published edges as the
-    number its text reads back as.
+    number its text reads back as.  On a column the twice-written rule
+    reads (plan P4-D193; ``surplus`` its ``S`` whole numbers written twice,
+    `twice_written_surplus`) the strata are its numbers and those, and the
+    push is asked as on a column whose strata are its numbers (lane
+    WBMISS); it still ends at the published count of numbers.
     """
     total = len(moved)
     if not pushing_on(figures) or ladder is None or wanted is None or figures < 0:
         return moved
-    if total != wanted or len(held) >= wanted:
+    if surplus < 0 or total != wanted + surplus or len(held) >= wanted:
         return moved
     unit = fractions.Fraction(1, 10 ** figures)
     low = fractions.Fraction(grid_text(ladder[0], figures))
@@ -34140,6 +34179,7 @@ def _numeric_content(column):
         ),
         pinned,
         kept_stand_ins(column),
+        twice_written_surplus(column, len(values), integer_valued, numeric),
     )
     # AND A WHOLE NUMBER WRITTEN TWO WAYS IS HELD BY TWO STRATA (plan
     # P4-D193), straight after the walk.

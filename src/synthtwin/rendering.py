@@ -1894,6 +1894,179 @@ def _table_notes(profile: contract.Profile) -> "list[str]":
     return found
 
 
+# A REPEATING RECORD NUMBER NOBODY HAS SAID NAMES THE PATIENT (lane VALUES; the
+# catalogue's kind `undeclared_record_number_long`). Its question is open, so
+# it is described as record numbers, and the census of how many rows each of
+# its values covers is the even one its printed counts imply (lane HX's review,
+# item 5: nobody named it, so its real census is not published). Its twin then
+# gives every value the same number of rows -- 4 or 5 where the real values
+# covered 1 to 14 rows -- and keeps no patient's rows together. That was
+# silent: the report called the column one "you named", and nothing said that
+# visits per patient, a patient's first visit, repeated measures, clustering
+# and random effects computed on the twin do not follow the table. It is said
+# now, on the screen and high in this report, wherever such a column stands and
+# the description names no person column.
+def _unanswered_evidence() -> str:
+    """The sentence a record-number column whose question is open is described with (`taxonomy.as_unanswered_identity`)."""
+    from synthtwin import taxonomy
+
+    return taxonomy.rendered(taxonomy.EVIDENCE_UNANSWERED_IDENTITY, ())
+
+
+def persons_not_named(profile: contract.Profile) -> "list[tuple[str, int, int, int, int]]":
+    """Each column held as record numbers while its question is open whose values repeat, where the description names
+    no person column: its name, its present cells, its different values, and the fewest and most rows the twin gives
+    one value (its published census). Empty where the description names a person column or none such stands.
+
+    Guarantees: a fixed function of the loaded description; names columns and published counts, never a value.
+    Raises nothing.
+    """
+    if profile.settings.person_columns or profile.relationships.grain is not None:
+        return []
+    found: "list[tuple[str, int, int, int, int]]" = []
+    for column in profile.columns:
+        facts = column.facts
+        if not isinstance(facts, contract.IdentifierFacts):
+            continue
+        if f"{column.detection_evidence}" != _unanswered_evidence():
+            continue
+        sizes = [int(f"{key}") for key in facts.n_distinct_by_occurrences if facts.n_distinct_by_occurrences[key] > 0]
+        if not sizes or max(sizes) < 2:
+            continue
+        found += [(column.name, column.n_present, column.n_distinct, min(sizes), max(sizes))]
+    return found
+
+
+def rows_said(fewest: int, most: int) -> str:
+    """'4 or 5', '4', or '3 to 5' rows."""
+    if fewest == most:
+        return f"{fewest}"
+    if most == fewest + 1:
+        return f"{fewest} or {most}"
+    return f"{fewest} to {most}"
+
+
+def person_not_named_warning(profile: contract.Profile) -> str:
+    """The screen's caution for `persons_not_named`, or "" where none stands (lane VALUES).
+
+    Guarantees: a fixed function of the loaded description; names columns
+    and counts the description publishes, never a value. Raises nothing.
+    """
+    said = ""
+    for name, present, different, fewest, most in persons_not_named(profile):
+        shown = parsing.visible(name)
+        said = said + (" " if said else "") + (
+            f"'{shown}' repeats ({different} different values over {present} rows) and nobody has said whether it "
+            f"names the patient each row is about, so this twin gives every one of its values {rows_said(fewest, most)} "
+            "rows and keeps no patient's rows together: visits per patient, a patient's first visit, repeated "
+            "measures, clustering and random effects computed on it do not follow your table. If it names the "
+            f"patient, answer `identifier` to its question in the questions file (or type --person {shown}) and "
+            "describe the table again; if it names a record of the person (a visit, an order), answer `record`."
+        )
+    return said
+
+
+def _person_not_named_lines(profile: contract.Profile) -> "list[str]":
+    """`person_not_named_warning` as a section of this report, or nothing (the bytes of every other report stand)."""
+    said = person_not_named_warning(profile)
+    if not said:
+        return []
+    return [_RULE, "WHO THE ROWS ARE ABOUT: NOBODY HAS SAID", _RULE, "", said]
+
+
+# DATES OFF THE CALENDAR ON A TWIN THE INSIDE RECORD DID NOT WRITE (release
+# 40e; the owner's decisions of 2026-12-05). A date column the description
+# holds as record numbers -- a birth date or a birth year, a date written as
+# an Excel or day count and answered under Safe Harbor, dates in disguise --
+# or holds in people, is written by the inside record's dates zone on the
+# route that writes the record: a birth by its real year (an age of 90 or
+# more as one year), every other such date on the real calendar with the day
+# of the month made up. A twin built from the description alone -- the
+# record refused by its folder, written beside another version of the
+# description, or not found because the description was moved, renamed or
+# taken to another computer or account -- writes such a column in years no
+# date of the table takes, or leaves it empty: an age or an interval
+# computed from it means nothing. That was said only in the column's remark,
+# in the description's words; it is said now on the screen, by name.
+def held_date_columns(profile: contract.Profile) -> "list[str]":
+    """The columns a description holds whose twin, built from the description alone, writes dates off the calendar,
+    in the table's order: a column publishing a room of made-up years (`made_up_years`); one held in people whose
+    `time_grain` reads dates, stamps or counted dates; and one held as record numbers with no grain whose remark names
+    the counting system the person declared for it (`REMARK_COUNTED_DATES_NOT_READ`,
+    `REMARK_DATES_WRITTEN_AS_COUNTS`) or whose name says it holds years of birth (`inside_dates.names_birth_years`) --
+    the readings the inside record's dates zone takes them under (`cli._inside_held_date_readings`).
+
+    Guarantees: a fixed function of the loaded description; names columns,
+    never a value. A column of clock times alone is never one (its twin
+    writes valid times). Raises nothing.
+    """
+    from synthtwin import date_counts, grains, inside_dates, taxonomy
+
+    declared: "set[str]" = set()
+    for system in date_counts.MEMBERS:
+        for form in (taxonomy.REMARK_COUNTED_DATES_NOT_READ, taxonomy.REMARK_DATES_WRITTEN_AS_COUNTS):
+            declared |= {taxonomy.rendered(form, (system,))}
+    found: "list[str]" = []
+    for column in profile.columns:
+        facts = column.facts
+        grain = column.time_grain
+        roomed = isinstance(facts, contract.IdentifierFacts) and facts.made_up_years is not None
+        timed = grain is not None and grain.rung == grains.HELD and grain.reading.kind != grains.CLOCK
+        counted = column.role == "identifier" and grain is None and any(f"{each}" in declared for each in column.remarks)
+        years = column.role == "identifier" and grain is None and inside_dates.names_birth_years(column.name)
+        if roomed or timed or counted or years:
+            found += [column.name]
+    return found
+
+
+def dates_off_the_calendar(profile: contract.Profile, twin: generation.Twin) -> "list[str]":
+    """The columns of `held_date_columns` that the inside record's dates zone did not write on this twin, in the
+    table's order.
+
+    Guarantees: a fixed function of the loaded description and the twin's
+    remarks (a column the record wrote carries `INSIDE_DRAWN_SUBJECT`);
+    names columns, never a value. Raises nothing.
+    """
+    drawn = {each.column for each in twin.remarks if each.subject == generation.INSIDE_DRAWN_SUBJECT}
+    return [name for name in held_date_columns(profile) if name not in drawn]
+
+
+def dates_off_the_calendar_warning(profile: contract.Profile, twin: generation.Twin) -> str:
+    """The screen's caution for `dates_off_the_calendar`, or "" where none stands (release 40e).
+
+    Two forms: the twin built from the description alone (no column of it
+    carries `INSIDE_DRAWN_SUBJECT`), which says how to have it drawn from
+    the inside record; and a twin the record drew whose dates zone left
+    such a column as the description wrote it. Guarantees: a fixed
+    function of the loaded description and the twin's remarks; names
+    columns, never a value. Raises nothing.
+    """
+    names = dates_off_the_calendar(profile, twin)
+    if not names:
+        return ""
+    shown = [f"'{parsing.visible(name)}'" for name in names]
+    listed = shown[0]
+    for place in range(1, len(shown)):
+        listed = f"{listed}{' and ' if place == len(shown) - 1 else ', '}{shown[place]}"
+    one = len(shown) == 1
+    held = (f"{listed} {'holds' if one else 'hold'} dates your description keeps as record numbers or in people "
+            "(a birth date or a birth year, or dates held under Safe Harbor)")
+    effect = (f"so {'its' if one else 'their'} dates on this twin are made up in years no date of your table "
+              "takes, or left empty where no such year exists: an age, a length of stay or a count by month "
+              f"computed from {'it' if one else 'them'} on this twin means nothing.")
+    if any(each.subject == generation.INSIDE_DRAWN_SUBJECT for each in twin.remarks):
+        return (f"{held}, and the inside record could not write {'it' if one else 'them'} on the calendar, "
+                f"{effect} Compute ages from an age column where your table has one.")
+    return (
+        f"{held}, and this twin was built from the description alone, without the inside record, {effect} To have "
+        f"{'it' if one else 'them'} on the calendar -- a birth by its real year, an age of 90 or more as one year, "
+        "other dates by their real month and weekday with the day of the month made up -- build the twin on the "
+        "computer that described the table: synthtwin twin does both steps, or run synthtwin generate on the "
+        "description where synthtwin profile wrote it. The inside record is found by the description's place, so "
+        "a description moved, renamed or copied to another folder, computer or account is built without it."
+    )
+
+
 def _small_population_lines(profile: contract.Profile) -> "list[str]":
     """The table-wide notes as a section of this report, or nothing.
 
@@ -2161,6 +2334,11 @@ def report(profile: contract.Profile, twin: generation.Twin) -> str:
     population = _small_population_lines(profile)
     if population:
         lines = lines + [""] + population
+    # ...AND WHO THE ROWS ARE ABOUT, where a repeating record number's question
+    # is open and no person column is named (lane VALUES): nothing otherwise.
+    unnamed = _person_not_named_lines(profile)
+    if unnamed:
+        lines = lines + [""] + unnamed
     block = _between_columns_lines(profile, twin)
     lines += [
         "",

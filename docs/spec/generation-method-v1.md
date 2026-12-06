@@ -5479,7 +5479,10 @@ none.
 
 So, after the walks, on a column with a grid (WHICH GRID above) and a
 published ladder, with exactly as many strata as the different numbers it
-publishes, while the strata hold fewer different texts than that: a
+publishes -- or, on a column the rule A WHOLE NUMBER THE COLUMN WRITES TWO
+WAYS below reads, exactly as many as those numbers and its `S` whole
+numbers written twice (lane WBMISS) -- while the strata hold fewer
+different texts than the published count of numbers: a
 band's POINTS are the grid points from the published `min` to the
 published `max`, of the band's own sign, lying strictly inside no
 published `empty_edges` pair, and a pair is stepped over to the first
@@ -5522,6 +5525,19 @@ published empty stretch stay as they were. What it cannot mend is a band
 given more strata than it has points -- G5.2 divides the strata between
 the bands by their cells, not by their different numbers, which the
 description does not publish per band -- and that shortfall is named.
+**The push asks a twice-written column too** (lane WBMISS). A one-decimal
+measurement read from a workbook is written `53` where its number is whole
+and `53.6` elsewhere -- a number cell carries no spelling of its own -- and
+its Safe Harbor top code is written `90` beside `90.0`, so its description
+publishes one spelling more than numbers and its strata, its spellings,
+outnumber its numbers by that one; the push stood aside on it. Measured on
+900,000 rows of the scale harness's `dense` table read from a workbook:
+after the walks 768 strata stood on 688 texts, 66 low-tail strata on the
+four texts 21.3 to 21.6 with free points below them, and the twin held 689
+different numbers of a published 767, which `validate` MISSED; with the
+push asked, 767.
+The push ends at the published count of numbers, as everywhere; the
+twice-written rule below then reads the strata as it did.
 
 **HOW THE PUSH IS FOUND, which changes no push** (stage 4 lane S4b-num,
 plan P4-D377). The pass keeps each stratum's place by its grid unit and

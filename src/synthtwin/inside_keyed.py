@@ -35,6 +35,10 @@ carries the table's keyed structure as a MODEL, never as data:
   (moments, unbalanced and corrected for the lag, read on at most
   `FIT_ROWS` rows of whole persons).
 
+A value column published key by key under ANOTHER column naming exactly the
+key's levels -- the concept number beside the code that names the same test
+-- is scoped too and moved with that column (`aliases`, lane VALUES).
+
 A key block the description holds as identifiers (an answered or an open
 question offering `identifier`) is NEVER modelled, whatever its values
 repeat across persons (lane IN-4b, batch 4x's outside review, item 1: a
@@ -1386,6 +1390,9 @@ def build_zone(columns: "dict[str, list[str]]", person: str, skipped: "tuple[str
     copied = [typing.cast(str, rule["column"]) for rule in copies]
     rest = [name for name in taken if name not in copied]
     scoped = [name for name in rest if name in typed and typed[name] == key]
+    # ...AND ONE PUBLISHED KEY BY KEY UNDER ANOTHER NAME OF THE SAME KEY (lane VALUES): `aliases`.
+    aliases = _aliased(columns, key, rest, typed, scoped)
+    scoped = [name for name in rest if name in scoped or name in aliases]
     anchor, axis, times = _times(columns, dated, owners, persons)
     by: "dict[str, list[int]]" = {}
     for row in range(rows):
@@ -1433,10 +1440,78 @@ def build_zone(columns: "dict[str, list[str]]", person: str, skipped: "tuple[str
         levels += [built]
     keyed_gaps = _keyed_gaps(columns, dated, anchor, by, levels,
                              [name for name in content if name != key and name not in constant])
-    return {
+    zone: "dict[str, object]" = {
         "version": ZONE_VERSION, "key": key, "person": person, "anchor": anchor, "axis": axis,
         "content": rest, "copies": copies, "levels": levels, "rows": rows, "gaps": keyed_gaps, "scoped": scoped,
     }
+    # Written only where one stands, so a zone with none is the same bytes as before (`aliases_of`).
+    if aliases:
+        zone[ALIASES] = aliases
+    return zone
+
+
+# THE VALUE COLUMN PUBLISHED KEY BY KEY UNDER ANOTHER NAME OF THE ZONE'S KEY (lane VALUES). An OMOP measurement slice
+# writes the test twice, as a concept number and as the code beside it: the description publishes the value column key by key under the concept, and the zone, which never takes a key
+# written in figures (`key_of`), keys on the code. The value column was then no `scoped` column, its cells stayed
+# where the description's twin wrote them under ITS concepts while the concept was dealt to follow the drawn code,
+# and on the catalogue's slice (20,000 rows) the blood-type concept took a number on 84 % of its rows (real 0 %),
+# each laboratory concept lost its number on 16 to 18 % (real 0 %), and 2,836 rows held both a number and an answer.
+# Where the description's key names exactly the zone key's levels -- each level of one written beside one level of
+# the other on every row, and the reverse -- the value column is scoped too and is moved with ITS key: `aliases`
+# maps it to that key, and the twin moves its cells with that key's cells (`persons_and_labels`), so each key block's
+# cells -- the numbers and the empty cells the description publishes for it -- stand on that key's rows.
+ALIASES = "aliases"
+
+
+def _one_to_one(first: "list[str]", second: "list[str]") -> bool:
+    """Whether two columns name the same levels: each spelling of one (bare) beside one spelling of the other on every
+    row, and the reverse; an empty cell is a spelling like any other. A fixed function of the cells; raises
+    TypeError for a cell that is not text."""
+    if len(first) != len(second):
+        return False
+    forth: "dict[str, str]" = {}
+    back: "dict[str, str]" = {}
+    for row in range(len(first)):
+        one, other = _bare(first[row]), _bare(second[row])
+        if one not in forth:
+            forth[one] = other
+        if other not in back:
+            back[other] = one
+        if forth[one] != other or back[other] != one:
+            return False
+    return True
+
+
+def _aliased(columns: "dict[str, list[str]]", key: str, rest: "list[str]", typed: "dict[str, str]",
+             scoped: "list[str]") -> "dict[str, str]":
+    """Each content column published key by key under another content column that names exactly the levels of the
+    zone's key (`_one_to_one`), with that column's name. A fixed function of its inputs; raises TypeError for a cell
+    that is not text."""
+    out: "dict[str, str]" = {}
+    named: "dict[str, bool]" = {}
+    for name in rest:
+        own = typed[name] if name in typed else ""
+        if not own or own == key or name in scoped or own not in rest or own not in columns:
+            continue
+        if own not in named:
+            named[own] = _one_to_one(columns[key], columns[own])
+        if named[own]:
+            out[name] = own
+    return out
+
+
+def aliases_of(zone: "dict[str, object]") -> "dict[str, str]":
+    """The zone's value columns moved with their own key, each with that key's name ({} for a zone with none). Raises
+    KeyedError where the entry is damaged."""
+    found = zone[ALIASES] if ALIASES in zone else {}
+    if not isinstance(found, dict):
+        raise KeyedError("The inside record's keyed zone is not a zone synthtwin wrote.")
+    out: "dict[str, str]" = {}
+    for name in sorted(found):
+        if not isinstance(name, str) or not isinstance(found[name], str):
+            raise KeyedError("The inside record's keyed zone is not a zone synthtwin wrote.")
+        out[name] = found[name]
+    return out
 
 
 def key_blocks_of(document: object) -> "tuple[dict[str, int], dict[str, dict[str, dict[str, object]]]]":
@@ -1858,7 +1933,8 @@ def _flagged(zone: "dict[str, object]") -> "list[str]":
 
 
 def persons_and_labels(zone: "dict[str, object]", cells: "dict[str, list[str]]", seed: int,
-                       original: "list[str] | None" = None) -> "dict[str, list[str]]":
+                       original: "list[str] | None" = None,
+                       alias_original: "dict[str, list[str]] | None" = None) -> "dict[str, list[str]]":
     """Step one: each modelled row's label cells, dealt from the description's twin's own cells (lane IN-4b).
 
     The persons are the twin's as they stand: none is re-cut (batch 4x's
@@ -1873,12 +1949,25 @@ def persons_and_labels(zone: "dict[str, object]", cells: "dict[str, list[str]]",
     holds the twin's key column and the columns the zone deals, as written
     so far. Returns every column it wrote. Raises KeyedError where the zone
     does not fit the twin.
+
+    A COLUMN PUBLISHED UNDER ANOTHER NAME OF THE KEY (`aliases_of`, lane
+    VALUES) moves with ITS key: once every label is dealt, its cells as the
+    description's twin wrote them are moved from that key's cells as that
+    twin wrote them (``alias_original``, by the key's name) to that key's
+    cells as they now stand (`_realigned`), and only then is it dealt on
+    the levels where it is a label. So each of its key blocks -- the
+    numbers and the empty cells the description publishes for that key --
+    stands on that key's rows. A key ``alias_original`` does not hold
+    leaves its column as the zone's own key moves it (the reading before).
     """
     key = _text(zone["key"])
     if key not in cells:
         raise KeyedError("The inside record's keyed zone names a column this twin does not hold.")
     key_cells = cells[key]
     scoped = _scoped(zone)
+    aliases = aliases_of(zone)
+    moved_alone = [name for name in aliases
+                   if alias_original is not None and aliases[name] in alias_original and name in cells]
     out: "dict[str, list[str]]" = {}
     if original is not None:
         if len(original) != len(key_cells):
@@ -1890,7 +1979,7 @@ def persons_and_labels(zone: "dict[str, object]", cells: "dict[str, list[str]]",
                 break
         if moved:
             for name in scoped:
-                if name in cells:
+                if name in cells and name not in moved_alone:
                     out[name] = _realigned(cells[name], original, key_cells)
     by_level = _level_rows(zone, key_cells)
     levels = _levels_by_spelling(zone)
@@ -1898,9 +1987,8 @@ def persons_and_labels(zone: "dict[str, object]", cells: "dict[str, list[str]]",
     later = _flagged(zone)
     rank = _drawn_rank(key, key_cells, seed)
     leftover = _unmodelled(rank, by_level)
-    for name in sorted(wanted):
-        if name in later:
-            continue
+
+    def labels_of(name: str) -> None:
         levels_of_name: "dict[str, list[int]]" = {}
         preferred: "dict[str, list[str]]" = {}
         for level_name in sorted(by_level):
@@ -1910,6 +1998,23 @@ def persons_and_labels(zone: "dict[str, object]", cells: "dict[str, list[str]]",
                 preferred[level_name] = _spellings_at(level, name)
         out[name] = _column_dealt(name in scoped, wanted[name], _current(out, cells, name), levels_of_name, rank,
                                   leftover, preferred)
+
+    for name in sorted(wanted):
+        if name in later or name in moved_alone:
+            continue
+        labels_of(name)
+    # ...then each column published under another name of the key, moved with that key as it now stands.
+    for name in moved_alone:
+        own = aliases[name]
+        if own not in cells:
+            continue
+        before = alias_original[own] if alias_original is not None else []
+        now = _current(out, cells, own)
+        if len(before) != len(now):
+            raise KeyedError("The inside record's keyed zone does not fit this twin's rows.")
+        out[name] = _realigned(cells[name], before, now) if before != now else list(cells[name])
+        if name in wanted and name not in later:
+            labels_of(name)
     return out
 
 

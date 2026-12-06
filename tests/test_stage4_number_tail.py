@@ -496,7 +496,12 @@ def test_a_column_written_two_ways_spreads_to_the_strata_it_divides_into(
     (`NumericFacts.strata_asked`). Mutant: spread to `n_distinct_values`
     alone, the build's rule -- the ladder reaches 32 points, G5.2a divides
     the run of `4.0`, its carriers move cells across the low tail and the
-    twin holds 29 numbers at seed 4.
+    twin holds 29 numbers at seed 4. SINCE LANE WBMISS G6.5a's push is
+    asked on a column writing whole numbers twice as well, and it parts the
+    mutant's crowded strata: its twin holds the 31 at exit 0. So the mutant
+    is read twice -- with the push as shipped it holds the count, and with
+    the push's admission of such a column withdrawn it misses it, which is
+    what the spread alone buys.
     """
     import test_p4d193_twice_written_wholes as twice
     from tests.test_files_review_repairs import _trip
@@ -509,6 +514,10 @@ def test_a_column_written_two_ways_spreads_to_the_strata_it_divides_into(
     assert contract._numbers_share(column["n_distinct_folded"], counts) == 33, "the strata the twin divides into"
     assert result["exits"] == {"real": 0, "twin": 0}, result["twin_missed"]
     monkeypatch.setattr(contract, "_numbers_share", lambda _folded, _counts: 0)
+    pushed = _trip(tmp_path / "mutant-pushed", "labs", data, seed=4)
+    assert pushed["exits"]["twin"] == 0, "the push parts the mutant's strata"
+    shipped_push = generation._pushed_apart
+    monkeypatch.setattr(generation, "_pushed_apart", lambda *arguments, surplus=0: shipped_push(*arguments))
     mutant = _trip(tmp_path / "mutant", "labs", data, seed=4)
     assert mutant["exits"]["twin"] == 3, "the mutant misses the count"
 

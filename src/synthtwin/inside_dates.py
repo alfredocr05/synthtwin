@@ -236,6 +236,69 @@ TEXT_MEMBERS = (
 )
 CLOCK_MEMBERS = ("iso-datetime", "slashed-iso-datetime", "month-first-datetime", "day-first-datetime", "iso-mixed")
 _ISO_MEMBERS = ("iso-date", "iso-datetime", "iso-mixed")
+
+# -- THE HELD DATES KEEP A USABLE CALENDAR (lane DATES, 2026-12-05) ------------------------------------------------
+#
+# THE DEFECT (release 40d, measured by lane DATES on the health data zoo at 20,000 rows on the shipped route). A date
+# column the description holds as record numbers -- a birth date, a birth year, a case date written as an Excel day
+# count or as a day count from 1840, a birth date with a two-figure year -- was never read by this zone (the census
+# skips every column held as record numbers), so its twin kept the description's own twin's cells: made-up dates in
+# years no date of the table takes (2028 to 2173; 9010 to 9999 for a column of birth years), or blank cells where
+# such years had no room (two-figure years). Code that computes an age or an interval ran on the twin and read
+# nonsense: every age below nought, a stay of minus decades, a case volume spread over 27 years.
+#
+# FIVE SWITCHES, EACH ONE LINE. THE OWNER DECIDED ON 2026-12-05 (release 40e): births keep their real years, 90 or
+# more one year (`BIRTH_YEARS_KEPT`, YES), and the other held dates follow the rule of every date column
+# (`HELD_DATES_ON_THE_CALENDAR`, YES). Each switch stays one line, and all five off give release 40d's twin.
+#
+# `HELD_DATES_ON_THE_CALENDAR` (THE OWNER'S YES, 2026-12-05): a held column of dates that is no birth (`_take_held`)
+# is read and written by this zone as every other date column is -- its calendar of year, month and weekday, its
+# clock, its chain and the persons' timeline, the day of the month made up (the owner's ruling of 2026-11-18) -- and
+# written back in its own spellings or counts. What reaches the twin beyond the year: the column's month and weekday SHARES, as for every date column,
+# never a person's own date; a made-up day that lands on a real calendar day by chance is the class the owner
+# accepted on 2026-11-18.
+#
+# `BIRTH_YEARS_KEPT` (THE OWNER'S YES, 2026-12-05): a held column of births keeps the real distribution of its
+# YEARS and nothing finer. The census counts each year in people (rows, where no person column repeats); every year
+# that shows an age of 90 or more in this release's reference year (`taxonomy.year_cutoff`, 1937 for 2027) is pooled
+# into ONE cohort written as that cut year, as Safe Harbor allows ("aggregated into a single category of age 90 or
+# older"); and the years are pooled, oldest first, into blocks each held by at least the description's floor of
+# people (`_floored_years`), so no year's count of one to ten people is kept. The zone holds those blocks and NOTHING
+# of a birth's month or day: the twin's month and day are made up, evenly over the year, so no twin birth date is
+# any person's own date by construction; one made up on the real birthday of some other real person is chance, as
+# often as a second real sample of the same population meets one (the owner accepted it in the same answer). Each twin person takes one birth date on all its rows where every real person
+# holds one (`one_a_person`); a birth never lies after a date of its person the real table never puts before it
+# (`before`); and a second spelling of the same birth (the real table writes the same day on every row) writes the
+# same twin day (`same_as`). Off, a held birth column is skipped as before and its twin is the description's own.
+#
+# `BIRTH_AGE_TIED` (under `BIRTH_YEARS_KEPT`): where the real rows write an age beside the birth that agrees with it
+# (`_age_tie`), each twin person's birth year is the one the twin's own age gives, so the two agree on the twin too.
+HELD_DATES_ON_THE_CALENDAR = True
+BIRTH_YEARS_KEPT = True
+BIRTH_AGE_TIED = True
+# `BIRTH_TIED` (under `BIRTH_YEARS_KEPT`): a birth tied to no age keeps how the other columns of its row place its year
+# (`tie_births`: the chains' tie of lane STATS-B read on the year's normal score), the twin's years dealt again among its
+# persons by the score their own rows give (`birth_scored_by`), so an age computed from a birth keeps its effects.
+BIRTH_TIED = True
+# `MONTH_ONLY_DATES_KEPT`: a date column some of whose cells are known to the month alone (`03/2019`, a registry's
+# partial date) has those cells written as month-only dates in their own layout -- the year by the real distribution
+# of their years, pooled into blocks the floor of people hold, the month by the column's month-only cells' shares of
+# the twelve months -- where the description's twin wrote stand-ins no date reader reads (`text-4296`), so code that
+# parses the column with mixed formats runs. Off, those cells stay the description's stand-ins.
+MONTH_ONLY_DATES_KEPT = True
+# The words of a column's name that say it holds births (`names_births`), read as `name_words` splits a name.
+BIRTH_WORDS = frozenset(("dob", "birth", "births", "born", "birthdate", "birthdates", "birthday", "birthdays", "bday",
+                         "yob", "birthyear", "dateofbirth", "natal"))
+# The person shares, in thousandths, of real persons whose present cells name one day, for a birth column to be
+# written one a twin person.
+ONE_A_PERSON_SHARE = 990
+# A held column of four-figure years (`YEAR_READING`): the years a cell of four figures alone may name. A held column
+# of dates read under one of the product's date layouts (`LAYOUT_READING`, its member the layout's name: a two-figure
+# year in the window the person chose, `layout {DD}/{MM}/{YY1900}`), read and written by `parsing`'s layout reader.
+YEAR_READING = "year"
+LAYOUT_READING = "layout"
+FIRST_YEAR_READ = 1800
+LAST_YEAR_READ = 2200
 _ABSENT = -(1 << 62)
 _MASK = (1 << 64) - 1
 _GOLDEN = 0x9E3779B97F4A7C15
@@ -1953,15 +2016,40 @@ class Census:
     # The columns whose dates in disguise the description holds (lane ZOO-Y): read for them among other values with
     # every member (`_mixed_reading`'s ``held``), so the twin makes them up where the description's twin is blank.
     held: "tuple[str, ...]" = ()
+    # THE HELD DATE COLUMNS (lane DATES): each column the description holds as record numbers whose cells it reads as
+    # dates, stamps, counted dates or four-figure years, with that reading (`held_dates_of`); each two-figure one's
+    # century (the first year of the window the person chose); the description's floor of people; and, read here, each
+    # birth column's days a row (`birth_days`, never kept in the zone: `zone_of` keeps their years alone) and the held
+    # columns read as every date column is (`held_dated`).
+    held_readings: "dict[str, Reading]" = dataclasses.field(default_factory=dict)
+    centuries: "dict[str, int]" = dataclasses.field(default_factory=dict)
+    floor: int = parsing.DEFAULT_SMALL_CELL_FLOOR
+    birth_days: "dict[str, list[int]]" = dataclasses.field(default_factory=dict)
+    birth_seconds: "dict[str, list[int]]" = dataclasses.field(default_factory=dict)
+    birth_spelled: "dict[str, dict[str, object] | None]" = dataclasses.field(default_factory=dict)
+    held_dated: "list[str]" = dataclasses.field(default_factory=list)
+    # ...and each column named as an age, its whole years a row (`_ages_read`), read where a held date column stands,
+    # so a birth can be tied to the age its row writes (`_age_tie`).
+    ages_of: "dict[str, list[int]]" = dataclasses.field(default_factory=dict)
+    # ...and the date columns some of whose cells the description reads as no date (`partial_candidates`): each one's
+    # cells known to the month alone, read here (`_month_only_of`), their year and month a row (`months_only`).
+    partial_candidates: "tuple[str, ...]" = ()
+    months_only: "dict[str, dict[str, object]]" = dataclasses.field(default_factory=dict)
 
 
 def census(person: str = "", readings: "dict[str, str] | None" = None, skip: "tuple[str, ...]" = (),
-           declared_only: bool = False, held: "tuple[str, ...]" = ()) -> Census:
+           declared_only: bool = False, held: "tuple[str, ...]" = (),
+           held_readings: "dict[str, Reading] | None" = None, centuries: "dict[str, int] | None" = None,
+           floor: int = parsing.DEFAULT_SMALL_CELL_FLOOR, partial: "tuple[str, ...]" = ()) -> Census:
     """An empty census: `build_zone`'s arguments but the columns, which `take_column` hands in one at a time.
 
-    ``held`` names the columns whose dates in disguise the description holds (`Census.held`)."""
+    ``held`` names the columns whose dates in disguise the description holds (`Census.held`); ``held_readings``
+    the held date columns with their readings, ``centuries`` a two-figure one's window and ``floor`` the
+    description's floor of people (`Census.held_readings`, lane DATES)."""
     return Census(person, dict(readings) if readings is not None else {}, tuple(skip), declared_only,
-                  held=tuple(held))
+                  held=tuple(held), held_readings=dict(held_readings) if held_readings is not None else {},
+                  centuries=dict(centuries) if centuries is not None else {}, floor=floor,
+                  partial_candidates=tuple(partial))
 
 
 def _shared_texts(cells: "list[str]") -> "list[str]":
@@ -2060,20 +2148,37 @@ def take_column(gathered: Census, name: str, cells: "list[str]") -> None:
     if name == gathered.person:
         gathered.keys = _shared_texts(cells)
         return
-    if name in gathered.skip:
+    # A HELD DATE COLUMN (lane DATES): a birth's days kept for `zone_of`, which keeps their years alone; any other held
+    # column of dates read below as every date column is, under the reading its description gives it.
+    if gathered.held_readings and _named_an_age(name):
+        read_ages = _ages_read(cells)
+        if read_ages is not None:
+            gathered.ages_of[name] = read_ages
+    if MONTH_ONLY_DATES_KEPT and name in gathered.partial_candidates and name not in gathered.skip:
+        found_months = _month_only_of(cells)
+        if found_months is not None:
+            gathered.months_only[name] = found_months
+    taken = _take_held(gathered, name, cells) if name in gathered.held_readings else ""
+    if taken == _TAKEN_BIRTH:
+        return
+    if name in gathered.skip and taken != _TAKEN_DATED:
         return
     texts = [_text(cell) for cell in cells]
     reading: "Reading | None" = None
-    if not gathered.declared_only or name in gathered.declared:
+    if taken == _TAKEN_DATED:
+        reading = gathered.held_readings[name]
+    elif not gathered.declared_only or name in gathered.declared:
         reading = reading_of(texts, gathered.declared[name] if name in gathered.declared else "")
     if reading is not None:
         days: "list[int]" = []
         seconds: "list[int]" = []
         offsets: "list[int]" = []
+        # A held column's placeholder day (1 January 1900, written for no value) is no date of its calendar.
+        placeholders = _PLACEHOLDER_DAYS if taken == _TAKEN_DATED else frozenset()
         for cell in texts:
             # ...each cell's instant as `_moment` reads it, and the offset it writes (kept for a column that writes one).
             wall = _wall_of(cell, reading)
-            if wall is None:
+            if wall is None or wall[0] in placeholders:
                 days += [_ABSENT]
                 seconds += [-1]
                 offsets += [0]
@@ -2094,7 +2199,11 @@ def take_column(gathered: Census, name: str, cells: "list[str]") -> None:
             gathered.spelled[name] = _spellings(texts, reading)
             if [offset for offset in offsets if offset != 0]:
                 gathered.offsets_of[name] = _shared_numbers(offsets)
+            if taken == _TAKEN_DATED:
+                gathered.held_dated += [name]
             return
+    if taken == _TAKEN_DATED:
+        return
     if _is_label(cells):
         gathered.labels[name] = census_words(cells)
     found_mixed = _mixed_columns({name: texts}, set(), gathered.cache, name in gathered.held)
@@ -2102,9 +2211,413 @@ def take_column(gathered: Census, name: str, cells: "list[str]") -> None:
         gathered.mixed[name] = found_mixed[name]
 
 
+# What `_take_held` made of a held date column: a birth (its days kept apart), a column read as every date column is,
+# or nothing (skipped as before).
+_TAKEN_BIRTH = "birth"
+_TAKEN_DATED = "dated"
+
+
+def name_words(name: str) -> "list[str]":
+    """A column's name cut into small words: at every character that is no ASCII letter, and before a capital that
+    follows a small letter (`dateOfBirth` -> date, of, birth), each word in small letters. Raises TypeError for a name
+    that is not text; no I/O."""
+    if not isinstance(name, str):
+        raise TypeError("internal check: a column's name is text")
+    words: "list[str]" = []
+    word = ""
+    for character in name:
+        upper = "A" <= character <= "Z"
+        lower = "a" <= character <= "z"
+        if not upper and not lower:
+            if word:
+                words += [word]
+            word = ""
+            continue
+        if upper and word and "a" <= word[len(word) - 1] <= "z":
+            words += [word]
+            word = ""
+        word += chr(ord(character) + 32) if upper else character
+    if word:
+        words += [word]
+    return words
+
+
+def _run_together(words: "list[str]") -> str:
+    """The words written one after another with nothing between them."""
+    out = ""
+    for word in words:
+        out += word
+    return out
+
+
+def names_births(name: str) -> bool:
+    """Whether a column's name says it holds births: one of its words, or all of them run together, is a word of
+    `BIRTH_WORDS` (`dob`, `date_of_birth`, `DateOfBirth`, `birth_year`, `yob`). Raises TypeError for a name that is
+    not text; no I/O."""
+    words = name_words(name)
+    for word in words:
+        if word in BIRTH_WORDS:
+            return True
+    return _run_together(words) in BIRTH_WORDS
+
+
+# The words of a name that, beside a word of births, say a column holds years of birth alone (`names_birth_years`).
+BIRTH_YEAR_WORDS = frozenset(("year", "years", "yr", "yob", "birthyear"))
+
+
+def names_birth_years(name: str) -> bool:
+    """Whether a column's name says it holds YEARS of birth (`birth_year`, `yob`, `YearOfBirth`): it names births
+    (`names_births`) and one of its words, or all of them run together, is a word of `BIRTH_YEAR_WORDS`. A ZIP code
+    that lost its nought reads as a year, so cells alone never make a column of years (lane DATES). Raises TypeError
+    for a name that is not text; no I/O."""
+    if not names_births(name):
+        return False
+    words = name_words(name)
+    for word in words:
+        if word in BIRTH_YEAR_WORDS:
+            return True
+    return _run_together(words) in BIRTH_YEAR_WORDS
+
+
+def _a_birth(name: str) -> bool:
+    """`names_births`, the census's own reading of a held column's name."""
+    return names_births(name)
+
+
+def _year_of_cell(cell: str) -> "int | None":
+    """The year a cell of four figures alone names (spaces around it aside), between `FIRST_YEAR_READ` and
+    `LAST_YEAR_READ`; None for any other cell. Raises nothing; no I/O."""
+    text = _bare(cell)
+    if len(text) != 4:
+        return None
+    for character in text:
+        if character not in _DIGITS:
+            return None
+    year = int(text)
+    return year if FIRST_YEAR_READ <= year <= LAST_YEAR_READ else None
+
+
+def _in_century(day: int, first: int, cache: "dict[int, tuple[int, int, int]]") -> int:
+    """A day read from a two-figure year moved into the person's window of a hundred years from ``first`` (the year
+    whose last two figures the cell writes); its month and day kept (29 February to the 28th in a common year)."""
+    year, month, date = _civil(day, cache)
+    moved = first + ((year % 100 - first % 100) % 100)
+    return parsing.days_from_civil(moved, month, min(date, _days_in(moved, month)))
+
+
+def _placeholder_days() -> "frozenset[int]":
+    """The days the product reads as written for no value (`parsing.CALENDAR_PLACEHOLDERS`: 1 January 1900, 31
+    December 9999), as day numbers."""
+    found: "list[int]" = []
+    for day in parsing.calendar_placeholders():
+        found += [parsing.days_from_civil(int(day[0:4]), int(day[5:7]), int(day[8:10]))]
+    return frozenset(found)
+
+
+# The placeholder days as day numbers, worked out once.
+_PLACEHOLDER_DAYS = _placeholder_days()
+
+
+def _held_moments(texts: "list[str]", reading: Reading, century: int,
+                  cache: "dict[int, tuple[int, int, int]]") -> "tuple[list[int], list[int]]":
+    """A held date column's day and time of day a row under its reading (`_ABSENT` and -1 where a cell names none): a
+    column of four-figure years at the first of January of each, a two-figure year in its window (``century``, its
+    first year; 0 for none). A placeholder day (`_placeholder_days`: a cell written for no value, 1 January 1900) names
+    none: it never counts as a birth, never makes a column a birth by its year, and its cell stays as written."""
+    placeholders = _PLACEHOLDER_DAYS
+    days: "list[int]" = []
+    seconds: "list[int]" = []
+    items = parsing.layout_items(reading.member) if reading.kind == LAYOUT_READING else None
+    for cell in texts:
+        if reading.kind == YEAR_READING:
+            year = _year_of_cell(cell)
+            days += [parsing.days_from_civil(year, 1, 1) if year is not None else _ABSENT]
+            seconds += [-1]
+            continue
+        if reading.kind == LAYOUT_READING:
+            found_layout = parsing.layout_reading(cell, items) if items is not None and _bare(cell) else None
+            canonical = found_layout[0] if found_layout is not None else ""
+            day = (parsing.days_from_civil(int(canonical[0:4]), int(canonical[5:7]), int(canonical[8:10]))
+                   if len(canonical) >= 10 else _ABSENT)
+            days += [_ABSENT if day in placeholders else day]
+            seconds += [-1]
+            continue
+        found = _moment(cell, reading) if _bare(cell) else None
+        if found is None or found[0] in placeholders:
+            days += [_ABSENT]
+            seconds += [-1]
+            continue
+        days += [_in_century(found[0], century, cache) if century else found[0]]
+        seconds += [found[1]]
+    return days, seconds
+
+
+def _take_held(gathered: Census, name: str, cells: "list[str]") -> str:
+    """A held date column read into the census (lane DATES): `_TAKEN_BIRTH`, `_TAKEN_DATED` or ''.
+
+    A BIRTH -- a column whose name says births (`names_births`), a column of four-figure years, or one any of whose dates
+    falls in a year that shows an age of 90 or more in this release's reference year -- has its days kept for
+    `zone_of` (its years alone reach the zone) where `BIRTH_YEARS_KEPT`; any other held column of dates is read as
+    every date column is where `HELD_DATES_ON_THE_CALENDAR` (a column of two-figure years whose century the person
+    chose is not: the zone reads no such window). '' where its switch is off or no cell reads: the column is
+    skipped as before, its twin the description's own.
+    """
+    from synthtwin import taxonomy
+
+    reading = gathered.held_readings[name]
+    century = gathered.centuries[name] if name in gathered.centuries else 0
+    texts = [_text(cell) for cell in cells]
+    days, seconds = _held_moments(texts, reading, century, gathered.cache)
+    cut_day = parsing.days_from_civil(taxonomy.year_cutoff(taxonomy.SAFE_HARBOR_REFERENCE_YEAR) + 1, 1, 1)
+    read = False
+    early = False
+    for day in days:
+        if day != _ABSENT:
+            read = True
+            if day < cut_day:
+                early = True
+                break
+    if not read:
+        return ""
+    if _a_birth(name) or reading.kind == YEAR_READING or early:
+        if not BIRTH_YEARS_KEPT:
+            return ""
+        gathered.birth_days[name] = _shared_numbers(days)
+        gathered.birth_seconds[name] = _shared_numbers(seconds)
+        gathered.birth_spelled[name] = _spellings(texts, reading) if reading.kind in ("text", "count") else None
+        return _TAKEN_BIRTH
+    if not HELD_DATES_ON_THE_CALENDAR or century or reading.kind not in ("text", "count"):
+        return ""
+    return _TAKEN_DATED
+
+
+def _floored_years(counts: "dict[int, int]", floor: int) -> "list[list[int]]":
+    """A birth column's years pooled into blocks each held by at least ``floor`` people (lane DATES).
+
+    ``counts`` holds each year's people, every year at or before the cut already counted under the cut year (the
+    cohort of age 90 or more). Walked from the oldest year, the years join one block until it holds the floor, and a
+    new block begins; a last block short of the floor joins the block before it. Each block is `[first year, last
+    year, people]`. None at all where every year together holds fewer than the floor: such a column is skipped. A
+    fixed function of the two; raises nothing; no I/O.
+    """
+    blocks: "list[list[int]]" = []
+    current: "list[int] | None" = None
+    for year in sorted(counts):
+        if counts[year] <= 0:
+            continue
+        current = [year, year, counts[year]] if current is None else [current[0], year, current[2] + counts[year]]
+        if current[2] >= floor:
+            blocks += [current]
+            current = None
+    if current is not None:
+        if not blocks:
+            return []
+        last = blocks[len(blocks) - 1]
+        blocks[len(blocks) - 1] = [last[0], current[1], last[2] + current[2]]
+    return blocks
+
+
+# THE AGE A ROW WRITES BESIDE ITS BIRTH (lane DATES). A table holding a birth date and an age column computed from it
+# (an age at the extract, or at the row's admission) writes the two in agreement on every real row; drawn apart, the
+# twin's ages and births disagreed on 95 per cent of rows (the health data zoo's `patients` and `safe_harbor`). A
+# birth column is tied to an age column where the real rows agree on `AGE_TIE_SHARE` of the rows holding both: the
+# birth year plus the age is one year (or the year before it: a birthday later in the year than the day the ages
+# were counted on), or the whole years from the birth to a date column of the row are the age. The twin then writes
+# each person's birth from the age its row writes -- the relations zone's own twin age, which carries the age's
+# relations to the other columns -- and the cohort of 90 or more for a top-coded age.
+AGE_TIE_SHARE = 950
+_AGE_TOP = -2
+_AGE_NONE = -1
+_AGE_MOST = 130
+
+
+def _named_an_age(name: str) -> bool:
+    """Whether a column's name says it holds an age (`taxonomy.named_as_an_age`, not a measurement's name)."""
+    from synthtwin import taxonomy
+
+    return bool(taxonomy.named_as_an_age(name) and not taxonomy.named_as_a_measurement(name))
+
+
+def _ages_read(cells: "list[str]") -> "list[int] | None":
+    """A column's whole years a row: a cell of one to three figures (0 to `_AGE_MOST`), `_AGE_TOP` for a top code
+    (figures and `+`, `90+`), `_AGE_NONE` otherwise; None where fewer than nine in ten present cells read so."""
+    out: "list[int]" = []
+    present = 0
+    read = 0
+    for cell in cells:
+        text = _bare(cell)
+        if not text:
+            out += [_AGE_NONE]
+            continue
+        present += 1
+        figures = text[: len(text) - 1] if text[len(text) - 1:] == "+" else text
+        if 1 <= len(figures) <= 3 and all(character in _DIGITS for character in figures):
+            value = int(figures)
+            if value <= _AGE_MOST:
+                read += 1
+                out += [_AGE_TOP if figures != text else value]
+                continue
+        out += [_AGE_NONE]
+    if present == 0 or read * 10 < present * 9:
+        return None
+    return _shared_numbers(out)
+
+
+def _whole_years(born: int, at: int, cache: "dict[int, tuple[int, int, int]]") -> int:
+    """The whole years from the day ``born`` to the day ``at`` (an age on that day)."""
+    born_year, born_month, born_date = _civil(born, cache)
+    at_year, at_month, at_date = _civil(at, cache)
+    return at_year - born_year - (1 if (at_month, at_date) < (born_month, born_date) else 0)
+
+
+def _age_tie(gathered: Census, days: "list[int]", order: "list[str]") -> "dict[str, object] | None":
+    """The age column a birth column is tied to, and how (lane DATES; `AGE_TIE_SHARE`): `{"column", "year", "late"}`
+    where the birth year plus the age is `year` or the year before it (`late`, per million, the share of those), or
+    `{"column", "event"}` where the whole years from the birth to the date column `event` of the row are the age. The
+    first age column in the table's order that agrees so; None where none does."""
+    cache = gathered.cache
+    for name in gathered.names:
+        if name not in gathered.ages_of:
+            continue
+        ages = gathered.ages_of[name]
+        sums: "dict[int, int]" = {}
+        pairs = 0
+        for row in range(min(len(days), len(ages))):
+            if days[row] == _ABSENT or ages[row] < 0:
+                continue
+            pairs += 1
+            total = _civil(days[row], cache)[0] + ages[row]
+            sums[total] = (sums[total] if total in sums else 0) + 1
+        if pairs < PARENT_LEAST_ROWS:
+            continue
+        best, year = -1, 0
+        for total in sorted(sums):
+            both = sums[total] + (sums[total - 1] if total - 1 in sums else 0)
+            if both > best:
+                best, year = both, total
+        common: "dict[str, object] | None" = None
+        if best * 1000 >= AGE_TIE_SHARE * pairs:
+            late = sums[year - 1] if year - 1 in sums else 0
+            common = {"column": name, "year": year, "late": (late * PER) // best}
+        # AN AGE AT AN EVENT OF THE ROW FIRST (release 40e's outside review, item 3): where every event falls in one
+        # year, the birth year and the age add up to it as well, and the common year was taken first, so the twin's
+        # birth missed the age at its own visit on a quarter of the rows; the event's tie is the closer one.
+        for event in order:
+            moments = gathered.days_of[event]
+            met = 0
+            held = 0
+            for row in range(min(len(days), len(ages), len(moments))):
+                if days[row] == _ABSENT or ages[row] < 0 or moments[row] == _ABSENT:
+                    continue
+                held += 1
+                met += 1 if _whole_years(days[row], moments[row], cache) == ages[row] else 0
+            if held >= PARENT_LEAST_ROWS and met * 1000 >= AGE_TIE_SHARE * held:
+                return {"column": name, "event": event}
+        if common is not None:
+            return common
+    return None
+
+
+def _same_days(first: "list[int]", second: "list[int]") -> bool:
+    """Whether two columns name the same day on every row both hold a date, and at least `PARENT_LEAST_ROWS` do."""
+    both = 0
+    for row in range(min(len(first), len(second))):
+        if first[row] == _ABSENT or second[row] == _ABSENT:
+            continue
+        if first[row] != second[row]:
+            return False
+        both += 1
+    return both >= PARENT_LEAST_ROWS
+
+
+def _birth_entry(gathered: Census, name: str, owners: "list[int] | None", order: "list[str]",
+                 earlier: "list[str]") -> "dict[str, object] | None":
+    """A birth column's part of the zone (lane DATES): its YEARS alone, pooled and floored, and how it is written.
+
+    Each person's (each row's, where no person column repeats) first present day gives its year; a year at or before
+    the cut (`taxonomy.year_cutoff` of the release's reference year) is counted as the cut year; the years are pooled
+    into blocks each held by the floor of people (`_floored_years`). Kept beside them: the reading, the century of a
+    two-figure year, the rows, present rows, persons holding one and persons in all, whether each person's cells name
+    one day (`one_a_person`), the date columns of the zone it never follows on a row (`before`), an earlier birth
+    column naming the same day on every row both hold (`same_as`), and the census of its spellings. NO DAY AND NO
+    MONTH OF ANY BIRTH IS KEPT. None where its people together are fewer than the floor.
+    """
+    from synthtwin import taxonomy
+
+    days = gathered.birth_days[name]
+    seconds = gathered.birth_seconds[name]
+    cut = taxonomy.year_cutoff(taxonomy.SAFE_HARBOR_REFERENCE_YEAR)
+    first_day: "dict[int, int]" = {}
+    split: "dict[int, int]" = {}
+    every: "dict[int, int]" = {}
+    # Each year's rows, and each year's people (each (person, year) once; a row its own where no person column repeats).
+    rows_of: "dict[int, int]" = {}
+    held_by: "dict[tuple[int, int], int]" = {}
+    people_of: "dict[int, int]" = {}
+    present = 0
+    for row in range(len(days)):
+        unit = owners[row] if owners is not None else row
+        if owners is not None:
+            every[unit] = 1
+        day = days[row]
+        if day == _ABSENT:
+            continue
+        present += 1
+        year = max(_civil(day, gathered.cache)[0], cut)
+        rows_of[year] = (rows_of[year] if year in rows_of else 0) + 1
+        if owners is not None and (unit, year) not in held_by:
+            held_by[(unit, year)] = 1
+            people_of[year] = (people_of[year] if year in people_of else 0) + 1
+        if unit not in first_day:
+            first_day[unit] = day
+        elif first_day[unit] != day:
+            split[unit] = 1
+    held_by = {}
+    if not first_day:
+        return None
+    one = owners is not None and (len(first_day) - len(split)) * 1000 >= ONE_A_PERSON_SHARE * len(first_day)
+    # THE FLOOR IN PEOPLE, THE WEIGHTS IN WHAT THE TWIN DRAWS ONE OF: blocks each held by the floor's people (a year's
+    # persons, each counted once; its rows where no person column repeats), each block weighing its persons' first
+    # births where the twin draws one birth a person, else its rows, the twin then drawing one a row. Measured on the
+    # health data zoo's registry of persons' details at 20,000 rows: the names column declared as the person (1,600
+    # names, each several persons' births), the years counted once a name gave 1,600 draws' worth of years, and the
+    # twin's 20,000 births drawn from them missed the real years by a chi-square of 994 on 68 years (70 drawn from rows).
+    counts: "dict[int, int]" = {}
+    if one:
+        for unit in first_day:
+            year = max(_civil(first_day[unit], gathered.cache)[0], cut)
+            counts[year] = (counts[year] if year in counts else 0) + 1
+    blocks = _floored_years(people_of if owners is not None else rows_of, gathered.floor)
+    if not blocks:
+        return None
+    weights = counts if one else rows_of
+    blocks = [[first, last, sum(weights[year] for year in weights if first <= year <= last)]
+              for first, last, _people in blocks]
+    before = [other for other in order
+              if _always_before(days, seconds, gathered.days_of[other], gathered.seconds_of[other])]
+    same_as = ""
+    for other in earlier:
+        if _same_days(days, gathered.birth_days[other]):
+            same_as = other
+            break
+    reading = gathered.held_readings[name]
+    built: "dict[str, object]" = {"reading": {"kind": reading.kind, "member": reading.member},
+                                  "century": gathered.centuries[name] if name in gathered.centuries else 0,
+                                  "rows": len(days), "present": present, "persons": len(first_day),
+                                  "persons_all": len(every) if owners is not None else len(days), "one_a_person": one,
+                                  "cut": cut, "years": blocks, "before": before, "same_as": same_as,
+                                  "spellings": gathered.birth_spelled[name]}
+    tie = _age_tie(gathered, days, order) if BIRTH_AGE_TIED else None
+    if tie is not None:
+        built["age"] = tie
+    return built
+
+
 def build_zone(columns: "dict[str, list[str]]", person: str = "", readings: "dict[str, str] | None" = None,
                skip: "tuple[str, ...]" = (), declared_only: bool = False,
-               held: "tuple[str, ...]" = ()) -> "dict[str, object]":
+               held: "tuple[str, ...]" = (), held_readings: "dict[str, Reading] | None" = None,
+               centuries: "dict[str, int] | None" = None,
+               floor: int = parsing.DEFAULT_SMALL_CELL_FLOOR) -> "dict[str, object]":
     """The dates zone of a table's inside record: a census a date column, its chain, and the timeline.
 
     `columns` maps each column's name to its cells as read; `person` names
@@ -2121,9 +2634,12 @@ def build_zone(columns: "dict[str, list[str]]", person: str = "", readings: "dic
     The columns are taken one at a time (`take_column`), as the profile
     hook takes them from a table read in groups, so the zone is the same
     whichever way it is built. ``held`` names the columns whose dates in
-    disguise the description holds (`Census.held`, `fill_held`).
+    disguise the description holds (`Census.held`, `fill_held`);
+    ``held_readings``, ``centuries`` and ``floor`` the held date columns
+    with their readings, a two-figure one's window and the description's
+    floor of people (`Census.held_readings`, lane DATES).
     """
-    gathered = census(person, readings, skip, declared_only, held)
+    gathered = census(person, readings, skip, declared_only, held, held_readings, centuries, floor)
     for name in columns:
         take_column(gathered, name, columns[name])
     return zone_of(gathered)
@@ -2182,17 +2698,46 @@ def zone_of(gathered: Census) -> "dict[str, object]":
         if anchors:
             timeline = _timeline(person, anchors[0], columns, days_of[anchors[0]], seconds_of[anchors[0]], labels,
                                  cache)
-    return {"version": VERSION, "rows": rows, "person": person, "order": order, "columns": entries,
-            "orders": orders, "timeline": timeline, "mixed": gathered.mixed}
+    built: "dict[str, object]" = {"version": VERSION, "rows": rows, "person": person, "order": order,
+                                  "columns": entries, "orders": orders, "timeline": timeline, "mixed": gathered.mixed}
+    # THE HELD DATES (lane DATES): the held columns read as every date column is, named; and each birth column's part,
+    # its years alone (`_birth_entry`). Neither key is written where it would be empty, so a table with no held date
+    # column keeps the zone it had.
+    partial: "dict[str, object]" = {}
+    for name in names:
+        if name in gathered.months_only:
+            partial_entry = _month_only_entry(gathered.months_only[name], owners, gathered.floor, cache)
+            if partial_entry is not None:
+                partial[name] = partial_entry
+    if partial:
+        built["partial"] = partial
+    held_dated = [name for name in order if name in gathered.held_dated]
+    if held_dated:
+        built["held_dates"] = held_dated
+    birth_order: "list[str]" = []
+    birth_entries: "dict[str, object]" = {}
+    for name in names:
+        if name not in gathered.birth_days:
+            continue
+        birth_entry = _birth_entry(gathered, name, owners, order, birth_order)
+        if birth_entry is not None:
+            birth_order += [name]
+            birth_entries[name] = birth_entry
+    if birth_order:
+        built["births"] = {"order": birth_order, "columns": birth_entries}
+    return built
 
 
 def add_zone(record: "dict[str, object]", columns: "dict[str, list[str]]", person: str = "",
-             readings: "dict[str, str] | None" = None, skip: "tuple[str, ...]" = ()) -> "dict[str, object]":
-    """The inside record with its dates zone set (`inside.build_record`'s record; its other zones untouched)."""
+             readings: "dict[str, str] | None" = None, skip: "tuple[str, ...]" = (),
+             floor: int = parsing.DEFAULT_SMALL_CELL_FLOOR) -> "dict[str, object]":
+    """The inside record with its dates zone set (`inside.build_record`'s record; its other zones untouched), the zone
+    built at ``floor`` (release 40e: `build_zone` takes the description's floor of people since lane DATES, and a call
+    leaving it out would read births at a floor nobody asked for)."""
     zones = record["zones"] if "zones" in record else None
     if not isinstance(zones, dict):
         raise DatesError("An inside record holds an object under 'zones'; this one does not.")
-    zones[ZONE] = build_zone(columns, person, readings, skip)
+    zones[ZONE] = build_zone(columns, person, readings, skip, floor=floor)
     return record
 
 
@@ -4026,11 +4571,18 @@ def _date_moments(zone: "dict[str, object]", rows: int, people: "list[str] | Non
     # rows those cells hold one, read as the zone reads the column (lane IN-2b): a blank or another word there is
     # written back as that twin writes it, so its missing-value spellings stand too.
     readings: "dict[str, Reading]" = {}
+    held_listed = found["held_dates"] if "held_dates" in found else None
+    held_names = [name for name in held_listed if isinstance(name, str)] if isinstance(held_listed, list) else []
     for name in order:
         reading_entry = _object(_object(entries[name])["reading"])
         readings[name] = Reading(_word(reading_entry["kind"]), _word(reading_entry["member"]))
         if months is not None and name in months and len(months[name]) == rows:
-            holds[name] = [bool(_bare(cell)) and moment_of(cell, readings[name]) is not None for cell in months[name]]
+            # A held column's placeholder cell (1 January 1900, written for no value) stays as the twin writes it.
+            if name in held_names:
+                holds[name] = [bool(_bare(cell)) and _held_reads(cell, readings[name]) for cell in months[name]]
+            else:
+                holds[name] = [bool(_bare(cell)) and moment_of(cell, readings[name]) is not None
+                               for cell in months[name]]
     cache: "dict[tuple[int, ...], list[float]]" = {}
     moments: "dict[str, tuple[list[int], list[int]]]" = {}
     columns: "dict[str, _Column]" = {}
@@ -4376,6 +4928,665 @@ def fill_held(zone: "dict[str, object]", name: str, cells: "list[str]", seed: in
         if _civil(day, civil)[0] > cut:
             out[row] = written
     return out
+
+
+# -- THE BIRTHS (lane DATES): a held birth column written from its years alone ----------------------------------------
+#
+# The generate step writes them last among the dates, once the zone's other date columns are written (`births_begun`,
+# then for each birth column `birth_bound_by` for each column it never follows, then `birth_written`), one column's
+# cells at a time, so it never holds more than one column's text beside the persons.
+
+
+@dataclasses.dataclass
+class Births:
+    """The births being written (lane DATES): the zone's part, each twin row's unit (its person's number where the
+    persons are given, else the row), each unit's latest day a birth may take per birth column, and each birth
+    column's days and ticks written so far (`same_as` reads them)."""
+
+    entries: "dict[str, object]"
+    order: "list[str]"
+    readings: "dict[str, Reading]"
+    rows: int
+    units: "list[int] | None"
+    seed: int
+    bounds: "dict[str, dict[int, int]]"
+    written: "dict[str, tuple[list[int], list[int]]]"
+    # Each birth column's units' ages, from the twin's age column it is tied to (`birth_aged_by`): the age (or
+    # `_AGE_TOP`) of the unit's first row holding one, and that row's day of the tie's date column (`_ABSENT` for none).
+    aged: "dict[str, dict[int, tuple[int, int]]]" = dataclasses.field(default_factory=dict)
+    # Each tied birth column's score a row so far, and the columns read into it (`birth_scored_by`).
+    scores: "dict[str, list[float]]" = dataclasses.field(default_factory=dict)
+    scored: "dict[str, list[str]]" = dataclasses.field(default_factory=dict)
+
+
+def writes_held_dates() -> bool:
+    """Whether this zone writes held columns of dates at all (`BIRTH_YEARS_KEPT` or `HELD_DATES_ON_THE_CALENDAR`): the
+    record's other zones then leave such a column to it (the groups zone takes none as its key)."""
+    return BIRTH_YEARS_KEPT or HELD_DATES_ON_THE_CALENDAR
+
+
+def birth_columns(zone: "dict[str, object]") -> "tuple[str, ...]":
+    """The birth columns the zone's `births` part writes (lane DATES), in the table's order; none where it holds none.
+    Raises `DatesError` for a damaged zone; no I/O."""
+    found = _object(zone)
+    if "births" not in found:
+        return ()
+    part = _object(found["births"])
+    listed = part["order"] if "order" in part else None
+    if not isinstance(listed, list):
+        raise DatesError("The dates zone is damaged: its births name no order.")
+    return tuple(_word(name) for name in listed)
+
+
+def birth_before(zone: "dict[str, object]", name: str) -> "tuple[str, ...]":
+    """The zone's date columns a birth column never follows on a row of the real table (its `before`), each of which
+    the zone writes: the columns whose twin cells bound the birth (`birth_bound_by`). Raises `DatesError` for a damaged
+    zone; no I/O."""
+    found = _object(zone)
+    entry = _object(_object(_object(found["births"])["columns"])[name])
+    entries = _object(found["columns"]) if "columns" in found else {}
+    listed = entry["before"] if "before" in entry else []
+    if not isinstance(listed, list):
+        raise DatesError("The dates zone is damaged: a birth's earlier columns are no list.")
+    return tuple(_word(other) for other in listed if isinstance(other, str) and other in entries)
+
+
+def births_begun(zone: "dict[str, object]", rows: int, people: "list[str] | None", seed: int = 0) -> Births:
+    """The births of a twin of ``rows`` rows begun (lane DATES): ``people`` names each row's person (None where the
+    table has no person column). Raises `DatesError` for a damaged zone or one of another version; no I/O."""
+    found = _object(zone)
+    _versioned(found)
+    part = _object(found["births"]) if "births" in found else {}
+    entries = _object(part["columns"]) if "columns" in part else {}
+    order = [name for name in birth_columns(found) if name in entries]
+    readings: "dict[str, Reading]" = {}
+    for name in order:
+        reading = _object(_object(entries[name])["reading"])
+        readings[name] = Reading(_word(reading["kind"]), _word(reading["member"]))
+    for name in found["columns"] if "columns" in found and isinstance(found["columns"], dict) else {}:
+        entry = _object(_object(found["columns"])[name])
+        reading = _object(entry["reading"])
+        readings[_word(name)] = Reading(_word(reading["kind"]), _word(reading["member"]))
+    units: "list[int] | None" = None
+    if people is not None and len(people) == rows:
+        codes: "dict[str, int]" = {}
+        units = []
+        for cell in people:
+            key = _bare(cell)
+            if key not in codes:
+                codes[key] = len(codes)
+            units += [codes[key]]
+    return Births(entries, order, readings, rows, units, seed, {}, {}, {})
+
+
+def birth_age_inputs(zone: "dict[str, object]", name: str) -> "tuple[str, str]":
+    """The age column a birth column is tied to and the date column its ages are counted to ('' for a year, or
+    none): the twin's cells `birth_aged_by` reads (lane DATES). ('', '') where the birth is tied to no age."""
+    found = _object(zone)
+    entry = _object(_object(_object(found["births"])["columns"])[name])
+    if "age" not in entry:
+        return "", ""
+    tie = _object(entry["age"])
+    return _word(tie["column"]), _word(tie["event"]) if "event" in tie else ""
+
+
+def birth_tie_columns(zone: "dict[str, object]", name: str) -> "tuple[str, ...]":
+    """The columns a birth column's tie reads (`tie_births`), once each in order; none where it holds no tie."""
+    found = _object(zone)
+    return tuple(birth_tie_columns_of(_object(_object(_object(found["births"])["columns"])[name])))
+
+
+def birth_scored_by(births: Births, name: str, column: str, cells: "list[str]") -> None:
+    """The tie's terms of ``column`` added into each row's score for the birth column ``name``, read off the twin's
+    ``cells`` of that column (lane DATES). Raises `DatesError` for a damaged zone; no I/O."""
+    entry = _object(births.entries[name])
+    if "tie" not in entry or len(cells) != births.rows:
+        return
+    tie = _object(entry["tie"])
+    terms = typing.cast("list[list[object]]", tie["terms"])
+    coefficients = [float(typing.cast(float, value)) for value in typing.cast("list[object]", tie["coefficients"])]
+    if len(coefficients) != len(terms) + 1:
+        return
+    scores = births.scores[name] if name in births.scores else [0.0] * births.rows
+    for at in range(len(terms)):
+        if _word(terms[at][0]) != column:
+            continue
+        coefficient = coefficients[at + 1]
+        for row in range(births.rows):
+            scores[row] += coefficient * _tie_value(terms[at], cells[row])
+    births.scores[name] = scores
+    births.scored[name] = (births.scored[name] if name in births.scored else []) + [column]
+
+
+def _dealt_by_score(births: Births, name: str, entry: "dict[str, object]", chosen: "dict[int, tuple[int, int]]",
+                    first_rows: "dict[int, int]") -> "dict[int, tuple[int, int]]":
+    """The units' births dealt again by the tie's score of each unit's first row plus a residual of the fit's spread:
+    the earliest birth to the lowest score (so the youngest to the highest, as the year's score reads). The births'
+    days are the same, only their persons move; the unit's ``chosen`` stands where the tie read no column."""
+    tie = _object(entry["tie"]) if "tie" in entry else None
+    if tie is None or name not in births.scores:
+        return chosen
+    if sorted(births.scored[name]) != sorted(birth_tie_columns_of(entry)):
+        return chosen
+    intercept = float(typing.cast(float, typing.cast("list[object]", tie["coefficients"])[0]))
+    residual = float(typing.cast(float, tie["residual"]))
+    state = _stream(births.seed, name, "birth tie")
+    scores = births.scores[name]
+    placed: "list[tuple[float, int]]" = []
+    for unit in sorted(chosen):
+        noise = -6.0
+        for _k in range(12):
+            noise += _uniform(state)
+        placed += [(intercept + scores[first_rows[unit]] + residual * noise, unit)]
+    placed = sorted(placed)
+    values = sorted(chosen[unit] for unit in chosen)
+    dealt: "dict[int, tuple[int, int]]" = {}
+    for at in range(len(placed)):
+        dealt[placed[at][1]] = values[at]
+    return dealt
+
+
+def birth_tie_columns_of(entry: "dict[str, object]") -> "list[str]":
+    """The columns a birth entry's tie reads, once each in order."""
+    if "tie" not in entry:
+        return []
+    names: "list[str]" = []
+    for term in typing.cast("list[list[object]]", _object(entry["tie"])["terms"]):
+        column = _word(term[0])
+        if column not in names:
+            names += [column]
+    return names
+
+
+def birth_aged_by(births: Births, name: str, ages: "list[str]", events: "list[str] | None" = None) -> None:
+    """Each unit's age for the birth column ``name``, read off the twin's ``ages`` (the age column it is tied to) on the
+    unit's first row holding one, with that row's day of ``events`` (the tie's date column, where it has one). Raises
+    `DatesError` for a damaged zone; no I/O."""
+    entry = _object(births.entries[name])
+    if len(ages) != births.rows or (events is not None and len(events) != births.rows):
+        return
+    read = _ages_read(ages)
+    if read is None:
+        return
+    event_reading = None
+    tie = _object(entry["age"]) if "age" in entry else {}
+    if events is not None and "event" in tie and _word(tie["event"]) in births.readings:
+        event_reading = births.readings[_word(tie["event"])]
+    found: "dict[int, tuple[int, int]]" = {}
+    placeholders = _PLACEHOLDER_DAYS
+    for row in range(births.rows):
+        if read[row] == _AGE_NONE:
+            continue
+        unit = _unit_of(births, entry, row)
+        if unit in found:
+            continue
+        day = _ABSENT
+        if events is not None and event_reading is not None:
+            moment = moment_of(events[row], event_reading) if _bare(events[row]) else None
+            # A placeholder day (1 January 1900, written for no value) dates no age.
+            if moment is None or moment[0] in placeholders:
+                continue
+            day = moment[0]
+        found[unit] = (read[row], day)
+    births.aged[name] = found
+
+
+def _aged_day(tie: "dict[str, object]", age: int, event: int, cut: int, state: "list[int]",
+              cache: "dict[int, tuple[int, int, int]]") -> "int | None":
+    """A birth day from an age (lane DATES): its day of the year made up, its year the one that gives that age --
+    counted to the tie's year (the year before it as often as the real rows' later birthdays) or to the row's own
+    date -- and the cohort's year (the cut) for a top-coded age or a year at or before the cut. None where the tie
+    cannot place it (a date tie with no date on the row)."""
+    doy = _uniform(state)
+    if age == _AGE_TOP:
+        month, date = _month_and_date(cut, doy)
+        return parsing.days_from_civil(cut, month, date)
+    if "event" in tie:
+        if event == _ABSENT:
+            return None
+        at_year, at_month, at_date = _civil(event, cache)
+        year = at_year - age
+        month, date = _month_and_date(year, doy)
+        if (month, date) > (at_month, at_date):
+            year = year - 1
+            month, date = _month_and_date(year, doy)
+    else:
+        # The ages were counted on one day of the year, unknown, which the share of later birthdays places: a made-up
+        # day of the year past it was not yet that age's birthday, so its year is one earlier.
+        late = typing.cast("int", tie["late"])
+        year = typing.cast("int", tie["year"]) - age - (1 if doy * PER >= PER - late else 0)
+        month, date = _month_and_date(year, doy)
+    if year <= cut:
+        year = cut
+        month, date = _month_and_date(cut, doy)
+    return parsing.days_from_civil(year, month, date)
+
+
+def _month_and_date(year: int, share: float) -> "tuple[int, int]":
+    """The month and day of the month a share of the year names (0 the first of January)."""
+    start = parsing.days_from_civil(year, 1, 1)
+    length = parsing.days_from_civil(year + 1, 1, 1) - start
+    found = parsing.civil_from_days(start + min(length - 1, int(share * length)))
+    return found[1], found[2]
+
+
+def _unit_of(births: Births, entry: "dict[str, object]", row: int) -> int:
+    """A row's unit for one birth column: its person's number where the column is written one a person, else the
+    row itself (a row's number past every person's)."""
+    if births.units is not None and entry["one_a_person"] is True:
+        return births.units[row]
+    return -1 - row
+
+
+def birth_bound_by(births: Births, name: str, other: str, cells: "list[str]") -> None:
+    """Each unit's latest day the birth column ``name`` may take, lowered by the twin's ``cells`` of the date column
+    ``other`` (one it never follows on a real row): a unit's birth lies at or before every such date of its rows.
+    Raises `DatesError` for a damaged zone; no I/O."""
+    entry = _object(births.entries[name])
+    if other not in births.readings or len(cells) != births.rows:
+        return
+    reading = births.readings[other]
+    bounds = births.bounds[name] if name in births.bounds else {}
+    placeholders = _PLACEHOLDER_DAYS
+    for row in range(births.rows):
+        cell = cells[row]
+        if not _bare(cell):
+            continue
+        found = moment_of(cell, reading)
+        # A placeholder day (1 January 1900, written for no value) bounds no birth.
+        if found is None or found[0] in placeholders:
+            continue
+        unit = _unit_of(births, entry, row)
+        if unit not in bounds or found[0] < bounds[unit]:
+            bounds[unit] = found[0]
+    births.bounds[name] = bounds
+
+
+def _held_reads(cell: str, reading: Reading) -> bool:
+    """Whether a cell of the description's twin's held column holds a value the column's reading reads (a made-up date
+    of the room, a year): the rows that twin dates are the rows the twin's births are written on."""
+    if not _bare(cell):
+        return False
+    if reading.kind == YEAR_READING:
+        return _year_of_cell(cell) is not None or (len(_bare(cell)) == 4 and _figure_count(cell) == 4)
+    if reading.kind == LAYOUT_READING:
+        items = parsing.layout_items(reading.member)
+        found_layout = parsing.layout_reading(cell, items) if items is not None else None
+        return found_layout is not None and found_layout[0][0:10] not in parsing.calendar_placeholders()
+    found = moment_of(cell, reading)
+    return found is not None and found[0] not in _PLACEHOLDER_DAYS
+
+
+def _chosen_birth_rows(births: Births, entry: "dict[str, object]", given: "list[str]", name: str) -> "list[int]":
+    """The rows a birth column holds a date on where the description's twin holds none it reads (a two-figure year
+    with no room: blank): as many persons as the real column's share of its persons holding one (as many rows, where
+    it is not written one a person), chosen evenly at random among them, every row of a chosen person."""
+    state = _stream(births.seed, name, "birth rows")
+    rows = births.rows
+    one = births.units is not None and entry["one_a_person"] is True
+    share_of = typing.cast("int", entry["persons"]) if one else typing.cast("int", entry["present"])
+    whole = typing.cast("int", entry["persons_all"]) if one else typing.cast("int", entry["rows"])
+    if whole <= 0:
+        return []
+    units: "list[int]" = []
+    seen: "dict[int, int]" = {}
+    for row in range(rows):
+        unit = _unit_of(births, entry, row)
+        if unit not in seen:
+            seen[unit] = len(units)
+            units += [unit]
+    need = min(len(units), (share_of * len(units) + whole // 2) // whole)
+    taken: "dict[int, int]" = {}
+    for at in range(len(units)):
+        if (len(units) - at) * _uniform(state) < need - len(taken):
+            taken[units[at]] = 1
+    return [row for row in range(rows) if _unit_of(births, entry, row) in taken and not _bare(given[row])]
+
+
+def _birth_day(blocks: "list[list[int]]", bound: "int | None", state: "list[int]",
+               cache: "dict[int, tuple[int, int, int]]") -> int:
+    """One made-up birth day: a block by its people, a year evenly inside it, a day evenly inside the year -- at or
+    before ``bound`` where given (the blocks cut there; the bound's own day where no block reaches back to it)."""
+    limit = _civil(bound, cache)[0] if bound is not None else None
+    spans: "list[tuple[int, int]]" = []
+    weights: "list[float]" = []
+    for first, last, people in blocks:
+        top = last if limit is None else min(last, limit)
+        if top < first:
+            continue
+        spans += [(first, top)]
+        weights += [people * (top - first + 1) / (last - first + 1)]
+    if not spans:
+        return typing.cast("int", bound)
+    cumulative: "list[float]" = []
+    total = 0.0
+    for weight in weights:
+        total += weight
+        cumulative += [total]
+    target = _uniform(state) * total
+    index = 0
+    while index < len(cumulative) - 1 and cumulative[index] <= target:
+        index += 1
+    first, top = spans[index]
+    year = min(top, first + int(_uniform(state) * (top - first + 1)))
+    start = parsing.days_from_civil(year, 1, 1)
+    end = parsing.days_from_civil(year, 12, 31)
+    if bound is not None:
+        end = min(end, bound)
+    return start + min(end - start, int(_uniform(state) * (end - start + 1)))
+
+
+def _year_written(cell: str, year: int) -> str:
+    """A cell of the description's twin's held column of years with its run of four figures written as ``year``, or
+    the year alone where the cell holds no such run."""
+    for place in range(len(cell) - 3):
+        run = all(character in _DIGITS for character in cell[place: place + 4])
+        alone = (place == 0 or cell[place - 1] not in _DIGITS) and (place + 4 >= len(cell)
+                                                                    or cell[place + 4] not in _DIGITS)
+        if run and alone:
+            return f"{cell[:place]}{year:04d}{cell[place + 4:]}"
+    return f"{year:04d}"
+
+
+def birth_written(births: Births, name: str, given: "list[str]") -> "list[str]":
+    """A birth column's twin cells (lane DATES), from ``given``, the description's twin's cells of it.
+
+    The column holds a birth on the rows that twin holds a value its reading reads (made-up dates of the room, years),
+    or, where it holds none (a two-figure year with no room), on rows chosen as the real column's share
+    (`_chosen_birth_rows`); every other cell is written back as that twin wrote it. Each unit (a person, where the
+    column is written one a person; else a row) takes ONE birth: the day of an earlier birth column naming the same
+    day (`same_as`) where that column holds one on the row, else a block of years by its people, a year evenly inside
+    it, a day evenly inside the year (`_birth_day`), at or before every date of the unit's rows the real table never
+    puts before it (`birth_bound_by`). A cohort year (the cut) stands for every age of 90 or more; no block reaches
+    before it. The day is written in that twin's spellings, dealt by rank (`_keys_dealt`), or by the census of the
+    column's spellings; a count in its own count form; a year in its four figures. Same zone, cells and seed, same
+    cells. Raises `DatesError` for a damaged zone; no I/O.
+    """
+    entry = _object(births.entries[name])
+    reading = births.readings[name]
+    rows = births.rows
+    if len(given) != rows:
+        raise DatesError("The dates zone's births were handed a column of another length.")
+    blocks = _rows(entry["years"])
+    cache: "dict[int, tuple[int, int, int]]" = {}
+    present = [row for row in range(rows) if _held_reads(given[row], reading)]
+    dealt = bool(present)
+    if not present:
+        present = _chosen_birth_rows(births, entry, given, name)
+    bounds = births.bounds[name] if name in births.bounds else {}
+    same = _word(entry["same_as"]) if "same_as" in entry else ""
+    copied = births.written[same] if same and same in births.written else None
+    state = _stream(births.seed, name, "births")
+    clocked = reading.kind == "text" and reading.member in CLOCK_MEMBERS
+    chosen: "dict[int, tuple[int, int]]" = {}
+    days = [_ABSENT] * rows
+    ticks = [-1] * rows
+    aged = births.aged[name] if name in births.aged else {}
+    tie = _object(entry["age"]) if "age" in entry else {}
+    cut = typing.cast("int", entry["cut"])
+    first_rows: "dict[int, int]" = {}
+    drawn_alone: "dict[int, tuple[int, int]]" = {}
+    # A SECOND SPELLING OF THE SAME BIRTH (`same_as`) takes the earlier column's day for its whole unit (release 40e's
+    # outside review, item 2): where the earlier column is empty on some of a person's rows, those rows take the day
+    # it names on the person's other rows, so a person holds one birth in both columns.
+    unit_copied: "dict[int, tuple[int, int]]" = {}
+    if copied is not None:
+        for row in present:
+            if copied[0][row] != _ABSENT:
+                unit = _unit_of(births, entry, row)
+                if unit not in unit_copied:
+                    unit_copied[unit] = (copied[0][row], copied[1][row])
+    for row in present:
+        unit = _unit_of(births, entry, row)
+        if unit in unit_copied:
+            continue
+        if unit not in chosen:
+            first_rows[unit] = row
+            bound = bounds[unit] if unit in bounds else None
+            from_age = _aged_day(tie, aged[unit][0], aged[unit][1], cut, state, cache) if unit in aged else None
+            day = from_age if from_age is not None and (bound is None or from_age <= bound) else _birth_day(
+                blocks, bound, state, cache)
+            tick = int(_uniform(state) * DAY) * TICKS if clocked else -1
+            chosen[unit] = (day, tick)
+            if from_age is None or unit not in aged:
+                drawn_alone[unit] = chosen[unit]
+    # THE BIRTH'S TIE (`BIRTH_TIED`): the births drawn from the years alone dealt again among their persons by the
+    # score the persons' own rows give; a dealt birth past its person's bound is drawn again under it.
+    if drawn_alone and "tie" in entry:
+        reordered = _dealt_by_score(births, name, entry, drawn_alone, first_rows)
+        for unit in reordered:
+            day, tick = reordered[unit]
+            if unit in bounds and day > bounds[unit]:
+                day = _birth_day(blocks, bounds[unit], state, cache)
+            chosen[unit] = (day, tick)
+    # THE COHORT'S FIRST DAY MOVED ONE DAY ON for a birth this column draws with a clock (release 40e's outside review,
+    # item 1): a stamp is drawn as an instant and written in a spelling that may carry an offset behind it (`-05:00`),
+    # so a birth drawn on the first day of the cohort year could be written on the last day of the year before -- a
+    # year no block holds, past the cut. A day later, every offset (at most 14 hours) keeps it in the cohort year.
+    first_of_cut = parsing.days_from_civil(cut, 1, 1)
+    for row in present:
+        unit = _unit_of(births, entry, row)
+        if copied is not None and copied[0][row] != _ABSENT:
+            days[row], ticks[row] = copied[0][row], copied[1][row]
+        elif unit in unit_copied:
+            days[row], ticks[row] = unit_copied[unit]
+        else:
+            days[row], ticks[row] = chosen[unit]
+            if clocked and days[row] == first_of_cut:
+                days[row] = first_of_cut + 1
+            continue
+        # ...a column written with a clock takes midday where the earlier spelling wrote the day alone (item 2: a
+        # stamp without its clock reads as no stamp; at midday every offset keeps the earlier spelling's day).
+        if clocked and days[row] != _ABSENT and ticks[row] < 0:
+            ticks[row] = (DAY // 2) * TICKS
+    births.written[name] = (days, ticks)
+    out = [cell for cell in given]
+    if reading.kind == YEAR_READING:
+        for row in present:
+            out[row] = _year_written(given[row], _civil(days[row], cache)[0])
+        return out
+    if reading.kind == LAYOUT_READING:
+        for row in present:
+            year, month, date = _civil(days[row], cache)
+            out[row] = parsing.written_layout_date(reading.member, f"{year:04d}-{month:02d}-{date:02d}")
+        return out
+    spellings = _object(entry["spellings"])
+    spell_state = _stream(births.seed, name, "birth spellings")
+    if reading.kind == "count":
+        form = _object(spellings["count"])
+        for row in present:
+            written = _spelled_count(days[row], max(ticks[row], 0), reading.member, form, spell_state)
+            out[row] = written if written else given[row]
+        return out
+    spelled = typing.cast("list[list[object]]", spellings["text"])
+    if not spelled:
+        return out
+    weights = _cumulative([int(typing.cast("int", item[6])) for item in spelled])
+    fallback = _widths(spelled)
+    given_keys = _keys_dealt(days, ticks, given, reading) if dealt else {}
+    pools = _width_pools([given_keys[row] for row in given_keys], False) if given_keys else _width_pools(spelled, True)
+    widths = _stream(births.seed, name, "birth widths")
+    for row in present:
+        if row in given_keys:
+            key = given_keys[row]
+        else:
+            key = spelled[_pick(weights, _uniform(spell_state))] if weights[len(weights) - 1] > 0 else spelled[0]
+        out[row] = _spelled_text(days[row], ticks[row], reading.member, key, fallback, pools, widths)
+    return out
+
+
+# -- MONTH-ONLY DATES (lane DATES, `MONTH_ONLY_DATES_KEPT`): a date column's cells known to the month alone ------------
+#
+# A registry writes a date to the day, to the month (`03/2019`) or to the year. The description reads the cells it
+# does not read as dates as no date (`n_unparsed`), and its twin writes each as a stand-in no date reader reads
+# (`text-4296`): on the health data zoo's tumor registry 5,008 of 20,000 cells, so `pandas.to_datetime(...,
+# format="mixed")` raised on the twin. The census reads such a column's month-only cells (`_month_only_of`: a month of
+# one or two figures, a mark `/`, `-` or `.`, a year of four); the zone keeps their years pooled into blocks the floor
+# of people hold, their months' shares of the twelve and their written layouts' shares (`_month_only_entry`), never a
+# cell; and the generate step writes as many of the description's twin's stand-ins as the real column held month-only
+# cells as month-only dates in those layouts (`partial_written`).
+MONTH_MARKS = "/-."
+_MONTH_FIRST_YEAR = 1800
+_MONTH_LAST_YEAR = 2299
+
+
+def _a_month_only(cell: str) -> "tuple[int, int, str, bool] | None":
+    """A cell known to the month alone: its year, month, mark and whether the month is written in two figures."""
+    text = _bare(cell)
+    if len(text) not in (6, 7):
+        return None
+    head = len(text) - 5
+    mark = text[head]
+    month_text = text[:head]
+    year_text = text[head + 1:]
+    if mark not in MONTH_MARKS or not month_text or len(year_text) != 4:
+        return None
+    if not all(character in _DIGITS for character in month_text + year_text):
+        return None
+    month, year = int(month_text), int(year_text)
+    if not 1 <= month <= 12 or not _MONTH_FIRST_YEAR <= year <= _MONTH_LAST_YEAR:
+        return None
+    return year, month, mark, len(month_text) == 2
+
+
+def _month_only_of(cells: "list[str]") -> "dict[str, object] | None":
+    """A column's month-only cells: their rows, years and months, and how many are written in each layout (a mark and
+    a month of two figures or one); None where it holds none. Kept by the census alone, never in the zone."""
+    rows: "list[int]" = []
+    years: "list[int]" = []
+    months: "list[int]" = []
+    layouts: "dict[str, int]" = {}
+    for row in range(len(cells)):
+        found = _a_month_only(_text(cells[row]))
+        if found is None:
+            continue
+        year, month, mark, padded = found
+        rows += [row]
+        years += [year]
+        months += [month]
+        key = f"{mark}{'2' if padded else '1'}"
+        layouts[key] = (layouts[key] if key in layouts else 0) + 1
+    if not rows:
+        return None
+    return {"rows": rows, "years": years, "months": months, "layouts": layouts, "of": len(cells)}
+
+
+def _month_only_entry(found: "dict[str, object]", owners: "list[int] | None", floor: int,
+                      cache: "dict[int, tuple[int, int, int]]") -> "dict[str, object] | None":
+    """A column's month-only part of the zone: the count of such cells, their years pooled into blocks each held by the
+    floor of people (`_floored_years`), the twelve months' shares and the layouts' shares, per million. None where
+    fewer people than the floor hold such a cell."""
+    rows = typing.cast("list[int]", found["rows"])
+    years = typing.cast("list[int]", found["years"])
+    months = typing.cast("list[int]", found["months"])
+    layouts = typing.cast("dict[str, int]", found["layouts"])
+    held: "dict[tuple[int, int], int]" = {}
+    counts: "dict[int, int]" = {}
+    for at in range(len(rows)):
+        unit = owners[rows[at]] if owners is not None else rows[at]
+        if (unit, years[at]) in held:
+            continue
+        held[(unit, years[at])] = 1
+        counts[years[at]] = (counts[years[at]] if years[at] in counts else 0) + 1
+    blocks = _floored_years(counts, floor)
+    if not blocks:
+        return None
+    month_counts = [0] * 12
+    for month in months:
+        month_counts[month - 1] += 1
+    keys = sorted(layouts)
+    return {"count": len(rows), "rows": typing.cast("int", found["of"]), "years": blocks,
+            "months": _per_million(month_counts), "layouts": [[key, share] for key, share in
+                                                               zip(keys, _per_million([layouts[key] for key in keys]))]}
+
+
+def partial_columns(zone: "dict[str, object]") -> "tuple[str, ...]":
+    """The date columns whose month-only cells the zone counted (lane DATES), in name order; none where none."""
+    found = _object(zone)
+    part = _object(found["partial"]) if "partial" in found else {}
+    return tuple(sorted(_word(name) for name in part))
+
+
+def partial_written(zone: "dict[str, object]", name: str, cells: "list[str]", stand_ins: "list[int]",
+                    seed: int = 0) -> "list[str] | None":
+    """A date column's twin cells with month-only dates written on the rows ``stand_ins`` names -- where the
+    description's twin wrote a stand-in for a cell it reads as no date -- as many as the real column held month-only
+    cells (lane DATES).
+
+    THE DESCRIPTION'S TWIN'S VALUES STAND AS VALUES: the stand-ins are taken whole, one different stand-in at a time
+    in an order drawn from the seed, until as many rows as the real column's month-only cells are taken, and each
+    different stand-in becomes ONE month-only date, different from every other one written where the zone's years and
+    months leave room: so the count of different values, the heaviest values and every count over rows that twin
+    meets its description with stand as they were. Each date: a block of years by its people, a year evenly inside
+    it, a month by the twelve months' shares, a layout by the layouts' shares. Every other cell is kept. None where
+    the zone holds no such column. Same zone, cells, rows and seed, same cells. Raises `DatesError` for a damaged
+    zone; no I/O.
+    """
+    found = _object(zone)
+    _versioned(found)
+    part = _object(found["partial"]) if "partial" in found else {}
+    if name not in part:
+        return None
+    entry = _object(part[name])
+    blocks = _rows(entry["years"])
+    months = _cumulative(_numbers(entry["months"]))
+    layouts = typing.cast("list[list[object]]", entry["layouts"])
+    layout_weights = _cumulative([int(typing.cast("int", item[1])) for item in layouts])
+    wanted = entry["count"]
+    if not isinstance(wanted, int) or isinstance(wanted, bool) or not blocks or not layouts:
+        return None
+    out = [_text(cell) for cell in cells]
+    classes: "dict[str, list[int]]" = {}
+    for row in stand_ins:
+        key = out[row]
+        if key in classes:
+            classes[key] += [row]
+        else:
+            classes[key] = [row]
+    state = _stream(seed, name, "month only")
+    keys = [key for key in classes]
+    # A stand-in order drawn from the seed (Fisher and Yates, from the end).
+    for at in range(len(keys) - 1, 0, -1):
+        other = min(at, int(_uniform(state) * (at + 1)))
+        keys[at], keys[other] = keys[other], keys[at]
+    cache: "dict[int, tuple[int, int, int]]" = {}
+    used: "dict[str, int]" = {}
+    taken = 0
+    for key in keys:
+        if taken >= wanted:
+            break
+        written = ""
+        for _try in range(MONTH_ONLY_TRIES):
+            year = _civil(_birth_day(blocks, None, state, cache), cache)[0]
+            month = _pick(months, _uniform(state)) + 1
+            layout = _word(layouts[_pick(layout_weights, _uniform(state))][0])
+            mark, padded = layout[0:1], layout[1:2] == "2"
+            written = f"{month:02d}{mark}{year}" if padded else f"{month}{mark}{year}"
+            if written not in used:
+                break
+        used[written] = 1
+        for row in classes[key]:
+            out[row] = written
+        taken += len(classes[key])
+    return out
+
+
+# The draws a month-only date takes to find one no other stand-in of its column was written as (`partial_written`).
+MONTH_ONLY_TRIES = 64
+
+
+def held_dates_written(zone: "dict[str, object]") -> "tuple[str, ...]":
+    """The held date columns the zone writes (lane DATES): those read as every date column is (`held_dates`) and the
+    births, in name order. Read by subscript and type checks alone; none where the zone holds neither."""
+    found = zone if isinstance(zone, dict) else {}
+    names: "list[str]" = []
+    listed = found["held_dates"] if "held_dates" in found else None
+    if isinstance(listed, list):
+        names += [name for name in listed if isinstance(name, str)]
+    part = found["births"] if "births" in found else None
+    if isinstance(part, dict) and "order" in part and isinstance(part["order"], list):
+        names += [name for name in part["order"] if isinstance(name, str)]
+    return tuple(sorted(names))
 
 
 def rewrite_mixed(zone: "dict[str, object]", name: str, cells: "list[str]", seed: int = 0) -> "list[str]":
@@ -5010,6 +6221,122 @@ def _dependents_of(sources: "list[TieSource]", picked: "list[int]", gaps: "list[
     return out
 
 
+def _forward_tie(sources: "list[TieSource]", picked: "list[int]", response: "list[float]",
+                 offered: "list[list[object]]") -> "tuple[list[list[object]], list[float], float] | None":
+    """A tie's forward fit (lane STATS-B, `tie_chains`; lane DATES, `tie_births`): of the terms ``offered``, each one in
+    turn whose z on the response's scores reaches `TIE_GATE_Z`, at most `TIE_TERMS_MOST`; the terms kept, the
+    coefficients (the intercept first) and the residual spread, or None where no term enters."""
+    # The candidates a wide table offers past `TIE_CANDIDATES_MOST` are screened first: the terms whose own
+    # correlation with the gap's score is the largest stay (ties by the table's order).
+    # ...screened on every picked row where they are few, else on at most `TIE_SCREEN_ROWS` spread over them (the
+    # screen only ranks the candidates; each one kept is read on every row below).
+    looked = list(range(len(picked)))
+    if len(offered) > TIE_CANDIDATES_MOST and len(picked) > TIE_SCREEN_ROWS:
+        looked = [(k * len(picked)) // TIE_SCREEN_ROWS for k in range(TIE_SCREEN_ROWS)]
+    looked_response = [response[at] for at in looked]
+    mean_response = math.fsum(looked_response) / len(looked_response)
+    screened: "list[tuple[float, int, list[object], list[float]]]" = []
+    for at_term in range(len(offered)):
+        term = offered[at_term]
+        column = [source for source in sources if source.name == _word(term[0])][0]
+        column_values = _term_values(term, column, [picked[at] for at in looked])
+        mean_value = math.fsum(column_values) / len(column_values)
+        spread = math.fsum([(value - mean_value) * (value - mean_value) for value in column_values])
+        if spread <= 0.0:
+            continue
+        joint = math.fsum([(value - mean_value) * (other - mean_response)
+                           for value, other in zip(column_values, looked_response)])
+        screened += [(-abs(joint) / math.sqrt(spread), at_term, term, column_values)]
+    strongest = sorted([(item[0], item[1]) for item in screened])[:TIE_CANDIDATES_MOST]
+    kept_at = sorted([at_term for _strength, at_term in strongest])
+    by_at: "dict[int, tuple[list[object], list[float]]]" = {}
+    for item in screened:
+        if len(looked) != len(picked) and item[1] in kept_at:
+            column = [source for source in sources if source.name == _word(item[2][0])][0]
+            by_at[item[1]] = (item[2], _term_values(item[2], column, picked))
+        else:
+            by_at[item[1]] = (item[2], item[3])
+    terms = [by_at[at_term][0] for at_term in kept_at]
+    if not terms:
+        return None
+    values = [[1.0 for _at in picked]] + [by_at[at_term][1] for at_term in kept_at]
+    size = len(values)
+    gram = [[0.0 for _j in range(size)] for _i in range(size)]
+    for i in range(size):
+        for j in range(i + 1):
+            gram[i][j] = gram[j][i] = math.fsum([a * b for a, b in zip(values[i], values[j])])
+    cross = [math.fsum([a * b for a, b in zip(values[i], response)]) for i in range(size)]
+    total = math.fsum([value * value for value in response])
+    chosen = [0]
+    best_fit = _tie_fit(gram, cross, total, len(picked), chosen)
+    while best_fit is not None and len(chosen) <= TIE_TERMS_MOST:
+        best: "tuple[float, int] | None" = None
+        for candidate in range(1, size):
+            if candidate in chosen:
+                continue
+            trial = _tie_fit(gram, cross, total, len(picked), chosen + [candidate])
+            if trial is None:
+                continue
+            strength = abs(trial[1][len(chosen)])
+            if strength >= TIE_GATE_Z and (best is None or strength > best[0]):
+                best = (strength, candidate)
+        if best is None:
+            break
+        chosen += [best[1]]
+        best_fit = _tie_fit(gram, cross, total, len(picked), chosen)
+    if best_fit is None or len(chosen) < 2:
+        return None
+    beta, _zs, residual = best_fit
+    return [terms[at - 1] for at in chosen[1:]], [beta[0]] + beta[1:], residual
+
+
+def tie_births(zone: "dict[str, object]", gathered: Census, rows_used: "list[int]", sources: "list[TieSource]") -> int:
+    """Each birth column of `zone` tied to no age and copying no other birth gains its tie (`tie`) where the other
+    columns of its row place its YEAR (lane DATES, `BIRTH_TIED`); the ties made.
+
+    The response is each picked row's birth year -- a year at or before the cut counted as the cut -- as its normal
+    score among them (`_cell_scores`, one cell); the terms are the modelled columns' (`_candidate_terms`), entered by
+    the chains' forward fit (`_forward_tie`). `rows_used` and `sources` as `tie_chains` reads them. Deterministic: a
+    fixed function of its inputs. Raises what the census's lists raise on a mismatch (the caller then writes the zone
+    without them).
+    """
+    from synthtwin import taxonomy
+
+    if not BIRTH_TIED or "births" not in zone:
+        return 0
+    part = _object(zone["births"])
+    entries = _object(part["columns"])
+    cut = taxonomy.year_cutoff(taxonomy.SAFE_HARBOR_REFERENCE_YEAR)
+    ties: "dict[str, dict[str, object]]" = {}
+    for name in birth_columns(zone):
+        entry = _object(entries[name])
+        if "age" in entry or _word(entry["same_as"]) or name not in gathered.birth_days:
+            continue
+        days = gathered.birth_days[name]
+        picked: "list[int]" = []
+        years: "list[int]" = []
+        for at in range(len(rows_used)):
+            day = days[rows_used[at]]
+            if day == _ABSENT:
+                continue
+            picked += [at]
+            years += [max(_civil(day, gathered.cache)[0], cut)]
+        if len(picked) < TIE_LEAST_ROWS or len(set(years)) < 3:
+            continue
+        offered = _candidate_terms(sources, picked, {name})
+        if not offered:
+            continue
+        fitted = _forward_tie(sources, picked, _cell_scores(years, [""] * len(years)), offered)
+        if fitted is None:
+            continue
+        tie_terms, coefficients, residual = fitted
+        ties[name] = {"terms": tie_terms, "coefficients": coefficients, "residual": residual}
+    # ...each set once every birth is fitted, so a fit that stops leaves the zone without any.
+    for name in ties:
+        _object(entries[name])["tie"] = ties[name]
+    return len(ties)
+
+
 def tie_chains(zone: "dict[str, object]", gathered: Census, rows_used: "list[int]", sources: "list[TieSource]") -> int:
     """Each chain of `zone` gains its tie (`chain["tie"]`) where the other columns of its row place its gap; the ties made.
 
@@ -5059,69 +6386,11 @@ def tie_chains(zone: "dict[str, object]", gathered: Census, rows_used: "list[int
         offered = _candidate_terms(sources, picked, {name, reference, by})
         if not offered:
             continue
-        # The candidates a wide table offers past `TIE_CANDIDATES_MOST` are screened first: the terms whose own
-        # correlation with the gap's score is the largest stay (ties by the table's order).
-        # ...screened on every picked row where they are few, else on at most `TIE_SCREEN_ROWS` spread over them (the
-        # screen only ranks the candidates; each one kept is read on every row below).
-        looked = list(range(len(picked)))
-        if len(offered) > TIE_CANDIDATES_MOST and len(picked) > TIE_SCREEN_ROWS:
-            looked = [(k * len(picked)) // TIE_SCREEN_ROWS for k in range(TIE_SCREEN_ROWS)]
-        looked_response = [response[at] for at in looked]
-        mean_response = math.fsum(looked_response) / len(looked_response)
-        screened: "list[tuple[float, int, list[object], list[float]]]" = []
-        for at_term in range(len(offered)):
-            term = offered[at_term]
-            column = [source for source in sources if source.name == _word(term[0])][0]
-            column_values = _term_values(term, column, [picked[at] for at in looked])
-            mean_value = math.fsum(column_values) / len(column_values)
-            spread = math.fsum([(value - mean_value) * (value - mean_value) for value in column_values])
-            if spread <= 0.0:
-                continue
-            joint = math.fsum([(value - mean_value) * (other - mean_response)
-                               for value, other in zip(column_values, looked_response)])
-            screened += [(-abs(joint) / math.sqrt(spread), at_term, term, column_values)]
-        strongest = sorted([(item[0], item[1]) for item in screened])[:TIE_CANDIDATES_MOST]
-        kept_at = sorted([at_term for _strength, at_term in strongest])
-        by_at: "dict[int, tuple[list[object], list[float]]]" = {}
-        for item in screened:
-            if len(looked) != len(picked) and item[1] in kept_at:
-                column = [source for source in sources if source.name == _word(item[2][0])][0]
-                by_at[item[1]] = (item[2], _term_values(item[2], column, picked))
-            else:
-                by_at[item[1]] = (item[2], item[3])
-        terms = [by_at[at_term][0] for at_term in kept_at]
-        if not terms:
+        fitted = _forward_tie(sources, picked, response, offered)
+        if fitted is None:
             continue
-        values = [[1.0 for _at in picked]] + [by_at[at_term][1] for at_term in kept_at]
-        size = len(values)
-        gram = [[0.0 for _j in range(size)] for _i in range(size)]
-        for i in range(size):
-            for j in range(i + 1):
-                gram[i][j] = gram[j][i] = math.fsum([a * b for a, b in zip(values[i], values[j])])
-        cross = [math.fsum([a * b for a, b in zip(values[i], response)]) for i in range(size)]
-        total = math.fsum([value * value for value in response])
-        chosen = [0]
-        best_fit = _tie_fit(gram, cross, total, len(picked), chosen)
-        while best_fit is not None and len(chosen) <= TIE_TERMS_MOST:
-            best: "tuple[float, int] | None" = None
-            for candidate in range(1, size):
-                if candidate in chosen:
-                    continue
-                trial = _tie_fit(gram, cross, total, len(picked), chosen + [candidate])
-                if trial is None:
-                    continue
-                strength = abs(trial[1][len(chosen)])
-                if strength >= TIE_GATE_Z and (best is None or strength > best[0]):
-                    best = (strength, candidate)
-            if best is None:
-                break
-            chosen += [best[1]]
-            best_fit = _tie_fit(gram, cross, total, len(picked), chosen)
-        if best_fit is None or len(chosen) < 2:
-            continue
-        beta, _zs, residual = best_fit
-        ties[name] = {"terms": [terms[at - 1] for at in chosen[1:]], "coefficients": [beta[0]] + beta[1:],
-                      "residual": residual,
+        tie_terms, coefficients, residual = fitted
+        ties[name] = {"terms": tie_terms, "coefficients": coefficients, "residual": residual,
                       "dependents": _dependents_of(sources, picked, gaps, keys, {name, reference}, own_place, by)}
     # ...each set once every chain is fitted, so a fit that stops leaves the zone without any.
     for name in ties:

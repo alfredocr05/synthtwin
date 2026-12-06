@@ -1033,7 +1033,7 @@ def _coded_answers(seed: int, people: int = 150, each: int = 0) -> "tuple[list[s
 
 
 def test_after_the_value_columns_yes_every_block_of_words_under_a_coded_key_is_held(tmp_path: pathlib.Path) -> None:
-    """BLOCKER 2 of skeptic 1 (LANE KV RULINGS 3 (2)), HIPAA first: under the value column's Safe Harbor `yes`, and while that question is unanswered, every block of a label role, text or dates is held; only numbers, joined numbers and numbers with labels stay described.
+    """BLOCKER 2 of skeptic 1 (LANE KV RULINGS 3 (2)), HIPAA first: under the value column's Safe Harbor `yes`, and while that question is unanswered, every block of a label role, text or dates is held; only numbers, joined numbers and numbers with labels stay described -- and, since lane VALUES, a block of labels whose every level is a short number or a generic answer (`profile._answers_alone`).
 
     GENERATED over value kinds under coded keys: two vocabularies of
     one-word towns, family names, given names and street names, which pass
@@ -1046,6 +1046,10 @@ def test_after_the_value_columns_yes_every_block_of_words_under_a_coded_key_is_h
     def held() -> None:
         for seed in (1, 2):
             header, rows, words = _coded_answers(seed)
+            # ...and a block of plain words no screen reads and no generic answer (lane VALUES): held by the `yes`.
+            draw = random.Random(seed)
+            rows = rows + [[person, "Q6109", draw.choice(("Pipe", "Cigar", "Vape"))]
+                           for person in sorted({row[0] for row in rows}) for _form in range(3)]
             table = _table(tmp_path, header, rows, f"coded-{seed}.csv")
             for answers in ({}, {"keyed_yes": ["answer"]}):
                 document = _described(table, [], **answers)
@@ -1058,7 +1062,10 @@ def test_after_the_value_columns_yes_every_block_of_words_under_a_coded_key_is_h
                 assert not _leaves(_block(document, "answer"), set()) & every_word, (seed, answers)
                 for key in ("q6101", "q6102", "q6104"):
                     assert blocks[key]["role"] in (taxonomy.ROLE_COUNT, taxonomy.ROLE_CONTINUOUS), (seed, key)
-                assert blocks["q6103"]["role"] == taxonomy.ROLE_IDENTIFIER
+                # ...and a block whose every answer is a generic one (current, former, never) is described since
+                # lane VALUES (`profile._answers_alone`): no town, surname or date is written so.
+                assert blocks["q6103"]["role"] == taxonomy.ROLE_CATEGORICAL
+                assert blocks["q6109"]["role"] == taxonomy.ROLE_IDENTIFIER
             careless = _key_blocks(_described(table, [], safe_harbor_no=["answer"]), "answer")
             assert careless["q6105"]["role"] != taxonomy.ROLE_IDENTIFIER
 

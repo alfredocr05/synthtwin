@@ -1945,7 +1945,8 @@ def old_linux_job_problems(text: str) -> "list[str]":
     if image is None or not re.fullmatch(r"python:3\.11\.4-(slim-)?bullseye@sha256:[0-9a-f]{64}", image.group(1)):
         problems += [f"the container is not Python 3.11.4 on Debian 11 pinned by its digest: {image and image.group(1)}"]
     for needed in (
-        "grep -q ' 2\\.31$'",
+        'LDD_VERSION="$(ldd --version)"',
+        '            *" 2.31") ;;\n            *) echo "This container\'s system library is not glibc 2.31: $FIRST_LINE"; exit 1 ;;',
         "sys.version_info[:3] == (3, 11, 4)",
         "name: synthtwin-bundle-linux_x86_64",
         "offline sh scripts/install.sh",
@@ -1979,7 +1980,8 @@ def test_ci_installs_the_linux_bundle_both_ways_on_glibc_2_31_and_python_3_11_4(
 @pytest.mark.parametrize("old, new", [
     ("      image: python:3.11.4-slim-bullseye@sha256:", "      image: python:3.11.4-slim-bullseye#sha256:"),
     ("      image: python:3.11.4-slim-bullseye@", "      image: python:3.12-slim-bookworm@"),
-    ("          ldd --version | head -n 1 | grep -q ' 2\\.31$'\n", ""),
+    ('            *" 2.31") ;;\n', '            *" 2.3"*) ;;\n'),
+    ('; exit 1 ;;\n          esac\n', ' ;;\n          esac\n'),
     ("        bundle-test-glibc-2-31,\n", ""),
     ('              "bundle-test-glibc-2-31",\n', ""),
     ("          sh scripts/install-from-public-index.sh 2>&1", "          true 2>&1"),
@@ -1993,6 +1995,108 @@ def test_a_glibc_2_31_job_short_of_its_purpose_is_red(old: str, new: str) -> Non
     text = WORKFLOW.read_text(encoding="utf-8")
     assert old in text, old
     assert old_linux_job_problems(text.replace(old, new, 1)), "the mutant passed"
+
+
+# -- no workflow step pipes into a reader that stops before its writer has finished (release 40e) ---------------
+#
+# Every run step of both workflows runs under bash with -e -o pipefail (the workflows' `defaults: run: shell:
+# bash`). A reader that stops early -- head, grep -q / -m / -l, sed's q, awk's exit -- closes the pipe while the
+# writer may still be writing; the writer then dies of SIGPIPE, the pipeline's status is 141, and the step fails
+# although every figure is right. The glibc 2.31 job's first run (release 40d) failed so on its first step,
+# `ldd --version | head -n 1`, which printed the right line. Such a step takes the whole output first and reads it
+# after (a file, or a variable).
+
+WORKFLOWS = (WORKFLOW, REPO / ".github" / "workflows" / "windows-bundle.yml")
+# A pipe, then the reader: head; grep with q, l, L or m in any of its option groups (`-E -q`, `-qE`, `--quiet`,
+# `--max-count`, `--files-with...`); sed whose script holds a q or Q command (`1q`, `'1p;1q'`, `-n 1q`); awk whose
+# program holds `exit`; `tail -n +N`-free readers (tail, wc, cut, tee, sort, tr) read everything and are not named.
+_EARLY_READER = re.compile(
+    r"(?<![|])\|(?![|])\s*(?:"
+    r"head\b"
+    r"|grep\b(?:\s+-[^-\s][A-Za-z]*)*?\s+(?:-[A-Za-z]*[qlLm][A-Za-z0-9]*|--quiet|--silent|--max-count|--files-with)"
+    r"|sed\b[^|]*?(?:^|[\s'\";0-9/}])[qQ](?:[\s'\";0-9]|$)"
+    r"|awk\b[^|]*\bexit\b"
+    r")"
+)
+
+
+def _logical_lines(text: str) -> "list[tuple[int, str]]":
+    """The workflow's lines with each shell continuation (a backslash at a line's end) joined to the next, each with
+    the number of its first line."""
+    joined: "list[tuple[int, str]]" = []
+    pending = ""
+    first = 0
+    for number, line in enumerate(text.splitlines(), start=1):
+        spoken = line.strip()
+        if not pending:
+            first = number
+        if spoken.endswith("\\") and not spoken.startswith("#"):
+            pending += spoken[:-1] + " "
+            continue
+        joined += [(first, pending + spoken)]
+        pending = ""
+    if pending:
+        joined += [(first, pending)]
+    return joined
+
+
+def early_reader_problems(text: str) -> "list[str]":
+    """Each line of a workflow (a continued line read whole) whose pipe feeds a reader that may stop before its writer
+    has finished."""
+    problems: "list[str]" = []
+    for number, spoken in _logical_lines(text):
+        if spoken.startswith("#"):
+            continue
+        if _EARLY_READER.search(spoken):
+            problems += [f"line {number} pipes into a reader that may stop early (exit 141 under pipefail): {spoken}"]
+    return problems
+
+
+@pytest.mark.parametrize("workflow", WORKFLOWS, ids=lambda path: path.name)
+def test_no_workflow_step_pipes_into_a_reader_that_stops_early(workflow: pathlib.Path) -> None:
+    text = workflow.read_text(encoding="utf-8")
+    assert "\ndefaults:\n  run:\n    shell: bash\n" in text, "the workflow no longer runs its steps under bash"
+    assert early_reader_problems(text) == []
+
+
+@pytest.mark.parametrize("line", [
+    "          ldd --version | head -n 1",
+    "          ldd --version | head -n 1 | grep -q ' 2\\.31$'",
+    "          pip list|head -1",
+    "          ls wheelhouse | grep -q synthtwin",
+    "          ls wheelhouse | grep -m 1 synthtwin",
+    "          ls wheelhouse | grep -lE synthtwin",
+    "          ldd --version | sed -n 1q",
+    "          ldd --version | sed 1q",
+    "          ldd --version | awk '{print; exit}'",
+    "          seq 1 100000 | grep -E -q 1",
+    "          seq 1 100000 | grep -c -m1 1",
+    "          seq 1 100000 | grep --max-count=1 1",
+    "          seq 1 100000 | sed -n '1p;1q'",
+    "          seq 1 100000 | sed -e 1q",
+    "          python3 tools/bundle/check_bundle.py --help \\\n            | head -n 1",
+    "          ldd --version \\\n            | grep -q 2.31",
+])
+def test_a_step_piping_into_an_early_reader_is_red(line: str) -> None:
+    text = WORKFLOW.read_text(encoding="utf-8")
+    anchor = '          FIRST_LINE="${LDD_VERSION%%$\'\\n\'*}"\n'
+    assert anchor in text
+    assert early_reader_problems(text.replace(anchor, anchor + line + "\n", 1)), "the mutant passed"
+
+
+@pytest.mark.parametrize("line", [
+    "          offline sh scripts/install.sh 2>&1 | tee install.log",
+    '          test "$(ls wheelhouse | wc -l)" -eq 1',
+    "          grep -q \"files.pythonhosted.org\" install.log || grep -q \"Downloading\" install.log",
+    "          DIGEST=\"$(sha256sum \"$ARCHIVE\" | cut -d' ' -f1)\"",
+    "          echo \"$CHANGED\" | sed 's/^/- `/; s/$/`/'",
+    "          ls \"$RUNNER_TEMP/wheelhouse\" | grep -E 'macosx_(1[3-9]|[2-9][0-9])_'",
+    "          LISTED=\"$(echo \"$CHANGED\" | tr '\\n' ' ')\"",
+    "          sh scripts/install.sh 2>&1 | tee install.log \\\n            && echo done",
+    "          git log --format=%s | sort | uniq -c",
+])
+def test_a_reader_that_reads_everything_is_not_flagged(line: str) -> None:
+    assert early_reader_problems(line) == []
 
 
 # -- the small package: made by CI, installed from the public index on glibc 2.31, kept 90 days (release 40d) -----

@@ -113,7 +113,11 @@ def test_a_held_block_is_put_its_own_question_only_where_an_answer_could_free_it
     assert [(one.column, one.key, one.measurement) for one in asked] == [(VALUE, KEY, "press"), (VALUE, KEY, "salt")]
     by = {one.measurement: one for one in asked}
     assert by["press"].releases == ((asking.ANSWER_MEASUREMENT, taxonomy.ROLE_JOINED),)
-    assert by["salt"].releases == ((asking.ANSWER_MEASUREMENT, taxonomy.ROLE_COUNT),)
+    # Release 40e (lane VALUES, plans P4-D582 and P4-D487 as amended): a block whose every level is a number of at most
+    # three figures is not held by the value column's `yes` when it is described as labels, so `code` frees the salt
+    # result's block too; the pressures (`a/b`) are no such levels and only `measurement` frees them.
+    assert by["salt"].releases == ((asking.ANSWER_MEASUREMENT, taxonomy.ROLE_COUNT),
+                                   (asking.ANSWER_CODE, taxonomy.ROLE_CATEGORICAL))
     assert "'/'" in by["press"].shape and "3 characters wide" in by["salt"].shape
     for name in ("press", "salt", "chart_seq", "account_no"):
         assert _held(blocks[name]), name
@@ -163,7 +167,8 @@ def test_the_section_is_written_with_no_value_and_read_back(unanswered) -> None:
     entries = file[asking.MEASUREMENTS_ASKED][asking.MEASUREMENTS_ENTRIES]  # type: ignore[index]
     assert [(e["column"], e["measurement"], e["measurement_named_by"], e["read_as_now"], e["your_answer"])
             for e in entries] == [(VALUE, "press", KEY, "identifier", ""), (VALUE, "salt", KEY, "identifier", "")]
-    assert [a["answer"] for a in entries[1]["answers_you_can_give"]] == ["identifier", "measurement"]
+    assert [a["answer"] for a in entries[0]["answers_you_can_give"]] == ["identifier", "measurement"]
+    assert [a["answer"] for a in entries[1]["answers_you_can_give"]] == ["identifier", "measurement", "code"]
     header, rows = long_table()
     values = {row[2] for row in rows if row[1] in ("press", "salt")}
     words = f"{file}"
@@ -180,11 +185,11 @@ def test_the_section_is_written_with_no_value_and_read_back(unanswered) -> None:
 
 
 def test_an_answer_not_offered_or_given_two_ways_is_refused(unanswered) -> None:  # type: ignore[no-untyped-def]
-    """An answer the entry does not offer (`code` where only `measurement` frees the block, or a word of one's own), an entry with no measurement named, and two entries giving one measurement different answers are each refused, naming the file (mutants: any offered word taken; two answers for one measurement taken)."""
+    """An answer the entry does not offer (`code` where only `measurement` frees the block -- the pressures' -- or a word of one's own), an entry with no measurement named, and two entries giving one measurement different answers are each refused, naming the file (mutants: any offered word taken; two answers for one measurement taken)."""
     _document, asked = unanswered
     for word in ("code", "maybe"):
         file = _section(asked)
-        file[asking.MEASUREMENTS_ASKED][asking.MEASUREMENTS_ENTRIES][1]["your_answer"] = word  # type: ignore[index]
+        file[asking.MEASUREMENTS_ASKED][asking.MEASUREMENTS_ENTRIES][0]["your_answer"] = word  # type: ignore[index]
         with pytest.raises(ValueError, match="q.json"):
             asking.measurement_answers(file, "q.json")
     file = _section(asked)
@@ -211,7 +216,7 @@ def test_a_plain_text_line_answers_a_measurement_by_its_name(tmp_path: pathlib.P
     answers.write_text("# the measurements\nsalt = Measurement\n", encoding="utf-8", newline="\n")
     document = contract.load_answers(str(answers), str(beside))
     assert asking.measurement_answers(document, "answers.txt") == ((VALUE, "salt", asking.ANSWER_MEASUREMENT),)
-    for lines, words in (("salt = code\n", "does not offer"), ("salt = measurement\nsalt = identifier\n", "line 1")):
+    for lines, words in (("press = code\n", "does not offer"), ("salt = measurement\nsalt = identifier\n", "line 1")):
         answers.write_text(lines, encoding="utf-8", newline="\n")
         with pytest.raises(errors.ProfileError, match=words):
             contract.load_answers(str(answers), str(beside))

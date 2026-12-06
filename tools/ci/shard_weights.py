@@ -63,7 +63,20 @@ run of the lanes times them: `tests/test_across_rows_zoo.py`,
 `tests/test_inside_flag_effects.py`, `tests/test_inside_groups.py`,
 `tests/test_record_on_a_network_drive.py`, `tests/test_review_40.py`,
 `tests/test_shared_computer_limits.py`, `tests/test_shared_linux_tools.py`
-and `tests/test_skip_logic.py`.
+and `tests/test_skip_logic.py`. Lane VALUES's four files
+(`tests/test_values_follow_their_key.py`,
+`tests/test_person_never_silently_flattened.py`,
+`tests/test_total_is_its_items_sum.py`,
+`tests/test_answers_kept_beside_dates.py`) were timed by one gate run on
+the reference machine (`--durations`) and scaled by 1.9, the median of
+two files' Windows seconds against theirs in that run
+(`tests/test_key_value.py` 109 s, `tests/test_terminal_twin_held.py`
+152 s): an estimate until a run of the lanes times them. Release 40e's
+five further files (`tests/test_held_dates_calendar.py`,
+`tests/test_held_dates_calendar_zoo.py`, `tests/test_twice_written_push.py`,
+`tests/test_dates_off_the_calendar_said.py` and `tests/test_review_40e.py`) were timed alone on the
+reference machine, or by their lane's report (the zoo file, about nine
+minutes), and scaled by the same 1.9.
 
 A FILE WITH NO ROW weighs `DEFAULT_SECONDS`. Only a file added since
 the last measurement has none: it is placed like an ordinary small file
@@ -87,6 +100,7 @@ SECONDS = {
     "tests/test_analyst_kit.py": 5.6,
     "tests/test_analyst_tables.py": 7.9,
     "tests/test_answers_across_rounds.py": 374.1,
+    "tests/test_answers_kept_beside_dates.py": 87.4,
     "tests/test_ap311_lowered_floor.py": 11.7,
     "tests/test_ap312_fold_repair.py": 62.5,
     "tests/test_ap313_stated_limit.py": 0.3,
@@ -123,6 +137,7 @@ SECONDS = {
     "tests/test_counted_dates_room.py": 279.2,
     "tests/test_date_spread.py": 31.4,
     "tests/test_dates_held_by_the_floor.py": 44.6,
+    "tests/test_dates_off_the_calendar_said.py": 44.7,
     "tests/test_dates_pooled_in_people.py": 111.1,
     "tests/test_dates_written_as_their_column.py": 0.5,
     "tests/test_dates_written_forms_disclosed.py": 14.1,
@@ -147,6 +162,8 @@ SECONDS = {
     "tests/test_health_zoo.py": 97.0,
     "tests/test_health_zoo_leaks.py": 54.6,
     "tests/test_health_zoo_shards.py": 22.2,
+    "tests/test_held_dates_calendar.py": 8.0,
+    "tests/test_held_dates_calendar_zoo.py": 1026.0,
     "tests/test_held_dates_export_spellings.py": 176.4,
     "tests/test_held_dates_field_readings.py": 196.7,
     "tests/test_held_dates_off_the_real.py": 35.7,
@@ -450,6 +467,7 @@ SECONDS = {
     "tests/test_patient_own_trajectory.py": 16.9,
     "tests/test_patient_page.py": 2.1,
     "tests/test_people_said.py": 37.4,
+    "tests/test_person_never_silently_flattened.py": 18.2,
     "tests/test_persons_names_residuals.py": 96.5,
     "tests/test_placeholder_members.py": 7.3,
     "tests/test_polish_curves.py": 2.4,
@@ -489,6 +507,7 @@ SECONDS = {
     "tests/test_review_38_carried.py": 5.1,
     "tests/test_review_39.py": 22.6,
     "tests/test_review_40.py": 3.1,
+    "tests/test_review_40e.py": 35.0,
     "tests/test_review_4u_chain.py": 65.7,
     "tests/test_review_4u_keyboard.py": 160.2,
     "tests/test_review_4u_patient.py": 110.5,
@@ -608,6 +627,8 @@ SECONDS = {
     "tests/test_text_zone_magnitudes.py": 5166.2,
     "tests/test_text_zone_real_values.py": 266.3,
     "tests/test_top_category_held.py": 137.9,
+    "tests/test_total_is_its_items_sum.py": 174.8,
+    "tests/test_twice_written_push.py": 2.0,
     "tests/test_twin_checks.py": 61.0,
     "tests/test_twin_checks_shared_details.py": 11.4,
     "tests/test_twin_golden.py": 3.1,
@@ -618,6 +639,7 @@ SECONDS = {
     "tests/test_validate_lock.py": 2.9,
     "tests/test_validation.py": 27.8,
     "tests/test_value_reader_residuals.py": 174.2,
+    "tests/test_values_follow_their_key.py": 94.2,
     "tests/test_version_reach.py": 58.5,
     "tests/test_wide_fit.py": 158.3,
     "tests/test_wide_held.py": 89.8,

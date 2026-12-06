@@ -48,10 +48,16 @@ the largest counts to the rows furthest past the cut, where both rows' own
 orders take the exchanged values. A row no exchange can mend keeps its
 cells. Nothing else of the twin moves.
 
+AND A TOTAL EQUAL TO THE SUM OF ITS ITEMS (lane VALUES; `_sums`, `_sums_held`,
+at the end of this module): a questionnaire's total held to its items on the
+twin by exchanges of the total's and the items' cells, a sum written only on a
+row no exchange can mend.
+
 The module reads no file and imports no random source: the exchanges are a
 fixed function of the twin's cells and the zone.
 """
 
+import dataclasses
 import typing
 
 from synthtwin import inside_dates
@@ -346,9 +352,16 @@ def zone_of(sources: "list[inside_dates.TieSource]", rows: int) -> "dict[str, ob
         return None
     orders = _orders(numbers, rows) if len(numbers) >= 2 and ORDERS_HELD else []
     cuts = _cuts(ordered, numbers, rows) if numbers else []
-    if not orders and not cuts:
+    # ...and each total equal to the sum of its items (lane VALUES), written only where one stands, so a zone with none
+    # is the same bytes as before.
+    sums = _sums(ordered, rows)
+    if not orders and not cuts and not sums:
         return None
-    return {"version": VERSION, "order": [source.name for source in ordered], "orders": orders, "cuts": cuts}
+    zone: "dict[str, object]" = {"version": VERSION, "order": [source.name for source in ordered], "orders": orders,
+                                 "cuts": cuts}
+    if sums:
+        zone[SUM_KEY] = sums
+    return zone
 
 
 # -- how the twin holds them -------------------------------------------------------------------------------------
@@ -366,6 +379,8 @@ def columns_of(zone: "dict[str, object]") -> "list[str]":
     for cut in _list(found["cuts"]):
         entry = _object(cut)
         named = named | {_word(entry["column"]), _word(entry["by"])}
+    for total, items in sum_rules(found):
+        named = named | {total} | set(items)
     return [_word(name) for name in _list(found["order"]) if _word(name) in named]
 
 
@@ -637,10 +652,13 @@ def held(zone: "dict[str, object]", cells: "dict[str, list[str]]", rows: int,
     cells exchanged between two persons' rows would break that rule).
     Orders first (where `ORDERS_HELD`), each column in the zone's order
     held to the columns before it (`_exchanged`), a row no exchange mends
-    taking its bound's own cell (`_clamped`); then each cut (`_cut_held`). No cell is made: each column of an order
+    taking its bound's own cell (`_clamped`); then each cut (`_cut_held`); then each total to its items
+    (`_sums_held`, lane VALUES). No cell is made: each column of an order
     keeps every cell it had, and a cut's column every cell but on the rows
-    its two sides' numbers differ by. Deterministic: a fixed function of
-    the zone and the cells. Raises BoundsError on a damaged zone.
+    its two sides' numbers differ by; a total's column every cell but on
+    the rows whose items add up to a total no exchange can bring them.
+    Deterministic: a fixed function of the zone and the cells. Raises
+    BoundsError on a damaged zone.
     """
     found = _object(zone)
     if "version" not in found or found["version"] != VERSION or not BOUNDS_HELD:
@@ -706,6 +724,32 @@ def held(zone: "dict[str, object]", cells: "dict[str, list[str]]", rows: int,
             if name in numbers:
                 del numbers[name]
             changed = changed | {name}
+    # ...and each total held to its items, last (lane VALUES): a total or an item of `exclude` leaves the rule as it
+    # stands, and an item an order or a cut of this zone ties to a column outside the rule is never exchanged (that
+    # bound would break; an order between the rule's own columns holds wherever the sum does, its items whole and
+    # none below nought, and is no reason to keep an item still).
+    links: "list[tuple[str, str]]" = list(pairs)
+    for found_cut in _list(found["cuts"]):
+        cut = _object(found_cut)
+        links += [(_word(cut["column"]), _word(cut["by"]))]
+    for total, addends in sum_rules(found):
+        named = [total] + addends
+        if any(each not in cells or len(cells[each]) != rows or each in exclude for each in named):
+            continue
+        tied = {first for first, second in links if second not in named} | {
+            second for first, second in links if first not in named}
+        written, parts, _made = _sums_held(
+            working[total] if total in working else cells[total],
+            [working[addend] if addend in working else cells[addend] for addend in addends],
+            [addend not in tied for addend in addends],
+        )
+        moved: "list[tuple[str, list[str]]]" = [(total, written)] + list(zip(addends, parts))
+        for each, now in moved:
+            if now != (working[each] if each in working else cells[each]):
+                working[each] = now
+                if each in numbers:
+                    del numbers[each]
+                changed = changed | {each}
     return {name: working[name] for name in order if name in changed}
 
 
@@ -805,3 +849,459 @@ def _numbers_of(numbers: "dict[str, list[float | None]]", working: "dict[str, li
     if name not in numbers:
         numbers[name] = [_value(cell) for cell in (working[name] if name in working else cells[name])]
     return numbers[name]
+
+
+# -- a total equal to the sum of its items (lane VALUES) ---------------------------------------------------------
+#
+# WHAT WAS LOST. A questionnaire writes its items and their total (the nine PHQ-9 items and the PHQ-9 total; GAD-7,
+# the Oswestry index, a Glasgow coma score's three parts and their sum). The relations zone draws the total from its
+# fitted relation to the items, so the twin kept every item's and the total's distribution and their correlation
+# (0.996 with the sum) but not the rule every real row obeys: on the catalogue's patient-reported table at 20,000
+# rows the total was not the sum of its nine items on 1,380 rows (6.9 %), off by 1.05 points where it was not. Code
+# that checks the total against its items (an `assert`) stopped on the twin, and a total recomputed from the items
+# disagreed with the one written on 7 % of rows.
+#
+# WHAT THE ZONE KEEPS (`_sums`, on the ties' rows): a rule naming columns, never a value -- a column of whole numbers
+# equal, on every row holding it and its items (at least `LEAST_ROWS` of them), to the sum of the columns of whole
+# numbers written right before it in the table (or right after it), two to `SUM_ITEMS_MOST` of them; the fewest items
+# that make it, read first on `SCREEN` rows. A rule naming a column another rule names is not kept, nor is that other
+# (a subtotal that is also an item of the total after it: an exchange holding one would break the other).
+#
+# HOW THE TWIN HOLDS IT (`_sums_held`, after the orders and the cuts): on the rows holding the total and every item
+# as whole numbers, (1) the total's cells are exchanged among the rows whose total is not their items' sum, each such
+# row taking, in row order, a total cell equal to its sum where one is free among them; (2) on the rows still apart,
+# an item's cells are exchanged between a row whose total is above its sum and one whose total is below, wherever the
+# two cells' difference closes some of both gaps, the item columns in the table's order; both keep every column's
+# cells, so every count the description publishes stands. (3) A row no exchange mends -- the twin's items add up to a
+# total its total column does not hold -- takes its sum, written as a whole number as the column writes them: the one
+# place a value is made, and it moves the total's published counts by those rows (validate says so where it does).
+SUMS_HELD = True
+SUM_ITEMS_MOST = 40
+SUM_PASSES = 3
+SUM_KEY = "sums"
+
+
+def _whole(value: "float | None") -> "int | None":
+    """A plain number as a whole number where it is one (and within binary64's exact integers), else None."""
+    if value is None or value != value or abs(value) >= 9007199254740992.0 or value != int(value):
+        return None
+    return int(value)
+
+
+def _all_whole(values: "list[float | None]") -> bool:
+    """Whether a column's present values are whole numbers, at least one present and not all equal."""
+    seen: "set[int]" = set()
+    for value in values:
+        if value is None:
+            continue
+        whole = _whole(value)
+        if whole is None:
+            return False
+        seen = seen | {whole}
+    return len(seen) >= 2
+
+
+def _sum_holds(total: "list[float | None]", items: "list[list[float | None]]") -> int:
+    """The rows holding the total and every item, -1 where the total is not their sum on one of them, or one of the
+    numbers on such a row is not a whole number."""
+    both = 0
+    for row in range(len(total)):
+        value = total[row]
+        if value is None:
+            continue
+        added = 0
+        held = True
+        for item in items:
+            part = item[row]
+            if part is None:
+                held = False
+                break
+            whole_part = _whole(part)
+            if whole_part is None:
+                return -1
+            added += whole_part
+        if not held:
+            continue
+        if _whole(value) != added:
+            return -1
+        both += 1
+    return both
+
+
+def _whole_values(source: "inside_dates.TieSource", places: "list[int]") -> "list[float | None]":
+    """A source's plain value at each place: a number's own, a label's read from its spelling (an item scored 0 to 3
+    is drawn as a label of four levels)."""
+    if source.kind == "number":
+        return _values(source, places)
+    return [inside_dates.plain_value(spelling) for spelling in inside_dates.source_spellings(source, places)]
+
+
+def _sums(numbers: "list[inside_dates.TieSource]", rows: int) -> "list[dict[str, object]]":
+    """Each total among the sources (numbers, and labels written as whole numbers) equal on every row to the sum of the
+    whole-number columns written right before it (else right after it), the fewest that make it; at most one rule a
+    column (see the account above)."""
+    if not SUMS_HELD or rows < LEAST_ROWS or len(numbers) < 3:
+        return []
+    screen = _spread(rows, SCREEN)
+    looked: "dict[str, list[float | None]]" = {}
+    at_place: "dict[int, inside_dates.TieSource]" = {}
+    for source in numbers:
+        values = _whole_values(source, screen)
+        if _all_whole(values):
+            looked[source.name] = values
+            at_place[source.place] = source
+    places = list(range(rows))
+    found: "list[dict[str, object]]" = []
+    named: "dict[str, int]" = {}
+    for total in numbers:
+        if total.name not in looked:
+            continue
+        rule: "list[str]" = []
+        for step in (-1, 1):
+            items: "list[inside_dates.TieSource]" = []
+            place = total.place + step
+            while place in at_place and len(items) < SUM_ITEMS_MOST and not rule:
+                items += [at_place[place]]
+                place += step
+                if len(items) < 2:
+                    continue
+                if _sum_holds(looked[total.name], [looked[item.name] for item in items]) < SCREEN_LEAST:
+                    continue
+                whole = [_whole_values(item, places) for item in items]
+                if _sum_holds(_whole_values(total, places), whole) >= LEAST_ROWS:
+                    rule = [name for _place, name in sorted([(item.place, item.name) for item in items])]
+            if rule:
+                break
+        if not rule:
+            continue
+        found += [{"total": total.name, "items": rule}]
+        for name in [total.name] + rule:
+            named[name] = (named[name] if name in named else 0) + 1
+    # ...and no column in two rules: a scale's subtotals and its grand total keep none.
+    return [entry for entry in found
+            if all(named[name] == 1 for name in [_word(entry["total"])] + [_word(each) for each in _list(entry["items"])])]
+
+
+# THE RULES READ AGAIN ON EVERY ROW (release 40e's outside review, item 7): on a table of more than
+# `inside_dates.TIE_ROWS` rows the ties read an even spread of rows, and a total equal to its items' sum on those rows
+# and apart on the others was kept as a rule the twin then imposed. The record writer reads each total and its items
+# again over every row, a column at a time (`sum_check_begun`, `sum_check_item`, `sum_check_stands`): a row's sum is
+# kept as one running whole number, so the memory is two numbers a row whatever the items; a total that is not the
+# sum on some row holding it and them is dropped (`sums_dropped`).
+@dataclasses.dataclass
+class SumCheck:
+    """One total read again over every row: the rows holding it and every item read so far, the items' running sums,
+    the total's values, and whether the rule still stands."""
+
+    held: "list[bool]"
+    running: "list[int]"
+    totals: "list[int]"
+    stands: bool
+
+
+def sum_check_begun(cells: "list[str]", rows: int) -> SumCheck:
+    """A total's cells read for `SumCheck`: a whole number holds its row; a number that is not whole ends the rule (as
+    `_sum_holds` does on the ties' rows); any other cell leaves its row out. Raises TypeError for a cell not text."""
+    held = [False] * rows
+    totals = [0] * rows
+    stands = True
+    for row in range(min(rows, len(cells))):
+        read = inside_dates.plain_value(cells[row])
+        value = _whole(read)
+        if value is not None:
+            held[row] = True
+            totals[row] = value
+        elif read is not None:
+            stands = False
+    return SumCheck(held, [0] * rows, totals, stands)
+
+
+def sum_check_item(check: SumCheck, cells: "list[str]") -> bool:
+    """An item's cells added to the running sums of the rows still held (a row whose item is not a number leaves);
+    whether the rule still stands (a number that is not whole ends it)."""
+    if not check.stands:
+        return False
+    for row in range(min(len(check.held), len(cells))):
+        if not check.held[row]:
+            continue
+        read = inside_dates.plain_value(cells[row])
+        value = _whole(read)
+        if read is None:
+            check.held[row] = False
+        elif value is None:
+            check.stands = False
+            return False
+        else:
+            check.running[row] += value
+    return True
+
+
+def sum_check_stands(check: SumCheck) -> bool:
+    """Whether the total is its items' sum on every row holding it and them, at least `LEAST_ROWS` of them."""
+    if not check.stands:
+        return False
+    both = 0
+    for row in range(len(check.held)):
+        if check.held[row]:
+            if check.running[row] != check.totals[row]:
+                return False
+            both += 1
+    return both >= LEAST_ROWS
+
+
+def sums_dropped(zone: "dict[str, object]", totals: "list[str]") -> "dict[str, object]":
+    """The zone without the rules of ``totals`` (the zone itself where it drops none)."""
+    found = _object(zone)
+    if not totals or SUM_KEY not in found:
+        return zone
+    kept: "list[object]" = []
+    for entry in _list(found[SUM_KEY]):
+        if _word(_object(entry)["total"]) not in totals:
+            kept += [entry]
+    out: "dict[str, object]" = {}
+    for key in found:
+        if key != SUM_KEY or kept:
+            out[key] = kept if key == SUM_KEY else found[key]
+    return out
+
+
+def sum_rules(zone: "dict[str, object]") -> "list[tuple[str, list[str]]]":
+    """The zone's totals, each with its items, in the zone's order ([] for a zone of another version, one with none, or
+    the switch off). Raises BoundsError on a damaged entry."""
+    found = _object(zone)
+    if "version" not in found or found["version"] != VERSION or not BOUNDS_HELD or not SUMS_HELD:
+        return []
+    out: "list[tuple[str, list[str]]]" = []
+    for entry in _list(found[SUM_KEY]) if SUM_KEY in found else []:
+        rule = _object(entry)
+        out += [(_word(rule["total"]), [_word(name) for name in _list(rule["items"])])]
+    return out
+
+
+def sum_columns(zone: "dict[str, object]") -> "list[str]":
+    """Every column a total of the zone names (the total and its items), once each, in the zone's order."""
+    named: "set[str]" = set()
+    for total, items in sum_rules(zone):
+        named = named | {total} | set(items)
+    found = _object(zone)
+    return [_word(name) for name in _list(found["order"]) if _word(name) in named] if named else []
+
+
+def _plain_whole(cell: object) -> "int | None":
+    """A cell written as a whole number, as the zone's reading of a total and its items takes it (`_whole_values`:
+    `7`, `-3`, `+3`, `007`, `7.0`, `7.00`): its value, else None. At most fifteen figures before the point; only
+    noughts after it (release 40e's outside review, item 11: `7.0` was read by the zone and not by the hold)."""
+    bare = _bare(cell)
+    whole, point, after = _whole_parts(bare)
+    if not whole or len(whole) > 15 or (point and not after):
+        return None
+    for character in whole:
+        if not ("0" <= character <= "9"):
+            return None
+    for character in after:
+        if character != "0":
+            return None
+    return -int(whole) if bare[:1] == "-" else int(whole)
+
+
+def _whole_parts(bare: str) -> "tuple[str, bool, str]":
+    """A bare cell's figures before its point (its sign set aside), whether it holds a point, and what follows it."""
+    body = bare[1:] if bare[:1] in ("-", "+") else bare
+    for at in range(len(body)):
+        if body[at] == ".":
+            return body[:at], True, body[at + 1:]
+    return body, False, ""
+
+
+def _whole_cells(cells: "list[str]") -> "list[int | None]":
+    return [_plain_whole(cell) for cell in cells]
+
+
+def _whole_form(cells: "list[str]") -> "tuple[bool, int, int] | None":
+    """How a column writes its whole numbers, where it writes them one way: a plus sign before those above nought, the
+    width its figures are padded to with noughts (0 where none is), and how many noughts follow its point (-1 where
+    it writes none); None where its cells are written more ways than one, or one is not a whole number."""
+    form: "tuple[bool, int, int] | None" = None
+    for cell in cells:
+        bare = _bare(cell)
+        if not bare:
+            continue
+        if _plain_whole(bare) is None:
+            return None
+        whole, point, after = _whole_parts(bare)
+        signed = bare[:1] == "+"
+        padded = len(whole) if len(whole) > 1 and whole[:1] == "0" else 0
+        places = len(after) if point else -1
+        if form is None:
+            form = (signed, padded, places)
+            continue
+        if form[0] != signed and bare[:1] != "-" or form[2] != places:
+            return None
+        if padded and form[1] not in (0, padded) or form[1] and not padded and len(whole) < form[1]:
+            return None
+        if padded:
+            form = (form[0], padded, form[2])
+    return form
+
+
+def _written_whole(value: int, form: "tuple[bool, int, int]") -> str:
+    """A whole number written in a column's form (`_whole_form`)."""
+    signed, width, places = form
+    figures = f"{abs(value)}"
+    if width > len(figures):
+        figures = "0" * (width - len(figures)) + figures
+    sign = "-" if value < 0 else ("+" if signed and value > 0 else "")
+    return sign + figures + ("." + "0" * places if places >= 0 else "")
+
+
+# How many waiting rows of one value the search for a partner looks at before it takes the next value: a row passed
+# over (its gap too small for this exchange) stays for another, so the search is bounded and the hold linear.
+_PARTNER_LOOKS = 32
+
+
+def _partner(below: "dict[int, list[int]]", keys: "list[int]", mine: int, need: int, cells: "list[int | None]",
+             sums: "list[int | None]", values: "list[int | None]") -> int:
+    """A row below its sum whose cell of the item is greater than ``mine`` by a step no greater than ``need`` nor than
+    its own gap: the smallest such value first, the latest row waiting under it; -1 where none is found. Rows that no
+    longer wait under their value (their cell moved, or their gap closed) are dropped as they are met."""
+    for theirs in keys:
+        step = theirs - mine
+        if step <= 0:
+            continue
+        if step > need:
+            return -1
+        waiting = below[theirs]
+        looked = 0
+        at = len(waiting) - 1
+        while at >= 0 and looked < _PARTNER_LOOKS:
+            low = waiting[at]
+            over = (sums[low] or 0) - (values[low] or 0)
+            if cells[low] != theirs or over <= 0:
+                waiting[at] = waiting[len(waiting) - 1]
+                del waiting[len(waiting) - 1]
+                at = min(at, len(waiting)) - 1
+                continue
+            looked += 1
+            if over >= step:
+                waiting[at] = waiting[len(waiting) - 1]
+                del waiting[len(waiting) - 1]
+                return low
+            at -= 1
+    return -1
+
+
+def _sums_held(total: "list[str]", items: "list[list[str]]", movable: "list[bool]") -> "tuple[list[str], list[list[str]], int]":
+    """One total held to its items on the twin (see the account above): the total's cells and each item's, and the rows
+    that took their sum, written. ``movable`` says, item by item, whether its cells may be exchanged.
+
+    TIME LINEAR IN THE ROWS (release 40e's outside review, item 10): each value's pool of totals grows in place, the
+    rows' sums are kept and moved with each exchange, and an item's exchange looks for its partner among the rows
+    below their sum by the item's value (`below`), not row by row."""
+    out = list(total)
+    parts = [list(item) for item in items]
+    rows = len(out)
+    values = _whole_cells(out)
+    numbers = [_whole_cells(part) for part in parts]
+    sums: "list[int | None]" = []
+    for row in range(rows):
+        found: "int | None" = 0
+        for column_numbers in numbers:
+            value = column_numbers[row]
+            if value is None:
+                found = None
+                break
+            found = typing.cast("int", found) + value
+        sums += [found]
+
+    apart: "list[int]" = []
+    for row in range(rows):
+        whole = sums[row]
+        if values[row] is not None and whole is not None and values[row] != whole:
+            apart += [row]
+    if not apart:
+        return out, parts, 0
+    # (1) the totals of the rows apart, exchanged among them: each row, in row order, takes a cell equal to its sum.
+    free: "dict[int, list[str]]" = {}
+    for row in apart:
+        value = values[row]
+        if value is not None:
+            if value not in free:
+                free[value] = []
+            free[value] += [out[row]]
+    taken: "dict[int, int]" = {}
+    left: "list[int]" = []
+    for row in apart:
+        want = sums[row]
+        if want is not None and want in free and (taken[want] if want in taken else 0) < len(free[want]):
+            at = taken[want] if want in taken else 0
+            out[row] = free[want][at]
+            values[row] = want
+            taken[want] = at + 1
+        else:
+            left += [row]
+    # ...the cells left over dealt to the rows left, the smallest cell to the row of the smallest sum, so each row's
+    # gap is as small as the cells allow.
+    spare: "list[str]" = []
+    for value in sorted(free):
+        spare += free[value][taken[value] if value in taken else 0:]
+    ranked = [row for _sum, row in sorted([(sums[row] or 0, row) for row in left])]
+    for place in range(len(ranked)):
+        out[ranked[place]] = spare[place]
+        values[ranked[place]] = _plain_whole(spare[place])
+    # (2) an item's cells exchanged between a row whose total is above its sum and one whose total is below, the
+    # items in the table's order, at most `SUM_PASSES` passes while one mends a row; a row above takes, among the rows
+    # below, one whose cell of the item is greater than its own by no more than both gaps (the smallest such value
+    # first, the earliest row of it).
+    still = [row for row in left if values[row] != sums[row]]
+    for _pass in range(SUM_PASSES):
+        before = len(still)
+        for column in range(len(parts)):
+            if not movable[column] or not still:
+                continue
+            cells = numbers[column]
+            above = [row for row in still if (values[row] or 0) > (sums[row] or 0)]
+            below: "dict[int, list[int]]" = {}
+            for row in still:
+                theirs = cells[row]
+                if theirs is not None and (values[row] or 0) < (sums[row] or 0):
+                    if theirs not in below:
+                        below[theirs] = []
+                    below[theirs] += [row]
+            for key in below:
+                below[key] = below[key][::-1]
+            keys = sorted(below)
+            for high in above:
+                # ...as many exchanges as close this row's gap, each with the partner the index gives first.
+                while True:
+                    mine = cells[high]
+                    need = (values[high] or 0) - (sums[high] or 0)
+                    if mine is None or need <= 0:
+                        break
+                    partner = _partner(below, keys, mine, need, cells, sums, values)
+                    if partner < 0:
+                        break
+                    low = partner
+                    theirs = typing.cast("int", cells[low])
+                    step = theirs - mine
+                    parts[column][high], parts[column][low] = parts[column][low], parts[column][high]
+                    cells[high], cells[low] = theirs, mine
+                    sums[high] = (sums[high] or 0) + step
+                    sums[low] = (sums[low] or 0) - step
+                    if (sums[low] or 0) > (values[low] or 0):
+                        if mine not in below:
+                            below[mine] = []
+                            keys = sorted(below)
+                        below[mine] += [low]
+            still = [row for row in still if values[row] != sums[row]]
+        if len(still) == before:
+            break
+    # (3) a row no exchange mends takes its sum, written as the total column writes its whole numbers, where it writes
+    # them one way.
+    written = 0
+    form = _whole_form(out)
+    for row in still:
+        whole = sums[row]
+        if whole is not None and form is not None:
+            out[row] = _written_whole(whole, form)
+            written += 1
+    return out, parts, written

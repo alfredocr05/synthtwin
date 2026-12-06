@@ -5967,6 +5967,96 @@ _KEYED_DESCRIBED_ROLES = (
 )
 
 
+# THE ANSWERS NO PERSON, PLACE OR DATE IS WRITTEN AS (lane VALUES; the
+# catalogue's kind `key_value_answers`). A long questionnaire whose answer
+# column holds a few date answers is answered `yes` to the question about
+# its dates, and that `yes` held every block of labels with them (K8, LANE
+# KV RULINGS 3 (2): towns and surnames under a coded key pass every screen of
+# a level): its yes/no questions written 1 and 0 were made up as record
+# numbers ("22" and "16", yes on 0 % of rows where the table has 67 %), its
+# severity and disposition answers as made-up words. A block of labels whose
+# EVERY published level -- each label and each way it is written -- is a
+# plain number of at most three figures (a yes/no written 1/0, a score of 1
+# to 5, a pain scale of 0 to 10) or one of these generic answers names no
+# town, surname or date, so the `yes` keeps it described as it keeps a
+# block of numbers. A single other level (a town, a name, a free answer)
+# keeps the whole block listed, as before. A year or a ZIP-shaped number is
+# never such a level (four figures or more), and the age and ZIP readers
+# still read each block by its key's name and values.
+ANSWER_WORDS = frozenset((
+    "yes", "no", "y", "n", "true", "false", "unknown", "not known", "declined",
+    "refused", "not applicable", "n/a", "na", "none", "other", "not done",
+    "not asked", "never", "rarely", "sometimes", "often", "always", "daily",
+    "weekly", "monthly", "minimal", "mild", "moderate", "severe",
+    "very severe", "low", "medium", "high", "very low", "very high", "absent",
+    "present", "positive", "negative", "normal", "abnormal", "improved",
+    "unchanged", "worse", "better", "same", "agree", "disagree",
+    "strongly agree", "strongly disagree", "neutral", "poor", "fair", "good",
+    "very good", "excellent", "home", "facility", "hospice", "hospital",
+    "nursing home", "rehabilitation", "deceased", "alive", "independent",
+    "assisted", "dependent", "clear", "diminished", "current", "former",
+    "left", "right", "bilateral",
+))
+_ANSWER_FIGURES_MOST = 3
+_LABEL_ROLES = (taxonomy.ROLE_CATEGORICAL, taxonomy.ROLE_BINARY, taxonomy.ROLE_CONSTANT, taxonomy.ROLE_LONG_TAIL)
+
+
+def _an_answer_level(text: str) -> bool:
+    """Whether one published level is a plain number of one to `_ANSWER_FIGURES_MOST` figures before its point
+    (`1`, `0`, `-2`, `3.5`) or, folded and its spaces closed up, one of `ANSWER_WORDS`. A fixed function of the text;
+    raises TypeError for a level that is not text."""
+    if not isinstance(text, str):
+        raise TypeError("a level is text")
+    bare = text.strip()
+    figures = 0
+    decimals = -1
+    plain = bool(bare)
+    for place in range(1 if bare[:1] == "-" else 0, len(bare)):
+        character = bare[place]
+        if "0" <= character <= "9":
+            if decimals >= 0:
+                decimals += 1
+            else:
+                figures += 1
+        elif character == "." and decimals < 0 and figures:
+            decimals = 0
+        else:
+            plain = False
+            break
+    if plain and 1 <= figures <= _ANSWER_FIGURES_MOST and decimals != 0:
+        return True
+    folded = ""
+    gap = False
+    for character in bare.casefold():
+        if character in (" ", "\t"):
+            gap = bool(folded)
+            continue
+        folded = folded + (" " if gap else "") + character
+        gap = False
+    return folded in ANSWER_WORDS
+
+
+def _answers_alone(block: "dict[str, object]") -> bool:
+    """Whether a block of labels publishes levels that are all answers (`_an_answer_level`), every way each is written
+    too, and at least one. A fixed function of the block; raises nothing."""
+    if block["role"] not in _LABEL_ROLES:
+        return False
+    levels = block["levels"] if "levels" in block else []
+    if not isinstance(levels, list) or not levels:
+        return False
+    for entry in levels:
+        if not isinstance(entry, dict) or "label" not in entry:
+            return False
+        spellings = [f"{entry['label']}"]
+        variants = entry["variants"] if "variants" in entry else None
+        if isinstance(variants, dict):
+            spellings += [f"{spelling}" for spelling in variants]
+        for spelling in spellings:
+            if not _an_answer_level(spelling):
+                return False
+    return True
+
+
 def _listed_by_the_answer(block: "dict[str, object]", name: str) -> bool:
     """Whether the value column's Safe Harbor `yes`, and that question while it is open, holds this key block (plan P4-D487, K8 and its condition, as ruled).
 
@@ -5979,7 +6069,10 @@ def _listed_by_the_answer(block: "dict[str, object]", name: str) -> bool:
     WHATEVER ITS LEVELS: one-word towns and surnames under a coded question
     key pass every screen of a level, as they do in a wide column, and the
     truthful `yes` described them (25 towns and 10 surnames on 1,939 twin
-    cells; the orchestrator's LANE KV RULINGS 3 (2), skeptic 1's item 2).
+    cells; the orchestrator's LANE KV RULINGS 3 (2), skeptic 1's item 2) --
+    BUT ONE WHOSE EVERY LEVEL IS AN ANSWER (`_answers_alone`, lane VALUES):
+    a number of at most three figures or a generic answer word, which no
+    town, surname or date is written as.
     An empty block, or one already held, holds nothing more.
     `KEYED_YES_HOLDS_EVERY_BLOCK` lists every block (the meaning `yes` had
     before this lane). Guarantees: a fixed function of the two. Raises
@@ -5988,6 +6081,8 @@ def _listed_by_the_answer(block: "dict[str, object]", name: str) -> bool:
     if KEYED_YES_HOLDS_EVERY_BLOCK or _key_names_an_identifier(name):
         return True
     role = block["role"]
+    if _answers_alone(block):
+        return False
     return role not in _KEYED_DESCRIBED_ROLES and role not in (
         taxonomy.ROLE_EMPTY,
         taxonomy.ROLE_IDENTIFIER,

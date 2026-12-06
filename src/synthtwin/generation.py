@@ -19161,9 +19161,27 @@ def _apart_enough(
     # AND A COLLISION THE WALKS LEAVE IS PUSHED ALONG ITS BAND TO THE
     # NEAREST FREE POINT (the carried numbers repair pass of 2026-09-19):
     # see `_pushed_apart`.
-    moved, texts, held = _pushed_apart(
-        facts, layout, rungs, moved, texts, held, figures, keep_whole
-    )
+    # ...ON A COLUMN THAT WRITES WHOLE NUMBERS TWICE TOO (lane WBMISS): its
+    # strata are its published numbers and the whole numbers it writes two
+    # ways (plan P4-D193, `_twice_written_grid`), so they outnumber its
+    # numbers by those, and the push, asked only where the strata are
+    # exactly as many as the numbers, stood aside. A one-decimal
+    # measurement read from a workbook is such a column wherever its top
+    # code is written `90` beside `90.0`: at 900,000 rows its 768 strata
+    # stood on 688 texts after the walks (66 low-tail strata on the four
+    # texts 21.3 to 21.6) with free points below them, and the twin held
+    # 689 different numbers of a published 767.
+    # (Handed over by name, and only where it is not nought, so the push's
+    # eight places stay those every withdrawn push and frozen as-built copy
+    # of it takes.)
+    if wanted is not None and _twice_written_grid(column, facts, total) >= 1 and total > wanted:
+        moved, texts, held = _pushed_apart(
+            facts, layout, rungs, moved, texts, held, figures, keep_whole, surplus=total - wanted
+        )
+    else:
+        moved, texts, held = _pushed_apart(
+            facts, layout, rungs, moved, texts, held, figures, keep_whole
+        )
     return moved
 
 
@@ -19247,6 +19265,8 @@ def _pushed_apart(
     held: "dict[str, int]",
     figures: int,
     keep_whole: bool,
+    *,
+    surplus: int = 0,
 ) -> "tuple[list[float], list[str], dict[str, int]]":
     """A collision the walks leave, pushed along its band to a free point.
 
@@ -19293,15 +19313,22 @@ def _pushed_apart(
     by exactly one point, so the sign counts, the pinned ends and every
     published empty stretch stay as they were.
 
+    ``surplus`` (lane WBMISS) is how many of the strata are the whole
+    numbers a column writes twice (plan P4-D193, `_twice_written_grid`):
+    such a column's strata are its different numbers and those, and it is
+    pushed as one whose strata are exactly its numbers, until its texts
+    number the published count of different numbers. Nought everywhere
+    else, which is the rule above unchanged.
+
     Guarantees: accepts the numeric block, the layout, the published
     rungs, the values, their grid texts and the count of each text, the
-    grid's figures and whether whole values are kept whole; returns the
-    three, pushed. Determinism: a fixed function of the inputs. Raises
-    nothing. No I/O of any kind.
+    grid's figures, whether whole values are kept whole and the strata
+    written twice; returns the three, pushed. Determinism: a fixed
+    function of the inputs. Raises nothing. No I/O of any kind.
     """
     wanted = facts.n_distinct_values
     total = len(moved)
-    if wanted is None or rungs is None or figures < 0 or total != wanted:
+    if wanted is None or rungs is None or figures < 0 or surplus < 0 or total != wanted + surplus:
         return (moved, texts, held)
     if len(held) >= wanted:
         return (moved, texts, held)
@@ -77050,6 +77077,36 @@ INSIDE_HELD_DATES_NOTE = (
     "blank cells as the real column held dates: the real weekday and clock, the day of the month made up, in the "
     "column's own spellings. Its other cells are the description's own twin's."
 )
+# The note a date column carries whose cells known to the month alone the inside record wrote (lane DATES).
+INSIDE_MONTH_ONLY_NOTE = (
+    "Some of this column's cells are dates known to the month alone, which the description reads as no date and its "
+    "own twin writes as stand-ins. The inside record kept on this computer counted them, so as many of those "
+    "stand-ins as the real column held such cells are written as month-only dates in the column's own layouts: the "
+    "year by the real distribution of their years, pooled until each block holds the description's floor of people, "
+    "the month by their shares of the twelve months."
+)
+
+
+def _a_text_stand_in(cell: str) -> bool:
+    """Whether a twin cell is a stand-in `_text_spelling` wrote for a cell the description reads as no date or number
+    (`text-` and figures)."""
+    if cell[:5] != "text-" or len(cell) < 6:
+        return False
+    for character in cell[5:]:
+        if not "0" <= character <= "9":
+            return False
+    return True
+
+
+# The note a held column of births carries whose twin the inside record wrote (lane DATES).
+INSIDE_BIRTHS_NOTE = (
+    "The description holds this column of births as record numbers. The inside record kept on this computer holds "
+    "the real distribution of its years alone, counted in people, every year held by fewer people than the "
+    "description's floor pooled with its neighbours and every year that shows an age of 90 or more written as one "
+    "year; this twin writes each person one birth in a year so drawn, its month and day made up evenly over the "
+    "year, never after a date of the person the real table never puts before a birth, in the description's twin's "
+    "spellings. No birth of the twin is any person's own date; one may fall by chance on another person's birthday."
+)
 # The note a kept column whose empty cells the inside record placed carries (lane IN-7, plan P4-D501).
 INSIDE_MISSING_SUBJECT = "empty cells placed by the inside record"
 INSIDE_MISSING_NOTE = (
@@ -77101,14 +77158,17 @@ def _names_under_by(found: object) -> "set[str]":
 
 
 def _keyed_step(zone: "dict[str, object]", finished: "list[twinstore.HeldColumn]", places: "dict[str, int]",
-                step: str, seed: int, original: "list[str] | None" = None) -> "set[str]":
+                step: str, seed: int, original: "list[str] | None" = None,
+                alias_original: "dict[str, list[str]] | None" = None) -> "set[str]":
     """One step of the keyed zone (lane IN-4, plan P4-D499) on the twin's columns held so far: the names it wrote.
 
     `step` is "labels" (`inside_keyed.persons_and_labels`, handed
-    `original`, the key column as the description's twin wrote it) or
-    "numbers" (`inside_keyed.numbers_and_rules`); the zone reads its person,
-    key, content and anchor columns and every column it writes is held
-    again. The persons are never written (lane IN-4b).
+    `original`, the key column as the description's twin wrote it, and
+    `alias_original`, each other name of the key a value column is
+    published under, as that twin wrote it: lane VALUES) or "numbers"
+    (`inside_keyed.numbers_and_rules`); the zone reads its person, key,
+    content and anchor columns and every column it writes is held again.
+    The persons are never written (lane IN-4b).
     """
     from synthtwin import inside_keyed
 
@@ -77119,7 +77179,7 @@ def _keyed_step(zone: "dict[str, object]", finished: "list[twinstore.HeldColumn]
         if name in places and name not in current:
             current[name] = twinstore.column_cells(finished[places[name]])
     if step == "labels":
-        written = inside_keyed.persons_and_labels(zone, current, seed, original)
+        written = inside_keyed.persons_and_labels(zone, current, seed, original, alias_original)
     else:
         written = inside_keyed.numbers_and_rules(zone, current, seed)
     current = {}
@@ -77444,6 +77504,31 @@ def _plain_number_parts(cell: str) -> "tuple[float, int] | None":
     return value, len(fraction)
 
 
+def _written_form(cell: str) -> "tuple[str, int, int]":
+    """The form a cell of figures is written in, as a description's censuses of forms and widths count it (lane WBMISS).
+
+    Its sign as written; how many figures follow its point, -1 where it holds
+    none; and its width before the point where it is written without one or
+    with leading noughts (a field or padded width; nought where the width
+    before a point is counted by no census): `88.7` and `90.0` are one form,
+    `88` and `90` another, `088` and `090` a third, `88.75` and `90.00` a
+    fourth. Two cells of one form fall in the same form, fraction width,
+    field width and padded width of the census, so writing one in place of
+    the other moves none of them. Guarantees: accepts a cell
+    `_plain_number_parts` reads; a fixed function of its text. Raises
+    TypeError for a cell that is not text. No I/O.
+    """
+    if not isinstance(cell, str):
+        raise TypeError("internal check: a cell was not text")
+    sign = cell[:1] if cell[:1] in ("+", "-") else ""
+    body = cell[len(sign):]
+    point = body.find(".")
+    whole = body if point < 0 else body[:point]
+    places = -1 if point < 0 else len(body) - point - 1
+    padded = len(whole) > 1 and whole[:1] == "0"
+    return sign, places, len(whole) if point < 0 or padded else 0
+
+
 def _sorted_again(finished: "list[twinstore.HeldColumn]", order: "dialect.RowOrder", empty_rows: "list[bool] | None",
                   profile: contract.Profile) -> "list[twinstore.HeldColumn]":
     """Every column's rows moved so the file's sort column holds its order again (`dialect.row_permutation`); the
@@ -77668,8 +77753,15 @@ def generate_inside(profile: contract.Profile, record: "dict[str, object]", seed
             if keyed_zone is not None:
                 key_name = str(keyed_zone["key"])
                 original = twinstore.column_cells(held[places[key_name]]) if key_name in places else None
-                keyed |= _keyed_step(keyed_zone, finished, places, "labels", seeds[1], original)
+                # ...and each key a value column is published under by another name of this one (lane VALUES), as
+                # the description's twin wrote it.
+                alias_original: "dict[str, list[str]]" = {}
+                for alias_key in sorted(set(inside_keyed.aliases_of(keyed_zone).values())):
+                    if alias_key in places:
+                        alias_original[alias_key] = twinstore.column_cells(held[places[alias_key]])
+                keyed |= _keyed_step(keyed_zone, finished, places, "labels", seeds[1], original, alias_original)
                 original = None
+                alias_original = {}
         except (inside_keyed.KeyedError, KeyError, ValueError, IndexError, TypeError, ArithmeticError):
             keyed_zone = None
     # Each carried column's latent emptiness, over the twin's drawn columns and
@@ -77690,6 +77782,9 @@ def generate_inside(profile: contract.Profile, record: "dict[str, object]", seed
     # from the zone's census, the day of the month made up, over the twin's
     # persons and labels; a column the description's twin holds blank stays so.
     dated: "set[str]" = set()
+    # The ordinary date columns the dates zone wrote above, whose cells known to the month alone are still the
+    # description's stand-ins (release 40e's outside review, item 6): the month-only step below writes them too.
+    calendar_written: "set[str]" = set()
     if isinstance(zones, dict) and "dates" in zones:
         from synthtwin import inside_dates
 
@@ -77772,6 +77867,7 @@ def generate_inside(profile: contract.Profile, record: "dict[str, object]", seed
                 deviations=(), approximations=(), remarks=(remark,),
             )
             dated = dated | {name}
+            calendar_written = calendar_written | {name}
         del made
         # THE DATES THE DESCRIPTION HELD (lane ZOO-Y, plan P4-D517): a column
         # whose dates in disguise the description reads as blank cells (the
@@ -77801,6 +77897,87 @@ def generate_inside(profile: contract.Profile, record: "dict[str, object]", seed
                 outcomes[place] = dataclasses.replace(
                     old, n_present=present, n_missing=absent, n_distinct=different, n_distinct_folded=folded,
                     deviations=(), approximations=(), remarks=(remark,),
+                )
+                dated = dated | {name}
+        except (inside_dates.DatesError, KeyError, ValueError, IndexError, TypeError, ArithmeticError):
+            pass
+        # THE BIRTHS (lane DATES): a held column of births -- a birth date, a birth year, a two-figure-year birth date,
+        # a birth written as a day count -- written from the real distribution of its YEARS alone, the cohort of age
+        # 90 or more one year, its month and day made up, one a person, never after a date of its person the real
+        # table never puts before it (`inside_dates.birth_written`); written last among the dates, once those are.
+        try:
+            dzone_births = typing.cast("dict[str, object]", zones["dates"])
+            birth_names = [each for each in inside_dates.birth_columns(dzone_births)
+                           if each in places and each not in names and each not in keyed and each not in dated]
+            if birth_names:
+                births = inside_dates.births_begun(
+                    dzone_births, profile.n_rows,
+                    twinstore.column_cells(finished[places[person]]) if person and person in places else None,
+                    seeds[1])
+                # One column's text at a time: each birth column is held compactly as soon as it is written (the
+                # births' days stand in `births` for a later spelling of the same birth, `same_as`).
+                for name in birth_names:
+                    for other in inside_dates.birth_before(dzone_births, name):
+                        if other in places:
+                            inside_dates.birth_bound_by(births, name, other,
+                                                        twinstore.column_cells(finished[places[other]]))
+                    # ...and the age its row writes, where the real rows tie the two (`inside_dates.birth_aged_by`).
+                    age_name, at_name = inside_dates.birth_age_inputs(dzone_births, name)
+                    if age_name in places and (not at_name or at_name in places):
+                        inside_dates.birth_aged_by(
+                            births, name, twinstore.column_cells(finished[places[age_name]]),
+                            twinstore.column_cells(finished[places[at_name]]) if at_name else None)
+                    # ...and the score its tie reads off the other columns of each row (`inside_dates.birth_scored_by`).
+                    for tied in inside_dates.birth_tie_columns(dzone_births, name):
+                        if tied in places:
+                            inside_dates.birth_scored_by(births, name, tied, twinstore.column_cells(finished[places[tied]]))
+                    place = places[name]
+                    cells = inside_dates.birth_written(births, name, twinstore.column_cells(finished[place]))
+                    finished[place] = twinstore.held_column(cells)
+                    present, absent, different, folded = _recounted(cells, ())
+                    del cells
+                    remark = Remark(column=name, subject=INSIDE_DRAWN_SUBJECT, held="inside record",
+                                    note=INSIDE_BIRTHS_NOTE)
+                    added += [remark]
+                    old = outcomes[place]
+                    outcomes[place] = dataclasses.replace(
+                        old, n_present=present, n_missing=absent, n_distinct=different, n_distinct_folded=folded,
+                        deviations=(), approximations=(), remarks=(remark,),
+                    )
+                    dated = dated | {name}
+                del births
+        except (inside_dates.DatesError, KeyError, ValueError, IndexError, TypeError, ArithmeticError):
+            pass
+        # THE DATES KNOWN TO THE MONTH ALONE (lane DATES): a date column's cells the description reads as no date and
+        # its twin writes as stand-ins (`_text_spelling`), as many of them as the real column held month-only cells
+        # (`03/2019`), written as month-only dates in the column's own layouts (`inside_dates.partial_written`).
+        try:
+            dzone_partial = typing.cast("dict[str, object]", zones["dates"])
+            for name in inside_dates.partial_columns(dzone_partial):
+                if name not in places or name in names or name in keyed or (name in dated
+                                                                             and name not in calendar_written):
+                    continue
+                place = places[name]
+                cells = twinstore.column_cells(finished[place])
+                stand_ins = [row for row in range(len(cells)) if _a_text_stand_in(cells[row])]
+                filled = (inside_dates.partial_written(dzone_partial, name, cells, stand_ins, seeds[1])
+                          if stand_ins else None)
+                del cells
+                if filled is None:
+                    continue
+                finished[place] = twinstore.held_column(filled)
+                present, absent, different, folded = _recounted(filled, ())
+                del filled
+                remark = Remark(column=name, subject=INSIDE_DRAWN_SUBJECT, held="inside record",
+                                note=INSIDE_MONTH_ONLY_NOTE)
+                if name in calendar_written:
+                    # ...named once among the columns drawn from the record (its dates' remark stays in its notes).
+                    added = [each for each in added if each.column != name]
+                added += [remark]
+                old = outcomes[place]
+                outcomes[place] = dataclasses.replace(
+                    old, n_present=present, n_missing=absent, n_distinct=different, n_distinct_folded=folded,
+                    remarks=tuple([each for each in old.remarks] + [remark]),
                 )
                 dated = dated | {name}
         except (inside_dates.DatesError, KeyError, ValueError, IndexError, TypeError, ArithmeticError):
@@ -88392,9 +88569,28 @@ def top_category_held(
     does not hold yet, until the floor is met or no such cell is left. A
     column of numbers bare in point form alone (`_plain_number_parts`);
     every other column, and a twin that already holds the mark on the
-    floor's people, is left as it is. Guarantees: a fixed function of the
-    description and the cells (no draw); returns the columns, changed or
-    not, and the names of the columns changed. Raises nothing; no I/O.
+    floor's people, is left as it is.
+
+    A CELL IS WRITTEN AS THE MARK IN ITS OWN FORM WHERE THE TWIN HOLDS THE
+    MARK IN THAT FORM (lane WBMISS): its sign, its point and its figures
+    after it, and, written without a point or with leading noughts, its
+    width (`_written_form`). A number cell of a workbook carries no
+    spelling, so a one-decimal measurement read from one is written `53`
+    where its double is whole and `53.6` elsewhere, and its top code is
+    `90` beside `90.0`; the mark was written in the spelling of its first
+    cell whatever the cell it replaced, and the 900,000-row workbook's twin
+    turned ten `8x.x` cells into `90`: ten cells moved from the decimal form
+    to the plain one, and validate missed the column's census of forms and
+    of widths (five obligations) while the twin's own report, written
+    before this pass, said it held them. So the cells whose form the mark
+    is held in are taken first, in the order above, and only where the
+    floor is still not met are the others taken, written as before in the
+    mark's first spelling. A column whose cells are written one way (every
+    CSV of one-decimal numbers) is written exactly as before.
+
+    Guarantees: a fixed function of the description and the cells (no
+    draw); returns the columns, changed or not, and the names of the
+    columns changed. Raises nothing; no I/O.
     """
     place_of: "dict[str, int]" = {}
     for at in range(len(names)):
@@ -88422,6 +88618,8 @@ def top_category_held(
         values: "list[float | None]" = []
         counts: "dict[str, int]" = {}
         mark_text = ""
+        # The mark's spelling in each form the twin holds it in, its first cell's (lane WBMISS).
+        mark_forms: "dict[tuple[str, int, int], str]" = {}
         at_mark: "list[int]" = []
         for row in range(len(cells)):
             parts = _plain_number_parts(cells[row])
@@ -88434,6 +88632,9 @@ def top_category_held(
                 at_mark += [row]
                 if not mark_text:
                     mark_text = cells[row]
+                form = _written_form(cells[row])
+                if form not in mark_forms:
+                    mark_forms[form] = cells[row]
         if not mark_text:
             continue
         seen: "list[set[str]]" = []
@@ -88442,22 +88643,33 @@ def top_category_held(
         if len(at_mark) >= floor and all(len(each) >= floor for each in seen):
             continue
         written = [cell for cell in cells]
-        for _negative, row in sorted((-value, row) for row, value in enumerate(values)
-                                     if value is not None and edge < value < top):
-            if len(at_mark) >= floor and all(len(each) >= floor for each in seen):
-                break
-            if counts[cells[row]] <= 1:
-                continue
-            if holders:
-                blank = any(not parsing.trimmed(people[row]) for people in holders)
-                fresh = any(people[row] not in seen[at] for at, people in enumerate(holders))
-                if blank or not fresh:
+        order = sorted((-value, row) for row, value in enumerate(values) if value is not None and edge < value < top)
+        taken: "dict[int, bool]" = {}
+        # First the cells whose own form the mark is held in, then, while the floor is still short, the others in the
+        # mark's first spelling (lane WBMISS).
+        for in_its_form in (True, False):
+            for _negative, row in order:
+                if len(at_mark) >= floor and all(len(each) >= floor for each in seen):
+                    break
+                if row in taken or counts[cells[row]] <= 1:
                     continue
-            written[row] = mark_text
-            counts[cells[row]] = counts[cells[row]] - 1
-            at_mark += [row]
-            for at in range(len(holders)):
-                seen[at] = seen[at] | {holders[at][row]}
+                if holders:
+                    blank = any(not parsing.trimmed(people[row]) for people in holders)
+                    fresh = any(people[row] not in seen[at] for at, people in enumerate(holders))
+                    if blank or not fresh:
+                        continue
+                text = mark_text
+                if in_its_form:
+                    form = _written_form(cells[row])
+                    if form not in mark_forms:
+                        continue
+                    text = mark_forms[form]
+                written[row] = text
+                taken[row] = True
+                counts[cells[row]] = counts[cells[row]] - 1
+                at_mark += [row]
+                for at in range(len(holders)):
+                    seen[at] = seen[at] | {holders[at][row]}
         if written != cells:
             out[place_of[column.name]] = twinstore.held_column(written)
             changed = changed | {column.name}

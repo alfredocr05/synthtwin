@@ -131,6 +131,18 @@ to 1937 (an age of 90 or more in 2027) is published only as "1937 or
 earlier" while the column's Safe Harbor question is open. That year is
 raised each year, with a new release.
 
+A column of births kept hidden -- a birth date in any spelling, a birth
+year, a birth written as a day count -- keeps, on a twin drawn from the
+inside record, the real distribution of birth years alone: a year fewer
+than eleven patients share pooled with its neighbours, every year that
+shows an age of 90 or more written as 1937, the month and day made up,
+one birth a patient, never after the patient's own visits (release
+40e, the owner's decision of 2026-12-05). The other hidden dates -- an
+Excel day number, a day count -- keep the real month and weekday
+pattern with the day of the month made up, as every date does. A twin
+built from the description alone still writes these columns in years
+no date of the table takes, and `synthtwin generate` names them.
+
 Ages are read in the unit the column's cells or its name give
 (`14 months`, `3 d`, `92 y/o`, `age_in_months`, `months_old`): an age of
 90 years or more -- 1,080 months, 4,695 weeks, 32,871 days -- is
