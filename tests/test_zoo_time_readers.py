@@ -840,10 +840,11 @@ def test_the_repeat_block_hands_back_the_questions_file_for_clock_figures(tmp_pa
     No option declares clock times written as figures (`--clock-figures`
     is not on the command line), so the block says `--answers` and the
     file this run writes, which keeps the answer: answered at the keyboard
-    (key 19) and answered in the questions file alike, and the file named
-    there repeats the reading with nobody at the keyboard. Mutants: the
-    block's condition without the clock figures; the questions-file
-    answer not counted as answers handed back (V26).
+    (the number shown beside it, key 19 before the answers were numbered 1 to n
+    on the owner's first trial of 12-10) and answered in the questions file
+    alike, and the file named there repeats the reading with nobody at the
+    keyboard. Mutants: the block's condition without the clock figures; the
+    questions-file answer not counted as answers handed back (V26).
     """
     header, rows = _clock_rows(1200, 3)
     folder = tmp_path / "keys"
@@ -854,7 +855,7 @@ def test_the_repeat_block_hands_back_the_questions_file_for_clock_figures(tmp_pa
     said = "".join(text for _stream, text in screen)
     order = re.findall(r"Column \d+ of \d+: '([^']+)'", said)
     assert "chart_time" in order, said[-2000:]
-    keys: "list[str | None]" = ["19" if name == "chart_time" else "" for name in order] + [""] * 20
+    keys: "list[str | None]" = [_figures_key(said) if name == "chart_time" else "" for name in order] + [""] * 20
     screen = []
     cli.run(["profile", f"{path}", "--out-dir", f"{folder}", "--replace"], screen=screen, ask=keys,
             small_tables_refused=False)
@@ -1051,15 +1052,28 @@ def test_the_g1_floor_draws_every_stamp_reading_inside_the_room() -> None:
 
 def _keyboard_order(path: pathlib.Path, folder: pathlib.Path) -> "list[str]":
     """The columns the keyboard puts a question to, in order, from one run left unanswered."""
+    return re.findall(r"Column \d+ of \d+: '([^']+)'", _keyboard_screen(path, folder))
+
+
+def _keyboard_screen(path: pathlib.Path, folder: pathlib.Path) -> str:
+    """Everything one run left unanswered at the keyboard printed."""
     screen: "list[tuple[str, str]]" = []
     cli.run(["profile", f"{path}", "--out-dir", f"{folder}", "--replace"], screen=screen,
             ask=[""] * 40, small_tables_refused=False)
-    said = "".join(text for _stream, text in screen)
-    return re.findall(r"Column \d+ of \d+: '([^']+)'", said)
+    return "".join(text for _stream, text in screen)
+
+
+def _figures_key(said: str) -> str:
+    """The number the screen shows beside the answer `clock-figures` (the answers numbered 1 to n since the owner's first
+    trial of 12-10, where it was key 19)."""
+    found = re.search(r"\[(\d+)\] clock times written as figures alone", said)
+    assert found is not None, said[-3000:]
+    return found.group(1)
 
 
 def test_a_clock_figures_answer_typed_at_the_keyboard_reads_on_its_own_run(tmp_path: pathlib.Path) -> None:
-    """Codex's review of lane TR, item 1: key 19, or its letter `f`, typed at the keyboard reads the column on THAT run.
+    """Codex's review of lane TR, item 1: the number shown beside the answer (key 19 before the answers were numbered 1
+    to n, the owner's first trial of 12-10), or its letter `f`, typed at the keyboard reads the column on THAT run.
 
     1,200 six-figure clock times, seconds drawn over the whole day (Codex's
     table, at a test size): the run answered at the keyboard alone
@@ -1076,11 +1090,13 @@ def test_a_clock_figures_answer_typed_at_the_keyboard_reads_on_its_own_run(tmp_p
     # answer, which hid the defect.
     header, rows = header[1:], [row[1:] for row in rows]
     grid = re.compile(r"([01]\d|2[0-3])[0-5]\d[0-5]\d")
-    for key in ("19", "f"):
-        folder = tmp_path / f"key-{key}"
+    for typed in ("shown", "f"):
+        folder = tmp_path / f"key-{typed}"
         path = _write(folder, header, rows)
-        order = _keyboard_order(path, folder)
+        said = _keyboard_screen(path, folder)
+        order = re.findall(r"Column \d+ of \d+: '([^']+)'", said)
         assert "chart_time" in order, order
+        key = _figures_key(said) if typed == "shown" else typed
         keys: "list[str | None]" = [key if name == "chart_time" else "" for name in order] + [""] * 20
         cli.run(["profile", f"{path}", "--out-dir", f"{folder}", "--replace"], screen=[], ask=keys,
                 small_tables_refused=False)

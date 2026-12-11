@@ -415,7 +415,7 @@ def test_a_wide_table_puts_the_same_question_once_for_its_columns(monkeypatch: p
     assert put is not None
     assert put[1] == [f"col_{k:03d}" for k in range(16)]
     assert len(put[6]) == 2
-    assert "3 questions for these 18 columns" in said[0]
+    assert "3 questions for these 18 columns" in " ".join(said[0].split())
     assert "'col_100'" in said[1] and "'col_101'" in said[2]
     assert "Columns 3 to 18 of 18: 16 columns raised the same question" in said[3]
     said = _typing(monkeypatch, ["", "", ""])
@@ -431,7 +431,8 @@ def test_twelve_questions_or_fewer_are_put_each_on_its_own_as_before(monkeypatch
     put = cli._put_the_questions(questions)
     assert put is not None and len(put[6]) == 12
     assert said[1:] == [cli._the_question(question, k + 1, 12) for k, question in enumerate(questions)]
-    assert said[0].endswith("without typing them again.")
+    # ...its sentences cut into short lines since the owner's first trial of 12-10, so read as words.
+    assert " ".join(said[0].split()).endswith("without typing them again.")
 
 
 def test_the_fit_lets_each_number_go_once_its_frame_holds_it() -> None:

@@ -122,11 +122,13 @@ On Windows
 
        synthtwin profile my-table.csv
 
-   synthtwin prints the commands it suggests for PowerShell. In Command
-   Prompt, where a name stands between single quotes 'like this', type
-   it between double quotes "like this", and where two single quotes
-   stand together inside it, as in 'Crohn''s disease', type one:
-   "Crohn's disease".
+   synthtwin writes a name that needs quote marks between double quotes
+   "like this", which Command Prompt reads as PowerShell does. Where it
+   shows a name between single quotes 'like this', the line is written
+   for PowerShell, as the name holds a mark such as $ or !: in Command
+   Prompt, type that name between double quotes instead, and where two
+   single quotes stand together inside it, as in 'Crohn''s $ score',
+   type one: "Crohn's $ score".
 
 
 On Linux

@@ -2145,8 +2145,12 @@ def test_enter_s_list_says_what_the_owner_s_word_is_taken_to_mean(tmp_path: path
     """
     table, _patients = lane._wards(tmp_path / "wards", "ward_id", ["11", "12", "13", "14", "15"], rare="16")
     _result, said, _keyboard = flow._twin(table, {})
-    assert "ward_id = a hospital ward" in said, said[said.find("LOOK LIKE ID NUMBERS"):][:1200]
-    assert "a city's or a county's wards, equipment or device numbers" in said
+    # ...said under the column's own name since the owner's first trial of 12-10 (each column of the list on its
+    # own), and the sentences read as words, cut into short lines.
+    listed = said[said.find("LOOK LIKE ID NUMBERS"):]
+    block = listed[listed.find("\n  ward_id\n"):][:600]
+    assert "its name is read as: a hospital ward" in block, listed[:1200]
+    assert "a city's or a county's wards, equipment or device numbers" in " ".join(listed.split())
 
 
 # -- the eighth outside review (I40M), item 1 --------------------------------------------------------------------------

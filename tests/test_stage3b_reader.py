@@ -826,20 +826,22 @@ def _typed_at_the_terminal(
 def test_the_twelve_hour_question_at_the_terminal(
     tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, shape: str
 ) -> None:
-    """Item 1: Enter keeps the 24-hour reading; 6 declares the 12-hour clock.
+    """Item 1: Enter keeps the 24-hour reading; 2, the number shown beside it, declares the 12-hour clock.
 
     Before the repair the first of these stopped with `KeyError:
     'twelve-hour'` in `_the_question`, on columns the base read and asked
-    nothing about.
+    nothing about. Since the owner's first trial of 12-10 a question's
+    answers are numbered 1 to n on the screen: the 12-hour clock, its
+    second answer, is 2 where it was 6.
     """
     cells = _TYPED_SHAPES[shape]()
     code, said, document = _typed_at_the_terminal(tmp_path / "enter", cells, "", monkeypatch)
     assert code == 0, said[-2000:]
-    assert "[6] a 12-hour clock written without AM or PM" in said
+    assert "[2] a 12-hour clock written without AM or PM" in said
     assert document["settings"]["forced_twelve_hour_clocks"] == []
     assert parsing.clock_face(_style_of(document["columns"][0])) != parsing.CLOCK_TWELVE_HOUR
     assert "--twelve-hour" not in said
-    code, said, document = _typed_at_the_terminal(tmp_path / "six", cells, "6", monkeypatch)
+    code, said, document = _typed_at_the_terminal(tmp_path / "six", cells, "2", monkeypatch)
     assert code == 0, said[-2000:]
     assert document["settings"]["forced_twelve_hour_clocks"] == ["seen_at"]
     assert parsing.clock_face(_style_of(document["columns"][0])) == parsing.CLOCK_TWELVE_HOUR

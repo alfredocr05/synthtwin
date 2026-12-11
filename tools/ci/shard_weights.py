@@ -89,7 +89,11 @@ until a run of the lanes times them. The fix
 round's files (`tests/test_review_40f.py`, `tests/test_plain_words.py`,
 `tests/test_timeline_months_held.py`) were timed by the landing's final
 whole suite the same way (418 s, 600 s, 81 s), scaled by 1.48, the median
-over the 459 files both that run and this table time.
+over the 459 files both that run and this table time. Release 40g's two new files
+(`tests/test_age_label_as_written.py`, `tests/test_uxrev1_screens.py`) were timed by its
+landing's whole suite on the reference machine under Python 3.13 (73 s,
+198 s), scaled by 0.94, the median over the 475 files both that
+run and this table time.
 
 A FILE WITH NO ROW weighs `DEFAULT_SECONDS`. Only a file added since
 the last measurement has none: it is placed like an ordinary small file
@@ -104,6 +108,7 @@ DEFAULT_SECONDS = 15.0
 
 SECONDS = {
     "tests/test_across_rows_zoo.py": 0.8,
+    "tests/test_age_label_as_written.py": 68.7,
     "tests/test_age_phrases_and_key_rooms.py": 72.3,
     "tests/test_ages_named_on_held_columns.py": 28.5,
     "tests/test_ages_under_90_carried.py": 2.3,
@@ -654,6 +659,7 @@ SECONDS = {
     "tests/test_types_zoo.py": 75.5,
     "tests/test_u1u2_count_every_present_cell.py": 0.7,
     "tests/test_units_row.py": 0.5,
+    "tests/test_uxrev1_screens.py": 185.8,
     "tests/test_validate_lock.py": 2.9,
     "tests/test_validation.py": 27.8,
     "tests/test_value_reader_residuals.py": 174.2,

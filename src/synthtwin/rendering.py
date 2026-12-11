@@ -1870,6 +1870,11 @@ def _column_lines(
                 f"{_shown(column.detection_evidence)}"
             )
         ]
+    # ...AND WHAT THE CAP'S NUMBER MEANS IN A COLUMN OF AGES WRITTEN WITH IT (the owner's words of 2026-12-11: "exact
+    # ages keep being written as the number 90 meaning '90 or older'"), where the twin writes the column's values; a
+    # column of groups says its own groups (`top_coded_bands`), and a column made up whole holds no age of yours.
+    if column.top_coded and not column.top_coded_bands and _made_up_class(column) != _MADE_UP_EVERYTHING:
+        lines += [_capped_age_line(column.top_coded)]
     for remark in column.remarks:
         lines += [f"  Note from the description: {_shown(remark)}"]
     # WHAT THIS COLUMN'S TWIN HOLDS THAT MISSED NOTHING (P4-G2-R4-F1).
@@ -1909,6 +1914,30 @@ def _column_lines(
             "  either.",
         ]
     return lines + [""]
+
+
+# The unit an age is counted in, by the mark its block's `top_coded` names (`contract.TOP_CODE_MARKS`).
+_UNIT_OF_THE_MARK = {1080: "months", 4695: "weeks", 32871: "days"}
+
+
+def _capped_age_line(mark: int) -> str:
+    """The twin report's one line saying what the cap's number means in a column of ages (the owner's words of 2026-12-11).
+
+    90 for ages in years; the mark of the unit otherwise (1,080 months,
+    4,695 weeks, 32,871 days: `contract.TOP_CODE_MARKS`), which stands for
+    90 years. Said in words true of every such column: an age past the cap
+    is written as the cap, or, where few patients hold those ages, as the
+    largest age below it (`top_category_pooled`), or, where the ages' ends
+    are pooled, as the top end (`top_coded_ends`) -- never as it is. A
+    fixed function of the mark. Raises nothing. No I/O.
+    """
+    if mark == contract.TOP_CODE:
+        return f'  In this column no age over {mark - 1} is written as it is: {mark} means "{mark} or older".'
+    unit = _UNIT_OF_THE_MARK[mark] if mark in _UNIT_OF_THE_MARK else "its unit"
+    return (
+        f"  In this column no age of {contract.TOP_CODE} years or more is written as it is: {mark}, counted in "
+        f'{unit}, means "{contract.TOP_CODE} years or older".'
+    )
 
 
 def _notes_for(profile: contract.Profile, name: str) -> "list[str]":

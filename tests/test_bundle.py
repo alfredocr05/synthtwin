@@ -1320,15 +1320,18 @@ def test_the_guide_is_plain_and_every_command_is_on_its_own_line() -> None:
 
 
 POWERSHELL = (
-    "synthtwin prints the commands it suggests for PowerShell. In Command Prompt, where a "
-    "name stands between single quotes 'like this', type it between double quotes \"like this\", "
-    "and where two single quotes stand together inside it, as in 'Crohn''s disease', type one: "
-    "\"Crohn's disease\"."
+    "synthtwin writes a name that needs quote marks between double quotes \"like this\", which Command Prompt "
+    "reads as PowerShell does. Where it shows a name between single quotes 'like this', the line is written for "
+    "PowerShell, as the name holds a mark such as $ or !: in Command Prompt, type that name between double quotes "
+    "instead, and where two single quotes stand together inside it, as in 'Crohn''s $ score', type one: "
+    "\"Crohn's $ score\"."
 )
 
 
 def test_windows_is_told_how_to_type_what_synthtwin_prints() -> None:
-    """Item 7: the guide and install.bat send people to Command Prompt; synthtwin prints PowerShell."""
+    """Item 7: the guide and install.bat send people to Command Prompt; synthtwin prints a name that needs quotes
+    between double quotes, which Command Prompt reads as PowerShell does, and one holding a mark either reads as its
+    own in PowerShell's single quotes, which the person retypes there (lane CIFIX1)."""
     guide = " ".join((SCRIPTS / "INSTALL.txt").read_text(encoding="utf-8").split())
     assert POWERSHELL in guide
     windows = guide[guide.index("On Windows") : guide.index("On Linux")]
@@ -1340,10 +1343,17 @@ def test_windows_is_told_how_to_type_what_synthtwin_prints() -> None:
     # The verify's item 4: PowerShell doubles a single quote inside a name;
     # Command Prompt takes it once. README says the same.
     readme = " ".join((REPO / "README.md").read_text(encoding="utf-8").split())
-    assert "where it printed `'Crohn''s disease'`, type `\"Crohn's disease\"`" in readme
+    assert "`synthtwin generate \"C:\\Users\\Ana Maria\\clinic-profile.json\"` works as printed in either window" in readme
+    assert "where it printed `'Crohn''s $ score'`, type `\"Crohn's $ score\"`" in readme
     from synthtwin import cli
 
-    assert cli._quoted_for_the_shell("Crohn's disease", windows=True) == "'Crohn''s disease'"
+    # ...each example as the quoting writes it: the README's path and `Crohn's disease` in double quotes, the
+    # example of a name holding a mark in PowerShell's single quotes.
+    assert cli._quoted_for_the_shell("C:\\Users\\Ana Maria\\clinic-profile.json", windows=True) == (
+        "\"C:\\Users\\Ana Maria\\clinic-profile.json\""
+    )
+    assert cli._quoted_for_the_shell("Crohn's disease", windows=True) == "\"Crohn's disease\""
+    assert cli._quoted_for_the_shell("Crohn's $ score", windows=True) == "'Crohn''s $ score'"
 
 
 # -- the builder -----------------------------------------------------------------------

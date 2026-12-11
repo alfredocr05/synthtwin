@@ -94,7 +94,7 @@ def test_profile_and_twin_put_the_same_round_and_write_the_same_description(tmp_
     twin_result, twin_said, twin_typed = flow._twin(journey, plan)
     assert twin_result.verdict in (results.NO_MISS, results.MISSED), twin_said[-2000:]
     assert typed.heads == twin_typed.heads
-    assert "crp (not an age)" in flow._section(said, "BEFORE ANYTHING IS WRITTEN")
+    assert "released by your answers, not an age: crp" in flow._section(said, "BEFORE ANYTHING IS WRITTEN")
     described = (alone.parent / "cohort-profile.json").read_bytes()
     assert described == (journey.parent / "cohort-synthtwin" / "cohort-profile.json").read_bytes()
 

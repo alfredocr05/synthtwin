@@ -8835,7 +8835,7 @@ def _persons_names_seen(reason: str) -> str:
 
 def _safe_harbor_question(
     name: str, role: str, reason: str, cutoff: int = 0, mark: int = taxonomy.TOP_CODE,
-    offer_units: bool = False, established: bool = True, bands: bool = False,
+    offer_units: bool = False, established: bool = True, bands: bool = False, kept: bool = False,
 ) -> Question:
     """The Safe Harbor question put to one column (plan P4-D427; lane SH2's reasons, P4-D434).
 
@@ -8852,7 +8852,10 @@ def _safe_harbor_question(
     (1): an answer keeps the meaning it had when it was given), and a
     unit answered top-codes it. ``bands``: the column's values are bands
     of ages (plan P4-D472, `taxonomy.an_age_band`), its bands from 90
-    pooled into one, and the sentences say so.
+    pooled into one, and the sentences say so. ``kept``: those bands are
+    kept as the table writes them, only one of them holding the ages of 90
+    or more (`taxonomy.age_groups_kept_in_labels`; the owner's rulings of
+    2026-12-11), and the sentences say that instead.
     """
     yes_means = _SAFE_HARBOR_YES_MEANS
     yes_publishes = "no value of the column: it is held as a record number is"
@@ -8891,6 +8894,30 @@ def _safe_harbor_question(
                 "percentiles and tails"
             )
         )
+    elif reason == BECAUSE_SAFE_HARBOR_AGES and kept:
+        # ...AGES WRITTEN AS GROUPS, ONE HOLDING THE AGES OF 90 OR MORE (the
+        # owner's rulings of 2026-12-11): every group is kept as written. Put
+        # before the ages counted in another unit, `kept` being the
+        # description's own reading of its groups
+        # (`taxonomy.age_groups_kept_in_block`): an `age_in_months` column
+        # whose year groups are kept was said capped at 1,080 (Codex's review
+        # of release 40g, item 6).
+        seen = (
+            f"its values are groups of ages (a first and a last age joined by a "
+            f"dash or a word, or a first age and over, a unit word after them "
+            f"or not), and only one group holds ages over "
+            f"{taxonomy.TOP_CODE_LAST_AGE}: your table already writes every age "
+            f"of {taxonomy.TOP_CODE} or more in that one group, so every group is "
+            f"kept as your table writes it in the description, its summary and "
+            f"the twin, whatever the answer"
+        )
+        unanswered = SAFE_HARBOR_TOP_CODED
+        lifted = (
+            f"the column as your table writes it: each group, the one holding "
+            f"ages over {taxonomy.TOP_CODE_LAST_AGE} among them"
+        )
+        yes_means = _SAFE_HARBOR_AGES_YES_MEANS
+        yes_publishes = lifted
     elif reason == BECAUSE_SAFE_HARBOR_AGES and mark != taxonomy.TOP_CODE:
         # ...AGES COUNTED IN ANOTHER UNIT (plan P4-D454): its name, its
         # cells or its values say so, and its mark stands for 90 years.
@@ -9190,7 +9217,10 @@ def safe_harbor_questions(
                     stated not in taxonomy.AGE_UNITS_STATED
                     and not taxonomy.age_mark_named(name),
                     bool(stated) or taxonomy.named_as_an_age(name),
-                    _bands_published(block),
+                    _bands_published(block) or taxonomy.age_groups_kept_in_block(block),
+                    # ...the description's own reading of its groups, however many of its labels are words
+                    # (Codex's review of release 40g, item 6: `pending` and `unavailable` beside three groups).
+                    taxonomy.age_groups_kept_in_block(block),
                 )
             ]
             named[name] = True
@@ -9279,14 +9309,20 @@ def _with_keyed_words(
     return dataclasses.replace(question, shape=shape)
 
 
+def _labels_published(block: "dict[str, object]") -> "list[str]":
+    """A block's published level labels, in its order; none where it publishes no levels."""
+    levels = block["levels"] if "levels" in block else None
+    if not isinstance(levels, list):
+        return []
+    return [f"{level['label']}" for level in levels if isinstance(level, dict) and "label" in level]
+
+
 def _bands_published(block: "dict[str, object]") -> bool:
     """Whether two in three at least of a block's published levels are bands of ages (plan P4-D472, `taxonomy.a_band_cell`)."""
     levels = block["levels"] if "levels" in block else None
     if not isinstance(levels, list):
         return False
-    labels = [
-        f"{level['label']}" for level in levels if isinstance(level, dict) and "label" in level
-    ]
+    labels = _labels_published(block)
     bands = [label for label in labels if taxonomy.a_band_cell(label) is not None]
     return bool(bands) and 3 * len(bands) >= 2 * len(labels)
 

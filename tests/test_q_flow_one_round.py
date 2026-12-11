@@ -206,7 +206,7 @@ def test_ages_are_one_list_where_enter_caps_and_a_name_typed_releases(tmp_path: 
     assert result.verdict in (results.NO_MISS, results.MISSED), said[-2000:]
     assert "top_coded" not in _block(released, "crp") and "top_coded" in _block(released, "age")
     assert max(_numbers(_out(released, "-twin.csv"), "crp")) > 90
-    assert "crp (not an age)" in _section(said, "BEFORE ANYTHING IS WRITTEN")
+    assert "released by your answers, not an age: crp" in _section(said, "BEFORE ANYTHING IS WRITTEN")
 
 
 def test_a_release_takes_the_column_name_typed_never_a_bare_yes(tmp_path: pathlib.Path) -> None:
@@ -261,7 +261,8 @@ def test_a_money_name_keeps_its_values_that_read_as_dates(tmp_path: pathlib.Path
     real = _numbers(table, "cost")
     twin = _numbers(_out(table, "-twin.csv"), "cost")
     assert abs(sum(twin) / len(twin) - sum(real) / len(real)) < 0.05 * (sum(real) / len(real))
-    assert "because its name says money: cost" in _section(said, "BEFORE ANYTHING IS WRITTEN")
+    # ...the last screen's lines cut short since the owner's first trial of 12-10, so read as words.
+    assert "because its name says money: cost" in " ".join(_section(said, "BEFORE ANYTHING IS WRITTEN").split())
     questions = _out(table, "-questions.json").read_text(encoding="utf-8")
     assert "585" not in questions and "of 20,000 values" not in questions
 
@@ -365,6 +366,6 @@ def test_a_question_answered_again_from_the_last_screen_replaces_its_answers(tmp
     assert said.count("BEFORE ANYTHING IS WRITTEN") == 2
     first = said.index("BEFORE ANYTHING IS WRITTEN")
     second = said.index("BEFORE ANYTHING IS WRITTEN", first + 1)
-    assert "crp (not an age)" in said[first:second]
-    assert "crp (not an age)" not in _section(said[second - 80:], "BEFORE ANYTHING IS WRITTEN")
+    assert "released by your answers, not an age: crp" in said[first:second]
+    assert "released by your answers, not an age: crp" not in _section(said[second - 80:], "BEFORE ANYTHING IS WRITTEN")
     assert "top_coded" in _block(table, "crp")

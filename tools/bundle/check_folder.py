@@ -49,8 +49,9 @@ With --start (START-HERE.bat's call), once the folder passed, it opens
 the window synthtwin runs in and exits: a PowerShell window where
 PowerShell answers -- a function named synthtwin calls the folder's
 python.exe with -I -B -X utf8 -m synthtwin and the words typed after it,
-so the commands synthtwin prints, written in PowerShell's quoting, work
-as printed -- and otherwise a Command Prompt window. EVERY COMMAND THE
+so the commands synthtwin prints work as printed -- and otherwise a
+Command Prompt window, where they work as printed too unless a name on
+them stands in PowerShell's single quotes. EVERY COMMAND THE
 WINDOW RUNS NAMES THE CHECKED LAUNCHER OR INTERPRETER BY ITS FULL PATH,
 never a word the shell would look up in the work folder first: the
 PowerShell window runs the computer check with the folder's python.exe
@@ -133,10 +134,12 @@ then type synthtwin's commands, for example:
     synthtwin doctor my-table.csv
     synthtwin profile my-table.csv
 
-synthtwin prints the commands it suggests for PowerShell. Here, where a
-name stands between single quotes 'like this', type it between double
-quotes "like this", and where two single quotes stand together inside
-it, as in 'Crohn''s disease', type one: "Crohn's disease".
+synthtwin writes a name that needs quote marks between double quotes
+"like this", which this window reads. Where it shows a name between
+single quotes 'like this', the line is written for PowerShell: type
+that name between double quotes here, and where two single quotes
+stand together inside it, as in 'Crohn''s $ score', type one:
+"Crohn's $ score".
 While synthtwin works, do not click inside this window: a click pauses
 it. If the window's title begins with the word Select, press Esc.
 To stop, press Ctrl+C; if the window then asks "Terminate batch job

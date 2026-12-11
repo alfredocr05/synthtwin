@@ -245,4 +245,7 @@ def test_the_subject_question_takes_a_column_name_typed_and_numbers_its_answers(
     given, said = _put_with(["visit_no", ""], columns)
     assert [answer for _record, answer in given] == [cli._LEFT_OPEN]
     # ...asked again in a physician's words: what stands in brackets, a column's name, Enter's own answer (lane FIX-C).
-    assert "Please type one of the answers offered, or what stands in square brackets beside it, or a column's name" in said
+    # ...the sentence cut into short lines since the owner's first trial of 12-10, so read as words.
+    assert "Please type one of the answers offered, or what stands in square brackets beside it, or a column's name" in " ".join(
+        said.split()
+    )

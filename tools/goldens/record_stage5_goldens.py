@@ -56,7 +56,7 @@ command's own), in the suite as in a fresh interpreter.
 
 WHAT IS COMPARED WHERE. Files and exit statuses on every platform; the
 transcript on POSIX alone, because the lines a person types are quoted
-for PowerShell on Windows (`cli._quoted_for_the_shell`), and nowhere the
+for Windows' shells on Windows (`cli._quoted_for_the_shell`), and nowhere the
 case's folder would itself need quoting; text argparse lays out itself
 (`Case.argparse_text`) only on the recorder's Python version, because
 each Python's argparse lays it out its own way; the cases that leave a
@@ -401,7 +401,7 @@ def _skipped(record: Record, goldens: typing.Any) -> str:
         return "a link at an output's name is refused on Windows before anything is written"
     if kind in (OUT, ERR):
         if os.name == "nt":
-            return "the lines a person types are quoted for PowerShell on Windows"
+            return "the lines a person types are quoted for Windows' shells on Windows"
         if case is not None and case.argparse_text and python_version() != goldens.RECORDER_PYTHON:
             return f"argparse lays out its own text per Python; recorded on {goldens.RECORDER_PYTHON}"
     return ""

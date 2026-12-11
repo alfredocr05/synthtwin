@@ -332,26 +332,46 @@ def test_a_cut_s_repair_is_linear_in_the_rows() -> None:
 # -- item 12 -----------------------------------------------------------------------------------------------------
 
 
-def test_the_groups_repeat_repair_grows_with_the_rows_not_their_square() -> None:
-    import time
+class _Place(int):
+    """A row's place that counts each time a mapping looks it up (its hash asked for): the repair's work, counted."""
 
+    looked = 0
+
+    def __hash__(self) -> int:
+        _Place.looked += 1
+        return int.__hash__(self)
+
+
+def test_the_groups_repeat_repair_grows_with_the_rows_not_their_square() -> None:
+    """One person of many two-row groups each holding one code twice: the repair's work, counted as its look-ups of a
+    row's place (every candidate it weighs is one), grows four times with four times the rows, not sixteen times.
+
+    COUNTED, NOT TIMED (CI run 48770468852, release 40f): timed, the ratio was 4.3 here and 7.63 on one CI cell (Ubuntu,
+    Python 3.14, shard 1: 0.548 s at 4,000 rows, 4.181 s at 16,000), over the bound of 7.5 that the merged code before
+    the repair (10.3) had to break, while the same case took from 6.2 s to 16.6 s on the other shard-1 cells, four test
+    processes sharing each machine; the work itself doubles with the rows (0.17, 0.38, 0.79, 1.62 and 3.25 s from 2,000
+    to 32,000 rows here, under Python 3.13 and 3.14 alike). The count is the same on every computer: 3,707,168 look-ups
+    at 4,000 rows and 16,007,168 at 16,000 (4.32 times), and 16,319,520 against 257,867,520 (15.8 times) on the merged
+    code before it.
+
+    MUTANT: the whole list of the person's candidates made for every repeat (the merged code before the repair,
+    release 40's outside review, item 12) -- 15.8 times: red.
+    """
     from synthtwin import inside_groups
 
-    def took(rows: int) -> float:
-        best = float("inf")
-        for _attempt in range(2):
-            groups = [[2 * group, 2 * group + 1] for group in range(rows // 2)]
-            cells = ["A" if group % 2 == 0 else "B" for group in range(rows // 2) for _row in range(2)]
-            plan = inside_groups.Plan(list(range(rows)), None, {})
-            started = time.perf_counter()
-            inside_groups._distinct_dealt(plan, groups, [0] * rows, cells, [])
-            best = min(best, time.perf_counter() - started)
-        return best
+    def counted(rows: int) -> int:
+        groups = [[_Place(2 * group), _Place(2 * group + 1)] for group in range(rows // 2)]
+        cells = ["A" if group % 2 == 0 else "B" for group in range(rows // 2) for _row in range(2)]
+        plan = inside_groups.Plan(list(range(rows)), None, {})
+        _Place.looked = 0
+        inside_groups._distinct_dealt(plan, groups, [0] * rows, cells, [])
+        return _Place.looked
 
-    # One person of many two-row groups each holding one code twice: four times the rows took about 4.3 times as
-    # long on the fixed code and 10.3 times on the merged code before it (the whole list of the person's candidates
-    # made for every repeat).
-    assert took(16_000) / took(4_000) < 7.5
+    small, large = counted(4_000), counted(16_000)
+    # ...a count that reads the work: at least one look-up a row (a repair that stopped looking a place up, or made
+    # its own places, would count nothing here, and the ratio would say nothing).
+    assert small >= 4_000, small
+    assert large / small < 8, (small, large)
 
 
 # -- item 13 -----------------------------------------------------------------------------------------------------

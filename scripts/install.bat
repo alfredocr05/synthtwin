@@ -108,10 +108,13 @@ echo Prompt window, switch its private environment on first, then type the
 echo commands as INSTALL.txt writes them and as synthtwin prints them:
 for %%P in ("%ENVDIR%\Scripts\activate.bat") do echo   "%%~P"
 echo   synthtwin profile my-table.csv
-echo synthtwin prints the commands it suggests for PowerShell. In Command
-echo Prompt, where a name stands between single quotes 'like this', type it
-echo between double quotes "like this", and where two single quotes stand
-echo together inside it, as in 'Crohn''s disease', type one: "Crohn's disease".
+echo synthtwin writes a name that needs quote marks between double quotes
+echo "like this", which Command Prompt reads as PowerShell does. Where it
+echo shows a name between single quotes 'like this', the line is written
+echo for PowerShell, as the name holds a mark such as $ or !: in Command
+echo Prompt, type that name between double quotes instead, and where two
+echo single quotes stand together inside it, as in 'Crohn''s $ score',
+echo type one: "Crohn's $ score".
 exit /b %STATUS%
 
 :count_wheel

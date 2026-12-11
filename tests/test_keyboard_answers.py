@@ -139,11 +139,14 @@ def test_the_entries_are_shown_in_their_own_words_and_no_cell(
     # 4 (7), skeptic 1's item 6).
     assert "not the patient.\n" in out and "..\n" not in out
     later = out[out.index("MORE QUESTION(S)"):]
-    assert "[no] none of these" in later
-    assert "[years] yes: the values are ages counted in years" in later
-    assert "Enter (the default) = keep the Safe Harbor cap" in later
+    # ...each answer numbered 1 to n and every sentence cut into short lines since the owner's first trial of 12-10,
+    # so the answers are read by their words beside a number, and the sentences as words.
+    words = " ".join(later.split())
+    assert re.search(r"\[\d+\] none of these", words), words[:3000]
+    assert re.search(r"\[\d+\] yes: the values are ages counted in years", words), words[:3000]
+    assert "Enter (the default) = keep the Safe Harbor cap" in words
     # The keys that stop and end, named as LANE EZ RULINGS 2 (1) words them.
-    assert "To stop, press Ctrl+C; to end your answers, press Ctrl+D (on Windows: Ctrl+Z, then Enter)" in later
+    assert "To stop, press Ctrl+C; to end your answers, press Ctrl+D (on Windows: Ctrl+Z, then Enter)" in words
     assert [value for value in sorted(real) if value in later] == []
 
 

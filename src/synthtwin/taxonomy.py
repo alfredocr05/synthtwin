@@ -38654,6 +38654,7 @@ def bands_top_coded(
 def top_coded_cells(
     cells: "list[str]", comma: bool = False, absent: "frozenset[str]" = frozenset(),
     mark: int = TOP_CODE, words: bool = True, bands: bool = True, genders: "bool | None" = None,
+    keep_groups: bool = True,
 ) -> "list[str]":
     """A column's cells with every value of 90 or more written 90, its placeholders aside (plan P4-D427, ZS.1; P4-D434).
 
@@ -38696,6 +38697,13 @@ def top_coded_cells(
     the cells where None; lane HB3-a's repair 1, plan P4-D482); a phrase
     holding several ages has each of 90 years or more written as its
     unit's mark (`_head_written`, `_tail_written`).
+    BUT A COLUMN WRITTEN AS GROUPS OF AGES, ONLY ONE OF WHICH HOLDS AGES OF 90
+    OR MORE, KEEPS ITS GROUPS AS THE TABLE WRITES THEM (`age_groups_kept`;
+    the owner's rulings of 2026-12-11): `[90-100)` beside `[80-90)` was
+    written `90+`, and code that selects the oldest group by its label
+    found nobody in the twin. ``keep_groups`` False writes that group as the
+    one band past 89 as before, for a reader that asks what the top-code
+    leaves in words (`_ages_left_after_the_top_code`).
     """
     gendered = _genders_here(cells, absent, words, genders)
     padded = _padded_widths(cells, comma, absent, True, words, gendered)
@@ -38708,6 +38716,10 @@ def top_coded_cells(
     # band, written from its own first age, so the band past 89 is never
     # the older ages alone.
     start = _band_holding_90(cells, absent, mark) if banded else TOP_CODE
+    # ...but a column's groups kept as the table writes them where only one holds
+    # ages of 90 or more (`age_groups_kept`), read once, at the first cell the
+    # top-code would write as the one band.
+    as_written: "bool | None" = None
     for cell in cells:
         if cell in memo:
             asked.answered = asked.answered + 1
@@ -38716,9 +38728,14 @@ def top_coded_cells(
         coded = cell
         band = None if cell in absent or not bands else a_band_cell(cell)
         if bands and _pooled_as_a_band(cell, band, banded, absent, comma, mark):
-            if not pooled:
-                pooled = pooled_band(cells, absent, start, mark)
-            coded = pooled
+            if as_written is None:
+                as_written = keep_groups and age_groups_kept(cells, absent, mark)
+            if as_written:
+                coded = cell
+            else:
+                if not pooled:
+                    pooled = pooled_band(cells, absent, start, mark)
+                coded = pooled
         elif cell not in absent and band is None:
             # ...a band the band reader does not pool is kept as written: the
             # band reader decides first (lane HB3-a's carry C6; batch 4t's merge
@@ -38798,7 +38815,27 @@ def top_category_pooled(
     pooled. ``floor`` 0 pools nothing. Guarantees: a fixed function of
     the six, the cells in their order. Raises TypeError for a cell that
     is not text. No I/O.
+
+    A COLUMN WHOSE GROUPS OF AGES ARE KEPT AS THE TABLE WRITES THEM (the
+    owner's rulings of 2026-12-11; `age_groups_kept`) has its one group of
+    90 or more pooled in rows alone: fewer rows than ``floor`` hold it, it
+    is written as the one band past 89 the top-code wrote before
+    (`pooled_band`), as before those rulings; else it stands. No number is
+    read in such a column (`Age 90-99` reads 99), so no kept group is
+    written as the value below it, and each patient's count is the
+    description's people rule's, as for that one band.
     """
+    kept = _kept_group_places(cells, absent, mark)
+    if kept is not None:
+        if len(kept) >= floor:
+            return cells
+        pooled = pooled_band(cells, absent, _band_holding_90(cells, absent, mark), mark)
+        written_kept: "list[str]" = []
+        for cell in cells:
+            written_kept += [cell]
+        for place in kept:
+            written_kept[place] = pooled
+        return written_kept
     top: "list[int]" = []
     below_years = -1.0
     below_cell = ""
@@ -39403,6 +39440,14 @@ def at_most_the_top_code(
     fixed function of the eight, the cells in their order. Raises
     TypeError for a cell that is not text. No I/O.
     """
+    # ...A COLUMN OF AGE GROUPS KEPT AS THE TABLE WRITES THEM, only one of
+    # which holds the ages of 90 or more (the owner's rulings of 2026-12-11;
+    # `age_groups_kept`), is written as its description writes it: read with
+    # its age words, `90-99 years` was written `90-89 years` on every row
+    # of its group, a label the table never writes, and the twin missed its own
+    # description (landing 40g, on the review's item 6).
+    if not held and age_groups_kept(cells, absent, mark):
+        return list(cells)
     # ...a lone `m` after an age read as a gender where the twin's column
     # writes both gender letters, or a gender word, as its profiler read the
     # real one (lane HB3-a's repair 1, plan P4-D482: `genders_beside_ages`).
@@ -42259,7 +42304,9 @@ def _an_age_past_89_at(small: str, at: int, least: int = TOP_CODE) -> bool:
 def _ages_left_after_the_top_code(cells: "list[str]", absent: "frozenset[str]", floor: int) -> bool:
     """Whether a column's cells, top-coded (`top_coded_cells`), still hold a level the floor's rows hold whose words hold an age past 90 (`_an_age_past_89_in_words` from 91: the top-code writes every age of 90 or more as 90, the one category Safe Harbor allows). Each different cell read once, and once more with every character that prints nothing set aside where it holds one (batch 4t's fix round, item 2: `Age 9<U+200B>1 age 90.00000` shows 91). No I/O."""
     spelled: "dict[str, int]" = {}
-    for cell in top_coded_cells(cells, False, absent):
+    # ...the one band past 89 read as the top-code writes it where it pools: a group kept as the table writes it
+    # (`age_groups_kept`) is that one category too, and its own last age (`90-99 years`) is no age left.
+    for cell in top_coded_cells(cells, False, absent, keep_groups=False):
         if cell not in absent:
             spelled[cell] = (spelled[cell] if cell in spelled else 0) + 1
     for cell in spelled:
@@ -43683,6 +43730,141 @@ def pooled_band(cells: "list[str]", absent: "frozenset[str]", start: int = TOP_C
         cut = _text_place(form, "{}")
         return form[:cut] + f"{start - past}" + form[cut + 2:]
     return f"{start}+" + (" " + unit if unit else "")
+
+
+# THE OWNER'S AGE GROUPS AS WRITTEN (his rulings of 2026-12-11: "If the dataset
+# already gives us ranges, that is fine and already deidentified, we just need to
+# keep what is done by the original file"). A column the table writes as groups of
+# ages, only ONE of which holds ages of 90 or more -- `[90-100)` beside `[80-90)`,
+# as the public diabetes table writes its oldest patients, or `[95-100)`, `>= 95`,
+# `90-99 years`, `Age 90-99` -- keeps every group as the table writes it, in the
+# description, its summary and the twin, so code selecting a group by its label
+# runs on the twin unchanged; that one group already holds every age of 90 or more
+# in one category. Still written as before, until the owner says otherwise: two or
+# more groups holding ages of 90 or more (`90-94` and `95+`; `85-94` and `95-99`),
+# which the Safe Harbor rule asks to be one group (`pooled_band`); and a column
+# holding an age written as a number, or a cell the group reader reads as no group
+# (`93`, `90-999`): its ages are real ages, and every one past 89 is written as 90
+# ("90 or older"), as before. A kept group fewer rows than the floor hold is written
+# as the one group from 90, as before (`top_category_pooled`), so a kept group's
+# label is always published where its column's groups are.
+
+
+def _holds_90(band: AgeBand, mark: int = TOP_CODE) -> bool:
+    """Whether a group of ages holds an age of 90 years or more in its own unit (`_band_cutoff`): open upward, or ending at 90 years or later. No I/O."""
+    return band.end < 0 or band.end >= _band_cutoff(band, mark)
+
+
+def age_groups_kept(cells: "list[str]", absent: "frozenset[str]", mark: int = TOP_CODE) -> bool:
+    """Whether a column the table writes as groups of ages keeps them as written (the owner's rulings of 2026-12-11; the comment above).
+
+    True where every present cell holding a figure is a group of ages
+    (`a_band_cell`) and exactly one group -- one first and last age in one
+    unit, whatever its spellings -- holds an age of 90 years or more in its
+    own unit (`_holds_90`); False at the first cell holding a figure that is no
+    group (an exact age such as `93`, or `90-999`, which the group reader
+    reads as none) and at a second group holding such an age. ``mark``: the
+    mark of the column's unit (`AGE_MARKS`). ONE PASS, each different cell
+    read once up to `_SAFE_HARBOR_MEMO` of them. Guarantees: a fixed
+    function of the three. Raises TypeError for a cell that is not text.
+    No I/O.
+    """
+    holding: "list[tuple[int, int, int]]" = []
+    seen: "set[str]" = set()
+    for cell in cells:
+        if cell in seen or cell in absent:
+            continue
+        if len(seen) < _SAFE_HARBOR_MEMO:
+            seen |= {cell}
+        if not _holds_a_figure(cell):
+            continue
+        band = a_band_cell(cell)
+        if band is None:
+            return False
+        if _holds_90(band, mark):
+            # ...one group by its first and last age IN ITS OWN UNIT (`_band_cutoff`, the mark of the unit its unit
+            # word names): `95+ years` and `95+ months` are two groups holding ages of 90 years or more, read as
+            # before (Codex's review of release 40g, item 5).
+            key = (band.start, band.end, _band_cutoff(band, mark))
+            if key not in holding:
+                holding += [key]
+                if len(holding) > 1:
+                    return False
+    return len(holding) == 1
+
+
+def _kept_as_written(band: AgeBand, mark: int = TOP_CODE) -> bool:
+    """Whether a group holding an age of 90 or more is one the top-code never writes: closed (`[90-100)`, `Age 90-99`) or open upward from past 90 (`>= 95`); the one group `pooled_band` writes is open upward from 90 or from the first age of a group holding 90 (`90+`, `>= 90 yrs`, `75+`). No I/O."""
+    return band.end >= 0 or band.start > _band_cutoff(band, mark)
+
+
+def age_groups_kept_in_labels(labels: "list[str]", mark: int = TOP_CODE) -> bool:
+    """Whether a top-coded column's published labels show its groups kept as the table writes them (`age_groups_kept`), read from those labels alone.
+
+    For what reads a description and not the table: the summary, the
+    questions file and the screens. True where the labels are groups of
+    ages one of which holds an age of 90 or more (`age_groups_kept`) and
+    that group is one the top-code never writes (`_kept_as_written`). A
+    kept group fewer rows than the floor hold is written as the one group
+    from 90 (`top_category_pooled`) and is then read as such; a description
+    holding no label of 90 or more is read as not kept. ``mark``: the
+    block's `top_coded`. Guarantees: a fixed function of the two. Raises
+    TypeError for a label that is not text. No I/O.
+    """
+    if not age_groups_kept(labels, frozenset(), mark):
+        return False
+    for label in labels:
+        band = a_band_cell(label) if _holds_a_figure(label) else None
+        if band is not None and _holds_90(band, mark):
+            return _kept_as_written(band, mark)
+    return False
+
+
+def age_groups_kept_in_block(block: object) -> bool:
+    """Whether a description's column block keeps its groups of ages as the table writes them (the owner's rulings of 2026-12-11), for a reader holding the block and not the table.
+
+    True where the block is top-coded (`top_coded`), records its band
+    reading (`top_coded_bands`) and its published labels show its one group
+    of 90 or more kept (`age_groups_kept_in_labels`, read in the unit of its
+    `top_coded`): the screens can then say "groups kept as your table writes
+    them" of the column, where a column written with the cap says that 90
+    means "90 or older". False for any other block, and for anything that
+    is not a block. Guarantees: a fixed function of the block. Raises
+    nothing. No I/O.
+    """
+    if not isinstance(block, dict) or "top_coded" not in block or "top_coded_bands" not in block:
+        return False
+    mark = block["top_coded"]
+    levels = block["levels"] if "levels" in block else None
+    if block["top_coded_bands"] is not True or not isinstance(mark, int) or not isinstance(levels, list):
+        return False
+    labels: "list[str]" = []
+    for level in levels:
+        if isinstance(level, dict) and "label" in level and isinstance(level["label"], str):
+            labels += [level["label"]]
+    return age_groups_kept_in_labels(labels, mark)
+
+
+def _kept_group_places(cells: "list[str]", absent: "frozenset[str]", mark: int = TOP_CODE) -> "list[int] | None":
+    """The places of a column's cells in its one group of 90 or more kept as written (`age_groups_kept`, `_kept_as_written`); None where its groups are not so kept. No I/O."""
+    if not age_groups_kept(cells, absent, mark):
+        return None
+    places: "list[int]" = []
+    memo: "dict[str, bool]" = {}
+    for place in range(len(cells)):
+        cell = cells[place]
+        if cell in absent:
+            continue
+        if cell in memo:
+            kept = memo[cell]
+        else:
+            band = a_band_cell(cell) if _holds_a_figure(cell) else None
+            kept = band is not None and _holds_90(band, mark) and _kept_as_written(band, mark)
+            if len(memo) < _SAFE_HARBOR_MEMO:
+                memo[cell] = kept
+        if kept:
+            places += [place]
+    return places if places else None
 
 
 def _a_place_beside_its_state(text: str) -> bool:

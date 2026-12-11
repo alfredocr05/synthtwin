@@ -346,12 +346,20 @@ def _map_of(value: object) -> dict[str, object]:
 _UNIT_OF_MARK = {1080: "months", 4695: "weeks", 32871: "days"}
 
 
+def _labels_of(column: "dict[str, object]") -> "list[str]":
+    """A described column's published level labels, in its order; none where it publishes no levels."""
+    levels = column["levels"] if "levels" in column else None
+    if not isinstance(levels, list):
+        return []
+    return [f"{level['label']}" for level in levels if isinstance(level, dict) and "label" in level]
+
+
 def _levels_are_bands(column: "dict[str, object]") -> bool:
     """Whether two in three at least of a described column's levels are bands of ages (plan P4-D472, `taxonomy.a_band_cell`)."""
     levels = column["levels"] if "levels" in column else None
     if not isinstance(levels, list):
         return False
-    labels = [f"{level['label']}" for level in levels if isinstance(level, dict) and "label" in level]
+    labels = _labels_of(column)
     bands = [label for label in labels if taxonomy.a_band_cell(label) is not None]
     return bool(bands) and 3 * len(bands) >= 2 * len(labels)
 
@@ -1384,7 +1392,18 @@ def _column_lines(column: dict[str, object], floor: int) -> list[str]:
             f"rows or people hold such values, they are read as the largest "
             f"value below it instead, so no small group is named"
         )
-    if "top_coded" in column and column["top_coded"] == 90 and _levels_are_bands(column):
+    if "top_coded" in column and taxonomy.age_groups_kept_in_block(column):
+        # ...A COLUMN WHOSE GROUPS OF AGES ARE KEPT AS THE TABLE WRITES THEM (the
+        # owner's rulings of 2026-12-11; `taxonomy.age_groups_kept`): only one of
+        # them holds the ages of 90 or more, so no group is pooled or capped.
+        # Read from the description's own groups, however many of its labels
+        # are words (Codex's review of release 40g, item 6: `pending` and
+        # `unavailable` beside three groups were said capped at 90).
+        lines += [
+            "    ages over 89: your table writes its ages as groups and only one group holds the ages of 90 or more, "
+            "so every group is kept as your table writes it, here and in the twin"
+        ]
+    elif "top_coded" in column and column["top_coded"] == 90 and _levels_are_bands(column):
         # ...A COLUMN OF BANDS OF AGES (plan P4-D472): its bands past 89 and
         # a band holding 90 are read as one band, never as the number 90.
         lines += [

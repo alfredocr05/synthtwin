@@ -67,6 +67,7 @@ import csv
 import io
 import json
 import pathlib
+import re
 
 import pytest
 
@@ -1063,16 +1064,19 @@ def test_a_column_name_with_a_space_is_one_word_on_the_repeat_line(
 
 
 def test_the_line_to_type_is_quoted_for_powershell_on_windows() -> None:
-    """On Windows each value is in PowerShell's single quotes, a quote inside written twice."""
+    """On Windows each value is in double quotes where PowerShell and Command Prompt both read them (lane CIFIX1), and
+    otherwise in PowerShell's single quotes, a quote inside written twice."""
     assert cli._quoted_for_the_shell("seen_at", windows=True) == "seen_at"
     assert cli._quoted_for_the_shell("C:\\data\\real.csv", windows=True) == "C:\\data\\real.csv"
     assert cli._quoted_for_the_shell("C:\\RUNNER~1\\real.csv", windows=True) == "C:\\RUNNER~1\\real.csv"
     assert cli._quoted_for_the_shell("~/real.csv", windows=False) == "'~/real.csv'"
     assert cli._quoted_for_the_shell("$(printf marker)", windows=True) == "'$(printf marker)'"
-    assert cli._quoted_for_the_shell("it's", windows=True) == "'it''s'"
-    assert cli._quoted_for_the_shell("it\u2019s", windows=True) == "'it\u2019\u2019s'"
-    assert cli._quoted_for_the_shell("a,b", windows=True) == "'a,b'"
-    assert cli._typed_option("--missing-value", "-NOT KNOWN", windows=True) == "'--missing-value=-NOT KNOWN'"
+    assert cli._quoted_for_the_shell("it's $(x)", windows=True) == "'it''s $(x)'"
+    assert cli._quoted_for_the_shell("it\u2019s `x`", windows=True) == "'it\u2019\u2019s `x`'"
+    assert cli._quoted_for_the_shell("it's", windows=True) == '"it\'s"'
+    assert cli._quoted_for_the_shell("it\u2019s", windows=True) == '"it\u2019s"'
+    assert cli._quoted_for_the_shell("a,b", windows=True) == '"a,b"'
+    assert cli._typed_option("--missing-value", "-NOT KNOWN", windows=True) == '"--missing-value=-NOT KNOWN"'
     assert cli._typed_option("--missing-value", "NOT RECORDED", windows=False) == "--missing-value 'NOT RECORDED'"
     assert cli._typed_option("--code", "dose", windows=False) == "--code dose"
     assert cli._typed_path("-out/real-profile.json", windows=False).startswith("./-out")
@@ -1086,7 +1090,8 @@ def test_a_tilde_and_a_leading_minus_are_quoted_where_a_shell_reads_them() -> No
     was declared as another; zsh leaves both alone. And Windows
     PowerShell hands a program the bare word `--missing-value=-1.5` as
     two words, split before the point. So on POSIX a word holding `~`
-    anywhere is quoted, and on PowerShell a word starting with `-` is.
+    anywhere is quoted, and on PowerShell a word starting with `-` is --
+    in double quotes since lane CIFIX1, which Command Prompt reads too.
     Red on the first repair of this review, which printed all of them
     bare.
     """
@@ -1094,15 +1099,18 @@ def test_a_tilde_and_a_leading_minus_are_quoted_where_a_shell_reads_them() -> No
         assert cli._quoted_for_the_shell(word, windows=False) == f"'{word}'"
     assert cli._quoted_for_the_shell("RUNNER~1", windows=True) == "RUNNER~1"
     assert cli._typed_option("--missing-value", "-1.5", windows=False) == "--missing-value=-1.5"
-    assert cli._typed_option("--missing-value", "-1.5", windows=True) == "'--missing-value=-1.5'"
-    assert cli._typed_option("--missing-value", "-UNK", windows=True) == "'--missing-value=-UNK'"
+    assert cli._typed_option("--missing-value", "-1.5", windows=True) == '"--missing-value=-1.5"'
+    assert cli._typed_option("--missing-value", "-UNK", windows=True) == '"--missing-value=-UNK"'
 
 
 def _handed_over_by_windows_powershell(line: str) -> "list[str]":
     """The words a program receives from a line Windows PowerShell 5.1 runs.
 
     PowerShell reads each single-quoted word (a quote inside written
-    twice) and each bare one. It builds the program's command line from
+    twice), each double-quoted one -- its text as it stands, where it
+    holds no quote, backtick or `$` PowerShell reads there, which this
+    model refuses (AssertionError) rather than reads (lane CIFIX1) -- and
+    each bare one. It builds the program's command line from
     them, wrapping a word in double quotes only where white space stands
     outside a run its own `"` open -- any character .NET's
     `Char.IsWhiteSpace` names, the no-break space among them, which
@@ -1130,6 +1138,11 @@ def _handed_over_by_windows_powershell(line: str) -> "list[str]":
                     break
                 else:
                     word, place = word + line[place], place + 1
+        elif line[place] == '"':
+            closing = line.index('"', place + 1)
+            word, place = line[place + 1 : closing], closing + 1
+            assert not any(mark in word for mark in "“”„`"), line
+            assert not re.search(r"\$[\w?:$^{(]", word), f"PowerShell reads a $ in {word!r}"
         else:
             while place < len(line) and line[place] != " ":
                 word, place = word + line[place], place + 1

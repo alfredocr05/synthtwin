@@ -77,18 +77,94 @@ def shell_words(line: str, windows: "bool | None" = None) -> "list[str]":
 
     POSIX quoting on a Mac or Linux (`shlex`); on Windows (``windows`` true,
     or `cli._on_windows()` where it is None) PowerShell's single quotes, a
-    quote inside written twice, and a bare word as it stands, so a path's
-    backslashes stay. `shlex`'s POSIX reading takes them as escapes: on
-    GitHub's Windows runs of push 24 a bare path `C:\\Users\\...` became
-    `C:Users...` and named another file (four cases of
-    tests/test_keyboard_answers.py).
+    quote inside written twice, double quotes as both of Windows' shells
+    read them -- the backslashes ending the value written twice before the
+    closing quote, as the C runtime reads them (lane CIFIX1) -- and a bare
+    word as it stands, so a path's backslashes stay. `shlex`'s POSIX
+    reading takes them as escapes: on GitHub's Windows runs of push 24 a
+    bare path `C:\\Users\\...` became `C:Users...` and named another file
+    (four cases of tests/test_keyboard_answers.py), and on those of
+    release 40f (run 48770468852) five cases of tests/test_plain_words.py
+    and tests/test_askfix_round.py.
     """
     if not (windows or (windows is None and cli._on_windows())):
         return shlex.split(line)
-    return [
-        word[1:-1].replace("''", "'") if word.startswith("'") else word
-        for word in re.findall(r"'(?:[^']|'')*'|\S+", line)
-    ]
+    words: "list[str]" = []
+    for word in re.findall(r"'(?:[^']|'')*'|\"[^\"]*\"|\S+", line):
+        if word.startswith("'"):
+            words += [word[1:-1].replace("''", "'")]
+        elif word.startswith('"'):
+            inside = word[1:-1]
+            value = inside.rstrip("\\")
+            words += [value + "\\" * ((len(inside) - len(value)) // 2)]
+        else:
+            words += [word]
+    return words
+
+
+def command_prompt_words(line: str) -> "list[str]":
+    """The words a Windows program receives from ``line`` typed in Command Prompt (cmd.exe), its own name first.
+
+    A model, for any computer (lane CIFIX1; no Windows is at hand to run
+    it). Command Prompt first: every `!` (read where delayed expansion is
+    on) and every two `%` of the line, whatever stands between them (the
+    value of a variable it may have, inside quotes or not, its name
+    holding spaces and quotes as an environment's names may: Codex's
+    review of release 40g, item 1), are refused here (AssertionError)
+    rather than guessed; outside double quotes `^` takes
+    the next character as it is and `&`, `|`, `<` and `>` end the
+    command, refused too. Then the line it hands the program is read by
+    the C runtime's rule, as python.exe, the console launcher
+    synthtwin.exe and the bundle's synthtwin.bat (`%*`) all read it:
+    space and tab part words outside a quoted run; backslashes are text
+    unless a `"` follows, where each pair is one backslash and an odd one
+    makes the `"` text; any other `"` opens or closes a quoted run, and
+    `""` inside one is a `"`. A single quote is a letter to both.
+    """
+    assert "!" not in line, f"Command Prompt may read the ! in {line!r}"
+    assert not re.search(r"%[^%]*%", line), f"Command Prompt may read a %NAME% in {line!r}"
+    handed, quoted, place = "", False, 0
+    while place < len(line):
+        character = line[place]
+        if character == '"':
+            quoted = not quoted
+        elif not quoted and character == "^":
+            handed, place = handed + line[place + 1 : place + 2], place + 2
+            continue
+        else:
+            assert quoted or character not in "&|<>", f"Command Prompt reads the bare {character} in {line!r}"
+        handed, place = handed + character, place + 1
+    words: "list[str]" = []
+    word, quoted, started, place = "", False, False, 0
+    while place < len(handed):
+        slashes = 0
+        while place < len(handed) and handed[place] == "\\":
+            slashes, place = slashes + 1, place + 1
+        if place < len(handed) and handed[place] == '"':
+            word += "\\" * (slashes // 2)
+            if slashes % 2:
+                word += '"'
+            elif quoted and handed[place + 1 : place + 2] == '"':
+                word, place = word + '"', place + 1
+            else:
+                quoted = not quoted
+            started, place = True, place + 1
+            continue
+        word += "\\" * slashes
+        started = started or slashes > 0
+        if place >= len(handed):
+            break
+        if handed[place] in " \t" and not quoted:
+            if started:
+                words, word, started = words + [word], "", False
+        else:
+            word, started = word + handed[place], True
+        place += 1
+    if started:
+        words += [word]
+    return words
+
+
 # A bare '1 people', never a count of 11 or 101 people.
 ONE_PEOPLE = re.compile(r"(?<![\d,])1 people")
 
@@ -381,11 +457,18 @@ ON_SCREEN = re.compile(
 )
 # The one round's own prompts (lane Q-FLOW, step 2: the twin at a keyboard):
 # its grouped lists and its last screen, which this stand-in answers with Enter.
-_LISTED_NAME = re.compile(r"\n  ([^ \n]+) +(?=[a-z])")
+# ...each column of the ID numbers' list on a line of its own, what synthtwin saw under it (the owner's first trial
+# of 12-10).
+_LISTED_NAME = re.compile(r"\n  ([^ \n]+)\n      what synthtwin saw: ")
 ROUND_HEADS = re.compile(r"\nQUESTION \d+ OF \d+: |\nBEFORE ANYTHING IS WRITTEN\n|COLUMN\(S\) LOOK LIKE ID NUMBERS[^\n]*\n")
 # ...an answer's line, then what it does to the twin (the one round, since the owner's plain-words rule of 12-08) or
-# what the description then publishes (a later round's entry).
-_KEY_LINE = re.compile(r"\n      \[([^\]\n]+)\] ([^\n]*)\n          (?:-- |then the description publishes)")
+# what the description then publishes (a later round's entry). Since the owner's first trial of 12-10 the answers are
+# numbered 1 to n, Enter's marked at the start of its line, and each cut into short lines: its meaning may run onto
+# lines of its own before what the twin does.
+_KEY_LINE = re.compile(
+    r"\n(?:    Enter -> |             )\[([^\]\n]+)\] ([^\n]*(?:\n                 (?!-- )[^\n]*)*)"
+    r"\n                 (?:-- |then the description publishes)"
+)
 _SUBJECT_KEYS = re.compile(r"\n      \[(\d+)\] ([^\n]+)")
 
 

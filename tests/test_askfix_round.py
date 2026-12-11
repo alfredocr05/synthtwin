@@ -146,11 +146,15 @@ def test_enter_takes_the_patient_column_by_its_name_and_reads_the_key_named_code
     table, patients = _encounters(tmp_path / "enc")
     result, said, keyboard = flow._twin(table, {})
     assert result.verdict in (results.NO_MISS, results.MISSED), said[-3000:]
-    assert "Enter (the default) = this is the patient: its name says so, and it holds 1,714 patients" in said
-    # ...promising no more of a patient's own level than the twin keeps (the final review's item 12).
+    # ...the screen's sentences cut into short lines since the owner's first trial of 12-10, so read as words.
+    assert "Enter (the default) = this is the patient: its name says so, and it holds 1,714 patients" in " ".join(
+        said.split()
+    )
+    # ...promising no more of a patient's own level than the twin keeps (the final review's item 12): said under the
+    # answer Enter gives, marked on its line (the owner's first trial of 12-10), and not again on the Enter line.
     assert (
-        "so counts per patient and a patient's first visit follow your table (how alike one patient's "
-        "repeated values are is kept only in part)"
+        "keeps each patient's rows together (visits per patient; how alike one patient's repeated values are is kept "
+        "only in part)"
     ) in " ".join(said.split())
     assert not [head for head in keyboard.heads if "admission_kind_id" in head or "discharge_disposition" in head]
     listed = " ".join(flow._section(said, "COLUMN(S) LOOK LIKE ID NUMBERS").split())
@@ -348,7 +352,9 @@ class _TypedTwice(flow._Planned):
         session = cli._current()
         if isinstance(place, int) and session is not None and isinstance(session.screen, list) and not self.typed_again:
             shown = "".join(text for _stream, text in session.screen)
-            if shown.rstrip().endswith("press Enter (the default) to keep it read as an age, capped at 90."):
+            # ...the second asking's last words, its sentence cut into short lines since the owner's first trial of
+            # 12-10 (and "read as an age" for groups of ages too, which Enter keeps as the table writes them).
+            if " ".join(shown.split()).endswith("press Enter (the default) to keep it read as an age."):
                 self.typed_again = True
                 return self.again
         return super().__getitem__(place)
@@ -532,10 +538,12 @@ def test_the_codes_enter_kept_hidden_are_said_last_with_a_way_back_that_works(tm
     assert taught.startswith("synthtwin twin ") and taught.endswith("--replace-description"), taught
     folder = table.parent / "visits-synthtwin"
     folder.rename(table.parent / "visits-synthtwin-first")
-    import shlex
+    # ...split as the shell it was printed for splits it: on Windows its bare path keeps the backslashes that a POSIX
+    # reading takes as escapes (CI run 48770468852, release 40f: "There is no file at C:\UsersrunneradminAppData...").
+    import keyboard_answers_measures as measures
 
     screen: "list[tuple[str, str]]" = []
-    again = cli.run(shlex.split(taught)[1:], screen=screen,
+    again = cli.run(measures.shell_words(taught)[1:], screen=screen,
                     ask=_Again({"LOOK LIKE ID NUMBERS": "device_key code"}, folder, "device_key code"))
     assert again.verdict in (results.NO_MISS, results.MISSED), "".join(text for _s, text in screen)[-3000:]
     roles = _roles(_described(table))

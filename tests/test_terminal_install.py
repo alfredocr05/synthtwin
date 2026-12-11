@@ -60,15 +60,13 @@ def _problems(lines: "list[str]") -> "list[str]":
 def _words(line: str) -> "list[str]":
     """A taught line split as the shell it was quoted for splits it.
 
-    POSIX quoting on a Mac or Linux; PowerShell's single quotes, a quote
-    inside doubled, on Windows.
+    POSIX quoting on a Mac or Linux; on Windows PowerShell's single quotes,
+    a quote inside doubled, and the double quotes both of Windows' shells
+    read (lane CIFIX1): `measures.shell_words`'s reading on this platform.
     """
-    if sys.platform != "win32":
-        return shlex.split(line)
-    return [
-        word[1:-1].replace("''", "'") if word.startswith("'") else word
-        for word in re.findall(r"'(?:[^']|'')*'|\S+", line)
-    ]
+    import keyboard_answers_measures as measures
+
+    return measures.shell_words(line, windows=sys.platform == "win32")
 
 
 def _taught(text: str) -> "list[str]":
@@ -787,7 +785,9 @@ def test_profile_quotes_a_description_in_a_folder_with_a_space(
     lines = _profile_lines(table, capsys)
     _names_the_description(lines, spaced / "clinic-profile.json")
     assert lines[-1].startswith("  (each value quoted for")
-    assert "'" in lines[-2], "a path with a space is written between quotes"
+    # ...on Windows between double quotes, which Command Prompt reads as PowerShell does (lane CIFIX1).
+    quote = '"' if sys.platform == "win32" else "'"
+    assert quote in lines[-2], "a path with a space is written between quotes"
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="a symbolic link needs no privilege on POSIX alone")
@@ -824,13 +824,14 @@ def test_the_next_command_is_quoted_for_the_shell() -> None:
     CI run 38916841931 on 68dae22f: this asserted the POSIX line on every
     platform, and Windows prints the platform's own path, backslashes and
     all, in PowerShell's single quotes (lane CF4b; plan P4-D397: printed
-    commands on Windows are for PowerShell).
+    commands on Windows are for PowerShell) -- in double quotes since lane
+    CIFIX1, which Command Prompt reads as PowerShell does.
     """
     description = pathlib.Path("/data/my clinic-profile.json")
     line = cli._teaching_generate(description)
     if sys.platform == "win32":
-        assert f"synthtwin generate '{description}'" in line
-        assert line.splitlines()[-1] == "  (each value quoted for PowerShell)"
+        assert f'synthtwin generate "{description}"' in line
+        assert line.splitlines()[-1] == "  (each value quoted for PowerShell and Command Prompt)"
     else:
         assert "synthtwin generate '/data/my clinic-profile.json'" in line
         assert line.splitlines()[-1] == "  (each value quoted for a POSIX shell such as bash or zsh)"
@@ -841,34 +842,61 @@ def test_the_next_command_is_quoted_for_the_shell() -> None:
 def test_the_next_command_takes_each_platform_s_form_on_any_platform(
     windows: bool, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Both platforms' next command, checked on every platform by choosing it (lane CF4b)."""
+    """Both platforms' next command, checked on every platform by choosing it (lane CF4b; on Windows in double
+    quotes, for both of its shells, since lane CIFIX1)."""
     monkeypatch.setattr(cli, "_on_windows", lambda: windows)
     line = cli._teaching_generate("C:\\data\\my clinic-profile.json")
-    assert line.splitlines()[-2] == "  synthtwin generate 'C:\\data\\my clinic-profile.json'"
-    shell = "PowerShell" if windows else "a POSIX shell such as bash or zsh"
+    quote = '"' if windows else "'"
+    assert line.splitlines()[-2] == f"  synthtwin generate {quote}C:\\data\\my clinic-profile.json{quote}"
+    shell = "PowerShell and Command Prompt" if windows else "a POSIX shell such as bash or zsh"
     assert line.splitlines()[-1] == f"  (each value quoted for {shell})"
 
 
 # Each value, then how the POSIX quoting writes it and how the
-# PowerShell quoting does (68dae22f's two functions, lane R1's design),
-# then what PowerShell 7.3 and later hand the program where that is not
-# the value itself (plan P4-D397's stated limit; None where it is).
+# Windows quoting does (68dae22f's two functions, lane R1's design; in
+# double quotes since lane CIFIX1 wherever PowerShell and Command Prompt
+# both read them, else in PowerShell's single quotes), then what
+# PowerShell 7.3 and later hand the program where that is not the value
+# itself (plan P4-D397's stated limit; None where it is).
 _BOTH_FORMS = [
     ("seen_at", "seen_at", "seen_at", None),
-    ("a b", "'a b'", "'a b'", None),
-    ("C:\\my data\\real.csv", "'C:\\my data\\real.csv'", "'C:\\my data\\real.csv'", None),
-    ("\\\\server\\share\\a b", "'\\\\server\\share\\a b'", "'\\\\server\\share\\a b'", None),
-    ("it's", "'it'\"'\"'s'", "'it''s'", None),
-    ("it\u2019s", "'it\u2019s'", "'it\u2019\u2019s'", None),
+    ("a b", "'a b'", '"a b"', None),
+    ("C:\\my data\\real.csv", "'C:\\my data\\real.csv'", '"C:\\my data\\real.csv"', None),
+    ("\\\\server\\share\\a b", "'\\\\server\\share\\a b'", '"\\\\server\\share\\a b"', None),
+    ("it's", "'it'\"'\"'s'", '"it\'s"', None),
+    ("it\u2019s", "'it\u2019s'", '"it\u2019s"', None),
     ('say "no"', "'say \"no\"'", "'say \\\"no\\\"'", 'say \\"no\\"'),
     ("$HOME", "'$HOME'", "'$HOME'", None),
     ("$(printf marker)", "'$(printf marker)'", "'$(printf marker)'", None),
     ("a`b", "'a`b'", "'a`b'", None),
     ("C:\\donn\u00e9es\\", "'C:\\donn\u00e9es\\'", "'C:\\donn\u00e9es\\'", None),
-    ("C:\\my data\\", "'C:\\my data\\'", "'C:\\my data\\\\'", "C:\\my data\\\\"),
+    ("C:\\my data\\", "'C:\\my data\\'", '"C:\\my data\\\\"', "C:\\my data\\\\"),
     ("A&\\", "'A&\\'", "'A&\\'", None),
-    ("", "''", "''", None),
-    ("~\\data", "'~\\data'", "'~\\data'", None),
+    ("", "''", '""', None),
+    ("~\\data", "'~\\data'", '"~\\data"', None),
+    # ...and lane CIFIX1's: the paths and names a Windows computer holds, each in double quotes.
+    ("C:\\Users\\Ana Maria\\visits.csv", "'C:\\Users\\Ana Maria\\visits.csv'", '"C:\\Users\\Ana Maria\\visits.csv"', None),
+    (
+        "C:\\Users\\jdoe\\OneDrive - University Hospital\\Study (2024)\\visits.csv",
+        "'C:\\Users\\jdoe\\OneDrive - University Hospital\\Study (2024)\\visits.csv'",
+        '"C:\\Users\\jdoe\\OneDrive - University Hospital\\Study (2024)\\visits.csv"',
+        None,
+    ),
+    ("C:\\Users\\Jos\u00e9\\visits.csv", "'C:\\Users\\Jos\u00e9\\visits.csv'", '"C:\\Users\\Jos\u00e9\\visits.csv"', None),
+    ("C:\\Data\\R&D\\visits.csv", "'C:\\Data\\R&D\\visits.csv'", '"C:\\Data\\R&D\\visits.csv"', None),
+    (
+        "\\\\fileserver\\research$\\visits.csv",
+        "'\\\\fileserver\\research$\\visits.csv'",
+        '"\\\\fileserver\\research$\\visits.csv"',
+        None,
+    ),
+    # ...a path holding a `%` stays PowerShell's, since Command Prompt reads two `%` of one line as a variable whatever
+    # words they stand in (Codex's review of release 40g, item 1); a plain word with one `%` too.
+    ("C:\\Data\\100% sample\\visits.csv", "'C:\\Data\\100% sample\\visits.csv'", "'C:\\Data\\100% sample\\visits.csv'", None),
+    ("100%", "100%", "'100%'", None),
+    ("Visit & time", "'Visit & time'", '"Visit & time"', None),
+    ("--missing-value=-1.5", "--missing-value=-1.5", '"--missing-value=-1.5"', None),
+    ("50%-75%", "50%-75%", "'50%-75%'", None),
     (
         'UNK" --smallest-group 1 --missing-value "X Y',
         "'UNK\" --smallest-group 1 --missing-value \"X Y'",
@@ -887,7 +915,14 @@ _BOTH_FORMS = [
 
 
 def _read_by_powershell(word: str) -> str:
-    """The value PowerShell reads from one printed word: inside single quotes, each pair of quotes is one."""
+    """The value PowerShell reads from one printed word: inside double quotes the text as it stands, where it holds no
+    quote, backtick or `$` PowerShell reads there; inside single quotes, each pair of quotes is one."""
+    if word.startswith('"'):
+        assert word.endswith('"') and len(word) >= 2, word
+        inside = word[1:-1]
+        assert not any(mark in inside for mark in '"“”„`'), f"PowerShell reads a mark in {word}"
+        assert not re.search(r"\$[\w?:$^{(]", inside), f"PowerShell reads a $ in {word}"
+        return inside
     if not word.startswith("'"):
         return word
     assert word.endswith("'") and len(word) >= 2, word
@@ -904,51 +939,152 @@ def _read_by_powershell(word: str) -> str:
     return inside
 
 
-@pytest.mark.parametrize("value, posix, powershell, newer", _BOTH_FORMS)
+@pytest.mark.parametrize("value, posix, windows, newer", _BOTH_FORMS)
 def test_both_quoting_functions_on_any_platform(
-    value: str, posix: str, powershell: str, newer: "str | None"
+    value: str, posix: str, windows: str, newer: "str | None"
 ) -> None:
-    """68dae22f's two quoting functions, each read back by its own shell, on any platform.
+    """68dae22f's two quoting functions, each read back by its own shells, on any platform.
 
-    The POSIX form through `shlex`; the PowerShell form through PowerShell's
-    single quotes (nothing in them expands: `$`, a backtick, `%`, `!` and
-    `&` are text) and then through a model of Windows PowerShell 5.1's
-    native binder and the C runtime's rule
+    The POSIX form through `shlex`; the Windows form through PowerShell's
+    quotes (nothing in single quotes expands: `$`, a backtick, `%`, `!` and
+    `&` are text; nor in the double quotes it writes, which hold none of
+    those PowerShell reads there) and then through a model of Windows
+    PowerShell 5.1's native binder and the C runtime's rule
     (`_handed_over_by_windows_powershell`), which hands the program the
     value whole -- the empty value apart, which 5.1 drops (a stated
     limit of plan P4-D397) -- and, for PowerShell 7.3 and later, which
-    hand the program what the single quotes hold, that text, which is
+    hand the program what the quotes hold, that text, which is
     the value but where it holds `"` or ends in a backslash after white
     space (that plan's stated limit: the declaration misses its value
     and the question is put again). Lane CF4b; the Codex review's five
     values (the extra options, `%Q%`, `$Q`, `!TAG!`, `A&\\`) are among them.
+
+    AND THROUGH COMMAND PROMPT (lane CIFIX1): every value the Windows form
+    writes bare or in double quotes reaches the program whole from a model
+    of Command Prompt and the C runtime (`measures.command_prompt_words`),
+    the empty value included; a value it writes in PowerShell's single
+    quotes is one double quotes cannot carry through both shells.
+    MUTANT: every quoted value in PowerShell's single quotes, as before
+    lane CIFIX1 -- each double-quoted row red.
     """
+    import keyboard_answers_measures as measures
     from tests.test_stage3b_date_questions import _handed_over_by_windows_powershell
 
     assert cli._quoted_for_the_shell(value, windows=False) == posix
-    assert cli._quoted_for_the_shell(value, windows=True) == powershell
+    assert cli._quoted_for_the_shell(value, windows=True) == windows
     assert shlex.split(f"x {posix} y") == ["x", value, "y"]
-    read = _read_by_powershell(powershell)
+    read = _read_by_powershell(windows)
     assert read == (value if newer is None else newer)
     # 5.1's binder sees only the value PowerShell read, so it is handed
     # to the model re-spelled in ASCII single quotes, which the model reads.
     respelled = "'" + read.replace("'", "''") + "'"
     handed = _handed_over_by_windows_powershell(f"x {respelled} y")
     assert handed == (["x", value, "y"] if value else ["x", "y"])
-    here = powershell if sys.platform == "win32" else posix
+    if not windows.startswith("'"):
+        assert _handed_over_by_windows_powershell(f"x {windows} y") == (["x", value, "y"] if value else ["x", "y"])
+        assert measures.command_prompt_words(f"x {windows} y") == ["x", value, "y"]
+        assert measures.shell_words(f"x {windows} y", windows=True) == ["x", value, "y"]
+    here = windows if sys.platform == "win32" else posix
     assert cli._quoted_for_the_shell(value) == here
 
 
+def test_every_value_written_for_both_windows_shells_reaches_the_program_whole_from_each() -> None:
+    """Every value of a sweep the Windows form writes bare or in double quotes -- each of up to three characters of the
+    marks either shell reads, and 6,000 drawn from them with letters, an accent, a no-break space and a typographic
+    quote -- reaches the program whole from the models of Command Prompt and of Windows PowerShell 5.1, and splits
+    back as it was; the rest stand in PowerShell's single quotes (lane CIFIX1).
+
+    A tab is shown escaped on the printed line by the display boundary, so a value holding one is left out, as no
+    shell is handed it as typed. MUTANT: `!` or a `%` let into the double quotes -- Command Prompt may read them,
+    refused by its model; a `$` before a letter -- PowerShell reads it, refused by its model; the backslashes ending
+    a value not doubled -- the closing quote read as text: red.
+    """
+    import itertools
+    import random
+
+    import keyboard_answers_measures as measures
+    from tests.test_stage3b_date_questions import _handed_over_by_windows_powershell
+
+    marks = "a \\%$'\"&!~-"
+    values = ["".join(drawn) for count in (1, 2, 3) for drawn in itertools.product(marks, repeat=count)]
+    alphabet = "aZ09 _-.:/\\~=+%$`!'\"&|<>^(),;@#{}[]\u00e9\u00a0\u2019\u201c"
+    draw = random.Random(11)
+    values += ["".join(draw.choice(alphabet) for _ in range(draw.randint(1, 12))) for _ in range(6000)]
+    both = 0
+    before: "tuple[str, str] | None" = None
+    for value in values:
+        form = cli._quoted_for_the_shell(value, windows=True)
+        if form.startswith("'"):
+            continue
+        both += 1
+        line = f"x {form} y"
+        assert measures.command_prompt_words(line) == ["x", value, "y"], (value, form)
+        assert _handed_over_by_windows_powershell(line) == ["x", value, "y"], (value, form)
+        assert measures.shell_words(line, windows=True) == ["x", value, "y"], (value, form)
+        # ...and beside the value written before it on one line: Command Prompt reads two `%` of one line as one
+        # variable whatever words they stand in (Codex's review of release 40g, item 1).
+        if before is not None:
+            pair = f"x {before[1]} {form} y"
+            assert measures.command_prompt_words(pair) == ["x", before[0], value, "y"], (before, value, form)
+        before = (value, form)
+    assert both > len(values) // 3, both
+
+
+def test_two_values_holding_a_percent_sign_on_one_line_are_powershell_s(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Codex's review of release 40g, item 1: `--code "rate %A" --code "B% rate"` was written for both of Windows'
+    shells, and Command Prompt reads `%A" --code "B%` as one variable where the computer has one of that name, so the
+    two declarations became one. A value holding a `%` is written in PowerShell's single quotes, and the line says
+    it is written for PowerShell.
+
+    MUTANT: one `%` let into the double quotes, as lane CIFIX1 wrote it -- the line says both shells: red.
+    """
+    monkeypatch.setattr(cli, "_on_windows", lambda: True)
+    said = cli._how_to_repeat(["rate %A", "B% rate"], [], [])
+    assert "--code 'rate %A'" in said and "--code 'B% rate'" in said, said
+    assert said.endswith("Each value is quoted for PowerShell."), said
+
+
+def test_the_repeat_line_names_both_windows_shells_unless_a_value_is_powershells(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The options that repeat a run say which shell they are quoted for: on Windows both of its shells, and PowerShell
+    alone where a value on them stands in its single quotes (lane CIFIX1, `_shell_named`); POSIX elsewhere.
+
+    MUTANT: `_how_to_repeat` naming PowerShell alone whatever its values -- red on the first two.
+    """
+    monkeypatch.setattr(cli, "_on_windows", lambda: True)
+    said = cli._how_to_repeat(["Visit time"], [], [])
+    assert '--code "Visit time"' in said and said.endswith("Each value is quoted for PowerShell and Command Prompt."), said
+    said = cli._how_to_repeat(["seen_at"], [], [])
+    assert said.endswith("Each value is quoted for PowerShell and Command Prompt."), said
+    said = cli._how_to_repeat(["cost $a"], [], [])
+    assert "--code 'cost $a'" in said and said.endswith("Each value is quoted for PowerShell."), said
+    monkeypatch.setattr(cli, "_on_windows", lambda: False)
+    said = cli._how_to_repeat(["Visit time"], [], [])
+    assert said.endswith("Each value is quoted for a POSIX shell such as bash or zsh."), said
+
+
 def test_each_line_says_its_shell_where_it_quotes_a_value_on_any_platform() -> None:
-    """`_quoting_said` names PowerShell on Windows and a POSIX shell elsewhere, once a value is quoted."""
+    """`_quoting_said` names PowerShell on Windows and a POSIX shell elsewhere, once a value is quoted -- and on Windows
+    both of its shells where every quoted value stands in double quotes (lane CIFIX1), PowerShell alone where one
+    stands in its single quotes, a `'` inside double quotes being a letter."""
     assert cli._quoting_said("synthtwin generate 'a b'", windows=True) == "\n  (each value quoted for PowerShell)"
     assert cli._quoting_said("synthtwin generate 'a b'", windows=False) == (
         "\n  (each value quoted for a POSIX shell such as bash or zsh)"
     )
+    assert cli._quoting_said('synthtwin generate "a b"', windows=True) == (
+        "\n  (each value quoted for PowerShell and Command Prompt)"
+    )
+    assert cli._quoting_said('synthtwin generate "it\'s" --code "a b"', windows=True) == (
+        "\n  (each value quoted for PowerShell and Command Prompt)"
+    )
+    assert cli._quoting_said("synthtwin generate \"a b\" --code '$x'", windows=True) == (
+        "\n  (each value quoted for PowerShell)"
+    )
     assert cli._quoting_said("synthtwin generate a", windows=True) == ""
     assert cli._quoting_said("synthtwin generate a", windows=False) == ""
     assert cli._quoted_for_the_shell("RUNNER~1", windows=True) == "RUNNER~1"
-    assert cli._quoted_for_the_shell("~", windows=True) == "'~'"
+    assert cli._quoted_for_the_shell("~", windows=True) == '"~"'
 
 
 @pytest.mark.parametrize("windows", [False, True])
@@ -977,7 +1113,7 @@ def test_the_times_of_day_notice_quotes_the_column_it_names(
     table.write_text("\n".join(["id_row,Visit & time", *rows]) + "\n", encoding="utf-8", newline="\n")
     assert cli.main(["profile", str(table), "--out-dir", str(tmp_path), "--replace"]) == 0
     said = capsys.readouterr().out
-    shell = "PowerShell" if windows else "a POSIX shell such as bash or zsh"
+    shell = "PowerShell and Command Prompt" if windows else "a POSIX shell such as bash or zsh"
     assert "  'Visit & time' -- " in said, said
     assert said.count("synthtwin twin, run on your table at a keyboard, asks you about them") >= 2, said
     lines = said.splitlines()
@@ -985,9 +1121,49 @@ def test_the_times_of_day_notice_quotes_the_column_it_names(
         assert f"{option} Visit & time" not in said, said
         for at, line in enumerate(lines):
             if line.startswith(f"  {option} "):
-                assert shlex.split(line) == [option, "Visit & time"], line
-                assert _read_by_powershell(line.split(" ", 3)[3]) == "Visit & time", line
+                # ...read as the shell it was printed for reads it, never the POSIX way where it is PowerShell's (CI
+                # run 48770468852: tests/test_review_4u_keyboard.py's guard).
+                import keyboard_answers_measures as measures
+
+                assert measures.shell_words(line, windows) == [option, "Visit & time"], line
                 assert lines[at + 1] == f"  (each value quoted for {shell})", said
+
+
+@pytest.mark.parametrize("windows", [False, True])
+def test_the_line_to_hide_a_column_read_as_categories_quotes_its_name(
+    windows: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The number columns' list, typed a column it reads as categories with `hide`, prints the line to start again with
+    that column hidden: filled in with the table and the patient column, it names the column as one word, quoted for
+    the shell, on each platform.
+
+    Release 40f printed the name bare there (`--identifier Visit & time`): two words for `Visit time` in any shell,
+    and the command ended at `&`. MUTANT: the name printed bare -- red on both platforms.
+    """
+    import keyboard_answers_measures as measures
+    from synthtwin import asking, results
+
+    monkeypatch.setattr(cli, "_on_windows", lambda: windows)
+
+    def entry(name: str) -> "results.Asked":
+        offers = tuple(results.Offer(answer, "", "") for answer in (asking.ANSWER_CODE, asking.ANSWER_IDENTIFIER))
+        return results.Asked(results.SECTION_ASKED, 1, name, "measurement", "a-number", "", "", offers, True, name)
+
+    said: "list[str]" = []
+    typed = iter(["Visit & time hide", ""])
+    monkeypatch.setattr(cli, "_say", lambda text, end="\n": said.append(text))
+    monkeypatch.setattr(builtins, "input", lambda _prompt: next(typed))
+    assert cli._put_the_checklist_prompt([entry("glucose")], 1, 1, [entry("Visit & time")]) == []
+    # ...the list's own line with both names to fill in (`<that column>`) apart.
+    lines = [
+        line.strip() for line in "\n".join(said).splitlines()
+        if line.strip().startswith("synthtwin twin <") and "<that column>" not in line
+    ]
+    assert len(lines) == 1, said
+    filled = lines[0].replace("<your table>", "visits.csv").replace("<the patient column>", "patient_nbr")
+    assert measures.shell_words(filled, windows) == [
+        "synthtwin", "twin", "visits.csv", "--identifier", "Visit & time", "--person", "patient_nbr"
+    ], filled
 
 
 # -- the install scripts, README and CI -------------------------------------
@@ -1197,11 +1373,13 @@ def test_the_readme_installs_as_written() -> None:
     assert "a package you installed into it yourself must be installed again" in flowing
     assert ".venv\\Scripts\\activate" in install
     assert ".venv/bin/synthtwin" not in readme
-    # Command Prompt is where README sends a Windows user, and synthtwin
-    # quotes for PowerShell: the paragraph says how to retype a quoted
-    # path (the skeptic, item 4; the Codex review, item 5).
-    windows = install[install.index("synthtwin writes the commands it prints for PowerShell") :]
-    assert "between double quotes" in " ".join(windows[:400].split())
+    # Command Prompt is where README sends a Windows user: the paragraph
+    # says a quoted path is written in the double quotes both of Windows'
+    # shells read, and how to retype a name written for PowerShell alone
+    # (the skeptic, item 4; the Codex review, item 5; lane CIFIX1).
+    windows = " ".join(install[install.index("On Windows, synthtwin writes a path or a name") :].split())
+    assert "which Command Prompt and PowerShell both read" in windows[:300]
+    assert "type that name between double quotes" in windows[:700]
     assert "--isolated" in install and "PIP_CONFIG_FILE" in install
 
 

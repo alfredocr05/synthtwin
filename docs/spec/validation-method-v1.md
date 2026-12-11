@@ -4505,6 +4505,15 @@ removed, the validator's top-code kept `90-94` and `95+` on 4,000 rows
 each on `ce75ec54` and the real table missed 10 obligations of its own
 description; on the fix head `85eb6754` it writes `90+` on 8,000 rows and
 the real table misses none.
+THE OWNER'S RULINGS OF 2026-12-11 (contract TC1's amendment of that date):
+a column whose bands of ages hold only one band of 90 years or more, and
+no cell with a figure that is no band, is read with every band as written
+(`taxonomy.top_coded_cells`, `taxonomy.age_groups_kept`), as its
+description was made; such a band fewer rows than the description's
+pooling floor hold is read as the one band past 89
+(`taxonomy.top_category_pooled`), as its description pooled it. On the
+invented 20,000-row tables of `tests/test_age_label_as_written.py`, the
+twin of `[90-100)` beside `[80-90)` validates with no miss.
 
 **V15.2 What it buys.** The real table checked against the description it
 made meets every obligation of the block, as its twin does (measured on

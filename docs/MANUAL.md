@@ -659,6 +659,16 @@ patient. The screen speaks in everyday words: it calls the description
 "the summary" of your table, and record numbers "ID numbers"; this
 manual keeps its own names for them.
 
+**A question's answers are numbered 1, 2, 3 on the screen, and the
+answer Enter gives is marked at the start of its own line with
+`Enter ->`**; the line under the Enter line says the numbers to type for
+another answer. Type the number, or the answer's own word. The numbers
+belong to the screen alone: the questions file and a plain-text answers
+file name each answer by its word, as before. The screens are written
+in short lines, and an arrow key pressed at a prompt is ignored (a
+terminal sends it as the characters `^[[A`, which are taken out of what
+you typed).
+
 The round opens with two lists about single columns:
 
 - **`COLUMN(S) CAN BE READ MORE THAN ONE WAY`**: one column at a time,
@@ -690,7 +700,11 @@ The round opens with two lists about single columns:
   is taken to mean (`ward_id` = a hospital ward): a name is read by its
   words, never by its values, so a `ward_id` that holds a city's wards,
   or a `source_id` that holds equipment numbers, is read as codes too --
-  type its name and `hide` to keep it hidden. A column whose every value
+  type its name and `hide` to keep it hidden. Under each column the list
+  says what Enter does with it and what to type to change that one alone
+  (for example `admission_source_id hide`; for a column kept hidden, only if
+  it holds codes, its name and `code`); several such answers can go on one
+  line, a comma between them. A column whose every value
   is one of a flag's answers (yes, no, unknown, true, false, 0, 1,
   positive, negative, present, absent and the like), four different
   values at most, is never hidden for its name alone -- every value it
@@ -711,8 +725,16 @@ The round opens with two lists about single columns:
   its name and the same word again only if it really holds codes or a
   measurement that point to no one; Enter there keeps it hidden.
 
+Where several columns raise the same question, it is put once for all
+of them ("Columns 2 to 4 of 4: 3 columns raised the same question"): a
+number typed alone is every one's answer, and a column's name with a
+number (`dosed_at 2`) answers that column alone, the others keeping
+Enter's answer.
+
 Then the questions, each headed `QUESTION 1 OF 3` and so on; a table
-shows only the kinds it raises:
+shows only the kinds it raises. Each list shows its columns as a small
+table: the column, what Enter does with it, and what to type to change
+that one alone:
 
 1. **Who is each row about?** "Can one person (a patient or a
    participant) have more than one row in this table?", with `[1] no,
@@ -741,8 +763,16 @@ shows only the kinds it raises:
    or date, type its name, or its values are made up and a total no
    longer equals the sum of its items.
 3. **Ages over 89.** Enter reads every listed column as an age: each
-   value from 90 up is written as 90 ("90 or more") in the description
-   and in the twin. Type the name of a column that is not an age (a
+   value from 90 up is written as 90 in the description and in the
+   twin, and 90 there means "90 or older" (the twin's report says so
+   beside the column). A column your table already writes as age groups
+   keeps every group as your table writes it, wherever only one group
+   holds the ages of 90 or more (`[90-100)` beside `[80-90)`, `[95-100)`,
+   `90-99 years`), so code that selects a group by its label still works
+   (the owner's decisions of 2026-12-11); where two or more groups hold
+   such ages (`90-94` and `95+`), they are still written as one group,
+   `90+`, and a column mixing groups with an exact age is read as real
+   ages. Type the name of a column that is not an age (a
    laboratory value, a score); type a name and a unit, for example
    `age months`, for an age counted in months, weeks or days, whose cap
    is then 90 years in that unit (1,080 months, 4,695 weeks, 32,871
@@ -753,7 +783,11 @@ shows only the kinds it raises:
    name of a column that is an amount, a count or a laboratory value.
 5. **Columns with rare values.** Enter keeps the values too few rows
    share hidden, and the twin makes them up. Type a column's name only
-   if you are sure its rare values name no person, place or date.
+   if you are sure its rare values name no person, place or date. To
+   show the rare values of every column listed, type the word `all`
+   (Enter never does); where a column of the list is itself named
+   `all`, the word is that column's name, and the others are typed by
+   name.
 6. **Number columns: measurements or codes?** Enter keeps every
    reading. Type a name and `code` (a coding system) or `hide` (an ID
    number, none of whose values should show) to change one.
@@ -790,11 +824,18 @@ ones replaced.
 
 **Typing a column's name changes that column's reading**; nothing else
 does. A last screen, "BEFORE ANYTHING IS WRITTEN", lists what the twin
-will hide, which ages it caps at 90, which values that read as dates it
+will hide, which ages it caps at 90 (90 meaning "90 or older"), which
+columns of age groups it keeps as your table writes them or joins from
+90, which values that read as dates it
 leaves blank, what your answers release, and what Enter decided for you
 (the patient taken by its name, the short lists of codes read as
-codes). Enter there writes the description and builds the twin; a
-question's number answers it again.
+codes). A column hidden with no question put -- one of its values
+belongs to fewer than 11 patients however many rows it is on, a date of
+it falls on fewer than 11 rows, or its numbers are too large for the
+file -- is listed hidden with one sentence under it saying why, and that
+no answer about it can change this; typed at a list it is not on, it is
+said so, with the same why. Enter there writes the description and
+builds the twin; a question's number answers it again.
 
 After the files are written, a few questions may follow under "...
 MORE QUESTION(S)" (for example whether a column
@@ -946,7 +987,9 @@ What can differ between the two runs, and why:
   find it on the twin too (the twin's report says which columns).
 - **Ages are capped.** A column read as an age holds 90 for every age
   from 90 up (for an age counted in months, weeks or days, 90 years in
-  that unit), on the twin as in the description.
+  that unit), on the twin as in the description; a column of age groups
+  only one of which holds those ages keeps its groups as written
+  (section 5).
 - **Births keep their years only.** A birth's month and day are made
   up, everyone aged 90 or more is born in 1937, and on a table of
   several visits a patient the age written beside each visit is not

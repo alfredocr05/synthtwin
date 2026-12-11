@@ -145,12 +145,14 @@ What you should see:
    be made passed".
 
 Where PowerShell is blocked on the computer, a **Command Prompt**
-window opens instead and works the same way. One difference there:
-synthtwin prints the commands it suggests in PowerShell's quoting, so
-where it shows a name between single quotes `'like this'`, type it
-between double quotes `"like this"`, and where two single quotes stand
-together inside it, as in `'Crohn''s disease'`, type one: `"Crohn's
-disease"`. The window's first lines say the same.
+window opens instead and works the same way: synthtwin writes a name
+that needs quote marks between double quotes `"like this"`, which both
+windows read. Where it shows a name between single quotes `'like this'`
+(a name holding a mark such as `$`, `!` or `%`), the line is written for
+PowerShell: in Command Prompt, type that name between double quotes,
+and where two single quotes stand together inside it, as in
+`'Crohn''s $ score'`, type one: `"Crohn's $ score"`. The window's first
+lines say the same.
 
 If START-HERE says a file "does not match its hash in SHA256SUMS", the
 folder was changed or damaged after it was made: unzip the zip file

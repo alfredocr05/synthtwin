@@ -12,7 +12,7 @@ reproduction (`.github/workflows/ci.yml`).
 
 RECORDER_PYTHON = '3.11'
 BATTERY_DIGEST = 'e14869274f6ddce64471ccfc03b6b8b6e6b733d08f5e73f12cd02c6ff5cf5e21'
-RECORDER_DIGEST = 'cfd4eb30a7b7364322573d3622d7c35c35a9bbb904799e03f79d752995fbb3dd'
+RECORDER_DIGEST = '2a118a85e69d30a284197d3b654d74810031e9e0a19d9386b2d0df23a13f9452'
 RECORDS = (
     ('G1', 'exit', 0),
     ('G1', 'file', 't-profile.json', '26100be0ca959c94ef9a6f273000e369634b8a8cf9c8d0ef24a7c4ed8e037a1e', 20020, 801),

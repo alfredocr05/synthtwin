@@ -24,11 +24,11 @@ import dataclasses
 import pathlib
 import random
 import re
-import shlex
 import shutil
 
 import pytest
 
+import keyboard_answers_measures as measures
 import test_askfix_round as lane
 import test_q_flow_one_round as flow
 from synthtwin import installation, results
@@ -331,10 +331,21 @@ def test_the_round_speaks_a_physicians_words(tmp_path: pathlib.Path, case: str) 
         section = asked[start: head.end() + (after.start() if after else len(rest))]
         assert "(the default)" in section, section[:900]
         # ...and each numbered answer of a column's question says, on the line under it, what it does to the twin.
+        # ...the answer's own words may run onto lines of their own, and the answer Enter gives opens with
+        # `Enter ->` (short lines and the marked answer, the owner's first trial of 12-10): what it does to the twin
+        # comes before the next answer.
         lines = section.splitlines()
         for at in range(len(lines)):
-            if re.match(r"\s+\[\w[^\]]*\] ", lines[at]) and not head.group(0).startswith(("QUESTION", "BEFORE")):
-                assert at + 1 < len(lines) and lines[at + 1].strip().startswith("-- the twin"), lines[at:at + 2]
+            if re.match(r"\s+(?:Enter -> )?\[\w[^\]]*\] ", lines[at]) and not head.group(0).startswith(
+                ("QUESTION", "BEFORE")
+            ):
+                follow = at + 1
+                while (
+                    follow < len(lines) and lines[follow].strip()
+                    and not lines[follow].strip().startswith(("-- ", "[", "Enter ->"))
+                ):
+                    follow += 1
+                assert follow < len(lines) and lines[follow].strip().startswith("-- the twin"), lines[at:follow + 1]
 
 
 def test_the_coder_word_reader_reads_what_it_should(tmp_path: pathlib.Path) -> None:
@@ -604,10 +615,15 @@ def test_each_rule_of_the_physician_review_reads_true_on_its_screen(tmp_path: pa
     `_NOT_SAID`, each red on the mutant named beside it."""
     said, _asked = _said(case, tmp_path)
     flat = said.replace("\r", "")
+    # ...a sentence of a question screen is cut into short lines since the owner's first trial of 12-10, so each rule's
+    # words are also read with every run of spaces and line feeds as one space.
+    words_only = " ".join(flat.split())
     for words in _SAID.get(case, ()):
-        assert words in flat, (words, flat[:6000])
+        assert words in flat or " ".join(words.split()) in words_only, (words, flat[:6000])
     for words in _NOT_SAID.get(case, ()):
-        assert words not in flat, (words, flat[flat.find(words) - 600:][:1500])
+        assert words not in flat and " ".join(words.split()) not in words_only, (
+            words, flat[flat.find(words) - 600:][:1500]
+        )
 
 
 def test_the_refused_way_back_ends_with_a_line_to_copy(tmp_path: pathlib.Path) -> None:
@@ -632,7 +648,7 @@ def test_the_refused_way_back_ends_with_a_line_to_copy(tmp_path: pathlib.Path) -
     assert taught, said[-3000:]
     screen: "list[tuple[str, str]]" = []
     keyboard = flow._Planned({"LOOK LIKE ID NUMBERS": "encounter_id measurement"}, table.parent / "elsewhere")
-    refused = flow.cli.run(shlex.split(taught[0])[1:], screen=screen, ask=keyboard)
+    refused = flow.cli.run(measures.shell_words(taught[0])[1:], screen=screen, ask=keyboard)
     told = "".join(text for _stream, text in screen)
     assert refused.verdict == results.REFUSED, told[-3000:]
     lines = told.rstrip("\n").split("\n")
@@ -651,7 +667,7 @@ def test_the_refused_way_back_ends_with_a_line_to_copy(tmp_path: pathlib.Path) -
     shutil.copytree(folder, kept)
     screen = []
     keyboard = flow._Planned({"LOOK LIKE ID NUMBERS": "encounter_id measurement"}, table.parent / "elsewhere")
-    made = flow.cli.run(shlex.split(copied)[1:], screen=screen, ask=keyboard)
+    made = flow.cli.run(measures.shell_words(copied)[1:], screen=screen, ask=keyboard)
     assert made.verdict in (results.NO_MISS, results.MISSED), "".join(text for _stream, text in screen)[-3000:]
     shutil.rmtree(folder)
     shutil.copytree(kept, folder)
@@ -660,7 +676,7 @@ def test_the_refused_way_back_ends_with_a_line_to_copy(tmp_path: pathlib.Path) -
         one.rename(table.parent / "moved-out" / one.name)
     screen = []
     keyboard = flow._Planned({}, table.parent / "elsewhere")
-    made = flow.cli.run(shlex.split(start)[1:], screen=screen, ask=keyboard)
+    made = flow.cli.run(measures.shell_words(start)[1:], screen=screen, ask=keyboard)
     assert made.verdict in (results.NO_MISS, results.MISSED), "".join(text for _stream, text in screen)[-3000:]
     assert [head for head in keyboard.heads if "LOOK LIKE ID NUMBERS" in head], keyboard.heads
 
@@ -693,7 +709,7 @@ def test_a_refused_line_that_starts_again_is_said_once(tmp_path: pathlib.Path) -
     assert "aside" not in "\n".join(lines[-6:]), lines[-6:]
     screen = []
     keyboard = flow._Planned({}, table.parent / "elsewhere")
-    made = flow.cli.run(shlex.split(copied)[1:], screen=screen, ask=keyboard)
+    made = flow.cli.run(measures.shell_words(copied)[1:], screen=screen, ask=keyboard)
     assert made.verdict in (results.NO_MISS, results.MISSED), "".join(text for _stream, text in screen)[-3000:]
     assert [head for head in keyboard.heads if "LOOK LIKE ID NUMBERS" in head], keyboard.heads
 
@@ -835,7 +851,7 @@ def test_the_lines_to_make_the_twin_again_keep_the_tables_name(tmp_path: pathlib
     assert "--name study-visits" in start and start.endswith("--replace-description"), start
     (alone.parent / "encounters-synthtwin").rename(alone.parent / "encounters-synthtwin-first")
     screen: "list[tuple[str, str]]" = []
-    made = flow.cli.run(shlex.split(start)[1:], screen=screen, ask=flow._Planned({}, alone.parent / "x"))
+    made = flow.cli.run(measures.shell_words(start)[1:], screen=screen, ask=flow._Planned({}, alone.parent / "x"))
     assert made.verdict in (results.NO_MISS, results.MISSED), "".join(text for _stream, text in screen)[-3000:]
     table, _patients = lane._encounters(tmp_path / "enc")
     said = _run(["twin", f"{table}", "--person", "encounter_id", "--name", "study-encounters"], table, {})
@@ -843,7 +859,7 @@ def test_the_lines_to_make_the_twin_again_keep_the_tables_name(tmp_path: pathlib
     assert "--name study-encounters" in instead and "--person patient_nbr" in instead, instead
     (table.parent / "encounters-synthtwin").rename(table.parent / "encounters-synthtwin-first")
     screen = []
-    made = flow.cli.run(shlex.split(instead)[1:], screen=screen, ask=flow._Planned({}, table.parent / "x"))
+    made = flow.cli.run(measures.shell_words(instead)[1:], screen=screen, ask=flow._Planned({}, table.parent / "x"))
     assert made.verdict in (results.NO_MISS, results.MISSED), "".join(text for _stream, text in screen)[-3000:]
     assert lane._settings_named(lane._described(table)) == ["patient_nbr"]
 
@@ -900,7 +916,7 @@ def test_the_lines_the_end_promises_run_as_printed(tmp_path: pathlib.Path) -> No
     assert taught.endswith("--replace-description") and "--person patient_nbr" in taught, taught
     (table.parent / "encounters-synthtwin").rename(table.parent / "encounters-synthtwin-first")
     screen: "list[tuple[str, str]]" = []
-    again = flow.cli.run(shlex.split(taught)[1:], screen=screen, ask=flow._Planned({}, table.parent / "x"))
+    again = flow.cli.run(measures.shell_words(taught)[1:], screen=screen, ask=flow._Planned({}, table.parent / "x"))
     assert again.verdict in (results.NO_MISS, results.MISSED), "".join(text for _stream, text in screen)[-2500:]
     assert lane._settings_named(lane._described(table)) == ["patient_nbr"]
     alone = _patient_alone(tmp_path / "plain")
@@ -912,10 +928,69 @@ def test_the_lines_the_end_promises_run_as_printed(tmp_path: pathlib.Path) -> No
     (alone.parent / "encounters-synthtwin").rename(alone.parent / "encounters-synthtwin-first")
     keyboard = flow._Planned({}, alone.parent / "x")
     screen = []
-    again = flow.cli.run(shlex.split(taught)[1:], screen=screen, ask=keyboard)
+    again = flow.cli.run(measures.shell_words(taught)[1:], screen=screen, ask=keyboard)
     shown = "".join(text for _stream, text in screen)
     assert again.verdict in (results.NO_MISS, results.MISSED), shown[-2500:]
     assert [head for head in keyboard.heads if "NUMBER COLUMNS" in head], keyboard.heads
     # ...and that run, at a keyboard, whose notices promised nothing, prints no such line: a notice of a held
     # description's screen that was never shown marks nothing (`_Session.from_the_start_held`).
     assert "TO START AGAIN" not in shown, shown[-2500:]
+
+
+def test_the_line_that_starts_again_runs_as_printed_in_its_windows_form(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The line that starts again, printed in its Windows form on any computer (`cli._on_windows` giving True), for a
+    table in a folder whose name holds a backslash -- a character that form prints bare, as it prints a Windows path's
+    -- is read back whole as the shell it was printed for reads it, and, run once the folder is moved aside, makes the
+    twin.
+
+    CI run 48770468852 (release 40f): every Windows job of shards 3 and 5 failed where four cases of this file and one
+    of tests/test_askfix_round.py split such a line with `shlex.split`, whose POSIX reading takes a bare backslash as
+    an escape -- "There is no file at C:\\UsersrunneradminAppData..." -- while PowerShell runs the line as printed.
+    Those cases split it with `measures.shell_words` now, which reads it as that shell does; this one reads the same
+    form on this computer, so the POSIX reading of a Windows line is red here and not on Windows alone.
+
+    MUTANT: the line split by `shlex.split` -- the folder's backslash read as an escape, the table not found: red.
+    """
+    monkeypatch.setattr(flow.cli, "_on_windows", lambda: True)
+    alone = _patient_alone(tmp_path / "Ana\\Maria" / "plain")
+    said = _run(["twin", f"{alone}"], alone, None)
+    taught = _line_after(said, "TO START AGAIN, every question asked again:")
+    assert f" {alone} " in f" {taught} " and taught.endswith("--replace-description"), taught
+    (alone.parent / "encounters-synthtwin").rename(alone.parent / "encounters-synthtwin-first")
+    screen: "list[tuple[str, str]]" = []
+    again = flow.cli.run(measures.shell_words(taught)[1:], screen=screen, ask=flow._Planned({}, alone.parent / "x"))
+    assert again.verdict in (results.NO_MISS, results.MISSED), "".join(text for _stream, text in screen)[-2500:]
+
+
+def test_the_line_that_starts_again_runs_as_printed_in_command_prompt(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The line that starts again, in its Windows form on any computer, for a table in a folder whose name holds a
+    space and an apostrophe -- `Ana Maria's visits`, as a Windows user's folders are named -- is read alike by Command
+    Prompt and by PowerShell (models of each and of the C runtime's reading of a command line,
+    `measures.command_prompt_words` and `measures.shell_words`), says so, and, run once the folder is moved aside,
+    makes the twin.
+
+    Lane CIFIX1: such a path was written in PowerShell's single quotes, which Command Prompt reads as letters, so the
+    line reached the program there as three words, quote marks and all -- and Command Prompt is the window the
+    bundle opens where PowerShell is blocked, and the one README's install sends a Windows user to.
+
+    MUTANT: every quoted value in PowerShell's single quotes, as before -- Command Prompt reads other words: red.
+    """
+    monkeypatch.setattr(flow.cli, "_on_windows", lambda: True)
+    alone = _patient_alone(tmp_path / "Ana Maria's visits" / "plain")
+    said = _run(["twin", f"{alone}"], alone, None)
+    lines = said.split("\n")
+    at = [place for place in range(len(lines)) if lines[place].startswith("TO START AGAIN, every question asked again:")]
+    assert at, said[-2500:]
+    taught = lines[at[0] + 1].strip()
+    assert lines[at[0] + 2] == "  (copy the line as it is, quote marks and all: they keep each name whole)", lines[at[0]:]
+    words = measures.command_prompt_words(taught)
+    assert words == measures.shell_words(taught, windows=True), taught
+    assert words[2] == f"{alone}" and words[-1] == "--replace-description", words
+    (alone.parent / "encounters-synthtwin").rename(alone.parent / "encounters-synthtwin-first")
+    screen: "list[tuple[str, str]]" = []
+    again = flow.cli.run(words[1:], screen=screen, ask=flow._Planned({}, alone.parent / "x"))
+    assert again.verdict in (results.NO_MISS, results.MISSED), "".join(text for _stream, text in screen)[-2500:]

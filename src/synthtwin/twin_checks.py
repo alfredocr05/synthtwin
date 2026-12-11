@@ -2557,7 +2557,8 @@ def ages_capped_open(questions: str, description: str, table_name: str) -> "tupl
     THE TWO FILES ARE TRUSTED ONLY TOGETHER AND ONLY ABOUT THIS TABLE, as in
     `person_answered`: the questions file must be synthtwin's own about the
     table named ``table_name``. A column is returned where the description
-    publishes `top_coded` for it, the questions file asks its Safe Harbor
+    publishes `top_coded` for it, its groups of ages not kept as the table
+    writes them (`taxonomy.age_groups_kept_in_block`), the questions file asks its Safe Harbor
     question with the column read top-coded (`asking.SAFE_HARBOR_TOP_CODED`),
     and no Safe Harbor answer of the file names it -- not `no`, not `yes`, not
     a unit of age -- in this round or kept from one before (`answered_before`).
@@ -2591,7 +2592,9 @@ def ages_capped_open(questions: str, description: str, table_name: str) -> "tupl
     for block in blocks:
         if isinstance(block, dict) and "top_coded" in block and "name" in block and isinstance(block["name"], str):
             name = f"{block['name']}"
-            if name in open_now and name not in said:
+            # ...a column of age groups kept as the table writes them writes no 90 in place of an age (the owner's
+            # rulings of 2026-12-11; Codex's review of release 40g, item 6), so it is not named.
+            if name in open_now and name not in said and not taxonomy.age_groups_kept_in_block(block):
                 capped += [name]
     return tuple(capped)
 

@@ -732,22 +732,24 @@ def test_a_lab_flag_is_never_a_unit(tmp_path: pathlib.Path) -> None:
 
 
 def test_the_terminal_types_measurement_apart_from_keep(monkeypatch: pytest.MonkeyPatch) -> None:
-    """(c) at the keyboard, Q-UNIT shows `[1]` keep and `[m]` measurement, and `m` declares it.
+    """(c) at the keyboard, Q-UNIT shows `[1]` keep and `[2]` measurement, and `2` declares it.
 
     Codex item 2: both answers were shown as `[1]`, and `measurement`
     recorded no declaration, so the column stayed labels. Red on the
     mutant that keeps key 1 for `measurement` beside `keep`, and on the
-    mutant that records no declaration for it.
+    mutant that records no declaration for it. Since the owner's first
+    trial of 12-10 the answers are numbered 1 to n, so `measurement` is
+    `[2]` where it was `[m]`, and its word is taken as typed too.
     """
     question = asking.Question(
         "stature", taxonomy.ROLE_CATEGORICAL, asking.BECAUSE_UNIT, "shape",
         asking._unit_choices(taxonomy.ROLE_CATEGORICAL, 11), asking.ANSWER_KEEP,
     )
     shown = cli._the_question(question, 1, 1)
-    assert "[1] labels to keep" in shown and "[m] amounts in that unit" in shown
+    assert "[1] labels to keep" in shown and "[2] amounts in that unit" in shown
     said: "list[str]" = []
     monkeypatch.setattr(cli, "_say", lambda text: said.append(text))
-    for typed, measured in (("m", ["stature"]), ("1", []), ("", [])):
+    for typed, measured in (("2", ["stature"]), ("measurement", ["stature"]), ("1", []), ("", [])):
         monkeypatch.setattr("builtins.input", lambda _prompt, typed=typed: typed)
         put = cli._put_the_questions([question])
         assert put is not None

@@ -34,6 +34,7 @@ generic names; each case is red on the merged line's head before the fix
 
 from __future__ import annotations
 
+import ast
 import json
 import pathlib
 import random
@@ -327,3 +328,116 @@ def test_a_taught_line_splits_back_into_its_words_as_its_shell_reads_it(windows:
     ]
     line = " ".join(cli._quoted_for_the_shell(word, windows=windows) for word in words)
     assert measures.shell_words(line, windows=windows) == words
+
+
+def _posix_split_calls(function: "ast.AST") -> "list[int]":
+    """The lines of ``function`` that call `shlex.split`."""
+    return [
+        node.lineno
+        for node in ast.walk(function)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "split"
+        and isinstance(node.func.value, ast.Name) and node.func.value.id == "shlex"
+    ]
+
+
+def _runs_a_command(
+    function: "ast.AST", local: "frozenset[str]" = frozenset(), qualified: "frozenset[str]" = frozenset()
+) -> bool:
+    """Whether ``function`` hands words to `cli.run` or `cli.main` (by any name ending in `cli`, or `main` alone), or to a
+    helper of the suite that does (`_command_runners`): one of ``local``, its own file's, called by its name, or one
+    of ``qualified``, any file's, called as an attribute of a module (`flow._twin`, `measures._quiet`)."""
+    for node in ast.walk(function):
+        if not isinstance(node, ast.Call):
+            continue
+        called = node.func
+        if isinstance(called, ast.Name) and (called.id in local or called.id == "main"):
+            return True
+        if isinstance(called, ast.Attribute) and called.attr in qualified and isinstance(called.value, ast.Name):
+            return True
+        if isinstance(called, ast.Attribute) and called.attr in ("run", "main") and (
+            (isinstance(called.value, ast.Name) and called.value.id == "cli")
+            or (isinstance(called.value, ast.Attribute) and called.value.attr == "cli")
+        ):
+            return True
+    return False
+
+
+def _command_runners(trees: "list[ast.AST]") -> "tuple[list[frozenset[str]], frozenset[str]]":
+    """The suite's helpers that run a command, directly or through another such helper (`_quiet`, `_run`, `_twin` ...):
+    each file's own, and every file's together, read to a fixed point over the functions at each file's top level, the
+    cases themselves aside (Codex's review of release 40g, item 7: two cases of tests/test_stage3b_date_questions.py
+    run through `_quiet`, which the guard did not read as running one). `run` and `main` are read by `_runs_a_command`'s
+    own rule alone, so `subprocess.run` is no runner."""
+    tops = [
+        (index, node) for index, tree in enumerate(trees) for node in getattr(tree, "body", [])
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+    ]
+    local: "list[set[str]]" = [set() for _tree in trees]
+    every: "set[str]" = set()
+    grew = True
+    while grew:
+        grew = False
+        for index, function in tops:
+            name = function.name
+            if name.startswith("test_") or name in local[index] or name in ("run", "main"):
+                continue
+            if _runs_a_command(function, frozenset(local[index]), frozenset(every)):
+                local[index] |= {name}
+                every |= {name}
+                grew = True
+    return [frozenset(names) for names in local], frozenset(every)
+
+
+def _pins_posix_quoting(function: "ast.AST") -> bool:
+    """Whether ``function`` sets `cli._on_windows` to give False (`monkeypatch.setattr(cli, "_on_windows", lambda: False)`)."""
+    for node in ast.walk(function):
+        if (
+            isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "setattr"
+            and len(node.args) >= 3 and isinstance(node.args[1], ast.Constant) and node.args[1].value == "_on_windows"
+            and isinstance(node.args[2], ast.Lambda) and isinstance(node.args[2].body, ast.Constant)
+            and node.args[2].body.value is False
+        ):
+            return True
+    return False
+
+
+def test_no_case_runs_a_printed_line_split_the_posix_way_where_it_may_be_powershells() -> None:
+    """A case that runs a command and splits a line with `shlex.split` has pinned POSIX quoting; any other reads a
+    printed line with `measures.shell_words`, as the shell it was printed for reads it.
+
+    CI run 48770468852 (release 40f, public commit fe98d2b3): every Windows job of shards 3 and 5 failed on five cases
+    -- four of tests/test_plain_words.py and one of tests/test_askfix_round.py -- that ran a twin's printed line split
+    by `shlex.split`, whose POSIX reading took the bare path's backslashes as escapes, so `C:\\Users\\runneradmin\\...`
+    named `C:Users...`, a file that is not there (and, where an earlier case had moved drive C's own current folder,
+    a file under that folder); push 24's run had failed the same way on four cases of tests/test_keyboard_answers.py.
+    The product's line was right: PowerShell reads it as printed. Read from every test file's source, so this is red
+    on any computer, not on Windows alone. MUTANT: any of the nine calls that run's repair moved to `shell_words` put
+    back on `shlex.split` -- red here.
+    """
+    found: "list[str]" = []
+    paths = sorted(pathlib.Path(__file__).parent.glob("*.py"))
+    trees = [ast.parse(path.read_text(encoding="utf-8")) for path in paths]
+    local, every = _command_runners(trees)
+    assert {"_quiet", "_run", "_twin"} <= every, sorted(every)
+    for path, tree, own in zip(paths, trees, local, strict=True):
+        for function in ast.walk(tree):
+            if not isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            split_at = _posix_split_calls(function)
+            if split_at and _runs_a_command(function, own, every) and not _pins_posix_quoting(function):
+                found += [f"{path.name}:{line} ({function.name})" for line in split_at]
+    assert not found, found
+
+
+def test_the_guard_reads_a_case_that_runs_its_command_through_a_helper() -> None:
+    """Codex's review of release 40g, item 7: a case that runs its command through a helper of the suite (`_quiet`) and
+    splits a printed line with `shlex.split` is read as running a command, so the guard above asks it to pin POSIX
+    quoting. MUTANT: `_command_runners` giving no helper -- the case below reads as running none: red."""
+    source = (
+        "def _quiet(argv):\n    return cli.run(argv)\n\n"
+        "def case(line):\n    words = shlex.split(line)\n    return _quiet(words)\n"
+    )
+    tree = ast.parse(source)
+    local, every = _command_runners([tree])
+    case = [node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef) and node.name == "case"][0]
+    assert _posix_split_calls(case) and _runs_a_command(case, local[0], every) and not _pins_posix_quoting(case)

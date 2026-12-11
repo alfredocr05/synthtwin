@@ -1162,13 +1162,15 @@ end of a run is written the same way, so it works as printed in that
 window. `python -m synthtwin` does exactly what `synthtwin` does, with
 the same options and the same exit codes.
 
-On Windows, synthtwin writes the commands it prints for PowerShell. In
-Command Prompt, type a path it shows between single quotes between
-double quotes instead: where it printed
-`synthtwin generate 'C:\Users\Ana Maria\clinic-profile.json'`, type
-`synthtwin generate "C:\Users\Ana Maria\clinic-profile.json"`. Where two
-single quotes stand together inside such a name, type one: where it
-printed `'Crohn''s disease'`, type `"Crohn's disease"`.
+On Windows, synthtwin writes a path or a name that needs quote marks
+between double quotes, which Command Prompt and PowerShell both read, so
+`synthtwin generate "C:\Users\Ana Maria\clinic-profile.json"` works as
+printed in either window. Where it shows a name between single quotes
+instead, the line is written for PowerShell, because the name holds a
+mark such as `$`, `!` or `%` that one of the two windows reads as its own: in
+Command Prompt, type that name between double quotes, and where two
+single quotes stand together inside it, type one: where it printed
+`'Crohn''s $ score'`, type `"Crohn's $ score"`.
 
 ### Checking the computer: `synthtwin doctor`
 
