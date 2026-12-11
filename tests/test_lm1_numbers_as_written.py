@@ -548,11 +548,15 @@ _BASE_CODE_DIGESTS = (
 # sentences of what the twin carries between columns and of the smallest table moved (47, 53 and 51 lines, wording
 # alone, diffed against the public head's files: no verdict, count or value line moved); the five other files are
 # the public head's byte for byte (a5a7b7f7..., 691689f0... and 45031e95... before).
+# RELEASE 40f (landing 40f, after lane ASKFIX's words for a physician): the questions file re-recorded -- its one moved
+# value is the checklist's question, "Which of these columns hold codes or record numbers rather than measurements?"
+# now "... codes or ID numbers ...", diffed against release 40e's file; the seven other files are release 40e's byte
+# for byte (f740e0f1... before).
 _BASE_ZOO_DIGESTS: "dict[str, str]" = {
     "instrument_magnitudes-profile-unanswered.json": "863aed59954ecf79562e58f5d1d26acbb7a6bd9acd0dc9b72116f36e9f71a4ef",
     "instrument_magnitudes-profile.json": "ddbd93a698ea68a52b0531d3c6e542f16e76134e2be5c83abdefd1c8f9df7bc7",
     "instrument_magnitudes-profile.txt": "2acc80c64f3aeeb0345e27b27963829ec4fd6caca8d125132a280e3685586ba3",
-    "instrument_magnitudes-questions.json": "f740e0f1f220219e7125d91750c3b4f431931c3730232e57030809615146e423",
+    "instrument_magnitudes-questions.json": "3e3c573f479cbb581c0fc4e6cb8a400f191f45d2845f40712e4d6140bed0f328",
     "instrument_magnitudes-twin-quality.txt": "bd8d0fb602900dcc1a9a9c2946dc8c71eece65e585e9f8dbd2e37d54319724d9",
     "instrument_magnitudes-twin-report.txt": "c205c31302a5941ceed11b65e7cf3daecddcd6f99cde54f16cfb5073d6069ea7",
     "instrument_magnitudes-twin.csv": "4b07194be4e289e1e43e185652fd99ef4d709924280542b3768ac610d9e44846",

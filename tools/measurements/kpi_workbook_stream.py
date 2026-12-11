@@ -34,7 +34,7 @@ About four minutes.
 `--sheet-only N` the sheet alone, of pooled cells; `--kpi` runs each
 size in a fresh process of its own, so one size's peak is not another's.
 The 1,048,576-row size is the night window's
-(planning-notes/work-2026-10/wave6/XW/night-1m.sh), not this driver's.
+(maintainer-private notes), not this driver's.
 """
 
 import json

@@ -30,7 +30,9 @@ column:
   a weekday the real stays end on), and the joint presence of the two;
 * with a person column and several rows a person, the TIMELINE: the
   census of each person's first date and the gaps between a person's
-  consecutive dates.
+  consecutive dates; and the months fewer persons than the floor hold,
+  pooled with their neighbours into blocks the floor holds (lane MONTHS,
+  `_month_blocks`: those blocks' months, no count).
 
 Every table of shares is written per million (`PER`), so the zone's size
 follows its columns, levels, years and grid points, never its rows.
@@ -49,7 +51,12 @@ marks where the census heaps them). Where every real gap is at least
 nought, so is every twin gap: no later column precedes its reference and
 a person's dates come in order. A person whose last date would pass the
 real calendar's last month is moved earlier by whole weeks, which keeps
-every weekday and every gap.
+every weekday and every gap. Where the description does not publish a
+timeline's months at their counts, its persons are then moved, each
+person's dates together and by whole weeks, toward the calendar's own
+counts of its months, as far as such moves bring them (lane MONTHS,
+`_held_months`), a month fewer persons than the floor hold never held
+alone, a date moved across a change of clocks keeping its local clock.
 
 EVERY TWIN DATE LIES IN ITS COLUMN'S REAL MONTHS (lane IN-5, batch 4zz):
 the first day of the calendar's first month to the last day of its last.
@@ -132,6 +139,24 @@ ORDERED_CHAINS = True
 ORDERED_SPILL = 0.02
 # A TIMELINE'S PERSONS PLACED IN THEIR COLUMN'S WINDOW, NOT ONLY ITS MONTHS (lane STATS-F; `_timeline_moments`).
 TIMELINE_IN_ROOM = True
+# A TIMELINE'S MONTHS HELD TO THE COLUMN'S OWN CALENDAR (lane MONTHS, 2026-12-07). A persons' timeline is drawn as a
+# first date and gaps, so its month census drifts wherever nothing holds it: measured on release 40e's catalogue at
+# 20,000 rows on the shipped route, the timeline columns whose description publishes no month counts read their monthly
+# counts off by 6 to 25 per cent on average (a fresh sample of the same size: about 3), an invented season (OMOP
+# measurements: season chi-square 116 against the real 16) and a trend, and a real step at an interrupted time series
+# lost (admissions: level change -0.021, p 0.47, against the real -0.126, p < 0.001); the months that do hold were those
+# the description lists at their counts (`_held_months`, lane STATS-E). The column's calendar already holds each
+# month's real share of its dates (`_calendar`: a month keeps its own share; only its weekdays are pulled), so the
+# generate step names such a timeline (`months_calendar`) and its persons are moved by whole weeks, each person's
+# dates together, toward the calendar's shares as far as such moves bring them (`_persons_months_held`, weighed by
+# the squared surpluses), a date of a column that follows a change of clocks moved in local time (`_moved`) and only
+# where the move keeps every clock and every interval among the person's dates (`_clock_safe`: release 40f's outside
+# review, item 4). A month held by fewer persons than the description's floor (its distinct persons as the key rule
+# reads them, every row no person names one unknown person: `_census_holder`, the review's item 3) is never held
+# alone: it is pooled with its neighbours into a block the floor holds (`_month_blocks`, the only thing the record
+# gains: each block's first and last month and its month held alone), whose dates go to that month or are spread by
+# days. Off (or a record written without the blocks), the timeline is drawn as on release 40e.
+TIMELINE_MONTHS_HELD = True
 ORDERED_PROBE = 20_000
 SAMPLE = 4000
 READ_PERCENT = 95
@@ -1565,17 +1590,120 @@ def _spellings(cells: "list[str]", reading: Reading) -> "dict[str, object]":
     return {"text": [[*keys[key], share] for key, share in zip(sorted(kept), shares)]}
 
 
+def _census_holder(key: str, nobody: "frozenset[str]" = frozenset()) -> str:
+    """The holder a timeline's person key is counted as in the floor's census of its months (`_month_blocks`): the
+    subject the key rule reads it as, `parsing.subject_key` -- `Q1`, `Q01`, `q 001` and `Q-0001` are one person -- and
+    "" for a spelling of nobody (`parsing.is_missing_text`: `NA`, `null`, `NaT`; or, folded, one of ``nobody``, the
+    spellings the person declared to mean nothing, `Census.absent`) or a key the rule keeps nothing of, the one unknown
+    person every row naming nobody is counted as (`profile.subject_keys`, `taxonomy.people_in`). The key rule can only
+    merge spellings, never split one, so a month can only look held by fewer persons than it is."""
+    if parsing.is_missing_text(key) or (nobody and parsing.folded(key) in nobody):
+        return ""
+    return parsing.subject_key(key)
+
+
+def _month_blocks(by_person: "dict[str, list[tuple[int, int, int]]]", floor: int,
+                  cache: "dict[int, tuple[int, int, int]]", unnamed: "list[int] | None" = None,
+                  nobody: "frozenset[str]" = frozenset()) -> "list[list[int]]":
+    """The timeline column's months held by fewer persons than `floor`, pooled in the calendar's order into blocks
+    held by `floor` persons or more (`TIMELINE_MONTHS_HELD`; `_calendar_bins` reads them): each block as its first
+    month, its last month (a month's key, year * 12 + month - 1, `_month_key`) and the month of it that `floor`
+    persons or more hold alone (-1 where none does). A month the floor holds alone and pooling nothing is no entry, so
+    a table whose every month holds the floor writes an empty list.
+
+    A month's holders are its DISTINCT persons AS THE KEY RULE READS THEM (`_census_holder`; release 40f's outside
+    review, item 3): the spellings of one patient's key -- `Q1`, `Q01`, `Q001`, ... -- are one holder, as the
+    description's floor and the table's floor of people count them (`parsing.subject_key`), never one a spelling, which
+    let twenty spellings of one patient hold a month alone and the twin write that patient's count of it. Every dated
+    row no person names -- an empty person cell (`unnamed`, its day) or a spelling of nobody -- is a holder too, all of
+    them ONE unknown person, as the key rule reads them (a row naming nobody could be anybody's, so counting one person
+    a row would count persons the table does not evidence: `taxonomy.people_in`); so a month only such rows hold is
+    weighed (lane MONTHS's outside review, item 1) and pooled. A month under the floor opens a block, which takes the
+    months after it until it reaches a month the floor holds alone (that month closes it) or its distinct holders reach
+    the floor; months left at the end under the floor join the block, or the month held alone, before them. Only these
+    months are kept, never a count (the counts the writer holds are the column's calendar's own shares), and no
+    person's month: a month's holders are read only while it holds fewer than the floor, at most `floor` - 1 of them,
+    kept in place (one look a date, whatever the floor: review item 7). A fixed function of its inputs; no I/O."""
+    persons: "dict[int, int]" = {}
+    few: "dict[int, dict[str, bool]]" = {}
+
+    def held_by(month: int, holder: str) -> None:
+        count = persons[month] if month in persons else 0
+        if count >= floor:
+            return
+        if month in few and holder in few[month]:
+            # ...a holder another spelling of the same person, or another row naming nobody, already counted
+            return
+        persons[month] = count + 1
+        if count + 1 >= floor:
+            if month in few:
+                del few[month]
+            return
+        if month not in few:
+            few[month] = {}
+        few[month][holder] = True
+
+    for key in by_person:
+        holder = _census_holder(key, nobody)
+        seen: "dict[int, bool]" = {}
+        for _moment, _row, day in by_person[key]:
+            month = _month_key(day, cache)
+            if month in seen:
+                continue
+            seen[month] = True
+            held_by(month, holder)
+    for day in unnamed if unnamed is not None else []:
+        held_by(_month_key(day, cache), "")
+    blocks: "list[list[int]]" = []
+    opened: "list[int]" = []
+    pooled: "dict[str, bool]" = {}
+    alone_before = -1
+    for month in sorted(persons):
+        if persons[month] >= floor and not opened:
+            alone_before = month
+            continue
+        opened += [month]
+        if persons[month] >= floor:
+            blocks += [[opened[0], month, month]]
+            opened, pooled, alone_before = [], {}, -1
+            continue
+        for holder in few[month]:
+            pooled[holder] = True
+        if len(pooled) >= floor:
+            blocks += [[opened[0], month, -1]]
+            opened, pooled, alone_before = [], {}, -1
+    if opened:
+        # ...the months left at the end under the floor join what stands before them
+        end = opened[len(opened) - 1]
+        if alone_before >= 0:
+            blocks += [[alone_before, end, alone_before]]
+        elif blocks:
+            before = blocks[len(blocks) - 1]
+            blocks[len(blocks) - 1] = [before[0], end, before[2]]
+        else:
+            blocks += [[opened[0], end, -1]]
+    return blocks
+
+
 def _timeline(person: str, column: str, columns: "dict[str, list[str]]", days: "list[int]", seconds: "list[int]",
               labels: "dict[str, CensusWords | list[str]]",
-              cache: "dict[int, tuple[int, int, int]]") -> "dict[str, object] | None":
-    """Each person's first date and the gaps between a person's consecutive dates of the timeline column."""
+              cache: "dict[int, tuple[int, int, int]]",
+              floor: int = parsing.DEFAULT_SMALL_CELL_FLOOR,
+              nobody: "frozenset[str]" = frozenset()) -> "dict[str, object] | None":
+    """Each person's first date and the gaps between a person's consecutive dates of the timeline column, and, with
+    `TIMELINE_MONTHS_HELD`, the blocks its months are held in (`_month_blocks`, the description's floor of people;
+    ``nobody`` the declared spellings of nothing, folded, `Census.absent`)."""
     keys = columns[person]
     by_person: "dict[str, list[tuple[int, int, int]]]" = {}
+    # The dated rows no person names (an empty person cell): no timeline holds them, but the floor's census of their
+    # months does, all of them one unknown person as the key rule reads them (`_month_blocks`).
+    unnamed: "list[int]" = []
     for row in range(len(days)):
         if days[row] == _ABSENT:
             continue
         key = _bare(keys[row])
         if not key:
+            unnamed += [days[row]]
             continue
         if key not in by_person:
             by_person[key] = []
@@ -1662,6 +1790,8 @@ def _timeline(person: str, column: str, columns: "dict[str, list[str]]", days: "
             held_band["cell_landings"] = _cell_landings(mine, levels, mine_before, cells)
         banded[f"{band}"] = held_band
     entry["bands"] = banded
+    if TIMELINE_MONTHS_HELD:
+        entry["month_blocks"] = _month_blocks(by_person, floor, cache, unnamed, nobody)
     return entry
 
 
@@ -2035,21 +2165,27 @@ class Census:
     # cells known to the month alone, read here (`_month_only_of`), their year and month a row (`months_only`).
     partial_candidates: "tuple[str, ...]" = ()
     months_only: "dict[str, dict[str, object]]" = dataclasses.field(default_factory=dict)
+    # ...and the spellings the person declared to mean nothing (`--missing-value`, the run's
+    # `taxonomy.Settings.declared_missing_values`), so the floor's census of people reads a person cell as the key
+    # rule does (`profile.subject_keys`'s ``absent``): a declared spelling names nobody (`_census_holder`).
+    absent: "tuple[str, ...]" = ()
 
 
 def census(person: str = "", readings: "dict[str, str] | None" = None, skip: "tuple[str, ...]" = (),
            declared_only: bool = False, held: "tuple[str, ...]" = (),
            held_readings: "dict[str, Reading] | None" = None, centuries: "dict[str, int] | None" = None,
-           floor: int = parsing.DEFAULT_SMALL_CELL_FLOOR, partial: "tuple[str, ...]" = ()) -> Census:
+           floor: int = parsing.DEFAULT_SMALL_CELL_FLOOR, partial: "tuple[str, ...]" = (),
+           absent: "tuple[str, ...]" = ()) -> Census:
     """An empty census: `build_zone`'s arguments but the columns, which `take_column` hands in one at a time.
 
     ``held`` names the columns whose dates in disguise the description holds (`Census.held`); ``held_readings``
     the held date columns with their readings, ``centuries`` a two-figure one's window and ``floor`` the
-    description's floor of people (`Census.held_readings`, lane DATES)."""
+    description's floor of people (`Census.held_readings`, lane DATES); ``absent`` the spellings the person declared
+    to mean nothing (`Census.absent`)."""
     return Census(person, dict(readings) if readings is not None else {}, tuple(skip), declared_only,
                   held=tuple(held), held_readings=dict(held_readings) if held_readings is not None else {},
                   centuries=dict(centuries) if centuries is not None else {}, floor=floor,
-                  partial_candidates=tuple(partial))
+                  partial_candidates=tuple(partial), absent=tuple(absent))
 
 
 def _shared_texts(cells: "list[str]") -> "list[str]":
@@ -2617,7 +2753,8 @@ def build_zone(columns: "dict[str, list[str]]", person: str = "", readings: "dic
                skip: "tuple[str, ...]" = (), declared_only: bool = False,
                held: "tuple[str, ...]" = (), held_readings: "dict[str, Reading] | None" = None,
                centuries: "dict[str, int] | None" = None,
-               floor: int = parsing.DEFAULT_SMALL_CELL_FLOOR) -> "dict[str, object]":
+               floor: int = parsing.DEFAULT_SMALL_CELL_FLOOR,
+               absent: "tuple[str, ...]" = ()) -> "dict[str, object]":
     """The dates zone of a table's inside record: a census a date column, its chain, and the timeline.
 
     `columns` maps each column's name to its cells as read; `person` names
@@ -2637,12 +2774,30 @@ def build_zone(columns: "dict[str, list[str]]", person: str = "", readings: "dic
     disguise the description holds (`Census.held`, `fill_held`);
     ``held_readings``, ``centuries`` and ``floor`` the held date columns
     with their readings, a two-figure one's window and the description's
-    floor of people (`Census.held_readings`, lane DATES).
+    floor of people (`Census.held_readings`, lane DATES); ``absent`` the
+    spellings the person declared to mean nothing (`Census.absent`).
     """
-    gathered = census(person, readings, skip, declared_only, held, held_readings, centuries, floor)
+    gathered = census(person, readings, skip, declared_only, held, held_readings, centuries, floor, absent=absent)
     for name in columns:
         take_column(gathered, name, columns[name])
     return zone_of(gathered)
+
+
+def _persons_by_the_key_rule(keys: "list[str]", nobody: "frozenset[str]" = frozenset()) -> "list[int]":
+    """Each row's person as the key rule reads its person cell (`_census_holder`), a number a person: the spellings of
+    one key one person, every row naming nobody one unknown person. The rule is asked once a different cell. A fixed
+    function of its input; no I/O."""
+    holder_of: "dict[str, int]" = {}
+    numbers: "dict[str, int]" = {}
+    out: "list[int]" = []
+    for cell in keys:
+        if cell not in holder_of:
+            holder = _census_holder(_bare(cell), nobody)
+            if holder not in numbers:
+                numbers[holder] = len(numbers)
+            holder_of[cell] = numbers[holder]
+        out += [holder_of[cell]]
+    return out
 
 
 def zone_of(gathered: Census) -> "dict[str, object]":
@@ -2655,6 +2810,8 @@ def zone_of(gathered: Census) -> "dict[str, object]":
     days_of = gathered.days_of
     seconds_of = gathered.seconds_of
     labels = gathered.labels
+    # The spellings the person declared to mean nothing, folded as the key rule folds them (`profile.subject_keys`).
+    nobody = frozenset(parsing.folded(spelling) for spelling in gathered.absent)
     columns: "dict[str, list[str]]" = {person: gathered.keys} if gathered.keys is not None else {}
     # Each row's person (a number a person), so a calendar reads a person's rows of one day as one day held.
     owners: "list[int] | None" = None
@@ -2697,16 +2854,22 @@ def zone_of(gathered: Census) -> "dict[str, object]":
         anchors = [name for name in order if typing.cast("dict[str, object]", entries[name])["chain"] is None]
         if anchors:
             timeline = _timeline(person, anchors[0], columns, days_of[anchors[0]], seconds_of[anchors[0]], labels,
-                                 cache)
+                                 cache, gathered.floor, nobody)
     built: "dict[str, object]" = {"version": VERSION, "rows": rows, "person": person, "order": order,
                                   "columns": entries, "orders": orders, "timeline": timeline, "mixed": gathered.mixed}
     # THE HELD DATES (lane DATES): the held columns read as every date column is, named; and each birth column's part,
     # its years alone (`_birth_entry`). Neither key is written where it would be empty, so a table with no held date
     # column keeps the zone it had.
+    # ...each floor of people counting its people as the key rule reads them (`_persons_by_the_key_rule`; release 40f's
+    # outside review, item 3, read across the zone): one patient's key written in twenty spellings held a birth's year,
+    # and a column's dates known to the month alone, as twenty people.
+    persons = (_persons_by_the_key_rule(gathered.keys, nobody)
+               if owners is not None and gathered.keys is not None and (gathered.months_only or gathered.birth_days)
+               else None)
     partial: "dict[str, object]" = {}
     for name in names:
         if name in gathered.months_only:
-            partial_entry = _month_only_entry(gathered.months_only[name], owners, gathered.floor, cache)
+            partial_entry = _month_only_entry(gathered.months_only[name], persons, gathered.floor, cache)
             if partial_entry is not None:
                 partial[name] = partial_entry
     if partial:
@@ -2719,7 +2882,7 @@ def zone_of(gathered: Census) -> "dict[str, object]":
     for name in names:
         if name not in gathered.birth_days:
             continue
-        birth_entry = _birth_entry(gathered, name, owners, order, birth_order)
+        birth_entry = _birth_entry(gathered, name, persons, order, birth_order)
         if birth_entry is not None:
             birth_order += [name]
             birth_entries[name] = birth_entry
@@ -4195,8 +4358,10 @@ _PERSON_WEEKS = (1, 2, 3, 4, 6, 9, 13, 20, 26)
 _PERSON_PASSES = 6
 
 
-def _gap_after(surplus: "dict[int, int]", leaving: "list[int]", arriving: "list[int]") -> int:
-    """How much the summed distance from the target months changes when dates leave and arrive at these months."""
+def _gap_after(surplus: "dict[int, int]", leaving: "list[int]", arriving: "list[int]", squared: bool = False) -> int:
+    """How much the summed distance from the target months changes when dates leave and arrive at these months: the
+    summed absolute surpluses, or, `squared` (lane MONTHS), the summed squared surpluses -- so a person whose dates leave
+    a month far over its count and land in months near theirs is moved, which the absolute sum reads as no gain."""
     change: "dict[int, int]" = {}
     for month in leaving:
         change[month] = (change[month] if month in change else 0) - 1
@@ -4205,14 +4370,41 @@ def _gap_after(surplus: "dict[int, int]", leaving: "list[int]", arriving: "list[
     total = 0
     for month in change:
         before = surplus[month] if month in surplus else 0
-        total += abs(before + change[month]) - abs(before)
+        if squared:
+            total += (before + change[month]) * (before + change[month]) - before * before
+        else:
+            total += abs(before + change[month]) - abs(before)
     return total
+
+
+@dataclasses.dataclass(frozen=True)
+class _Clocked:
+    """What `_clock_safe` reads of a timeline whose persons are moved in local time (`_held_months`): the moments as
+    drawn, the columns moved together, each column's change of clocks, each person's rows, the rule's years, and each
+    column's room as the writer's last pass holds it (`_rooms`, `_kept_inside`)."""
+
+    moments: "dict[str, tuple[list[int], list[int]]]"
+    names: "list[str]"
+    clocks: "dict[str, offset_rules.Rule]"
+    groups: "list[list[int]]"
+    memo: "dict[tuple[str, int, int], tuple[int, int]]"
+    rooms: "dict[str, tuple[int, int]] | None" = None
+
+
+def _allowed_move(clocked: "_Clocked | None", at: int, move: int) -> bool:
+    """Whether the person at `at` of `clocked.groups` may stand moved by `move` days (`_clock_safe`); always where no
+    change of clocks is read (`clocked` None)."""
+    if clocked is None:
+        return True
+    return _clock_safe(clocked.moments, clocked.names, clocked.clocks, clocked.groups[at], move, clocked.memo,
+                       clocked.rooms)
 
 
 def _persons_months_held(days: "list[int]", groups: "list[list[int]]", targets: "list[int]",
                          cache: "dict[int, tuple[int, int, int]]", seconds: "list[int] | None" = None,
                          rule: "offset_rules.Rule | None" = None,
-                         rooms: "list[tuple[int, int]] | None" = None) -> "list[int]":
+                         rooms: "list[tuple[int, int]] | None" = None, squared: bool = False,
+                         clocked: "_Clocked | None" = None) -> "list[int]":
     """Each row's move, in whole weeks and the same for every row of a person, that brings a person timeline's months
     to `targets` (one month a date of the description's twin): passes in which each person takes the move among
     `_PERSON_WEEKS` (weeks, earlier or later) that most closes the distance, then persons of one date moved from a
@@ -4221,13 +4413,21 @@ def _persons_months_held(days: "list[int]", groups: "list[list[int]]", targets: 
     `rooms`, where given, names each person's moves (the least and the most, in days) that keep every one of its
     dates, of the timeline and of each column chained to it, inside its column's real months: a person starting
     outside them is first moved inside (`_move_within`), and no later move leaves them (lane IN-5, batch 4zz).
+
+    `squared` (lane MONTHS: the months of the zone's own calendar) weighs a move by the summed squared surpluses
+    (`_gap_after`): at a busy month near the calendar's end the absolute sum found no move for a person of several
+    dates whose later dates stood past the busy month (the catalogue's admissions: November 1,398 against 1,859).
+
+    `clocked`, where given (lane MONTHS's moves in local time across a change of clocks), is asked whether a person
+    may stand moved by a number of days (`_allowed_move`, `_clock_safe`): no move it refuses is ever taken, in any
+    pass -- a person takes the best move it allows, or stays (release 40f's outside review, item 4).
     """
     moves = [0 for _row in range(len(days))]
     allowed = rooms if rooms is not None and len(rooms) == len(groups) else [(-_FAR, _FAR)] * len(groups)
     shift = [0 for _group in groups]
     for at in range(len(groups)):
         inside_move = _move_within(allowed[at][0], allowed[at][1])
-        if inside_move is not None:
+        if inside_move is not None and _allowed_move(clocked, at, inside_move):
             shift[at] = inside_move
     surplus: "dict[int, int]" = {}
     for month in targets:
@@ -4259,8 +4459,8 @@ def _persons_months_held(days: "list[int]", groups: "list[list[int]]", targets: 
                         continue
                     tried = tried | {step}
                     then = [_bin(days[row] + shift[at] + step, _tick_of(seconds, row), rule, cache) for row in mine]
-                    change = _gap_after(surplus, now, then)
-                    if change < best:
+                    change = _gap_after(surplus, now, then, squared)
+                    if change < best and _allowed_move(clocked, at, shift[at] + step):
                         best, chosen = change, step
             if chosen:
                 for month in now:
@@ -4297,8 +4497,8 @@ def _persons_months_held(days: "list[int]", groups: "list[list[int]]", targets: 
                 if not step or not low <= shift[at] + step <= high:
                     continue
                 then = [_bin(days[row] + shift[at] + step, _tick_of(seconds, row), rule, cache) for row in mine]
-                change = _gap_after(surplus, now, then)
-                if change < best:
+                change = _gap_after(surplus, now, then, squared)
+                if change < best and _allowed_move(clocked, at, shift[at] + step):
                     best, chosen = change, step
             if chosen:
                 for month in now:
@@ -4330,10 +4530,14 @@ def _persons_months_held(days: "list[int]", groups: "list[list[int]]", targets: 
             moved += step
             if not low <= moved <= high:
                 break
-            if _bin(days[mine[0]] + moved, _tick_of(seconds, mine[0]), rule, cache) == goal:
+            here = _bin(days[mine[0]] + moved, _tick_of(seconds, mine[0]), rule, cache)
+            if here == goal and _allowed_move(clocked, at, moved):
                 surplus[month] -= 1
                 surplus[goal] += 1
                 shift[at] = moved
+                break
+            if here != goal and (here > goal) == (step > 0):
+                # ...past the goal, every landing in it refused (`clocked`): the person stays
                 break
     for at in range(len(groups)):
         for row in groups[at]:
@@ -4371,9 +4575,10 @@ def _descendants(name: str, children: "dict[str, list[str]]") -> "list[str]":
 
 
 def _held_months(entries: "dict[str, object]", order: "list[str]", timeline_column: str,
-                 moments: "dict[str, tuple[list[int], list[int]]]", months: "dict[str, list[str]]",
+                 moments: "dict[str, tuple[list[int], list[int]]]", months: "dict[str, list[str]] | None",
                  cache: "dict[int, tuple[int, int, int]]", groups: "list[list[int]] | None" = None,
-                 held: "frozenset[str] | None" = None, windows: "dict[str, tuple[int, int]] | None" = None) -> None:
+                 held: "frozenset[str] | None" = None, windows: "dict[str, tuple[int, int]] | None" = None,
+                 calendar: "frozenset[str] | None" = None, blocks: "list[list[int]] | None" = None) -> None:
     """Every date column that heads its own chain moved by whole weeks so its months hold the months of the
     description's twin's cells (`months`): row by row, exactly (`_months_held`); a person's timeline (`groups`, each
     person's rows) person by person (`_persons_months_held`). Each column chained to it moves with it, row by row,
@@ -4386,11 +4591,64 @@ def _held_months(entries: "dict[str, object]", order: "list[str]", timeline_colu
     battery's cohort's admissions are described by the day, and holding that twin's months lost the rise of a quarter
     at July 2021 (June to July 1,388 -> 1,382 and 1,388 -> 1,378 on two twins, where the real table reads 1,471 ->
     1,827 and the zone's own calendar keeps it) and doubled the monthly growth. There the months are the zone's own
-    calendar's."""
+    calendar's.
+
+    AND THE TIMELINE NAMED IN ``calendar`` (lane MONTHS): its months held person by person toward the zone's own
+    calendar of the column (`_calendar_bins`: each month's real share of the column's dates, of the twin's dated rows,
+    a month held by fewer persons than the floor never alone: ``blocks``, `_month_blocks`), whatever ``months`` gives,
+    as far as whole-week moves of each person's dates bring them; its room narrowed to the months that keep a count
+    for each person whole weeks bring inside it; a column whose cells (``months``) follow a change of clocks moved in
+    local time. A persons' timeline is drawn as first dates and gaps and its months drift where nothing holds them;
+    the generate step names it where the description does not publish its months at their counts. ``blocks`` None (a
+    record written without them): not held."""
     heads, children = _chains_of(entries, order)
     rooms = _rooms(entries, order, windows)
     for name in heads:
-        if name not in months or name not in moments or (name == timeline_column and groups is None):
+        if (calendar is not None and name in calendar and name == timeline_column and groups is not None
+                and blocks is not None and name in moments):
+            days, seconds = moments[name]
+            names = [name] + _descendants(name, children)
+            dated = 0
+            for day in days:
+                if day != _ABSENT:
+                    dated += 1
+            wanted = _calendar_bins(_object(entries[name])["calendar"], dated, blocks)
+            # ...its own room no wider than the months the hold gives dates (a month whose few dates went to its
+            # neighbour, the evening of a last day read in universal time, leaves the room: no person's later dates
+            # are kept there), for each person whom whole weeks bring inside it; a person they cannot keeps the
+            # column's months, so no date is moved by days and no weekday is given up for the narrowing (the lane's
+            # outside review, item 3)
+            narrowed = dict(rooms)
+            if wanted:
+                first_held, last_held = wanted[0] // 2, wanted[len(wanted) - 1] // 2
+                held_room = (parsing.days_from_civil(first_held // 12, first_held % 12 + 1, 1),
+                             parsing.days_from_civil(last_held // 12, last_held % 12 + 1,
+                                                     _days_in(last_held // 12, last_held % 12 + 1)))
+                narrowed[name] = (max(rooms[name][0], held_room[0]), min(rooms[name][1], held_room[1]))
+            allowed: "list[tuple[int, int]]" = []
+            for group in groups:
+                low, high = _room_of(moments, names, narrowed, group)
+                inside = _move_within(low, high)
+                if inside is None or inside % _WEEK != 0:
+                    low, high = _room_of(moments, names, rooms, group)
+                allowed += [(low, high)]
+            # ...each date of a column whose cells follow a change of clocks moved in local time, so a date moved
+            # across the change keeps the local clock its row was drawn with (the review's item 4); and a person is
+            # moved only where that keeps every clock it has and every interval among its dates (`_clock_safe`:
+            # release 40f's outside review, item 4 -- never onto the hour the clocks skip, no interval shortened)
+            clocks: "dict[str, offset_rules.Rule]" = {}
+            for each in names:
+                each_reading = _object(_object(entries[each])["reading"])
+                if months is not None and each in months and _word(each_reading["kind"]) == "text":
+                    each_rule = _rule_of(months[each], _word(each_reading["member"]))
+                    if each_rule is not None:
+                        clocks[each] = each_rule
+            moves = _persons_months_held(days, groups, wanted, cache, seconds, None, allowed, True,
+                                         _Clocked(moments, names, clocks, groups, {}, rooms) if clocks else None)
+            del allowed, wanted, narrowed
+            _moved(moments, names, moves, clocks)
+            continue
+        if months is None or name not in months or name not in moments or (name == timeline_column and groups is None):
             continue
         if held is not None and name not in held:
             continue
@@ -4417,15 +4675,213 @@ def _held_months(entries: "dict[str, object]", order: "list[str]", timeline_colu
         _moved(moments, names, moves)
 
 
-def _moved(moments: "dict[str, tuple[list[int], list[int]]]", names: "list[str]", moves: "list[int]") -> None:
-    """Each named column's dates moved row by row (a row's absent date stays absent)."""
+# THE YEARS A CALENDAR OF READ DATES CAN HOLD: every reader of the product reads 0001-01-01 to 9999-12-31 (an instant
+# read across its offset may stand a year's day outside them), so a timeline's blocks of months (`_calendar_bins`) are
+# walked over these years' months at most, whatever a damaged record names.
+_CALENDAR_YEARS = (0, 10_000)
+
+
+def _calendar_bins(entry: object, count: int, blocks: "list[list[int]] | None" = None) -> "list[int]":
+    """`count` bins (`_bin` with no rule: a month's key twice) dealt over a calendar's months by their shares, the
+    largest remainders first: as many dates a month as its share of the column's dates gives (lane MONTHS). A calendar
+    keeps each month's own share of the real dates (`_calendar`), so these are the real months' counts scaled to
+    `count`.
+
+    `blocks` (`_month_blocks`: first month, last month, the month of it the floor of persons holds alone or -1): no
+    month a block pools is given its own count. The block's dates all go to its month that the floor holds alone (a
+    month of a few persons at the calendar's edge -- the evening of a last day read in universal time, a first month
+    begun on its last days -- gives its dates to its neighbour); a block of such months alone spreads its dates over
+    its months by their days. Empty where `count` or the calendar's shares are nought. A fixed function of its inputs;
+    no I/O.
+
+    A block may hold months whose share the calendar's rounding left at nought (release 40f's outside review, item 5:
+    999,999 dates in the first week of January and one on 1 December, the December share rounded to nought per
+    million, the census pooling December, one person's, with January, and the block refused, so the generate step kept
+    none of the zone's date columns): every month of the calendar's years is one of the column's months, so a block is
+    refused only where it leaves them or their order (a damaged record), never for a month the rounding emptied. Such a
+    month adds nothing to its block's pool and takes a count only from its block (as the month held alone, or by its
+    days where the block spreads its dates)."""
+    found = _object(entry)
+    years = _numbers(found["years"])
+    keys: "list[int]" = []
+    shares: "list[int]" = []
+    for year, row in zip(years, _rows(found["cells"])):
+        for month in range(12):
+            share = sum(row[month * WEEK: (month + 1) * WEEK])
+            if share > 0:
+                keys += [year * 12 + month]
+                shares += [share]
+    total = sum(shares)
+    if total <= 0 or count <= 0:
+        return []
+    floors = [count * share // total for share in shares]
+    left = count - sum(floors)
+    ranked = sorted((-(count * share - floors[k] * total), k) for k, share in enumerate(shares))
+    for _remainder, k in ranked[:left]:
+        floors[k] += 1
+    counts: "dict[int, int]" = {}
+    for key, many in zip(keys, floors):
+        counts[key] = many
+    # Every block inside the calendar's months -- every month of its years, a month its rounding left at nought among
+    # them -- in their order and apart, its month held alone inside it, before anything is dealt (a damaged record's
+    # block of a trillion months is refused, never walked: the lane's outside review, item 6); and those years a
+    # calendar of read dates can hold (`_CALENDAR_YEARS`), so a block walks ten thousand years' months at most.
+    after = min(years) * 12 - 1
+    end = max(years) * 12 + 11
+    read = _CALENDAR_YEARS[0] <= min(years) and max(years) <= _CALENDAR_YEARS[1]
+    for block in blocks if blocks is not None else []:
+        first, last, alone = block[0], block[1], block[2]
+        if not read or not after < first <= last <= end or (alone >= 0 and not first <= alone <= last):
+            raise DatesError("The dates zone is damaged: a timeline's block of months lies outside its column's "
+                             "months, or out of their order. Describe the table again to write the record anew.")
+        after = last
+    for first, last, alone in blocks if blocks is not None else []:
+        pooled = 0
+        for key in range(first, last + 1):
+            if key in counts:
+                pooled += counts[key]
+                counts[key] = 0
+        if alone >= 0:
+            counts[alone] = pooled
+            continue
+        lengths = [_days_in(key // 12, key % 12 + 1) for key in range(first, last + 1)]
+        days_in_block = sum(lengths)
+        spread = [pooled * length // days_in_block for length in lengths]
+        rest = pooled - sum(spread)
+        order = sorted((-(pooled * length - spread[k] * days_in_block), k) for k, length in enumerate(lengths))
+        for _remainder, k in order[:rest]:
+            spread[k] += 1
+        for k, key in enumerate(range(first, last + 1)):
+            counts[key] = (counts[key] if key in counts else 0) + spread[k]
+    out: "list[int]" = []
+    for key in sorted(counts):
+        out += [key * 2] * counts[key]
+    return out
+
+
+def _blocks_of(timeline: "dict[str, object]") -> "list[list[int]] | None":
+    """The timeline's blocks of months (`_month_blocks`) as the zone holds them, each checked: a first month, a last
+    month not before it, and the month of it the floor holds alone (inside it) or -1; None where the zone's timeline
+    holds no blocks (a record written before lane MONTHS, or with `TIMELINE_MONTHS_HELD` off)."""
+    if "month_blocks" not in timeline:
+        return None
+    out: "list[list[int]]" = []
+    for block in _rows(timeline["month_blocks"]):
+        if len(block) != 3 or block[0] > block[1] or (block[2] >= 0 and not block[0] <= block[2] <= block[1]):
+            raise DatesError("The dates zone is damaged: a timeline's block of months is not a first month, a last "
+                             "month and the month of it held alone.")
+        out += [[block[0], block[1], block[2]]]
+    return out
+
+
+def timeline_held(zone: "dict[str, object]") -> str:
+    """The column of a dates zone's persons' timeline whose months the zone can hold to its own calendar -- its timeline
+    keeps the blocks of its months (`_month_blocks`) -- or "" where the zone holds no timeline, or one without them (a
+    record written before lane MONTHS, or with `TIMELINE_MONTHS_HELD` off). The generate step names it in
+    `write_dates`' ``months_calendar`` where its description does not publish its months at their counts."""
+    found = _object(zone)
+    timeline = found["timeline"] if "timeline" in found else None
+    if not isinstance(timeline, dict) or "month_blocks" not in timeline:
+        return ""
+    return _word(typing.cast("dict[str, object]", timeline)["column"])
+
+
+def _clock_safe(moments: "dict[str, tuple[list[int], list[int]]]", names: "list[str]",
+                clocks: "dict[str, offset_rules.Rule]", rows: "list[int]", move: int,
+                memo: "dict[tuple[str, int, int], tuple[int, int]]",
+                rooms: "dict[str, tuple[int, int]] | None" = None) -> bool:
+    """Whether `rows`' dates of the columns `names`, moved by `move` days as `_moved` moves them (in local time where
+    `clocks` names a column's change of clocks), keep every local clock and every interval among them (release 40f's
+    outside review, item 4: under a United States eastern clock a ten-minute interval of 3 March, 01:55 to 02:05, moved
+    a week onto the night the clocks skip 02:00 to 03:00, came out 01:55 to 01:05, and the ordering repair then made it
+    nought; a whole state of 20,000 rows lost 10,000 intervals so).
+
+    A date of a column under a change of clocks moves by its days and by the change of its offset between where it
+    stood and where it lands. The move is kept only where, for every date with a clock (a date with none has no clock
+    to keep and no interval shorter than its day):
+
+    * the wall clock it keeps exists where it lands -- never in the hour the clocks skip -- and reads back at the
+      offset it was moved by;
+    * where `rooms` is given (each column's room as the writer's last pass holds it, `_kept_inside`), the day it
+      ACTUALLY lands on -- its instant after the change of offset, which is a day later or earlier than its days
+      moved alone when the change carries it over midnight -- lies inside its column's room. The bounds the moves
+      are drawn from count days before that change, so a date of 00:30 in summer time moved into winter time
+      could land a day past its column's last day, and the last pass then brought it back by whole days of
+      universal time: its clock an hour off (release 40f's second outside review, item 2: 1,000 persons at 00:30
+      under `eu +00:00`, 113 clocks moved);
+    * every date of its row moves by the same instant, so each interval of the row (a stay, a procedure's start to its
+      end: a date chained to the timeline) keeps its exact length and order; a date of a column under no change of
+      clocks moves by its days alone, so beside it the others must cross no change;
+    * every two dates of the rows less than a day apart move by the same instant, so a person's gap under a day (two
+      visits of one evening, a timeline of minutes) keeps its exact length and order. Dates a day or more apart keep
+      their days and their local clocks; their instants may differ by the change of clocks between them, as the real
+      table's own dates a change apart do, which never reverses an order (an hour is less than a day).
+
+    True where `move` is nought or `clocks` names none. A fixed function of its inputs (`memo` holds the rule's years);
+    no I/O."""
+    if not move or not clocks:
+        return True
+    dated: "list[tuple[int, int]]" = []
+    for row in rows:
+        row_change: "int | None" = None
+        for each in names:
+            if each not in moments:
+                continue
+            own_days, own_ticks = moments[each]
+            day, tick = own_days[row], own_ticks[row]
+            if day == _ABSENT or tick < 0:
+                continue
+            stood = day * DAY + tick // TICKS
+            change = 0
+            if each in clocks:
+                lands = stood + move * DAY
+                there = offset_rules.offset_at(clocks[each], lands, memo)
+                change = offset_rules.offset_at(clocks[each], stood, memo) - there
+                if change and offset_rules.offset_at(clocks[each], lands + change, memo) != there:
+                    return False
+                if change and rooms is not None and each in rooms:
+                    landed = (lands + change) // DAY
+                    if not rooms[each][0] <= landed <= rooms[each][1]:
+                        return False
+            if row_change is None:
+                row_change = change
+            elif change != row_change:
+                return False
+            dated += [(stood, change)]
+    dated = sorted(dated)
+    for k in range(1, len(dated)):
+        if dated[k][0] - dated[k - 1][0] < DAY and dated[k][1] != dated[k - 1][1]:
+            return False
+    return True
+
+
+def _moved(moments: "dict[str, tuple[list[int], list[int]]]", names: "list[str]", moves: "list[int]",
+           clocks: "dict[str, offset_rules.Rule] | None" = None) -> None:
+    """Each named column's dates moved row by row (a row's absent date stays absent).
+
+    `clocks` names the columns whose cells follow a change of clocks (lane MONTHS): a date of one of them with a clock
+    is moved in LOCAL time -- by its whole days and by the change of offset between where it stood and where it lands
+    -- so it keeps its local clock and its local weekday, its instant an hour earlier or later where the move crosses a
+    change. A date with no clock, and every other column, moves by its days alone, as before."""
     for each in names:
         if each not in moments:
             continue
-        own_days = moments[each][0]
+        own_days, own_ticks = moments[each]
+        rule = clocks[each] if clocks is not None and each in clocks else None
+        memo: "dict[tuple[str, int, int], tuple[int, int]]" = {}
         for row in range(len(own_days)):
-            if moves[row] and own_days[row] != _ABSENT:
+            if not moves[row] or own_days[row] == _ABSENT:
+                continue
+            tick = own_ticks[row]
+            if rule is None or tick < 0:
                 own_days[row] += moves[row]
+                continue
+            stood = own_days[row] * DAY + tick // TICKS
+            lands = stood + moves[row] * DAY
+            moment = (own_days[row] + moves[row]) * DAY_TICKS + tick + (
+                offset_rules.offset_at(rule, stood, memo) - offset_rules.offset_at(rule, lands, memo)) * TICKS
+            own_days[row] = moment // DAY_TICKS
+            own_ticks[row] = moment - own_days[row] * DAY_TICKS
 
 
 def write_dates(zone: "dict[str, object]", rows: int, people: "list[str] | None" = None,
@@ -4434,7 +4890,8 @@ def write_dates(zone: "dict[str, object]", rows: int, people: "list[str] | None"
                 months: "dict[str, list[str]] | None" = None,
                 months_held: "frozenset[str] | None" = None,
                 windows: "dict[str, tuple[int, int]] | None" = None,
-                holes: "dict[str, tuple[str, ...]] | None" = None) -> "dict[str, list[str]]":
+                holes: "dict[str, tuple[str, ...]] | None" = None,
+                months_calendar: "frozenset[str] | None" = None) -> "dict[str, list[str]]":
     """The twin's cells of every date column of the zone (the hook the generate step calls).
 
     `rows` is the twin's number of rows; `people` its person column's cells
@@ -4458,11 +4915,15 @@ def write_dates(zone: "dict[str, object]", rows: int, people: "list[str] | None"
     names each column's hole spellings (the description's absent-by-source
     cells and the declared ones, `generation.holes_reserved`; lane CAT-B):
     a `months` cell spelled so holds no date, and is written back
-    (`_holes_unread`). Same zone and seed, same cells.
+    (`_holes_unread`). `months_calendar` names the persons' timeline
+    column whose months are held, person by person, to the zone's own
+    calendar of the column (lane MONTHS: the generate step names it where
+    its description does not publish its months at their counts;
+    `_held_months`). Same zone and seed, same cells.
     """
     seen = _holes_unread(months, holes)
     entries, order, moments = _date_moments(zone, rows, people, given, scores, present, seed, seen, months_held,
-                                            windows)
+                                            windows, months_calendar)
     out: "dict[str, list[str]]" = {}
     for name in order:
         out[name] = _spelled_column(entries, name, moments[name], rows, seed,
@@ -4477,17 +4938,18 @@ def write_dates_held(zone: "dict[str, object]", rows: int, people: "list[str] | 
                      months: "dict[str, list[str]] | None" = None,
                      months_held: "frozenset[str] | None" = None,
                      windows: "dict[str, tuple[int, int]] | None" = None,
-                     holes: "dict[str, tuple[str, ...]] | None" = None) -> "dict[str, twinstore.HeldColumn]":
+                     holes: "dict[str, tuple[str, ...]] | None" = None,
+                     months_calendar: "frozenset[str] | None" = None) -> "dict[str, twinstore.HeldColumn]":
     """`write_dates`' cells, each column held compactly as soon as it is spelled (lane IN-8, plan P4-D502).
 
     The same cells (`twinstore.column_cells` gives them back): what is held
     beside the columns' days and seconds is one column's text at a time,
-    never every date column's at once. `months`, `months_held`, `windows`
-    and `holes` as `write_dates` reads them.
+    never every date column's at once. `months`, `months_held`, `windows`,
+    `holes` and `months_calendar` as `write_dates` reads them.
     """
     seen = _holes_unread(months, holes)
     entries, order, moments = _date_moments(zone, rows, people, given, scores, present, seed, seen, months_held,
-                                            windows)
+                                            windows, months_calendar)
     out: "dict[str, twinstore.HeldColumn]" = {}
     for name in order:
         out[name] = twinstore.held_column(_spelled_column(entries, name, moments[name], rows, seed,
@@ -4550,6 +5012,7 @@ def _date_moments(zone: "dict[str, object]", rows: int, people: "list[str] | Non
                   months: "dict[str, list[str]] | None" = None,
                   months_held: "frozenset[str] | None" = None,
                   windows: "dict[str, tuple[int, int]] | None" = None,
+                  months_calendar: "frozenset[str] | None" = None,
                   ) -> "tuple[dict[str, object], list[str], dict[str, tuple[list[int], list[int]]]]":
     """Every date column's days and seconds a row, the orderings held: `write_dates`' moments before they are spelled.
 
@@ -4661,9 +5124,12 @@ def _date_moments(zone: "dict[str, object]", rows: int, people: "list[str] | Non
                 members[key] = [row]
         groups = [members[key] for key in members]
         del members
-    if months is not None:
+    if months is not None or months_calendar:
         cache_days: "dict[int, tuple[int, int, int]]" = {}
-        _held_months(entries, order, line_column, moments, months, cache_days, groups, months_held, windows)
+        blocks = (_blocks_of(typing.cast("dict[str, object]", timeline))
+                  if months_calendar and isinstance(timeline, dict) else None)
+        _held_months(entries, order, line_column, moments, months, cache_days, groups, months_held, windows,
+                     months_calendar, blocks)
     _ordered(found, moments)
     # Every date in its column's real months (lane IN-5, batch 4zz), and in its description's window (lane STATS-E):
     # what the draw or an ordering still leaves outside moves in with its person or its row's chain, and the

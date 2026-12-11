@@ -1,7 +1,7 @@
 """P4-D454 (lane SH3): ages in other units and parts of an address under the Safe Harbor rule.
 
 THE FINDING, measured on the base 867a3cd5 through the shipped command
-(planning-notes wave6/SH3, the lane's leak table). An age counted in
+(maintainer-private notes, the lane's leak table). An age counted in
 MONTHS (0 to 1,300, a tenth at 1,080 or more) was read as a count: its
 description published percentiles from 1,090 to 1,263 months, and its
 twin wrote ages of 1,080 months or more. An age in WEEKS published p91 to

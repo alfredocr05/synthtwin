@@ -7423,6 +7423,14 @@ def build_document(
     subject_cells: "list[list[str]]" = []
     subject_names: "list[str]" = []
     subject_enough: "list[bool]" = []
+    # ...the places of the subject columns only offered as the person that
+    # fall under the owner's floor of people (lane ASKFIX).
+    offered_only: "list[int]" = []
+    # ...and, for each subject column, whether it could be the person of a table
+    # under the owner's floor of people (lane FIX-A, `_could_be_the_person`).
+    could_be: "list[bool]" = []
+    # ...and whether every cell naming somebody is written as a key (`_a_key_cell`, the cohort's own test).
+    key_shaped: "list[bool]" = []
     for subject in subjects if subjects else []:
         if subject in subject_names or subject not in table.column_names:
             continue
@@ -7441,6 +7449,7 @@ def build_document(
         keyed_subjects = subject_keys(
             held_cells, settings.declared_missing_values
         )
+        shaped_here = _written_as_keys(held_cells, keyed_subjects)
         # ...and the column's own cells are let go, so no column outlives
         # its group while the walk below reads the next (lane SR).
         held_cells = []
@@ -7453,10 +7462,135 @@ def build_document(
         if _repeats(keyed_subjects) or people_whatever_their_number:
             subject_cells += [keyed_subjects]
             subject_names += [subject]
-            subject_enough += [
-                people_whatever_their_number
-                or _reaches_the_floor(keyed_subjects, settings.small_cell_floor)
+            # ...A COLUMN ONLY OFFERED AS THE PERSON needs the owner's floor of
+            # people to count the other columns in them (lane ASKFIX,
+            # `_subject_floor`) -- BUT ONE THAT COULD BE THE PERSON OF A TABLE
+            # UNDER THAT FLOOR COUNTS THEM AT THE SMALLEST GROUP SIZE, AS BEFORE
+            # (lane FIX-A, the release review's privacy blocker): an open
+            # question refuses no table, so 500 patients of 40 rows, their
+            # question open, published a diagnosis ONE patient holds on its 40
+            # rows. Such a column holds more different values than a short list
+            # of codes, or its name says the person and its values are no short
+            # codes (`_could_be_the_person`); the code columns the floor was
+            # raised for -- the public table's 8, 26 and 17 admission codes --
+            # are neither, and keep it. ONLY WHERE NO SUBJECT COLUMN NAMES THE
+            # OWNER'S FLOOR OF PEOPLE, read after this walk (the second release
+            # review's stats item 3): beside `patient_nbr` of 2,000 patients, a
+            # `provider_id` of 300 values counted every other column in
+            # providers again, and a drug 30 patients take was made up whole.
+            floor_here = _subject_floor(subject, settings, table.n_rows)
+            enough_here = people_whatever_their_number or (
+                _reaches_the_people_floor(keyed_subjects, floor_here)
+                if floor_here > settings.small_cell_floor
+                else _reaches_the_floor(keyed_subjects, floor_here)
+            )
+            could_be += [
+                not enough_here
+                and not people_whatever_their_number
+                and floor_here > settings.small_cell_floor
+                and _could_be_the_person(subject, keyed_subjects)
             ]
+            if not enough_here and not people_whatever_their_number and floor_here > settings.small_cell_floor:
+                offered_only += [len(subject_enough)]
+            key_shaped += [shaped_here]
+            subject_enough += [enough_here]
+    # ...THE FLOOR LOWERED FOR A COLUMN THAT COULD BE THE PERSON OF A TABLE UNDER
+    # THE OWNER'S FLOOR OF PEOPLE (above), and the readings of columns together
+    # below, RUN ONLY WHERE NO SUBJECT COLUMN NAMES THAT FLOOR AND NO COHORT'S
+    # KEY HOLDS THE TABLE (lane FIX-A, the fifth outside review's items 3 to 5:
+    # the coordinator's rule of 12-09 and the owner's order -- an ordinary
+    # clinical column before a rare ordinary value). A column naming the floor is
+    # what the table counts its people by, and its name cannot say whether it is
+    # a patient's key or a visit's (`ref`, `encounter_id`): a partition nested
+    # within it -- a provider, a clinic, a site, or a patient above a visit -- is
+    # never taken for a person, nor one varying within it (the rule kept from the
+    # fourth reviews' round). MEASURED on the merged head before this rule: a
+    # primary provider fixed for each of 2,000 patients was taken for a person
+    # beside the patients' own key, and a treatment 30 patients take was made up whole
+    # (the preceding head kept 120 `infusion` cells); and the rule's checks read
+    # 51.5 million row tuples outside the search's budget. CARRIED, with numbers
+    # (planning record, FIX-A section 12): a patient key written across two
+    # columns beside a visit's or an encounter's key naming the floor counts its
+    # label in the visits again -- a label five patients hold is published, a
+    # rare ordinary value. And none on a cohort, one row a patient
+    # (`_a_cohort_key`): its rows are its people.
+    reaching = False
+    for at in range(len(subject_cells)):
+        if not reaching and _reaches_the_people_floor(subject_cells[at], parsing.TABLE_PEOPLE_FLOOR):
+            reaching = True
+    if offered_only and (reaching or _a_cohort_key(table, subject_names, settings)):
+        offered_only = []
+    # ...ONLY COLUMNS WRITTEN AS KEYS, by the cohort's own test (`_a_key_cell`;
+    # the fifth outside review's item 4, the coordinator's rule): a column of
+    # names or of words is no part of a person's key.
+    shaped_offered: "list[int]" = []
+    for at in offered_only:
+        if key_shaped[at]:
+            shaped_offered += [at]
+    offered_only = shaped_offered
+    # ...EVERY CANDIDATE COUNTS BELOW THE FLOOR, as on the earlier heads: with
+    # the person question open between a patient's key and a household's, a
+    # layout three households wear stays held (the combined verify's item 2) --
+    # a provider each patient keeps below the floor of people is counted too,
+    # where no column names the floor (planning record, FIX-A section 12). The
+    # passes of two or more columns below spend one budget of row tuples
+    # (`COMPOSITE_ROW_TUPLES_MOST`; the fifth outside review's item 5).
+    budget = [COMPOSITE_ROW_TUPLES_MOST]
+    kept_offered: "list[int]" = []
+    for at in offered_only:
+        if could_be[at]:
+            subject_enough[at] = _reaches_the_floor(subject_cells[at], settings.small_cell_floor)
+        else:
+            kept_offered += [at]
+    offered_only = kept_offered
+    # ...UNLESS THOSE COLUMNS TOGETHER COULD NAME THE PEOPLE (lane ASKFIX, the
+    # outside reviews' items 1, 3 and 10): a patient key split across two or
+    # three columns, each naming a part of 1,200 patients and blank -- or a
+    # placeholder -- where another names them, holds fewer than the floor's
+    # people a column and the floor's people together; counted in none, a level
+    # five of those patients hold on their 100 rows was written 100 times. So
+    # every column only offered as the person that could be a part of such a
+    # key -- one of at least a tenth of the floor's different values
+    # (`SPLIT_KEY_PARTS_MOST` parts at most) -- is read together with the
+    # others, row by row, in one pass (`_together_name_the_people`), and where
+    # they hold the floor's people each counts the others in its people as it
+    # did before this lane. The public table's three admission and discharge
+    # codes, of 8, 26 and 17 values, are no such part and stay what they are.
+    # ...AND A PART IS ALSO EVERY SUCH COLUMN THAT NAMES THE PEOPLE ANOTHER DOES
+    # NOT, WHATEVER ITS NUMBER OF VALUES (lane FIX-A, the outside review I40F's
+    # item 2): a key naming 99 of 1,000 patients, blank on the 901 another key
+    # names, fell under the tenth and was no part, so neither key counted the
+    # others in its people and an outcome five patients hold was published with
+    # the count 100. Two columns each blank where the other names, on more rows
+    # than both name, are what a key split in two is; columns written on every
+    # row -- the public table's three codes -- or blank here and there beside
+    # each other are not (`_split_key_parts`).
+    blank_beside = _split_key_parts([subject_cells[at] for at in offered_only])
+    parts = [
+        offered_only[place]
+        for place in range(len(offered_only))
+        if blank_beside[place]
+        or _different_values_at_least(
+            subject_cells[offered_only[place]], -(-parsing.TABLE_PEOPLE_FLOOR // SPLIT_KEY_PARTS_MOST)
+        )
+    ]
+    if len(parts) >= 2 and _together_name_the_people([subject_cells[at] for at in parts], budget):
+        for at in parts:
+            subject_enough[at] = _reaches_the_floor(subject_cells[at], settings.small_cell_floor)
+    # ...AND A KEY WRITTEN ACROSS TWO OR THREE COLUMNS, NONE OF WHICH IS BLANK
+    # WHERE ANOTHER NAMES (lane FIX-A, the second outside review's item 1): a
+    # patient written `A100000 + p//25` beside `B200000 + p%25` -- 40 and 25
+    # values, no blank -- named 1,000 patients only together, so neither
+    # counted, and a label five patients hold was published with the count 100.
+    # Every pair and triple of the columns only offered as the person whose
+    # rows, read together, name the owner's floor of people counts the others
+    # in each column's people as before lane ASKFIX (`_composite_groups`) --
+    # every such column, written as short codes or not, however many (the
+    # third outside review's item 2), within the one budget (above).
+    for group in _composite_groups([subject_cells[at] for at in offered_only], budget):
+        for place in group:
+            at = offered_only[place]
+            subject_enough[at] = _reaches_the_floor(subject_cells[at], settings.small_cell_floor)
     # DATES ARE COUNTED IN PEOPLE WHATEVER THEIR NUMBER (plan P4-D433,
     # repair round 2, the combined verify's item 1): at the table floor and
     # above, every subject column that repeats counts a column of dates in
@@ -8617,6 +8751,9 @@ def build_document(
             and top_coded_only is None
             and year_top_coded_only is None
             and described.role not in _NO_COORDINATE_ROLES
+            # ...but a column whose name says a measurement or a span of time,
+            # which no place is (lane ASKFIX, `taxonomy.named_as_no_coordinate`).
+            and not taxonomy.named_as_no_coordinate(name)
         ):
             coordinate_readings += [
                 (
@@ -9098,14 +9235,43 @@ def build_document(
                     settings.small_cell_floor,
                 )
                 own_answer = name in declared_codes or name in no_safe_harbor
+                # ...A FLAG JUDGED ON EVERY VALUE OBSERVED, BEFORE THE FLOOR HOLDS ANY
+                # BACK (lane FIX-A, the eighth outside review's item 1): a `U` on five
+                # rows, unpublished, had left the flag unread and its `N` made up.
                 plainly = not whole_codes and taxonomy.levels_read_as_codes(
                     name,
                     list(kept_labels),
                     _levels_counted(levels_read),
                     _levels_written(levels_read),
+                    taxonomy.flag_answers_only(cells, frozenset(described.absent_spellings)),
+                )
+                # ...AND A LIST OF DIAGNOSIS CODES, UNASKED (the owner's ruling
+                # Q3 (b) of 12-08, lane ASKFIX): every kept code of ICD-9's
+                # shape, its rarer codes pooled by the floor and never named,
+                # whoever is at the keyboard and whatever question stays open
+                # -- the pool names no code 1 to 10 of its people hold, which
+                # is all the open questions' hold protected here. MEASURED on
+                # the public diabetes table: Enter made diag_1, diag_2 and
+                # diag_3 up whole for a few codes 1 to 10 patients hold. ONLY A
+                # COLUMN OF LABELS, one kept code at least with a point or a V
+                # or E (lane FIX-A, the outside review I40F's item 11): a column
+                # of plain numbers (`250.0`, `428`) is read as numbers here and
+                # never reaches this reading, so it stays held whole where few
+                # patients hold some of its codes; `--code` reads it as codes.
+                diagnoses = not whole_codes and taxonomy.levels_read_as_diagnosis_codes(name, list(kept_labels))
+                # ...A QUESTIONNAIRE'S TOTAL IS READ AS ITS `no` READS IT (lane
+                # ASKFIX, `_a_total_of_its_neighbours`): whole numbers equal on
+                # every row to the sum of the columns beside them are a score,
+                # never a key of a person.
+                summed = (
+                    kept_labels
+                    and whole_codes
+                    and not own_answer
+                    and not declarations_are_reconstructed
+                    and _a_total_of_its_neighbours(table, position - 1)
                 )
                 if kept_labels and (
-                    own_answer or (plainly and rare_values_released)
+                    own_answer or summed or (plainly and rare_values_released) or diagnoses
                 ):
                     in_levels = _described_with_pool(
                         described_from(
@@ -9119,7 +9285,7 @@ def build_document(
                         name in declared_commas,
                         # ...after the person's `no`, its stand-ins kept off
                         # every value the pool holds back (plan P4-D477).
-                        name in no_safe_harbor,
+                        name in no_safe_harbor or bool(summed),
                     )
                 elif (
                     kept_labels
@@ -10924,6 +11090,531 @@ def _reaches_the_floor(cells: "list[str]", floor: int) -> bool:
             if len(seen) >= floor:
                 return True
     return False
+
+
+# A QUESTIONNAIRE'S TOTAL (lane ASKFIX). The rows a total must equal the sum of
+# its items on, and the most items read: the inside record's own rule
+# (`inside_bounds.LEAST_ROWS`, `inside_bounds.SUM_ITEMS_MOST`), read here on
+# the table's cells so the description needs no module of the inside record.
+TOTAL_LEAST_ROWS = 400
+TOTAL_ITEMS_MOST = 40
+# ...AN ITEM IS A SCORE OF A QUESTIONNAIRE: a whole number from 0 to
+# `TOTAL_ITEM_MOST` (a PHQ-9 or GAD-7 item 0 to 3, a Likert item 1 to 5, a
+# coma scale's part 1 to 6, a 0 to 10 rating). The outside review's item 3:
+# `value` beside `part_one` = 10 and `part_two` = value - 10 is "the sum" of
+# its neighbours whatever it holds -- device serials published as a total --
+# and a sum is no evidence of a score unless its parts are scores. A whole
+# number of more figures than `TOTAL_FIGURES_MOST` is read as no score either
+# (item 6: a 4,301-figure integer beside it stopped the description).
+TOTAL_ITEM_MOST = 10
+TOTAL_FIGURES_MOST = 15
+
+
+def _whole_number_of(cell: str) -> "int | None":
+    """A cell written as a whole number (`12`, `-3`, `12.0`), its value; None for any other cell. Raises TypeError for a cell not text."""
+    if not isinstance(cell, str):
+        raise TypeError("a cell must be text")
+    text = parsing.trimmed(cell)
+    point = -1
+    for place in range(len(text)):
+        if text[place] == ".":
+            point = place
+            break
+    if point >= 0:
+        if text[point + 1 :] != "0" * len(text[point + 1 :]):
+            return None
+        text = text[:point]
+    figures = text[1:] if text[:1] == "-" else text
+    if not figures or len(figures) > TOTAL_FIGURES_MOST or not parsing.is_digit_text(figures):
+        return None
+    return int(text)
+
+
+def _a_total_of_its_neighbours(table: Table, place: int) -> bool:
+    """Whether a column of whole numbers is the total of the columns right beside it (lane ASKFIX).
+
+    A QUESTIONNAIRE TOTAL WAS MADE UP WHEN NOBODY ANSWERED (lane REL010,
+    release 40e): on a long table of several rows a person, a PHQ-9 total
+    of 0 to 27 one of whose values few people hold was held until its Safe
+    Harbor question was answered `no`, so Enter -- or nobody at the
+    keyboard -- wrote made-up totals on 20,000 rows, none equal to the sum
+    of its items, while the items kept their own values. Such a column is
+    no key of a person: on every row holding it and its items it IS the sum
+    of those items, which no record, account or device number is.
+
+    THE RULE (the inside record's own, `inside_bounds._sums`, read on the
+    cells, narrowed to the scores of a questionnaire): the column's present
+    cells are whole numbers (`_whole_number_of`), and two to
+    `TOTAL_ITEMS_MOST` columns written right before it -- or, failing that,
+    right after it -- hold scores, whole numbers from 0 to `TOTAL_ITEM_MOST`,
+    whose sum equals it on every row holding it and every one of them, at
+    least `TOTAL_LEAST_ROWS` such rows; a cell of an item that is no such
+    score ends the side. Its description is then the one its `no` gives:
+    the values many people hold, each with its rows, the rarer ones pooled
+    and never named (`_described_with_pool`). STATED LIMIT: a total built
+    with a negative correction or from parts that are no scores (the outside
+    review's item 7) is not read so, and keeps its question.
+
+    Guarantees: a fixed function of the table and the place; reads the
+    table through `reading.column_values` alone, at most `TOTAL_ITEMS_MOST`
+    columns a side, stopping on the first side whose running sums pass the
+    total; memory two numbers a row. Raises nothing for any cell. No I/O.
+    """
+    cells = reading.column_values(table, place)
+    totals: "list[int | None]" = []
+    for cell in cells:
+        if not parsing.trimmed(cell):
+            totals += [None]
+            continue
+        value = _whole_number_of(cell)
+        if value is None:
+            return False
+        totals += [value]
+    cells = []
+    # ...EVERY PRESENT TOTAL, NOT A PART OF THEM (the final review's item 1): a
+    # column whose first 400 rows equal a sum and whose other rows hold device
+    # numbers beside blank parts was read as a total and published whole.
+    present_totals = 0
+    for value in totals:
+        if value is not None:
+            present_totals += 1
+    for step in (-1, 1):
+        running = [0] * len(totals)
+        held = [value is not None for value in totals]
+        neighbour = place + step
+        items = 0
+        while 0 <= neighbour < len(table.column_names) and items < TOTAL_ITEMS_MOST:
+            item = reading.column_values(table, neighbour)
+            whole = True
+            for row in range(min(len(item), len(totals))):
+                if not held[row]:
+                    continue
+                value = _whole_number_of(item[row]) if parsing.trimmed(item[row]) else None
+                if value is None or not 0 <= value <= TOTAL_ITEM_MOST:
+                    if parsing.trimmed(item[row]):
+                        whole = False
+                        break
+                    held[row] = False
+                    continue
+                running[row] += value
+            item = []
+            if not whole:
+                break
+            items += 1
+            neighbour += step
+            both = 0
+            above = False
+            equal = True
+            for row in range(len(totals)):
+                total = totals[row]
+                if not held[row] or total is None:
+                    continue
+                both += 1
+                if running[row] != total:
+                    equal = False
+                    above = above or running[row] > total
+            if items >= 2 and equal and both >= TOTAL_LEAST_ROWS and both == present_totals:
+                return True
+            if both < TOTAL_LEAST_ROWS or above:
+                break
+    return False
+
+
+# THE MOST PARTS A PATIENT KEY SPLIT ACROSS COLUMNS IS READ IN (lane ASKFIX): a
+# part holds at least the owner's floor of people over this many.
+SPLIT_KEY_PARTS_MOST = 10
+
+
+def _different_values_at_least(cells: "list[str]", least: int) -> bool:
+    """Whether the cells hold at least ``least`` different named values (a blank names nobody). Raises nothing."""
+    seen: "dict[str, bool]" = {}
+    for cell in cells:
+        if parsing.folded(cell) and cell not in seen:
+            seen[cell] = True
+            if len(seen) >= least:
+                return True
+    return False
+
+
+def _reaches_the_people_floor(cells: "list[str]", floor: int) -> bool:
+    """Whether a subject column holds ``floor`` people as the table floor counts them (lane ASKFIX, the final review's item 2).
+
+    Each different named key one person, and every row naming nobody, all of
+    them, one person more (`taxonomy.people_counted`): 999 keys beside 20
+    rows of one patient with no key are 1,000 people to the floor, so they
+    are 1,000 here too. Raises nothing.
+    """
+    seen: "dict[str, bool]" = {}
+    unknown = 0
+    for cell in cells:
+        if not parsing.folded(cell):
+            unknown = 1
+        elif cell not in seen:
+            seen[cell] = True
+        if len(seen) + unknown >= floor:
+            return True
+    return False
+
+
+def _together_name_the_people(columns: "list[list[str]]", budget: "list[int] | None" = None) -> bool:
+    """Whether subject columns, read together row by row, hold the owner's floor of different people (lane ASKFIX).
+
+    Each row's merged keys of every column (`subject_keys`), one tuple a
+    row, counted until `parsing.TABLE_PEOPLE_FLOOR` different tuples are met.
+    A blank is a key of its own (nobody), so two columns each naming half
+    the people, blank on the other half, count every one of them. The rows
+    read are spent from ``budget`` where one is given, and a budget spent
+    reads nothing (lane FIX-A, the fifth outside review's item 5). A fixed
+    function of the columns; raises nothing; memory at most the floor's
+    tuples.
+    """
+    if budget is not None and budget[0] <= 0:
+        return False
+    held, rows = _tuples_and_rows(columns, parsing.TABLE_PEOPLE_FLOOR)
+    if budget is not None:
+        budget[0] -= rows
+    return held >= parsing.TABLE_PEOPLE_FLOOR
+
+
+def _tuples_named(columns: "list[list[str]]", most: int) -> int:
+    """How many different row tuples subject columns hold read together, counted up to ``most`` (lane FIX-A).
+
+    `_together_name_the_people`'s pass, its count given back: a blank is a
+    key of its own. One pass, stopped at ``most``; memory at most ``most``
+    tuples. Raises nothing.
+    """
+    return _tuples_and_rows(columns, most)[0]
+
+
+def _tuples_and_rows(columns: "list[list[str]]", most: int) -> "tuple[int, int]":
+    """`_tuples_named`'s count, and the rows its pass read before it stopped (lane FIX-A, `_composite_groups`' budget)."""
+    seen: "dict[tuple[str, ...], bool]" = {}
+    rows = min(len(column) for column in columns) if columns else 0
+    for row in range(rows):
+        key = tuple(column[row] for column in columns)
+        if key not in seen:
+            seen[key] = True
+            if len(seen) >= most:
+                return most, row + 1
+    return len(seen), rows
+
+
+def _could_be_the_person(subject: str, cells: "list[str]") -> bool:
+    """Whether a subject column only offered as the person could be the person of a table under the owner's floor of people (lane FIX-A).
+
+    ``cells`` are its merged keys (`subject_keys`). It holds more different
+    named values than a short list of codes may (`taxonomy.LEVELS_READ_AS_CODES_AT_MOST`),
+    or its name says the person (`asking.names_a_person`) or a thing a value
+    may identify -- an account, a household, a member (`taxonomy.identifying_name_word`)
+    -- and not every one of its values is a short code by its shape
+    (`taxonomy.key_named_codes`'s test, a key's name aside): a register of
+    patients or of their accounts, not a list of codes.
+    MEASURED on release 40f's merged head: 500 patients of 40 rows, or 80 of
+    250, their person question open, published a diagnosis one patient holds
+    -- `patient_nbr` and an unnamed `ref` alike. Raises nothing; one pass,
+    memory at most the short list's values.
+    """
+    if _different_values_at_least(cells, taxonomy.LEVELS_READ_AS_CODES_AT_MOST + 1):
+        return True
+    if not asking.names_a_person(subject) and not taxonomy.identifying_name_word(subject, keys=False):
+        return False
+    seen: "dict[str, bool]" = {}
+    for cell in cells:
+        if cell and cell not in seen:
+            seen[cell] = True
+    return bool(seen) and not taxonomy.key_named_codes("", list(seen))
+
+
+def _written_as_keys(cells: "list[str]", keys: "list[str]") -> bool:
+    """Whether every cell of a subject column that names somebody is a key by its shape (`_a_key_cell`), as the cohort's test reads one (lane FIX-A).
+
+    ``keys`` are its merged keys (`subject_keys`), '' where a cell names
+    nobody. One pass, stopped at the first cell of another shape. Raises
+    nothing.
+    """
+    for row in range(min(len(cells), len(keys))):
+        if keys[row] and not _a_key_cell(cells[row]):
+            return False
+    return True
+
+
+def _a_cohort_key(table: object, subjects: "list[str]", settings: taxonomy.Settings) -> bool:
+    """Whether the table holds a key named for the person on every row once -- a cohort, one row a patient (lane FIX-A).
+
+    A column no subject column (it repeats nothing), whose name says the
+    person (`asking.names_a_person`), with at least the owner's floor of
+    rows, present on every row, every merged key different, and every cell a
+    key by its shape -- letters, figures or both, with no space or other
+    mark (`_a_key_cell`; letters alone too, the fifth outside review's item
+    4): there the rows are the people, and no
+    columns read together name any others (the third outside review's item
+    3, its cohort side). NOT free text under such a name, nor a key written
+    on a patient's first row alone (the fourth outside reviews' item 1b: a
+    message's `subject` line, and a `participant_no` blank on 19 rows of
+    20, had shut the reading of a patient key written across two columns).
+    One pass of each such column, stopped at its first blank, repeat or
+    cell of another shape. Raises nothing.
+    """
+    if not isinstance(table, reading.Table) or table.n_rows < parsing.TABLE_PEOPLE_FLOOR:
+        return False
+    for place, name in enumerate(table.column_names):
+        if name in subjects or not asking.names_a_person(name):
+            continue
+        cells = reading.column_values(table, place)
+        keys = subject_keys(cells, settings.declared_missing_values)
+        seen: "dict[str, bool]" = {}
+        every = len(cells) == table.n_rows
+        for at in range(len(cells)):
+            if not every:
+                break
+            key = keys[at]
+            if not parsing.folded(key) or key in seen or not _a_key_cell(cells[at]):
+                every = False
+            seen[key] = True
+        if every:
+            return True
+    return False
+
+
+def _a_key_cell(cell: str) -> bool:
+    """Whether a cell is a key by its shape: letters, figures or both, with no space or other mark (`parsing.is_code_text`; lane FIX-A).
+
+    LETTERS ALONE ARE A KEY TOO (the fifth outside review's item 4): a
+    cohort's `patient_no` written `P` and four letters was no key for want
+    of a figure, so the reading together counted a treatment in providers
+    and clinics and made it up whole. Free text -- a space, a point, a
+    comma -- is none.
+    """
+    text = parsing.folded(cell)
+    return bool(text) and parsing.is_code_text(text)
+
+
+# THE MOST ROW TUPLES THE READINGS OF A PERSON BELOW THE FLOOR READ (lane
+# FIX-A, the fourth outside review's item 3 and the fifth's item 5): every
+# pass of two or more columns -- the nesting checks, the split key's pass of
+# its parts together, the search's pass of all its columns, its pairs and its
+# triples -- spends it; each column's own pass, its count of values and how it
+# parts the rows, is read once and kept. A fixed number, so the readings end
+# alike on every computer. Spent, they stop with what they found -- a stated
+# limit (planning record, FIX-A section 12).
+COMPOSITE_ROW_TUPLES_MOST = 20_000_000
+
+
+def _partition_of(column: "list[str]") -> "tuple[int, int]":
+    """A column's different values (a blank one of them) and a signature of how it parts the rows (lane FIX-A).
+
+    Each row's value read as the order its value was first met in, the
+    orders hashed as one tuple of numbers (no text in it, so the same on
+    every run): two columns that part the rows alike -- the same rows
+    together under different spellings -- have the same signature. One
+    pass; memory a number a row while it runs. Raises nothing.
+    """
+    first: "dict[str, int]" = {}
+    for cell in column:
+        if cell not in first:
+            first[cell] = len(first)
+    return len(first), hash(tuple([first[cell] for cell in column]))
+
+
+def _composite_groups(columns: "list[list[str]]", budget: "list[int] | None" = None) -> "list[tuple[int, ...]]":
+    """The pairs and triples of subject columns whose rows, read together, name the owner's floor of people (lane FIX-A).
+
+    ``columns`` are merged keys (`subject_keys`) of the columns only offered as
+    the person, read only where no subject column names the floor (the
+    caller). EVERY ONE IS READ, written as short codes or not, and in no
+    order (the third outside review's item 2: short-code parts, and a key
+    behind twelve decoys past the old cap of twelve). THE WORK IS BOUNDED BY
+    WHAT THE COLUMNS ARE, NOT BY THEIR ORDER (the fourth outside review's
+    item 3: thirty columns repeating the same ten codes cost 4,060 triple
+    scans, 81.8 million row tuples, for nothing): first one pass of each
+    column, its different values and how it parts the rows
+    (`_partition_of`), kept; columns of one signature are one column for
+    the search, and the first stands for the others (two columns parted
+    differently that share a signature by chance -- a 64-bit hash -- would
+    leave a group unread: a stated limit); then one pass of them all
+    together, which, short of the floor, ends the search -- no fewer of them
+    can hold more. Then a pair is read only where its columns' values
+    multiply to the floor or more, and a triple only where none of its
+    pairs names the floor, the tuples its pairs hold -- counted, or bounded
+    by their values -- times the third column's values can reach it, and no
+    pair read is one column given by the other; a group whose columns
+    another group already found is not read, for it would count nothing
+    more. EVERY PASS OF TWO COLUMNS OR MORE SPENDS ``budget``
+    (`COMPOSITE_ROW_TUPLES_MOST` where none is given; the fifth outside
+    review's item 5): spent, the search stops with the groups found so far.
+    The public diabetes table's three admission codes name 267 combinations
+    on 20,000 rows, and its patient key names the floor, so none is read
+    there. A fixed function of the columns; raises nothing; memory at most
+    the floor's tuples a pass.
+    """
+    left = [COMPOSITE_ROW_TUPLES_MOST] if budget is None else budget
+    floor = parsing.TABLE_PEOPLE_FLOOR
+    count = len(columns)
+    if count < 2:
+        return []
+    parted = [_partition_of(column) for column in columns]
+    values = [min(one[0], floor) for one in parted]
+    # ...one column for each way of parting the rows: the first met stands for the others.
+    stands_for: "list[list[int]]" = []
+    leaders: "list[int]" = []
+    for place in range(count):
+        alike = -1
+        for at in range(len(leaders)):
+            if alike < 0 and parted[leaders[at]] == parted[place]:
+                alike = at
+        if alike < 0:
+            leaders += [place]
+            stands_for += [[place]]
+        else:
+            stands_for[alike] += [place]
+    many = len(leaders)
+    if many < 2 or left[0] <= 0:
+        return []
+    # ...all of them together, once: short of the floor, no group of them can reach it.
+    held, rows = _tuples_and_rows([columns[leader] for leader in leaders], floor)
+    left[0] -= rows
+    if held < floor:
+        return []
+    covered = [False] * many
+    paired: "dict[tuple[int, int], int]" = {}
+    given: "dict[tuple[int, int], bool]" = {}
+    reached: "dict[tuple[int, int], bool]" = {}
+    found: "list[tuple[int, ...]]" = []
+
+    def group_of(members: "tuple[int, ...]") -> "tuple[int, ...]":
+        places: "list[int]" = []
+        for member in members:
+            places += stands_for[member]
+        return tuple(sorted(places))
+
+    for first in range(many):
+        for second in range(first + 1, many):
+            # ...a pair not read keeps its values' product as its bound, naming nothing.
+            held = values[leaders[first]] * values[leaders[second]]
+            given[(first, second)] = False
+            reached[(first, second)] = False
+            if held >= floor and not (covered[first] and covered[second]) and left[0] > 0:
+                held, rows = _tuples_and_rows([columns[leaders[first]], columns[leaders[second]]], floor)
+                left[0] -= rows
+                if held >= floor:
+                    reached[(first, second)] = True
+                    found += [group_of((first, second))]
+                    covered[first] = covered[second] = True
+                given[(first, second)] = held == values[leaders[first]] or held == values[leaders[second]]
+            paired[(first, second)] = held
+    for first in range(many):
+        for second in range(first + 1, many):
+            for third in range(second + 1, many):
+                if left[0] <= 0:
+                    return found
+                if covered[first] and covered[second] and covered[third]:
+                    continue
+                pairs = ((first, second), (first, third), (second, third))
+                if reached[pairs[0]] or reached[pairs[1]] or reached[pairs[2]]:
+                    continue
+                one, two, three = paired[pairs[0]], paired[pairs[1]], paired[pairs[2]]
+                single = (values[leaders[first]], values[leaders[second]], values[leaders[third]])
+                if min(one * single[2], two * single[1], three * single[0]) < floor:
+                    continue
+                if given[pairs[0]] or given[pairs[1]] or given[pairs[2]]:
+                    continue
+                triple = [columns[leaders[first]], columns[leaders[second]], columns[leaders[third]]]
+                held, rows = _tuples_and_rows(triple, floor)
+                left[0] -= rows
+                if held >= floor:
+                    found += [group_of((first, second, third))]
+                    covered[first] = covered[second] = covered[third] = True
+    return found
+
+
+def _split_key_parts(columns: "list[list[str]]") -> "list[bool]":
+    """For each subject column, whether it reads as a part of a key split across ``columns`` (lane FIX-A).
+
+    The cells are the merged keys `subject_keys` gives: '' names nobody (a
+    blank, a spelling of nothing, a declared missing value). Two columns are
+    parts of one split key where each names somebody on a row the other names
+    nobody, and the rows naming somebody in one of them alone outnumber the
+    rows both name: a key split in two names each person in one part, while
+    two columns written on every row (the public table's admission and
+    discharge codes), or blank here and there beside each other, name the
+    same rows. ONLY A COLUMN BLANK ON SOME ROW AND NAMING SOMEBODY ON ANOTHER
+    can be a part; each such column is read once, the rows it names held as
+    the bits of one number, and each pair of them counted on those bits (the
+    fifth outside review's item 5: a pass of every pair row by row was the
+    profile's slowest step on forty columns). A fixed function of the
+    columns; raises nothing; memory a bit a row a column.
+    """
+    found = [False] * len(columns)
+    count = len(columns)
+    if count < 2:
+        return found
+    rows = min(len(column) for column in columns)
+    partial: "list[int]" = []
+    named: "list[int]" = []
+    sizes: "list[int]" = []
+    for place in range(count):
+        column = columns[place]
+        if "" not in column or not any(column):
+            continue
+        marks = bytearray(b"0" * rows)
+        size = 0
+        for row in range(rows):
+            if column[row]:
+                marks[rows - 1 - row] = 49
+                size += 1
+        partial += [place]
+        named += [int(marks, 2)]
+        sizes += [size]
+    for first in range(len(partial)):
+        for second in range(first + 1, len(partial)):
+            both = format(named[first] & named[second], "b").count("1")
+            only_first = sizes[first] - both
+            only_second = sizes[second] - both
+            if only_first > 0 and only_second > 0 and only_first + only_second > both:
+                found[partial[first]] = True
+                found[partial[second]] = True
+    return found
+
+
+def _subject_floor(subject: str, settings: taxonomy.Settings, rows: int) -> int:
+    """How many different values a subject column must hold to count every other column in its people (lane ASKFIX).
+
+    PLAN P4-D406 counts each published value of a table of several rows
+    a person in its people. A column SAID to name the person
+    (`settings.person_columns`, typed or answered) counts them at the
+    smallest group size, as before, and so does every subject column of a
+    table under the owner's row floor (`parsing.TABLE_ROW_FLOOR`), which
+    the command refuses and the library describes byte for byte as before.
+
+    A column a question only OFFERS as the person -- a candidate of the
+    open person question, or a key another open question holds -- on a
+    table at the row floor counts them only where it holds as many
+    different values as the owner's floor of people
+    (`parsing.TABLE_PEOPLE_FLOOR`). One of fewer names no person of a table
+    the command describes: answered `identifier`, the table would hold
+    fewer people than that floor and is refused (plan P4-D425; the same
+    reading as `chain._could_name_the_people`, lane CHON's repair 1, F2).
+    MEASURED on the public diabetes table of 101,766 rows (lane PUBDATA,
+    2026-12-07): three admission and discharge code columns of 8, 26 and
+    17 values were put the person question by their names, every value of
+    34 other columns was counted in those "people", and 34 of 50 columns
+    became made-up record numbers. Counted in such a column still, as
+    under a column of fewer values than the smallest group size: each
+    column attached to it that tells its values apart -- a name, a birth
+    date, a plan number (`_attached`, `_names_its_people`) -- and, at the
+    table floor, every column of dates (`dates_in_people`). THE CALLER
+    LOWERS IT AGAIN for a column that could be the person of a table under
+    the owner's floor of people (`_could_be_the_person`, lane FIX-A): an open
+    question refuses no table, so such a table is described -- only where no
+    subject column names that floor, on no cohort (`_a_cohort_key`), for a
+    column written as keys (`_written_as_keys`; the fifth outside review's
+    items 3 and 4).
+
+    Guarantees: a fixed function of the three; raises nothing; no I/O.
+    """
+    if subject in settings.person_columns or rows < parsing.TABLE_ROW_FLOOR:
+        return settings.small_cell_floor
+    return max(settings.small_cell_floor, parsing.TABLE_PEOPLE_FLOOR)
 
 
 def _attached(values: "list[str]", subjects: "list[str]") -> bool:

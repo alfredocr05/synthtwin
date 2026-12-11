@@ -137,7 +137,10 @@ inside record, the real distribution of birth years alone: a year fewer
 than eleven patients share pooled with its neighbours, every year that
 shows an age of 90 or more written as 1937, the month and day made up,
 one birth a patient, never after the patient's own visits (release
-40e, the owner's decision of 2026-12-05). The other hidden dates -- an
+40e, the owner's decision of 2026-12-05). Where a patient has several
+visits, the age written beside each visit is drawn row by row and is
+not tied to that one birth (on an invented table of about ten visits a
+patient, about 1 row in 100 agreed). The other hidden dates -- an
 Excel day number, a day count -- keep the real month and weekday
 pattern with the day of the month made up, as every date does. A twin
 built from the description alone still writes these columns in years
@@ -169,13 +172,44 @@ the three commands above in one run and writes their six files into one
 folder, `my-table-synthtwin` beside the table, or the folder `--out-dir`
 names. Before any file is written it puts on the screen, in one round,
 every question your values cannot settle, grouped by kind: who each row
-is about; the columns that may name a person, a place or a date (the
+is about; the columns that look like record numbers or short code
+lists; the columns that may name a person, a place or a date (the
 identifiers of the Safe Harbor rule of 45 CFR 164.514(b)(2)); ages over
-89; numbers that may be dates of people; the number columns read as
-measurements. In each list Enter
-leaves every column read as a run with nobody at the keyboard reads it,
-and a column's reading is changed only by its name typed. A last screen says what the twin will
-hide, cap, blank and release before anything is written. It keeps the
+89; numbers that may be dates of people; columns with rare values; the
+number columns read as measurements. Each question says, in everyday
+words, what each answer does to the twin and what Enter does ("Enter
+(the default) = ..."). Enter keeps
+synthtwin's cautious reading of every column that may point to a
+patient, and three readings more (release 40f): a column whose name
+says it is the patient and that holds at least 1,000 patients is taken
+as the patient, its numbers hidden; once the patient is known, a short
+list of codes named like a record number whose name is made of known
+words, one at least an admission, a discharge, a source, a type or a
+ward (`admission_kind_id`), is read as codes, each code 11 or more
+patients have written as it is (a name with any other word keeps it
+hidden at Enter; the screen says what each name is taken to mean,
+`ward_id` a hospital ward, and to type a name and `hide` where the
+column holds anything else, a city's wards or equipment numbers); and a
+column of labels whose name says a diagnosis (`diag_1`, `admit_dx`,
+`principaldx`, `icd9`, a condition, a problem, a disease) and whose
+other words are all known ones (a stay's or an operation's, a code's, a
+clinical measurement's, alone or joined into one word such as
+`primarydiagnosis`; never an ID number's), and whose values all have the shape ICD-9 writes -- up to
+three figures before an optional point (`428`, `428.0`, `250.01`), or a
+V or E code (`V57`, `V45.81`, `E888`) -- one at least with a point or a
+V or E code, is read as codes without a question, on every route (a
+column under any other name, of plain numbers such as `250.0`, of codes
+written without their point such as `4280` or `25001`, or named like
+`diagnosis_id` keeps its own reading). So Enter is no longer exactly what
+a run with nobody at the keyboard gives: that run takes the patient by
+its name only where no other column could be a record number, and
+keeps the short code lists hidden. A column's reading is otherwise
+changed only by its name typed. A last screen says what the twin will
+hide, cap, blank and release before anything is written, and where a
+column is made up because a question is open, Enter kept it hidden or
+some of its values belong to too few patients, the run's last block,
+"MADE-UP COLUMNS", names every column the twin made up and, where an
+answer can bring one back, how. It keeps the
 answers in that folder's questions file, so the next run there asks
 nothing. A run that finds
 files of its own already at its names stops and changes nothing unless
@@ -193,10 +227,15 @@ There is one reading it never makes for you: record numbers. A column of
 ID codes and a column of measurements can look identical, and getting
 that wrong either publishes identifiers or destroys a distribution the
 twin exists to reproduce. So no rule anywhere in synthtwin can reach
-that reading from the values in a column -- it comes only from you,
-through `--identifier` and `--code`, and both are described below with
-the rest of the options. Where synthtwin meets a column it cannot read
-on its own, it asks you rather than guessing.
+that reading from the values in a column -- it comes from you, through
+`--identifier` and `--code` or your answer to a column's question, and
+both options are described below with the rest. One reading is taken
+from a column's name: a column whose name says it is the patient, and
+that holds at least 1,000 patients, is taken as the patient (its
+numbers hidden) when Enter is pressed at its question, or when nobody
+is at the keyboard and no other column could be a record number. Where
+synthtwin meets a column it cannot read on its own, it asks you rather
+than guessing.
 
 **Read that last part before you move the profile anywhere.** The
 profile is computed from your real data. It contains no rows of your
@@ -266,8 +305,11 @@ twin. That is what the owner accepted for bounded scales, and it is
 why the rule asks first whether the column is one.
 **By default no label fewer than eleven rows held is named**:
 synthtwin pools every group under eleven rows into a count that names
-none of them, so a label rarer than that does not reach your twin by
-name. `--smallest-group` can raise that number -- `--smallest-group 20`
+none of them, so a label rarer than that is never named in the
+description; a twin built from the description alone writes made-up
+labels in its place, and a twin drawn from the private model kept on
+the protected computer can write it again in the column's own forms,
+where it can be one of your table's own rarer values. `--smallest-group` can raise that number -- `--smallest-group 20`
 pools every group under twenty rows -- and never lower it: a number
 under eleven is refused and nothing is written. What a named value tells
 anybody is that somebody in your table had it -- between columns the
@@ -289,9 +331,9 @@ The second reads that description and the inside record beside it --
 never your table again -- and writes two more files beside it:
 
 - `my-table-twin.csv` - the synthetic twin (a table read from a
-  workbook gets a workbook twin, an `.xlsx` for the older and other
-  spreadsheet kinds; one read from a Parquet, SAS, Stata or SPSS file
-  gets a twin of the same kind);
+  workbook gets a workbook twin, an `.xlsx` whatever the workbook's
+  kind; one read from a Parquet, SAS, Stata or SPSS file gets a twin
+  of the same kind);
 - `my-table-twin-report.txt` - what the twin carries, what it only
   approximates and what it does not carry at all, in plain language.
   It is also printed on the screen. Keep it with the twin: it is the
@@ -363,8 +405,9 @@ one round, grouped by kind, before anything is written (see above), and
 write the files once with your answers; the line that repeats the run
 names the questions file wherever an answer no option repeats stands (a
 Safe Harbor answer, a `keep`). Run with nobody at the keyboard -- from a
-script, or with `--answers` -- `profile` asks nothing and writes what it
-always wrote.
+script, or with `--answers` -- `profile` asks nothing and keeps every
+open question's cautious reading, but for the patient column taken by
+its name as described above.
 
 `--identifier` names a column whose values are record numbers or codes
 rather than measurements, so that none of them are published anywhere in
@@ -503,8 +546,8 @@ taken in rows.
 how many rows a group needs before the profile names it. **The default
 is 11, and 11 is also the least**: no VALUE named anywhere in the
 profile is held by fewer than eleven rows, so a value fewer than eleven
-rows share is pooled into a count that names none of them, and does not
-reach your twin by name. Any whole number of 11 or more is accepted end
+rows share is pooled into a count that names none of them (on the twin,
+as the paragraph above says). Any whole number of 11 or more is accepted end
 to end -- `profile`, `generate` and `validate` all run on the file it
 produces -- and a larger one publishes less. A number under 11, or
 anything that is not a whole number, is refused in plain words and
@@ -654,10 +697,29 @@ drawn from it carries:
 - which cells are empty together, and who is missing;
 - where a column names the person (the first question of a run asks
   which one does), each person's rows in order, with their dates as one
-  timeline and their repeated readings keeping that person's own level
-  and slope;
+  timeline -- but only part of each person's own level and slope:
+  measured on a public table of 101,766 hospital stays, the correlation
+  between one patient's lengths of stay was 0.19 on the table and about 0
+  on the twin, between one patient's counts of medicines 0.29 and 0.01,
+  so a patient's variance in a mixed model, the correlation of one
+  person's repeated readings and one patient's repeated readmissions come
+  out weaker on the twin than on your table;
+- along those timelines, the number of dates in each calendar month:
+  each person's dates are moved together, by whole weeks, toward the
+  real monthly counts the inside record keeps (release 40f; on 19
+  invented timeline tables the monthly counts moved from 11 per cent off
+  the real ones on average to 0.2 per cent, against about 3 for a second
+  real sample), a month fewer than 11 patients fall in being counted
+  with the month beside it;
 - on a long table of one measurement a row, each kind of measurement
-  with its own values;
+  with its own values, and a value only on the rows of the kinds that
+  have one (a laboratory result by test);
+- a total that is the sum of the whole-number columns written beside
+  it, such as a questionnaire's items, equal to that sum on every row;
+- in a long table of questions and answers whose answers include
+  dates, the yes-or-no answers, short numbers and common answer words
+  with their counts (its date answers and free-text answers are made
+  up);
 - free text, structured cells and record numbers in the layouts at least
   the floor of people write, keeping only words that many people write
   and drawing every number anew.
@@ -669,15 +731,20 @@ anything. The report beside the twin opens by naming the columns drawn
 from the record.
 
 **How well, measured.** On invented test tables of 20,000 rows, never on
-real data (release 35): 405 runs of analysis scripts -- comparisons,
-regressions, survival, ordinal and multinomial models, prediction,
-missing-data methods -- each ran unchanged on the twin, all 405; the
-twin reached the same statistical conclusion as the real table in 94.4
-per cent of runs, against 89.8 per cent for a second real sample of the
-same size; on twelve more advanced analyses, 79.6 per cent against
-78.7. On an invented table of 302 columns, all 15 relations written into
-it were found. These are measurements on invented tables, not a promise
-about yours.
+real data (release 40, and the same figures again on release 40e): 405
+runs of 45 analysis scripts -- comparisons, regressions, survival, mixed
+models, ordinal and multinomial models, prediction, missing-data methods
+-- each ran unchanged on the twin, all 405, and the twin reached the
+same statistical conclusion as the real table 1.085 times as often as a
+second real sample of the same size did (about 97 per cent of runs,
+against about 90); 315 runs of 35 more advanced scripts all ran, the
+twin agreeing 1.033 times as often as the second real sample. At
+100,000 rows, measured once, the twin reached the real table's
+conclusion in 0.909 of its runs, against 0.955 for a fresh real sample.
+On an invented table of 302 columns, all 15 relations written into it
+were found (release 35). `docs/MANUAL.md`, section 9, names the analyses
+and every limit release 40f carries. These are measurements on invented
+tables, not a promise about yours.
 
 **What it does not carry.**
 
@@ -694,12 +761,27 @@ about yours.
 - **Two tables joined by their contents.** `--linked-to` makes the
   persons of two twins join as the tables' persons do; what a person's
   rows hold, and their dates, are not joined across the two tables.
+- **Monthly counts along patients' timelines, exactly.** They are held
+  as far as moves by whole weeks allow: a month fewer than 11 patients
+  fall in is counted with the month beside it, months are counted in
+  universal time (an evening on a month's last day, written with an
+  offset, counts in the next month: 0.6 to 1.0 per cent off on average
+  on three invented tables), and a table whose description already lists
+  every month keeps the earlier hold, which on one invented table left a
+  month near the extract's end a third short. The manual's section 9
+  says more.
 - **Anything between columns, in a twin built from the description
   alone.** Where no inside record stands beside the description (none
   was written, it was written beside another version of the description,
-  or the description was moved to another computer), the twin carries
-  nothing between columns but the tables of counts the description
-  publishes.
+  or the description was moved, renamed or copied to another folder,
+  computer or account after `synthtwin profile` wrote it: the record is
+  found by the description's place), the twin carries nothing between
+  columns but the tables of counts the description publishes, and it
+  writes hidden dates -- births, Excel day numbers, day counts -- in
+  years no date of the table takes. `synthtwin generate` says so by
+  name where such dates stand; otherwise the report's first line is the
+  sign, opening with "THIS TWIN WAS DRAWN FROM THE INSIDE RECORD" only
+  on a twin drawn from it.
 
 Analysis code you develop on the twin is **meant to run unchanged** on
 your table, and nothing here guarantees that it will: a step that
@@ -902,8 +984,8 @@ These are design limits, stated up front so nobody discovers them late:
 | The day of the month is made up | A date drawn from the inside record keeps the real month, weekday and time of day, with the day of the month made up, so an analysis of the exact calendar day cannot match. |
 | Only what the description publishes is reproduced | A pattern the profiler does not publish is not in the twin, whether or not the profiler could in principle have seen it. |
 | Free text is made up | Narrative or note columns are described by their length and word counts only, and their values are never published. A twin drawn from the inside record writes them in the layouts at least the floor of people write, keeping only words that many people write and drawing every number anew; built from the description alone, their cells are filler of the right length. A column of CODES that reaches this role -- short cells, no spaces, marks from a small list -- also publishes the SHAPE its values were written in, so its twin's cells split and measure the way the real ones do. A shape carries no letter and no figure of any value: `4548-4` says `9999-9`. |
-| The files it reads | Delimited text files -- comma, semicolon, tab or vertical bar -- saved as UTF-8, as UTF-16 with its byte-order mark, or as Western European text; Excel workbooks (`.xlsx`, `.xlsm`, the older `.xls`, the binary `.xlsb`, Excel 2003 XML, and the web page holding a table that many systems save as `.xls`) and OpenDocument spreadsheets (`.ods`), a workbook of several sheets at the sheet holding the most cells or the one named; and Parquet, SAS transport, SAS dataset, Stata and SPSS files. The twin is written as the same kind of file, a SAS dataset's as SAS transport, an `.xls`, `.xlsb`, `.ods`, Excel 2003 XML or web-page workbook's as `.xlsx`. FHIR and HL7 files, database files, and Arrow (Feather), ORC and SPSS portable files are not read. |
-| The table has to fit in memory | A table is read into memory whole; reading very large files in pieces is not built. Measured on an invented table of 2,000,000 rows by 50 columns, end to end -- describe, one answered round, build, check and the five twin checks: 13.15 hours (9.9 without the answered round), and 3.8 GB of memory at its heaviest step, under half of an 8 GB computer (release 40's code, 2026-12-02); the nearest-record check now reads three splits of the table, which adds about 2.2 minutes to the five checks at that size, and no memory, and the five checks run again on that table and twin with release 40c's code all pass. A Parquet, SAS, Stata or SPSS file is held whole as text, which takes more memory than its size on disk suggests. A table too large for the computer's memory is told to you in words rather than by a crash. |
+| The files it reads | Delimited text files -- comma, semicolon, tab or vertical bar -- saved as UTF-8, as UTF-16 with its byte-order mark, or as Western European text; Excel workbooks (`.xlsx`, `.xlsm`, the older `.xls`, the binary `.xlsb`, Excel 2003 XML, and the web page holding a table that many systems save as `.xls`) and OpenDocument spreadsheets (`.ods`), a workbook of several sheets at the sheet holding the most cells or the one named; and Parquet, SAS transport, SAS dataset, Stata and SPSS files. The twin is written as the same kind of file, a SAS dataset's as SAS transport, every workbook's -- `.xlsm`, `.xls`, `.xlsb`, `.ods`, Excel 2003 XML or web page -- as `.xlsx`. FHIR and HL7 files, database files, and Arrow (Feather), ORC and SPSS portable files are not read. |
+| The table has to fit in memory | A table is read into memory whole; reading very large files in pieces is not built. Measured on an invented table of 2,000,000 rows by 50 columns, end to end -- describe, one answered round, build, check and the five twin checks: 13.15 hours (9.9 without the answered round), and 3.8 GB of memory at its heaviest step, under half of an 8 GB computer (release 40's code, 2026-12-02); the nearest-record check now reads three splits of the table, which adds about 2.2 minutes to the five checks at that size, and no memory, and the five checks run again on that table and twin with release 40c's code all pass. A real table can need more for its size: a public table of 101,766 hospital stays by 50 columns, three of them diagnosis columns of several hundred codes each, took about 3.3 GB and 3 hours with its questions answered (2.7 GB and about 2.5 hours with Enter at every question), nearly all of it in the inside record's fit -- the many different codes, more than the rows, set that cost. A Parquet, SAS, Stata or SPSS file is held whole as text, which takes more memory than its size on disk suggests. A table too large for the computer's memory is told to you in words rather than by a crash. |
 | The file is read twice | Once to check its shape and once to read its values, by two different readers whose results must agree. That costs a second pass over the file and buys the guarantee that a malformed row is refused rather than quietly turned into missing values. |
 | Small tables are refused | A table under 20,000 rows that hold a value, or under 1,000 people where one person has several rows, is refused and nothing is written. Near that size more counts fall under the floor and are pooled or withheld, and two files say where: the generation report names each approximate fact with the value the twin reached beside the published one, and `synthtwin validate` writes the quality report, where it shows as missed obligations rather than as a feeling. |
 | The quality report protects the report, not the file | `synthtwin validate` may say about the file it checked only what `synthtwin profile` run on that file would publish, and prints WITHHELD where it may not say a number. That protects the **report**, which travels to people who may not hold the file. It is not a defence against somebody who has the checked file and runs the check again and again with descriptions they wrote themselves, watching which lines change: that person can narrow a number one report withholds, and synthtwin does not try to stop them, because they can read the file. The control that matters is who may hold the file. See `SECURITY.md`. |
@@ -1023,7 +1105,10 @@ the network refused (the workflow `windows-bundle.yml`), and only a
 rehearsed zip is kept, for 90 days, as the download
 `synthtwin-windows-ready` on that run's page, beside
 `synthtwin-windows-fallback`: the Windows bundle below with python.org's
-Python 3.14 installer. Its first run is owed to the push that carries
+Python 3.14 installer. Until the SHA-256 of that Python's two files is
+written into the project (`tools/bundle/windows_python.py`), both names
+end in `-unpinned`: the Python was checked by its publisher's signatures
+alone, and such a folder is not meant for a real table. Its first run is owed to the push that carries
 it; STATE names the first green run.
 
 Everywhere else the bundle installs with one command, typed in the

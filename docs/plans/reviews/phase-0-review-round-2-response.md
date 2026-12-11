@@ -45,8 +45,8 @@ class; the test wrapper is renamed a "Python-level guard" everywhere —
 never "network disabled".
 
 **R2-F4 (private-notes path resolves inside repo) — accepted.** Path
-corrected to three levels up (sibling of the repo root); `planning-notes/`
-also ignored in-repo as defense in depth; acceptance tests that the
+corrected to three levels up (sibling of the repo root); the private notes'
+folder also ignored in-repo as defense in depth; acceptance tests that the
 documented path resolves outside the repo root.
 
 **R2-F5 (matcher self-inconsistency) — accepted.** Order corrected: tokenize

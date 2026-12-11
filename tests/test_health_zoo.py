@@ -395,7 +395,7 @@ def _notes_as_stand_ins(header: "list[str]", rows: "list[list[str]]") -> None:
 
 
 # A twin unlike its source in one way each, as skeptic 1 built them
-# (planning-notes wave6/E0a-sk1-work/broken_twins.py) and Codex named
+# (maintainer-private notes) and Codex named
 # them, with the check that must name it. 16 of skeptic 1's 19 passed
 # unseen before repair 1.
 ATTACKS = {

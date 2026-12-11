@@ -52,7 +52,7 @@ from synthtwin import asking, cli, errors, profile, reading, taxonomy
 import persons_counted
 import unanswered_identifier_shapes as shapes
 
-_NOTICE = "VALUES HELD BY FEWER THAN 11 PEOPLE"
+_NOTICE = "VALUES FEWER THAN 11 PEOPLE SHARE"
 
 
 def _profile(table: pathlib.Path, folder: pathlib.Path, *extra: str) -> "tuple[int, str]":
@@ -1036,6 +1036,14 @@ def test_the_counter_counts_a_published_prefix_in_people() -> None:
     assert found["few"] >= 1 and "x:prefix zx" in found["named"], found
 
 
+# ...THE 20,000-ROW CASE BACK (lane FIX-A, the release review's privacy
+# blocker): lane ASKFIX left it out, its 150 patients and 38 households
+# under the owner's floor of 1,000 people, since a column only offered as the
+# person then counted nothing in them at the row floor -- but an open
+# question refuses no table, so such a table IS described. A column that
+# could be the person of a smaller table (`profile._could_be_the_person`:
+# more different values than a short list of codes, or a name saying the
+# person) counts the others in its people again, as before that lane.
 @pytest.mark.parametrize("rows", (2000, 20000))
 def test_a_layouts_pool_is_counted_under_every_candidate(
     tmp_path: pathlib.Path, rows: int
@@ -1153,36 +1161,43 @@ def test_a_questions_file_with_nothing_held_has_no_held_section() -> None:
     assert [entry["column"] for entry in named["held"]] == ["visit"]
 
 
-def _pressures_of_people(rows: int) -> "tuple[str, list[str]]":
-    """Pairs of numbers on 500 people, `rows` // 500 rows each: 60 pairs every person may hold, and
+def _pressures_of_people(rows: int, people: int = 500) -> "tuple[str, list[str]]":
+    """Pairs of numbers on `people` people, `rows` // `people` rows each: 60 pairs every person may hold, and
     20 people each holding on every row a pair nobody else holds (on 11 rows or more, one person)."""
     draw = random.Random(11)
     common = sorted({f"{draw.randint(95, 150)}/{draw.randint(55, 95)}" for _ in range(60)})
     alone = [f"{200 + person}/{130 + person}" for person in range(20)]
     lines = []
-    for person in range(500):
-        for _ in range(rows // 500):
+    for person in range(people):
+        for _ in range(rows // people):
             pair = alone[person] if person < 20 else draw.choice(common)
             lines += [f"P{person + 10000:05d},{pair},{draw.randint(0, 40)}"]
     draw.shuffle(lines)
     return "\n".join(["patient,pressure,score"] + lines) + "\n", alone
 
 
+@pytest.mark.parametrize("people", (500, 1000))
 @pytest.mark.parametrize("declared", (False, True))
 def test_a_pair_list_beside_a_person_column_publishes_no_pair_fewer_than_eleven_people_hold(
-    tmp_path: pathlib.Path, declared: bool
+    tmp_path: pathlib.Path, declared: bool, people: int
 ) -> None:
     """Batch 4n's records (BATCH 4n OWES 8 (b), integrator-4m-fix's NOT PROBED; plan P4-D438).
 
     Since plan P4-D438 a column of joined pairs the person declares a measurement takes the list
     where every pair stands on the floor's rows, and that yield was measured only on a table with
-    no person column. Here 20 of 500 people each hold, on all their 40 rows, a pair nobody else
+    no person column. Here 20 of 1,000 people each hold, on all their 20 rows, a pair nobody else
     holds: on 11 rows or more, one person. With the person question open on `patient`, or the key
     declared an identifier, every published value is counted in people, so none of those pairs is
     published and the twin writes none; the counter written apart from the product finds no value
     of any column that one to ten people hold. Red on a count in people that holds nothing.
+
+    The owner's floor of 1,000 people (lane ASKFIX), and 500 people back beside it (lane FIX-A, the
+    release review's privacy blocker): a table the command refuses once its person is named is
+    described while the question stays open, and its patient column, more different values than a
+    short list of codes, counts the others in its people (`profile._could_be_the_person`). Red at
+    500 people on `_could_be_the_person` returning False: all 20 one-person pairs were named.
     """
-    text, alone = _pressures_of_people(20000)
+    text, alone = _pressures_of_people(20000, people)
     table = tmp_path / "pressures.csv"
     table.write_text(text, encoding="utf-8", newline="\n")
     extra = ("--identifier", "patient") if declared else ()

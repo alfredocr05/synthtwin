@@ -100,11 +100,14 @@ def test_nobody_at_the_keyboard_is_told_in_words_on_the_screen_and_in_the_report
     assert len(cautions) == 1
     words = cautions[0].words
     assert "'med_rec_no' repeats" in words and "visits per patient" in words and "random effects" in words
-    assert "--person med_rec_no" in words and "`identifier`" in words and "`record`" in words
+    # RELEASE 40F (lane FIX-C, the physician review's item 18): a twin's screen says it in a physician's words and
+    # sends the person to the line the run ends with; the twin's report keeps the answers and the option.
+    assert "say there that it is the patient" in words and "--person" not in words, words
     assert "visit_ref" not in words
     assert words in _said(screen)
     report = (tmp_path / "v-twin-report.txt").read_text(encoding="utf-8")
-    assert "WHO THE ROWS ARE ABOUT: NOBODY HAS SAID" in report and words in report
+    assert "WHO THE ROWS ARE ABOUT: NOBODY HAS SAID" in report and "'med_rec_no' repeats" in report
+    assert "--person med_rec_no" in report and "`identifier`" in report and "`record`" in report
 
 
 def test_the_patient_named_on_the_line_builds_the_twin_with_each_patients_visits(tmp_path: pathlib.Path) -> None:

@@ -1868,7 +1868,9 @@ def test_the_screen_says_what_each_joined_column_publishes() -> None:
         ]
     )
     assert "TWO NUMBERS IN ONE CELL" not in numeric, numeric
-    assert "MIGHT BE CODES" in numeric, numeric
+    # ...and a column its question holds while it is open is told it is hidden, never that its percentiles are
+    # printed (lane FIX-C, the physician review of 40f, item 22).
+    assert "LOOK LIKE ID NUMBERS" in numeric and "MIGHT BE CODES" not in numeric, numeric
 
 
 def test_the_compound_role_keeps_the_column_it_was_written_for(

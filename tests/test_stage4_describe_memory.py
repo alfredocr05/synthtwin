@@ -1,6 +1,6 @@
 """Stage 4 lane S4d: describe at millions of rows (plan P4-D390).
 
-Measured on 66bca69 (planning-notes/work-2026-10/wave5/S4d-build.md):
+Measured on 66bca69 (maintainer-private notes):
 describing a register of 997,770 rows peaked at 901 MB, a dense numeric
 tail of 1,000,000 at 1,025 MB and a table of free text, dates and
 numbers of 1,000,000 rows at 1,333 MB. Each column was read into one
@@ -749,7 +749,7 @@ def test_the_survey_shares_its_texts_on_lines_closed_by_a_trailing_delimiter(tmp
 
 # -- lane H3: a column whose values all differ, and free text (plan P4-D423) -----
 #
-# Measured first on 4682d6ad, by line (`planning-notes/work-2026-10/wave6/H3/`):
+# Measured first on 4682d6ad, by line (maintainer-private notes):
 # describing one column of 20,000 different record numbers written `V` and nine
 # figures held 935 traced bytes a row above its cells, eight figures 502, stamps
 # to the second 584 and 60-word notes 290: a record of ten fields a cell (112
@@ -967,7 +967,7 @@ def test_a_text_no_number_is_written_with_is_answered_as_its_reading_answered(mo
             assert taxonomy.splits_into_numbers(text, separator) == split(text, separator), (text, separator)  # type: ignore[operator]
 
 
-# Each digest is 4682d6ad's (`planning-notes/work-2026-10/wave6/H3/digests.py`).
+# Each digest is 4682d6ad's (maintainer-private notes).
 _H3_DIGESTS = {
     "11": "47d047c1d0cee5d3d8316bcc1dc04fc428a5e3b25bbf9b549ebd20d400df4b44",
     "1": "c31157a791e551698c671cf7bd74a9e4877ee04b76816224726ea3d4485d7d48",

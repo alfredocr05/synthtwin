@@ -448,13 +448,20 @@ def test_item_7_a_declaration_needs_its_twelve_hour_face(
 
 
 # -- item 8: a scripted run names the clock question's own answer --------
+#
+# RELEASE 40F (lane ASKFIX's 4366192a, the owner's plain-words rule of
+# 2026-12-08): the notice names each question in words and sends the person
+# to `synthtwin twin` at a keyboard, where it is asked, instead of an option
+# line: "If any of them is a 12-hour clock" for `--twelve-hour`, "... holds
+# such numbers" for `--measurement`, "... holds such labels" for `--code`.
+# The cases read those sentences, and that no option line is left bare.
 
 
 def _notice(output: str) -> str:
     """The notice a scripted run prints for the columns it would have asked about."""
     start = output.find("THESE COLUMNS")
     assert start >= 0, output[-2000:]
-    return output[start : output.find("Nothing is wrong with this profile", start)]
+    return output[start : output.find("Nothing is wrong", start)]
 
 
 def test_item_8_a_scripted_run_names_the_clock_question_s_own_answer(
@@ -470,20 +477,21 @@ def test_item_8_a_scripted_run_names_the_clock_question_s_own_answer(
     twelve = [f"{1 + minute // 60}:{minute % 60:02d}" for minute in range(300)]
     gate._described(tmp_path / "twelve", twelve)
     said = _notice(capsys.readouterr().out)
-    assert "--twelve-hour seen_at" in said and "--code seen_at" not in said
+    assert "If any of them is a 12-hour clock" in said and "If any of them holds such labels" not in said, said
     assert "times of day" in said and "as text" not in said
+    assert "asks you about them" in said and "--twelve-hour seen_at" not in said, said
     # ...and its hours in one figure are two numbers to a colon too.
-    assert "--measurement seen_at" in said
+    assert "If any of them holds such numbers" in said, said
     joined = [f"{minute // 60}:{minute % 60:02d}" for minute in range(300)]
     gate._described(tmp_path / "joined", joined)
     said = _notice(capsys.readouterr().out)
-    assert "--measurement seen_at" in said and "--twelve-hour" not in said
+    assert "If any of them holds such numbers" in said and "If any of them is a 12-hour clock" not in said, said
     assert "times of day" in said and "as text" not in said
     # ...and a two-figure 12-hour question is offered nothing else.
     padded = [f"{1 + minute // 60:02d}:{minute % 60:02d}" for minute in range(300)]
     gate._described(tmp_path / "padded", padded)
     said = _notice(capsys.readouterr().out)
-    assert "--twelve-hour seen_at" in said and "--measurement" not in said
+    assert "If any of them is a 12-hour clock" in said and "If any of them holds such numbers" not in said, said
 
 
 def test_item_8_at_the_merge_of_landing_3b_5_a_clock_or_labels_column_is_offered_code(
@@ -503,13 +511,13 @@ def test_item_8_at_the_merge_of_landing_3b_5_a_clock_or_labels_column_is_offered
     gate._described(tmp_path / "shifts", shifts)
     said = _notice(capsys.readouterr().out)
     assert "times of day" in said and "MEASUREMENTS" not in said
-    assert "--code seen_at" in said and "--twelve-hour" not in said
+    assert "If any of them holds such labels" in said and "If any of them is a 12-hour clock" not in said, said
     # ...and on a face the 12-hour question also fits, both answers.
     morning = ["07:00"] * 100 + ["08:00"] * 100 + ["09:00"] * 100
     gate._described(tmp_path / "morning", morning)
     said = _notice(capsys.readouterr().out)
-    assert "--twelve-hour seen_at" in said and "--code seen_at" in said
-    assert "MEASUREMENTS" not in said
+    assert "If any of them is a 12-hour clock" in said and "If any of them holds such labels" in said, said
+    assert "MEASUREMENTS" not in said and "--code seen_at" not in said
 
 
 # -- item 9: a pooled style is not an unused declaration -----------------

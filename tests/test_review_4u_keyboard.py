@@ -269,7 +269,7 @@ def test_a_refused_later_round_keeps_its_answers_and_teaches_the_run_that_applie
     assert earlier.verdict == results.NO_MISS, said[-1500:]
     result, said = _run(["profile", f"{table}", "--person", "pid", "--code", "amount", "--replace"], ask=["", "no", None])
     assert result.verdict == results.REFUSED
-    assert "run again with --replace-description" in said
+    assert "run again adding `--replace-description`" in said
     assert _answer_of(questions, "cost") == ("asked", "no")
     words = _taught(said)
     assert words.count("--replace-description") == 1

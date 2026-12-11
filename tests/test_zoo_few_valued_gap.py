@@ -1,7 +1,7 @@
 """P4-D440 (lane GG): few-valued numbers with a gap written as their own values.
 
 THE DEFECT, measured on batch 4k's merged head 589f3d72 at the owner's
-table floor of 20,000 rows (planning-notes wave6/GG/base-*-20k.log). A
+table floor of 20,000 rows (maintainer-private notes). A
 continuous or count column of a few values with a wide gap among them --
 a 1-to-5 score beside `-99`, a pain score 0 to 10 beside `-99`, decimal
 scores 1.0 to 5.0 beside `-99`, a 1-to-7 scale, a days' supply of 7, 14,
@@ -469,6 +469,10 @@ def test_three_figure_patient_keys_beside_minus_one_are_held_unanswered(
     # own since lane HB's merge (plan P4-D442, rule (14)): withdrawn too, so the
     # mutant shows the set-aside is what holds these keys by their values.
     monkeypatch.setattr(asking, "named_as_a_key", lambda *_given: False)
+    # ...and lane ASKFIX's route for a column whose name says the person, of
+    # keys some of which repeat (`asking._named_person_repeats`), withdrawn
+    # for the same reason.
+    monkeypatch.setattr(asking, "_named_person_repeats", lambda *_given: False)
     header, body = shapes.keys_in_sequence(600)
     keys = {float(row[1]) for row in body if row[1] != "-1"}
     folder = tmp_path / "mutant"
@@ -524,7 +528,7 @@ def test_the_safe_harbor_question_stands_beside_the_checklist_entry_in_the_first
     question and its checklist entry, so one round of answers settles
     both and K-S3-66's rounds do not grow. Red on the source mutant that
     takes the entry off the checklist while that question stands, as the
-    build did (planning-notes wave6/GG/r2): the entry then waits a round.
+    build did (maintainer-private notes): the entry then waits a round.
     """
     header, body = shapes.table({"score5": SHAPES["score5"]}, 600)
     table = fixtures.write(tmp_path, "t.csv", fixtures.rows_to_csv(header, body))
@@ -655,7 +659,7 @@ def test_a_number_written_two_ways_or_off_the_plain_family_is_not_listed(
     none, for the twin could not write the column's own spellings back
     from a list naming one of them. Red on the source mutants that drop
     the condition `each written one way` and the parsing guards against a
-    leading nought and a minus nought (planning-notes wave6/GG/r2).
+    leading nought and a minus nought (maintainer-private notes).
     """
     header, body = shapes.table({"score5": SHAPES["score5"]}, 600)
     listed = _described(tmp_path, header, body, released=("score5",))[1]
@@ -732,7 +736,7 @@ def test_a_loaded_list_longer_than_the_column_holds_is_refused(tmp_path: pathlib
 
 # REPAIR 2 (the orchestrator's LANE GG RULINGS 3, from the lane's verify,
 # wave6/GG-verify.md, and Codex's review): each case below is red on its own
-# mutant, the source mutants in planning-notes wave6/GG/r4/mutants.py.
+# mutant, the source mutants in maintainer-private notes.
 
 
 def test_a_number_on_one_cell_at_a_gaps_edge_leaves_the_column_listed(tmp_path: pathlib.Path) -> None:
@@ -748,7 +752,7 @@ def test_a_number_on_one_cell_at_a_gaps_edge_leaves_the_column_listed(tmp_path: 
     no twin cell inside a published stretch, none off the list, `-99`
     never `-99.0`, and the edge the twin then misses named
     (`empty_edges`). Red on the rule that refused a column whose edge
-    was not listed (source mutant `edge` of planning-notes wave6/GG/r4).
+    was not listed (source mutant `edge` of maintainer-private notes).
     """
     header, body = shapes.edge_strays(20_000)
     described = _described(tmp_path, header, body, released=tuple(header))
@@ -789,7 +793,7 @@ def test_three_figure_keys_beside_minus_ninety_nine_or_on_forty_in_a_hundred_row
         return {float(row[place]) for row in body if not row[place].startswith("-")}
 
     # Both shapes in one table, a column each: each column goes red on its
-    # own mutant at this size too (planning-notes wave6/GG/r4,
+    # own mutant at this size too (maintainer-private notes,
     # keys-combined-*.log: 60 and 58 keys printed, GG's question put) --
     # and skeptic 1's k60f3m beside them (`PatientKeyC`, `-1` on 2 %), one
     # command run for the three, so the gate keeps within its minutes.
@@ -823,8 +827,10 @@ def test_three_figure_keys_beside_minus_ninety_nine_or_on_forty_in_a_hundred_row
     for name, (attribute, mutant) in mutants.items():
         with monkeypatch.context() as patched:
             patched.setattr(asking, attribute, mutant)
-            # ...and lane HB's key-name route withdrawn, as in the case above.
+            # ...and lane HB's key-name route withdrawn, as in the case above,
+            # with lane ASKFIX's named-person route.
             patched.setattr(asking, "named_as_a_key", lambda *_given: False)
+            patched.setattr(asking, "_named_person_repeats", lambda *_given: False)
             header, body = shapes.keys_in_sequence(600, **shaped[name])  # type: ignore[arg-type]
             folder = tmp_path / f"mutant-{name}"
             _command_run(folder, header, body, {"EncounterKey": "identifier"}, refused=False)

@@ -274,8 +274,11 @@ def test_each_number_column_dealt_adds_a_few_bytes_a_row_to_what_the_dealing_hol
 # quarter of a cell inside its sample (`GRID_ENDS_INSIDE`; alone 9b605cba...) and a person's span read among the persons
 # of its own run of numbers of dates (`SPANS_BY_COUNT`; alone 186aa427...); with both off its tree writes 271de171...
 # (its timeline of minutes and its links zone do not move the visits table's twin), with both on 0f2136e8... (measured
-# on its tree 34bf879a, 2026-11-30).
-T2_TWIN_SHA = "0f2136e8c56749a6f89d650cf19839ab953ee5adc86a24095ecbcb7c67887f6d"
+# on its tree 34bf879a, 2026-11-30). LANE MONTHS moves it on purpose (the visits' timeline, whose description does not
+# publish its months at their counts, held toward the record's own calendar of its months, each patient's dates moved
+# together by whole weeks; `inside_dates.TIMELINE_MONTHS_HELD`): its branch on release 40e's 48c253a2 writes
+# 66376702..., and with that switch off 0f2136e8... still (measured on its tree 393550a2, 2026-12-07).
+T2_TWIN_SHA = "66376702ea7f6db4b915d85c4a91aa44e91547fe8c835201e360f7b252fdc5a9"
 
 
 def test_the_shipped_commands_write_the_twin_the_public_head_wrote(tmp_path: pathlib.Path,

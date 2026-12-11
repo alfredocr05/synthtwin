@@ -221,7 +221,8 @@ def test_the_scripted_notice_puts_the_checklist_and_shows_no_cell(
     checklist = cli._checklist_notice(listed)
     assert asking.CHECKLIST_HEADING in checklist
     assert "drug_concept_id" in checklist
-    assert "--code" in checklist and "--identifier" in checklist
+    # ...its way back the line at the end of the run, never an option to type (lane ASKFIX, 12-09).
+    assert cli._asked_at_the_end() in checklist and "--code" not in checklist and "--identifier" not in checklist
     for values in columns.values():
         for value in set(values):
             if len(value) < 3:

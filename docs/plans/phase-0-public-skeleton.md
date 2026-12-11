@@ -22,11 +22,10 @@ tamper-resistance claim; the two-class inventory *architecture* (its
 implementation rule is revised below per the round-4 ruling).
 
 **Decontamination note:** this plan reproduces no source-study vocabulary.
-The plaintext inventory lives only in the maintainer-private planning notes
-at `../../../planning-notes/` relative to this file — the sibling of the
-repository root, outside the repository; `planning-notes/` is additionally
-ignored in-repo; acceptance verifies the documented path resolves outside
-the repo root.
+The plaintext inventory lives only in the maintainer-private planning notes,
+a folder beside the repository root and outside the repository, which the
+repository's `.gitignore` also excludes; acceptance verifies the documented
+path resolves outside the repo root.
 
 ---
 
@@ -42,7 +41,7 @@ rename risk before first release is accepted.
 
 - **MIT.** Notice: `Copyright (c) 2026 Alfredo Camargo Rodrigues`.
 - **Blocking precondition:** no public commit until a dated written
-  determination from the appropriate University of Iowa IP authority
+  determination from the appropriate institutional IP authority
   exists. Acceptance verifies authority, date, scope, and an
   **affirmative authorization for public MIT release of this work**.
   **Owner decision, 2026-08-07:** the project owner **waived this
@@ -67,10 +66,10 @@ rename risk before first release is accepted.
 
 - Public GitHub repository from the first commit (after the D2
   precondition), under the maintainer's account; governance in D14.
-- Local working copy at `Research/0- Synthetic dataset/synthtwin/` (owner's
-  decision), inside OneDrive. Recorded mitigations: GitHub is source of
-  truth; small pushed increments; repo stays lean; first `.git` corruption
-  moves the working copy out of OneDrive.
+- Local working copy inside a cloud-synchronised folder (owner's
+  decision). Recorded mitigations: GitHub is source of truth; small pushed
+  increments; repo stays lean; first `.git` corruption moves the working
+  copy out of the synchronised folder.
 - The in-repo agent briefs are renamed to `synthtwin`, sanitized of all
   inventory vocabulary, and canonical (the parent-folder copies are retired
   at repo creation; one short historical rename note remains). The

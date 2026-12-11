@@ -961,6 +961,16 @@ def _quoting_said(line: str, windows: "bool | None" = None) -> str:
     """
     if "'" not in line:
         return ""
+    # ...IN A PHYSICIAN'S WORDS ON A TWIN'S SCREEN (lane FIX-C, the physician
+    # review of 40f, item 18): "a POSIX shell such as bash or zsh" was printed
+    # under every line to copy whose folder's name holds a space.
+    if _in_a_twin():
+        on_windows = windows or (windows is None and _on_windows())
+        return (
+            "\n  (copy the line as it is, quote marks and all: it is written for PowerShell)"
+            if on_windows
+            else "\n  (copy the line as it is, quote marks and all: they keep each name whole)"
+        )
     return f"\n  (each value {_shell_named(windows)})"
 
 
@@ -1099,6 +1109,59 @@ class _Session:
     # takes it (lane Q-FLOW, step 1; the review's defect 9: the question
     # invites a column's name and the keyboard refused one).
     subject_columns: "tuple[str, ...]" = ()
+    # ...and the table's column names from the moment this step first knows
+    # them -- the profile step's read, the generate or validate step's
+    # description -- which every notice's plain-word pass keeps as written
+    # whatever order the notices print in (`_names_to_keep`; lane FIX-C, the
+    # third Codex review of 40f, item 4: `subject_columns` is set with the
+    # questions file, after the checklist and the date notices, so an
+    # unattended run printed `a' description_score` as `a' summary_score`).
+    table_names: "tuple[str, ...]" = ()
+    # The one held column whose name says the person, with its people as the
+    # table floor counts them (lane ASKFIX, `_people_by_their_name`).
+    people_by_name: "dict[str, int]" = dataclasses.field(default_factory=dict)
+    # ...and the columns named as keys that Enter at the record numbers'
+    # list declared record numbers, the patient being named (lane ASKFIX,
+    # `_made_up_columns_said`: said last apart from the record numbers).
+    records_at_enter: "list[str]" = dataclasses.field(default_factory=list)
+    #     ...those of them Enter so declared at their own person question
+    #     (ruling Q5), never at the list: the last block gives them their own
+    #     way back (lane FIX-C, the physician review of 40f, item 11).
+    records_at_their_question: "list[str]" = dataclasses.field(default_factory=list)
+    #     ...whether a notice sent the person to the twin made again from the
+    #     start, whose line the twin's end then prints (`_from_the_start`), and
+    #     the typed person a notice said another column may stand for, with
+    #     that column ('' where several repeat and no name says which; ('', '')
+    #     where no notice said so), whose line the end prints too
+    #     (`_rows_counted_said`; lane FIX-C, the physician review of 40f, second
+    #     review, items 7 and 13).
+    from_the_start: bool = False
+    person_instead: "tuple[str, str]" = ("", "")
+    #     ...and the same marks made while a held description's screen is held:
+    #     they count only where that screen is shown (`_screen_given_back`).
+    from_the_start_held: bool = False
+    person_instead_held: "tuple[str, str]" = ("", "")
+    # ...and every column the twin's profile step put a question about at a
+    # prompt (lane ASKFIX, 12-09): its last block says those kept hidden at
+    # Enter, not "until you answer".
+    asked_columns: "list[str]" = dataclasses.field(default_factory=list)
+    # ...and the columns of the ID numbers' list a person typed `hide` (or
+    # `record number`) for while no patient was named, their question left open
+    # as Enter leaves it (lane FIX-A, `_put_the_questions_on_screen`): the last
+    # block says them kept hidden as typed, not "when Enter was pressed".
+    hidden_as_typed: "list[str]" = dataclasses.field(default_factory=list)
+    # ...and the columns named as keys whose values are a short list of codes
+    # by their shape and whose name says no device, account or record
+    # (`_short_code_keys`), and those Enter read as codes there (the owner's
+    # ruling Q2 of 12-08, lane ASKFIX).
+    short_code_keys: "tuple[str, ...]" = ()
+    codes_at_enter: "list[str]" = dataclasses.field(default_factory=list)
+    # ...and the smallest group the description shows, for what each answer
+    # of a question says it does to the twin (the owner's rule of 12-08).
+    question_floor: int = 11
+    # ...and each column's different values and present cells in the held
+    # description (lane ASKFIX, `_stays_unlinked`): counts, no value.
+    held_counts: "dict[str, tuple[int, int]]" = dataclasses.field(default_factory=dict)
     # LANE W5-F14: the file `--linked-to` named on a `profile` or `generate`
     # line ('' where none): the study's other table, or its description.
     linked_to: str = ""
@@ -1310,6 +1373,93 @@ def _asked_at_a_prompt() -> "tuple[tuple[str, str, str], ...]":
     """The questions this run put at a prompt, by column, role and reason, in the order put."""
     session = _current()
     return () if session is None else tuple(session.put)
+
+
+def _columns_asked_this_run() -> "tuple[str, ...]":
+    """The columns this run put a question about at a prompt, or the one round answered by its rule and said on its last screen as decided for you (lane ASKFIX)."""
+    session = _current()
+    decided = () if session is None else tuple(f"{one[0]}" for one in session.auto_said)
+    return tuple(column for column, _role, _reason in _asked_at_a_prompt()) + decided
+
+
+def _caution_kept_unsaid(message: str, caution: str) -> None:
+    """A caution the run's result keeps but the screen does not show: its columns' questions were put this run (lane ASKFIX).
+
+    THE OWNER'S PLAIN-WORDS RULE (the coordinator's item 1 of 12-09): a
+    notice printed after the questions repeats no question the round put.
+    The result records the caution as it always did; only the screen is
+    spared the repeat. Raises nothing but on words that are not text.
+    """
+    if not isinstance(message, str) or not isinstance(caution, str):
+        raise TypeError("a caution and its words must be text")
+    session = _current()
+    if session is not None:
+        session.warnings += [results.Caution(caution, "", parsing.visible_lines(message))]
+
+
+# WHERE A NOTICE PRINTED AFTER THE QUESTIONS SENDS A PERSON (lane ASKFIX, the
+# coordinator's item 1 of 12-09): in `synthtwin twin`, to the one line the run
+# prints at its end, which puts the open questions at a keyboard; from
+# `synthtwin profile`, which prints no such line, to a twin run at a keyboard
+# -- never to an option to type or to the questions file.
+_ASKED_AT_THE_END = "the line at the end of this run asks you about them at a keyboard"
+_ASKED_BY_A_TWIN = "synthtwin twin, run on your table at a keyboard, asks you about them"
+
+
+def _asked_at_the_end() -> str:
+    """The way back a notice names (lane ASKFIX, 12-09): the twin's own last line, or a twin run at a keyboard."""
+    session = _current()
+    return _ASKED_AT_THE_END if session is not None and session.twin_step else _ASKED_BY_A_TWIN
+
+
+# ...AND A QUESTION ALREADY ANSWERED, OR ONE NO LINE AT THE END PUTS (lane
+# FIX-C, the physician review of 40f, item 17; its second review, item 13):
+# the twin's answering line puts the questions still open about the file and
+# its columns, so a notice about another question -- the number columns' list,
+# the patient taken by its name, the hold, a column Enter kept hidden -- sends
+# the person to a twin made again from the start at a keyboard. Made as "move
+# the folder aside and run the twin again", it was refused partway through the
+# questions by this computer's record (the summary changes), and its line put
+# every question again: the twin's end now prints that run's own line, which
+# says no file of this twin has left this computer, so it is made at once
+# (`_ends_said`, `_twin_ended`). Every notice that names it marks the
+# run (`_Session.from_the_start`).
+_ASKED_FROM_THE_START = "the line at the end of this run that starts again asks you about them"
+_STARTS_AGAIN_SAID = "the line at the end of this run that starts again asks every question again"
+
+
+def _from_the_start(said: str = _ASKED_FROM_THE_START) -> str:
+    """``said``, a notice's way back to a twin made again from the start, with the run marked so its end prints that line (lane FIX-C).
+
+    Outside a twin it is a twin run at a keyboard (`_ASKED_BY_A_TWIN`),
+    which `synthtwin profile` cannot print a line for. Raises nothing.
+    """
+    session = _current()
+    if not _in_a_twin() or session is None:
+        return _ASKED_BY_A_TWIN
+    # ...a notice of a description whose screen is held marks the run only if
+    # that screen is shown (`_screen_given_back`): one dropped is never seen.
+    if session.screen_held:
+        session.from_the_start_held = True
+    else:
+        session.from_the_start = True
+    return said
+
+
+def _listed_way_back() -> str:
+    """The way back the number columns' list names (lane FIX-C): the twin's line that starts again; from `synthtwin profile`, a twin run at a keyboard."""
+    return _from_the_start()
+
+
+def _in_a_twin() -> bool:
+    """Whether the command running now is `synthtwin twin` or one of its steps (`_Session.twin_step`), whose screen speaks a physician's words (lane FIX-C)."""
+    session = _current()
+    return session is not None and (session.twin_step or session.command == results.TWIN)
+
+
+def _twin_plain(text: str) -> str:
+    """A line of `profile`, `generate` or `validate` as a twin's screen says it: in plain words in a twin (`_plain_notice`), as it stands elsewhere (lane FIX-C)."""
+    return _plain_notice(text) if _in_a_twin() else text
 
 
 def _measurements_waiting(asked: "list[asking.MeasurementAsked]") -> "list[str]":
@@ -3290,9 +3440,16 @@ def _a_person_at_the_terminal() -> bool:
 
     - Determinism: not deterministic -- it reads the environment the
       command was started in, which is the one thing here that is not
-      a function of the arguments. Nothing it decides reaches the
-      profile: a question that is not asked becomes a printed
-      assumption, and the description is identical either way.
+      a function of the arguments. WHAT IT DECIDES CAN REACH THE
+      DESCRIPTION: where nobody is at the keyboard a question that is not
+      asked becomes a printed assumption and stays open; where somebody
+      is, Enter gives its own answers, and since the owner's rulings Q1
+      and Q2 (12-07, 12-08) two of them differ from an open question --
+      the patient taken by its name, and a short list of codes named like
+      an ID number read as codes -- so the description of one table can
+      differ with and without a person at the keyboard
+      (`_nobody_at_the_keyboard`, `_there_is_somebody_to_ask`; lane FIX-C,
+      the physician review of 40f, second review, item 21).
     - Errors raised: none. A handle that cannot answer `isatty` is
       taken as nobody there, which is the safe reading.
 
@@ -3408,28 +3565,354 @@ def _the_question(
     withholds them would make one question into two.
     """
     lines = ""
+    # EACH ANSWER SAYS WHAT IT DOES TO THE TWIN, IN A PHYSICIAN'S WORDS (lane
+    # ASKFIX; the owner's rule of 12-08): what the summary of the table then
+    # carries is the questions file's to say (`then_the_description_publishes`).
+    person = question.reason == asking.BECAUSE_REPEATS_AND_MANY
     for choice in question.choices:
         key = _key_shown(choice.answer, question)
-        lines = lines + (
-            f"\n      [{key}] {choice.means}\n"
-            f"          then the description publishes {choice.publishes}"
-        )
+        lines = lines + f"\n      [{key}] {choice.means}\n          -- {_answer_twin_said(choice, question, person)}"
     enter = (
-        "    Press Enter to keep it held as record numbers until it is "
-        "answered: none of its values is published."
+        "    Enter (the default) = keep it hidden until you answer: the twin "
+        "writes made-up values in it and shows none of yours."
         if held
-        else "    Press Enter to keep the reading synthtwin made, which is "
-        "the first one above."
+        else "    Enter (the default) = the first answer above."
     )
     # ...or what Enter takes where the one round's rule chose it (decision 4).
     if enter_said:
         enter = f"    {enter_said}"
+    asked = (
+        "Is this the patient (or participant) number -- do rows with the same value belong to the same person?"
+        if person
+        else "What does this column hold?"
+    )
     return (
         f"\n  Column {place} of {total}: '{_shown(question.name)}'\n"
-        f"    what synthtwin saw: {_one_stop(question.shape)}\n"
-        f"    What does this column hold?{lines}\n"
+        f"    what synthtwin saw: {_one_stop(_plain_shape(question.shape))}\n"
+        f"    {asked}{lines}\n"
         f"{enter}"
     )
+
+
+def _twin_said(choice: asking.Choice, question: asking.Question, person: bool) -> str:
+    """What one answer does to the twin, as the screen says it beside the answer (lane ASKFIX; the owner's rule of 12-08).
+
+    At the smallest group in force, counted in the patients where a column
+    is said or typed to name them and in rows where none is yet (lane FIX-A,
+    the outside review I40F's item 9: `asking.twin_under`).
+    """
+    # ...THE PERSON QUESTION'S `code` TOO (the second outside review's item 5):
+    # "keeps your codes that enough rows share" stood after the patient was
+    # named, while the twin pools a code one patient holds on 20 rows.
+    if person and choice.answer == asking.ANSWER_CODE:
+        return (
+            f"the twin keeps a code as it is only where "
+            f"{asking.shared_by(_floor_in_force(), bool(_persons_named_now()))} share it; rarer codes are replaced"
+        )
+    if person and choice.answer in _PERSON_TWIN_SAID:
+        return _PERSON_TWIN_SAID[choice.answer]
+    return asking.twin_under(choice.answer, question.role, _floor_in_force(), bool(_persons_named_now()))
+
+
+def _floor_in_force() -> int:
+    """The smallest group this run's description shows, as the questions say it (`_Session.question_floor`); 11 outside a run."""
+    session = _current()
+    return session.question_floor if session is not None else 11
+
+
+def _persons_named_now() -> "list[str]":
+    """The columns said or typed to name the patients in this run so far (lane FIX-A)."""
+    return _persons_said_now() + [one for one in _persons_typed_now() if one not in _persons_said_now()]
+
+
+def _counted_in() -> str:
+    """What the smallest group counts in, as the screen says it now: `of your patients` where a column is said or typed to name them, else `rows` (lane FIX-A)."""
+    return "of your patients" if _persons_named_now() else "rows"
+
+
+# THE WORDS OF WHAT SYNTHTWIN SAW, AS A PHYSICIAN READS THEM ON THE SCREEN (the
+# owner's rule of 12-08, lane ASKFIX): the questions file keeps the words its
+# entries were written in.
+_PLAIN_SHAPE_WORDS = (
+    ("record numbers", "ID numbers"),
+    ("record number", "ID number"),
+    ("cell(s)", "row(s)"),
+)
+
+
+# THE NOTICES' OWN TERMS, IN A PHYSICIAN'S WORDS (the owner's rule of 12-08, lane
+# ASKFIX): longer phrases first; an option, a backticked word and a path are
+# never changed, and a line of options to copy becomes a whole line to type.
+# (A pair holding an option could never match -- `_plain_words` takes each
+# option out of the text first -- and the one there was is gone: lane FIX-C,
+# the physician review of 40f, item 14.)
+_PLAIN_NOTICE_WORDS = (
+    ("Nothing is wrong with this profile", "Nothing is wrong"),
+    # ...and one name for the private model on a twin's screen (lane FIX-C, the
+    # physician review of 40f, second review, item 11): "record" stays the
+    # record of earlier summaries.
+    ("the record kept on this computer", "the private model of your table"),
+    ("describe the table again", "run the command again"),
+    ("this run's description", "this run's summary"),
+    ("this description", "this summary"),
+    ("the description", "the summary"),
+    ("a description", "a summary"),
+    ("descriptions", "summaries"),
+    ("description", "summary"),
+    ("being described", "being summarised"),
+    ("is described", "is summarised"),
+    ("are described", "are summarised"),
+    ("be described", "be summarised"),
+    ("described", "summarised"),
+    ("Describing", "Summarising"),
+    ("describe ", "summarise "),
+    ("this profile", "this summary"),
+    ("the profile", "the summary"),
+    ("RECORD NUMBERS", "ID NUMBERS"),
+    ("RECORD NUMBER", "ID NUMBER"),
+    ("record numbers", "ID numbers"),
+    ("record number", "ID number"),
+    ("smallest-group size in force", "smallest group synthtwin shows"),
+    ("smallest group size", "smallest group synthtwin shows"),
+    ("HELD BACK", "HIDDEN"),
+    ("held back", "hidden"),
+    ("published", "shown"),
+    ("publishes", "shows"),
+    ("publish", "show"),
+    ("pooled", "grouped together"),
+    ("every obligation it states is the same obligation", "every promise it makes is the same promise"),
+    ("subject number", "participant number"),
+)
+def _glued(parts: "list[str]", separator: str) -> str:
+    """Parts put back between their separators, empty ones kept (`_joined` drops the separator before an empty start)."""
+    out = ""
+    for at in range(len(parts)):
+        part = parts[at]
+        if not isinstance(part, str):
+            raise TypeError("a part must be text")
+        out = out + (separator if at else "") + part
+    return out
+
+
+def _plain_kept(word: str) -> bool:
+    """Whether a word of a notice is typed as it stands: an option or a path."""
+    return word[:2] == "--" or "/" in word or "\\" in word
+
+
+def _plain_words(piece: str) -> str:
+    """A stretch of a notice's line with its own terms said plainly, each option and path left as it stands."""
+    if not isinstance(piece, str):
+        raise TypeError("a notice's line must be text")
+    words = piece.split(" ")
+    said: "list[str]" = []
+    run: "list[str]" = []
+    for word in words:
+        if _plain_kept(word):
+            if run:
+                said += [_plain_replaced(_glued(run, " "))]
+                run = []
+            said += [word]
+        else:
+            run += [word]
+    if run:
+        said += [_plain_replaced(_glued(run, " "))]
+    return _glued(said, " ")
+
+
+def _replaced_word(text: str, old: str, new: str) -> str:
+    """``text`` with ``old`` put as ``new``, each gated as text for the offline audit."""
+    if not isinstance(text, str):
+        raise TypeError("a notice must be text")
+    if not isinstance(old, str):
+        raise TypeError("a notice's word must be text")
+    if not isinstance(new, str):
+        raise TypeError("a notice's plain word must be text")
+    return text.replace(old, new)
+
+
+def _plain_replaced(text: str) -> str:
+    """``text`` with each of `_PLAIN_NOTICE_WORDS` put in its plain words, in order."""
+    for pair in _PLAIN_NOTICE_WORDS:
+        text = _replaced_word(text, pair[0], pair[1])
+    return text
+
+
+def _a_command_line(stripped: str) -> bool:
+    """Whether a notice's line is a command to type (`synthtwin` and one of its commands), not a sentence."""
+    for command in ("twin", "profile", "generate", "validate", "check"):
+        if stripped[: len(command) + 11] == f"synthtwin {command} ":
+            return True
+    return False
+
+
+def _plain_line(line: str) -> str:
+    """One line of a notice in plain words: an option line or a command line kept as typed, a backticked word kept, a quoted name kept."""
+    if not isinstance(line, str):
+        raise TypeError("a notice's line must be text")
+    stripped = line.lstrip()
+    if (stripped[:2] == "--" and stripped[2:3] != " ") or _a_command_line(stripped):
+        return line
+    pieces = line.split("`")
+    for at in range(0, len(pieces), 2):
+        pieces[at] = _outside_quoted_names(pieces[at], False)
+    return _glued(pieces, "`")
+
+
+def _a_word_character(character: str) -> bool:
+    """Whether a character belongs to a word: a figure, or a letter of a script with capitals. Raises TypeError for a non-string."""
+    if not isinstance(character, str):
+        raise TypeError("a notice's character must be text")
+    return character.isdigit() or character.lower() != character.upper()
+
+
+def _outside_quoted_names(piece: str, shape: bool) -> str:
+    """``piece`` in plain words -- a shape's (``shape``, `_plain_shape_words`) or a notice's (`_plain_words`) -- every column name in single quotes left as written (lane FIX-A).
+
+    THE NAMES ARE THE TABLE'S, NEVER PROSE (the outside review I40F's item
+    8): a notice names a column as `'name'` (`_shown` between quotes), and
+    the plain-word pass turned `'published_code'` into `'shown_code'` and
+    `'description_score'` into `'summary_score'`, columns the table does
+    not have. A quote opens a name where no letter or figure stands before
+    it, and the name runs to the next quote no letter or figure follows; a
+    quote inside a word (`table's`, `patients' rows`) opens none. Raises
+    TypeError where ``piece`` is not text.
+    """
+    out = ""
+    start = 0
+    at = 0
+    while at < len(piece):
+        if piece[at] == "'" and (at == 0 or not _a_word_character(piece[at - 1])):
+            close = at + 1
+            while close < len(piece) and not (
+                piece[close] == "'" and (close + 1 == len(piece) or not _a_word_character(piece[close + 1]))
+            ):
+                close += 1
+            if close < len(piece) and close > at + 1:
+                out = out + _plain_part(piece[start:at], shape) + piece[at : close + 1]
+                start = close + 1
+                at = close + 1
+                continue
+        at += 1
+    return out + _plain_part(piece[start:], shape)
+
+
+def _plain_part(part: str, shape: bool) -> str:
+    """One stretch of prose holding no quoted name, in a shape's plain words or a notice's (`_outside_quoted_names`)."""
+    if shape:
+        return _plain_shape_words(part)
+    return _plain_words(part)
+
+
+def _plain_notice(text: str, names: "tuple[str, ...]" = ()) -> str:
+    """A notice in a physician researcher's words (the owner's rule of 12-08): its own terms said plainly, an option, a backticked word or a path kept as typed.
+
+    AND EVERY COLUMN'S NAME KEPT AS THE TABLE WRITES IT (lane FIX-A, the
+    second outside review's item 4): ``names`` -- the names the caller put
+    into the notice -- and the table's own column names this run read
+    (`_Session.subject_columns`), wherever they stand, quoted or not:
+    `description_score` was printed `summary_score` by a notice that wrote
+    the name bare, and a quoted name holding a backtick, or an apostrophe
+    before a space, broke the quoted-name reading. Each is set aside before
+    the plain words and put back after (`_names_set_aside`).
+    """
+    if not isinstance(text, str):
+        raise TypeError("a notice must be text")
+    kept = _names_to_keep(names)
+    masked, held = _names_set_aside(text, kept)
+    out: "list[str]" = []
+    for line in _lines_of(masked):
+        out += [_plain_line(line)]
+    return _names_put_back(_glued(out, "\n"), held)
+
+
+def _lines_of(text: str) -> "list[str]":
+    """A text's lines, cut at each line feed. Raises TypeError for a non-string."""
+    if not isinstance(text, str):
+        raise TypeError("a notice must be text")
+    return text.split("\n")
+
+
+def _plain_shape(shape: str) -> str:
+    """What synthtwin saw of a column, its own terms put in plain words for the screen, a quoted name kept (lane FIX-A), and every column name of the table kept as written (`_plain_notice`)."""
+    masked, held = _names_set_aside(shape, _names_to_keep(()))
+    return _names_put_back(_outside_quoted_names(masked, True), held)
+
+
+def _names_known(loaded: "typing.Any") -> None:
+    """Record a loaded description's column names as the table's own for this step's notices (lane FIX-C, `_Session.table_names`). Raises nothing."""
+    session = _current()
+    if session is not None:
+        session.table_names = tuple(f"{column.name}" for column in loaded.columns)
+
+
+def _names_to_keep(names: "tuple[str, ...]") -> "list[str]":
+    """The column names a plain-word pass leaves as written: ``names`` and the table's own (`_Session.table_names`, `_Session.subject_columns`), longest first, each once (lane FIX-A; lane FIX-C)."""
+    session = _current()
+    by_length: "dict[int, list[str]]" = {}
+    table_names = list(session.table_names) + list(session.subject_columns) if session is not None else []
+    for name in list(names) + table_names:
+        if isinstance(name, str) and name:
+            shown = _shown(name)
+            if len(shown) not in by_length:
+                by_length[len(shown)] = []
+            if shown not in by_length[len(shown)]:
+                by_length[len(shown)] += [shown]
+    kept: "list[str]" = []
+    for length in sorted(by_length, reverse=True):
+        kept += sorted(by_length[length])
+    return kept
+
+
+def _names_set_aside(text: str, kept: "list[str]") -> "tuple[str, list[str]]":
+    """``text`` with each standing occurrence of a name of ``kept`` set aside as a mark no plain word reads, and the names so set aside, in the order of their marks (lane FIX-A).
+
+    An occurrence stands where no letter, figure or `_` touches it on either
+    side, so `age` inside `message` is no name. A mark is a NUL, the mark's
+    number in figures and a NUL: no plain word holds one, and a notice
+    holds none of its own (`_shown` prints a control character as text).
+    """
+    held: "list[str]" = []
+    if not kept:
+        return text, held
+    out = ""
+    at = 0
+    while at < len(text):
+        taken = ""
+        for name in kept:
+            if (
+                text[at : at + len(name)] == name
+                and (at == 0 or not _a_name_character(text[at - 1]))
+                and (at + len(name) == len(text) or not _a_name_character(text[at + len(name)]))
+            ):
+                taken = name
+                break
+        if taken:
+            out = out + f"\x00{len(held)}\x00"
+            held += [taken]
+            at = at + len(taken)
+            continue
+        out = out + text[at]
+        at += 1
+    return out, held
+
+
+def _names_put_back(text: str, held: "list[str]") -> str:
+    """``text`` with each mark `_names_set_aside` wrote put back as the name it stands for (lane FIX-A)."""
+    for place in range(len(held) - 1, -1, -1):
+        text = _replaced_word(text, f"\x00{place}\x00", held[place])
+    return text
+
+
+def _a_name_character(character: str) -> bool:
+    """Whether a character can continue a column's name: a letter, a figure or `_`."""
+    return character == "_" or _a_word_character(character)
+
+
+def _plain_shape_words(shape: str) -> str:
+    """`_plain_shape`'s words, on a stretch holding no quoted name."""
+    for pair in _PLAIN_SHAPE_WORDS:
+        shape = _replaced_word(shape, pair[0], pair[1])
+    return shape
 
 
 def _one_stop(sentence: str) -> str:
@@ -3912,11 +4395,8 @@ def _delimiter_tie_notice(tied: "tuple[str, ...]") -> str:
         f"the reading that gives your table the most columns; where two "
         f"readings give it the same number of columns, the one under "
         f"which more of the values read as numbers is taken. If that is "
-        f"not how your "
-        f"file is written, describe the table again with --delimiter, "
-        f"or answer the question under 'about_your_file' in the "
-        f"questions file this run writes: your column names, and every "
-        f"column's values, depend on it."
+        f"not how your file is written, {_asked_at_the_end()}: "
+        f"your column names, and every column's values, depend on it."
     )
 
 
@@ -3924,7 +4404,10 @@ def _metadata_rows_notice() -> str:
     """What is said about a file wearing a survey export's shape.
 
     It names what was SEEN, what was done about it (nothing), and the
-    one option that changes it. The shape is not evidence: a table
+    way to change it -- the twin's last line (`_asked_at_the_end`; lane
+    FIX-C: the option and the questions file were named before). Printed
+    after the one round only where the round did not put its question
+    (lane FIX-C, the physician review of 40f, second review, item 10). The shape is not evidence: a table
     whose first record happens to be as wide as its header with a row
     of markers under it wears it too, and acting on the resemblance is
     how a person's own record became schema text (review item
@@ -3941,10 +4424,8 @@ def _metadata_rows_notice() -> str:
         f"under the column names is unless you say otherwise, and "
         f"because a file this shape was recognised wrongly in would "
         f"have two real records taken out of every count and their "
-        f"values published as column descriptions. If those two rows "
-        f"do describe your columns, describe the table again with "
-        f"--metadata-rows 2, or answer the question under "
-        f"'about_your_file' in the questions file this run writes."
+        f"values shown as words about the columns. If those two rows "
+        f"do describe your columns, {_asked_at_the_end()}."
     )
 
 
@@ -3958,11 +4439,9 @@ def _units_row_notice() -> str:
         f"nothing in the others, which is how some instruments write each "
         f"column's unit. synthtwin has read it as one of your records, "
         f"because a row shaped so can also be a person's record. If it names "
-        f"the columns' units, answer 'units-row' under 'about_your_file' in "
-        f"the questions file this run writes, and describe the table again "
-        f"with --answers: it is then taken out of your records and published "
-        f"as written, like the column names, and the twin writes it back "
-        f"under them."
+        f"the columns' units, {_asked_at_the_end()}: it is then taken "
+        f"out of your records and shown as written, like the column names, "
+        f"and the twin writes it back under them."
     )
 
 
@@ -3998,9 +4477,8 @@ def _checklist_notice(listed: "list[asking.Question]") -> str:
         f"Nothing in these columns' values can tell a coding system "
         f"from a measurement -- a code register and a column of counts "
         f"are written identically -- so they raised no question of "
-        f"their own. Only you know which is which. Name any that hold "
-        f"codes with --code, and any that hold record numbers with "
-        f"--identifier. Nothing is wrong with this profile if they are "
+        f"their own. Only you know which is which. If some hold codes or ID "
+        f"numbers, {_listed_way_back()}.\nNothing is wrong if they are "
         f"already read the way you meant."
     )
 
@@ -4011,31 +4489,32 @@ def _date_codes_notice(questions: "list[asking.Question]") -> str:
     THE SHAPE, NOT THE VALUES, for the reason every question here gives
     (owner ruling 2026-09-10): the questions file may not name a code,
     so neither may the screen, or one question would be asked two ways.
-    What it names is the column, what synthtwin saw in it, and the two
-    ways to say the codes stand for a missing date or time -- the answer
-    in the file, which finds them again, or `--missing-value` naming
-    each, for a person who knows them.
+    What it names is the column, what synthtwin saw in it, and the way to
+    say the codes stand for a missing date or time: the line the twin
+    prints at its end, or a twin run at a keyboard (`_asked_at_the_end`;
+    lane FIX-C, the physician review of 40f, item 14 -- the questions
+    file's section and `--missing-value` were named before).
     """
     rows = ""
     for question in questions:
-        rows = rows + f"\n  '{_shown(question.name)}' -- {question.shape}"
+        rows = rows + f"\n  '{_shown(question.name)}' -- {_plain_shape(question.shape)}"
+    # ...THE WAY BACK WITH NO FILE TO EDIT AND NO OPTION TO TYPE (lane FIX-C, the
+    # physician review of 40f, item 14): the line at the end of the run, or a
+    # twin run at a keyboard (`_asked_at_the_end`).
     return (
         f"{'=' * 66}\n"
         f"THESE COLUMNS READ AS DATES OR TIMES BUT FOR A FEW REPEATED "
         f"SPELLINGS\n"
         f"{'=' * 66}{rows}\n\n"
         f"Those spellings keep each column above from being read as dates "
-        f"or times, so it is described the way it reads with them in it, "
+        f"or times, so it is summarised the way it reads with them in it, "
         f"and many of its twin's cells will not read as dates or times. If "
         f"they stand for a date or time nobody wrote down -- unknown, not "
-        f"recorded or not applicable -- answer 'missing' for the column "
-        f"under 'asked' in the questions file this run writes, and "
-        f"describe the table again with --answers: the column is then "
-        f"read as dates or times, and the spellings are counted as "
-        f"missing and written back in the twin as your table writes them. "
-        f"Naming each spelling with --missing-value does the same, in "
-        f"every column of your table. Nothing is wrong with this profile "
-        f"if they really are values of their own."
+        f"recorded or not applicable -- {_asked_at_the_end()}: say there "
+        f"that they stand for a missing date or time, and the column is "
+        f"then read as dates or times, with those spellings written back "
+        f"in the twin as your table writes them. Nothing is wrong if they "
+        f"really are values of their own."
     )
 
 
@@ -4044,7 +4523,8 @@ def _century_notice(questions: "list[asking.Question]") -> str:
 
     Question Q5's own words, put in the questions file and said here, as
     the date questions of plan P4-D381 are: each column, what synthtwin saw
-    and the two ways to place its years in another century.
+    and the way to place its years in another century (`_asked_at_the_end`;
+    lane FIX-C: the file and `--century` were named before).
     """
     rows = ""
     for question in questions:
@@ -4056,10 +4536,9 @@ def _century_notice(questions: "list[asking.Question]") -> str:
         f"Two figures do not say which century a year is in, so synthtwin "
         f"has read them as 1969 to 2068: 24 is 2024 and 75 is 1975. If a "
         f"column's years lie elsewhere -- birth dates before 1969 are the "
-        f"commonest case -- answer '1930-2029', '1940-2039' or '1900-1999' "
-        f"for it under 'asked' in the questions file this run writes and "
-        f"describe the table again with --answers, or describe it again "
-        f"with --century, as in --century birth_date=1930."
+        f"commonest case -- {_asked_at_the_end()}: say there which years "
+        f"they lie in (1930 to 2029, 1940 to 2039 or 1900 to 1999), and "
+        f"the twin writes its dates the same way."
     )
 
 
@@ -4067,7 +4546,9 @@ def _date_column_notice(questions: "list[asking.Question]") -> str:
     """What is said about columns mostly of dates (landing R2c, question Q6).
 
     Question Q6's own words, put in the questions file and said here, as
-    Q5's are: each column, and the two ways to have it read as dates.
+    Q5's are: each column, and the way to have it read as dates
+    (`_asked_at_the_end`; lane FIX-C: the file and `--date-column` were
+    named before).
     """
     rows = ""
     for question in questions:
@@ -4078,12 +4559,10 @@ def _date_column_notice(questions: "list[asking.Question]") -> str:
         f"{'=' * 66}{rows}\n\n"
         f"Half of these values or more read as dates, but not enough for "
         f"synthtwin to read the column as dates on its own, or they are "
-        f"written as a year and a day of the year, which a record number "
-        f"is too. If a column holds dates, answer 'dates' for it under "
-        f"'asked' in the questions file this run writes and describe the "
-        f"table again with --answers, or describe it again with "
-        f"--date-column, as in --date-column visit_date. Its other values "
-        f"are then left unread, and the twin writes them as made-up text."
+        f"written as a year and a day of the year, which an ID number "
+        f"is too. If a column holds dates, {_asked_at_the_end()}: say "
+        f"there that it holds dates. Its other values are then left "
+        f"unread, and the twin writes them as made-up text."
     )
 
 
@@ -4102,11 +4581,9 @@ def _day_or_month_notice(found: "tuple[asking.DayOrMonth, ...]") -> str:
         f"{'=' * 66}\n"
         f"What synthtwin saw: {_shown(seen)}.\n\n"
         f"synthtwin has read them month first, so 03/04/2024 is the 4th "
-        f"of March. If your file writes the day first, describe the table "
-        f"again with --day-first, or answer 'day-first' under "
-        f"'about_your_file' in the questions file this run writes: every "
-        f"such column is then read day first, and its twin writes its "
-        f"dates the same way."
+        f"of March. If your file writes the day first, {_asked_at_the_end()}: "
+        f"say there that the day comes first, and every such column is then "
+        f"read day first, and its twin writes its dates the same way."
     )
 
 
@@ -4142,38 +4619,26 @@ def _clock_notice(clocks: "list[asking.Question]", listing: str) -> str:
         f"your table does."
     )
     if twelve:
-        # QUOTED FOR THE SHELL like every other line to type (lane CF4b,
-        # its skeptic's item 2): `--twelve-hour Visit time` printed bare
-        # was two words, and a name holding `&` ran what followed it.
-        flags = _joined(
-            [_typed_option("--twelve-hour", one.name) for one in twelve], " "
-        )
         said = said + (
             f" Where every hour lies from 1 to 12 and no cell writes AM or "
             f"PM, a 12-hour clock writes the same cells, and 12:15 is then "
             f"a quarter past midnight rather than past noon; only you know "
             f"which clock wrote them.\n\n"
-            f"If any of them is a 12-hour clock, run the command again "
-            f"naming it:\n  {flags}{_quoting_said(flags)}"
+            f"If any of them is a 12-hour clock, {_asked_at_the_end()}."
         )
     if joined:
-        flags = _joined(
-            [_typed_option("--measurement", one.name) for one in joined], " "
-        )
         said = said + (
             f"\n\nA time whose hour is written in one figure is also two "
             f"numbers joined by a colon, which is how a duration in minutes "
             f"and seconds is written. If any of them holds such numbers, "
-            f"run the command again naming it:\n  {flags}{_quoting_said(flags)}"
+            f"{_asked_at_the_end()}."
         )
     if codes:
-        flags = _joined([_typed_option("--code", one.name) for one in codes], " ")
         said = said + (
             f"\n\nA few times each shared by many rows can also be labels "
             f"written as times, each naming a group rather than a moment -- "
             f"a shift called by when it starts. If any of them holds such "
-            f"labels, run the command again naming it:\n  "
-            f"{flags}{_quoting_said(flags)}"
+            f"labels, {_asked_at_the_end()}."
         )
     return said
 
@@ -4186,8 +4651,8 @@ def _people_floor_said() -> str:
     as one that names people. One sentence, said by both notices.
     """
     return (
-        f"Once a column is answered as one that names people, the table "
-        f"floor counts those people too: a table in which one person has "
+        f"Once a column is answered as one that names people, synthtwin's "
+        f"size rule counts those people too: a table in which one person has "
         f"several rows needs at least {parsing.TABLE_PEOPLE_FLOOR:,} "
         f"people, beside {parsing.TABLE_ROW_FLOOR:,} rows that hold a "
         f"value, or synthtwin refuses it and writes nothing. An "
@@ -4277,6 +4742,13 @@ def _assumptions_notice(
             records += [question]
         elif question.reason == asking.BECAUSE_EACH_ON_ONE_ROW:
             singles += [question]
+        # ...AND EVERY OTHER QUESTION THAT HOLDS ITS COLUMN WHILE IT IS OPEN (lane
+        # FIX-C, the physician review of 40f, item 22): a column of figures all
+        # one width fell through to the measurements' block, which said its
+        # percentiles were printed in the summary -- of a column the summary
+        # holds whole, none of whose values is shown.
+        elif question.reason in asking.HOLDING_REASONS and asking.offers_identifier(question):
+            singles += [question]
         else:
             numeric += [question]
 
@@ -4320,10 +4792,6 @@ def _assumptions_notice(
     if clocks:
         blocks += [_clock_notice(clocks, _listing(clocks, False))]
     if dated:
-        flags = _joined(
-            [f"{_typed_option('--date-count', one.name)} SYSTEM" for one in dated],
-            " ",
-        )
         blocks += [
             f"THESE COLUMNS WERE READ AS NUMBERS, AND MIGHT BE DATES WRITTEN "
             f"AS COUNTS.{_listing(dated, False)}\n\n"
@@ -4332,31 +4800,25 @@ def _assumptions_notice(
             f"read as numbers: its twin keeps how the numbers spread, but "
             f"not the day of the week or the time of day each date falls "
             f"on. Only you know whether they are dates.\n\n"
-            f"If any of them holds dates, run the command again naming it "
-            f"and the system it is counted in -- one of those named beside "
-            f"it above:\n  {flags}{_quoting_said(flags)}"
+            f"If any of them holds dates, {_asked_at_the_end()}."
         ]
     if numeric:
-        flags = _joined(
-            [_typed_option("--code", one.name) for one in numeric], " "
-        )
+        # ...THE SECOND PHYSICIAN READING'S FOURTH HARDEST PASSAGE (lane ASKFIX,
+        # 12-09): "the cut-points printed in the summary would be real codes",
+        # in his words -- percentiles, real codes or real ID numbers.
         blocks += [
             f"THESE COLUMNS WERE READ AS MEASUREMENTS, AND MIGHT BE CODES."
             f"{_listing(numeric, False)}\n\n"
             f"synthtwin cannot tell a coding system from a measurement: "
             f"they are written identically, and only you know which this "
-            f"is. Each column above is being described with an average, a "
-            f"spread and points along its range -- which for a code are "
-            f"meaningless, and whose published boundaries are real codes "
-            f"besides -- and its twin will lose any "
-            f"leading zeros.\n\n"
-            f"If any of them holds codes, run the command again naming "
-            f"them:\n  {flags}{_quoting_said(flags)}"
+            f"is. Each column above is summarised as a measurement, with an "
+            f"average, a spread and its percentiles; if it holds codes or ID "
+            f"numbers, those percentiles are real codes or real ID numbers, "
+            f"printed in the summary of your table, and its twin also loses "
+            f"any leading zeros.\n\n"
+            f"If any of them holds codes, {_asked_at_the_end()}."
         ]
     if units:
-        flags = _joined(
-            [_typed_option("--measurement", one.name) for one in units], " "
-        )
         blocks += [
             f"THESE COLUMNS WERE READ AS LABELS, AND MIGHT BE AMOUNTS IN A "
             f"UNIT.{_listing(units, False)}\n\n"
@@ -4365,13 +4827,9 @@ def _assumptions_notice(
             f"described with an average, a spread and points along its range, "
             f"and the twin would write numbers beside the same unit. Only you "
             f"know which this is.\n\n"
-            f"If any of them holds amounts, run the command again naming "
-            f"them:\n  {flags}{_quoting_said(flags)}"
+            f"If any of them holds amounts, {_asked_at_the_end()}."
         ]
     if commas:
-        flags = _joined(
-            [_typed_option("--decimal-comma", one.name) for one in commas], " "
-        )
         blocks += [
             f"THESE COLUMNS WERE READ AS VALUES KEPT AS WRITTEN, AND MIGHT BE "
             f"NUMBERS WRITTEN WITH A COMMA FOR THEIR DECIMAL POINT."
@@ -4384,13 +4842,9 @@ def _assumptions_notice(
             f"points along its range. Two figures with a comma between them "
             f"are a decimal and also two choices, and only you know which "
             f"this is.\n\n"
-            f"If any of them writes a comma for its decimal point, run the "
-            f"command again naming them:\n  {flags}{_quoting_said(flags)}"
+            f"If any of them writes a comma for its decimal point, {_asked_at_the_end()}."
         ]
     if grouped:
-        flags = _joined(
-            [_typed_option("--decimal-comma", one.name) for one in grouped], " "
-        )
         blocks += [
             f"THESE COLUMNS WERE READ WITH A COMMA BETWEEN THOUSANDS, AND "
             f"MIGHT BE WRITTEN WITH A COMMA FOR THEIR DECIMAL POINT."
@@ -4402,29 +4856,24 @@ def _assumptions_notice(
             f"reads the same either way, so the column's average, spread and "
             f"points along its range are off by as much as those values weigh "
             f"in it. Only you know which it is.\n\n"
-            f"If any of them writes a comma for its decimal point, run the "
-            f"command again naming them:\n  {flags}{_quoting_said(flags)}"
+            f"If any of them writes a comma for its decimal point, {_asked_at_the_end()}."
         ]
     if joined:
-        flags = _joined(
-            [_typed_option("--measurement", one.name) for one in joined], " "
-        )
+        # ...THE SECOND PHYSICIAN READING'S THIRD HARDEST PASSAGE (lane ASKFIX,
+        # 12-09): "the twin's cells are built from what is shown beside each
+        # column above", in his words.
         blocks += [
             f"THESE COLUMNS HOLD TWO NUMBERS IN ONE CELL, AND MIGHT BE "
             f"READINGS.{_listing(joined, True)}\n\n"
-            f"Each column above is being described as text rather than as "
-            f"numbers, so NO number inside those cells is described: no "
-            f"average, no smallest, no largest, and the twin's cells are "
-            f"built from what is published beside each column above. A "
-            f"blood pressure of `120/80` is two readings and a laboratory "
-            f"code is not, and only you know which this is.\n\n"
-            f"If any of them holds readings, run the command again naming "
-            f"them:\n  {flags}{_quoting_said(flags)}"
+            f"Each column above is kept as text, not as numbers: no average, "
+            f"no smallest and no largest is given for the numbers in its "
+            f"cells, and the twin writes only the values said beside the "
+            f"column above, or made-up values where none is shown. A blood "
+            f"pressure of 120/80 is two readings and a laboratory code is "
+            f"not, and only you know which this is.\n\n"
+            f"If any of them holds readings, {_asked_at_the_end()}."
         ]
     if paired:
-        flags = _joined(
-            [_typed_option("--code", one.name) for one in paired], " "
-        )
         blocks += [
             f"THESE COLUMNS HOLD TWO NUMBERS IN ONE CELL, AND WERE READ AS "
             f"READINGS.{_listing(paired, True)}\n\n"
@@ -4435,13 +4884,9 @@ def _assumptions_notice(
             f"are built from those. A blood pressure of `120/80` is two "
             f"readings and a register written as two numbers is not, and "
             f"only you know which this is.\n\n"
-            f"If any of them holds codes, run the command again naming "
-            f"them:\n  {flags}{_quoting_said(flags)}"
+            f"If any of them holds codes, {_asked_at_the_end()}."
         ]
     if pointed:
-        flags = _joined(
-            [_typed_option("--decimal-comma", one.name) for one in pointed], " "
-        )
         blocks += [
             f"THESE COLUMNS WERE READ WITH A DECIMAL POINT, AND MIGHT BE "
             f"WRITTEN WITH A POINT BETWEEN THOUSANDS.{_listing(pointed, False)}"
@@ -4450,8 +4895,7 @@ def _assumptions_notice(
             f"decimal point. If the point is a mark between thousands, "
             f"every average, spread and published point of it is a "
             f"thousand times too small, and only you know which it is.\n\n"
-            f"If any of them writes a point between thousands, run the "
-            f"command again naming them:\n  {flags}{_quoting_said(flags)}"
+            f"If any of them writes a point between thousands, {_asked_at_the_end()}."
         ]
     # ...WHERE NO `--person` WAS GIVEN: a column given so says who the people
     # are, and one that is different on every row counts the table in rows,
@@ -4459,63 +4903,45 @@ def _assumptions_notice(
     # block told such a run that no column names people and taught
     # `--identifier` on the clinician number).
     if people and not _persons_given():
-        flags = _joined(
-            [_typed_option("--identifier", one.name) for one in people], " "
-        )
+        # ...THE SECOND PHYSICIAN READING'S SECOND HARDEST PASSAGE (lane ASKFIX,
+        # 12-09): "No column that names PEOPLE has been declared, so this
+        # table's population was counted in ROWS", in his words.
         floor_said = f" {_people_floor_said()}" if small_tables_refused else ""
         blocks += [
             f"THESE COLUMNS MIGHT NAME THE PEOPLE YOUR ROWS ARE ABOUT."
             f"{_listing(people, False)}\n\n"
-            f"No column that names PEOPLE has been declared, so this "
-            f"table's population was counted in ROWS. If one row is one "
-            f"visit rather than one person, that count is larger than "
-            f"the number of people in the table, and synthtwin cannot "
-            f"tell which it is: a column whose values repeat can be a "
-            f"subject number or a ward.{floor_said}\n\n"
-            f"If any of them names people, run the command again naming "
-            f"them:\n  {flags}{_quoting_said(flags)}"
+            f"No column was named as the patient, so each row was counted "
+            f"as a different patient. If a patient can have several rows, "
+            f"as with visits, the table holds fewer patients than that, and "
+            f"synthtwin cannot tell which it is: a column whose values "
+            f"repeat can be a patient number or a ward.{floor_said}\n\n"
+            f"If one of them is the patient number, {_asked_at_the_end()}."
         ]
     if records:
-        codes = _joined(
-            [_typed_option("--code", one.name) for one in records], " "
-        )
-        flags = _joined(
-            [_typed_option("--identifier", one.name) for one in records], " "
-        )
         blocks += [
             f"THESE COLUMNS HOLD SEVERAL VALUES IN A CELL, WRITTEN AS RECORD "
             f"NUMBERS ARE.{_listing(records, False)}\n\n"
             f"Each cell above holds a list, and its values are written the "
             f"way record numbers are written -- and also the way codes are. "
             f"Only you know which they are.\n\n"
-            f"If they are codes, run the command again naming them:\n  "
-            f"{codes}{_quoting_said(codes)}\n"
-            f"If they are record numbers, name them so instead:\n  "
-            f"{flags}{_quoting_said(flags)}"
+            f"If they are codes or ID numbers, {_asked_at_the_end()}."
         ]
     if singles:
-        codes = _joined(
-            [_typed_option("--code", one.name) for one in singles], " "
-        )
-        flags = _joined(
-            [_typed_option("--identifier", one.name) for one in singles], " "
-        )
         blocks += [
-            f"THESE COLUMNS HOLD WHOLE NUMBERS THAT EACH STAND ON ONE ROW, "
-            f"RUN IN SEQUENCE, OR CARRY LETTERS BEFORE FIVE FIGURES OR MORE, "
-            f"AS RECORD NUMBERS DO.{_listing(singles, False)}"
+            f"THESE COLUMNS LOOK LIKE ID NUMBERS.{_listing(singles, False)}"
             f"\n\n"
-            f"Each column above is written the way record numbers are -- "
-            f"one value a row, numbers counting up, or letters and five "
-            f"figures or more on fewer than two rows a value -- and also the "
-            f"way some measurements are. Until you say which, no value of it is "
+            f"Each column above is written the way ID numbers are -- "
+            # ...the shape beside each column where a held question other than
+            # this block's own put it here (lane FIX-C, item 22).
+            + (
+                "one value a row, numbers counting up, or letters followed by five figures or more"
+                if all(question.reason == asking.BECAUSE_EACH_ON_ONE_ROW for question in singles)
+                else "as said beside it"
+            )
+            + f" -- and also the way some measurements are. Until you say which, no value of it is "
             f"published and its twin writes made-up record numbers. Only "
             f"you know which it is.\n\n"
-            f"If they are measurements or counts, answer `keep` in the "
-            f"questions file. If they are codes, run the command again "
-            f"naming them:\n  {codes}{_quoting_said(codes)}\n"
-            f"If they are record numbers, name them so instead:\n  "
-            f"{flags}{_quoting_said(flags)}"
+            f"If they are measurements, counts or codes, {_asked_at_the_end()}."
         ]
     # `_joined` rather than `str.join`, for the offline audit's reason:
     # the formatting protocol of whatever is handed to `join` runs, so
@@ -4638,14 +5064,24 @@ def _read_one_answer(
             # label reading it already has; returning `measurement`
             # there named a reading Enter does not give.
             return standing
+        # ...ENTER GIVES WHAT ITS OWN LINE SAYS (lane FIX-C, the physician review
+        # of 40f, second review, item 8): "press Enter to leave the question
+        # open" or "unanswered" was printed where Enter names the patient, hides
+        # a column as an ID number or reads dates; "the key" was a coder's word,
+        # and a column's name, the subject prompt's own answer, went unsaid. Its
+        # opening words stay: the keyboard measures read a line put again by them.
         if offered:
             for key, word in offered:
                 if typed == _cleaned(key) or typed == _cleaned(word):
                     return word
+            names_too = session is not None and any(
+                word in session.subject_columns for _key, word in offered
+            )
             _say(
-                "    Please type one of the answers offered, or the key in "
-                "square brackets beside it, or press Enter to leave the "
-                "question open."
+                "    Please type one of the answers offered, or what stands in "
+                "square brackets beside it"
+                + (", or a column's name as your table's first row writes it" if names_too else "")
+                + ", or press Enter for the answer its Enter (the default) line gives."
             )
             continue
         # KEY 1 IS `keep` WHERE `measurement` IS AN ANSWER OF ITS OWN
@@ -4656,7 +5092,7 @@ def _read_one_answer(
             return _ANSWER_KEYS[typed]
         _say(
             "    Please type one of the numbers offered, or press Enter "
-            "to leave the question unanswered."
+            "for the answer its Enter (the default) line gives."
         )
 
 
@@ -4994,21 +5430,19 @@ def _the_group_question(
     """
     first = group[0]
     lines = ""
+    person = first.reason == asking.BECAUSE_REPEATS_AND_MANY
     for choice in first.choices:
         key = _key_shown(choice.answer, first)
-        lines = lines + (
-            f"\n      [{key}] {choice.means}\n"
-            f"          then the description publishes {choice.publishes}"
-        )
+        lines = lines + f"\n      [{key}] {choice.means}\n          -- {_answer_twin_said(choice, first, person)}"
     seen = ""
     for question in group:
-        seen = seen + f"\n      '{_shown(question.name)}': {_one_stop(question.shape)}"
+        seen = seen + f"\n      '{_shown(question.name)}': {_one_stop(_plain_shape(question.shape))}"
     enter = (
-        "    Press Enter to keep all of them held as record numbers until "
-        "they are answered: none of their values is published."
+        "    Enter (the default) = keep all of them hidden until you answer: "
+        "the twin writes made-up values in them and shows none of yours."
         if held
-        else "    Press Enter to keep the reading synthtwin made for each of "
-        "them, which is the first one above."
+        else "    Enter (the default) = the first answer above, for each of "
+        "them."
     )
     return (
         f"\n  Columns {place} to {place + len(group) - 1} of {total}: "
@@ -5017,9 +5451,11 @@ def _the_group_question(
         f"    What do these columns hold? The answer you type is the answer "
         f"for each of them.{lines}\n"
         f"{enter}\n"
-        f"    To answer one of them otherwise, change its answer in the "
-        f"questions file this run writes, then run synthtwin profile again "
-        f"with --answers naming that file."
+        # ...AND NO FILE TO OPEN AND EDIT (lane FIX-C, the physician review of
+        # 40f, item 21): the screen sent the person to change one column's answer
+        # in the questions file and promised a line at the end that no answered
+        # question gets. The prompt takes one answer for the group; said so.
+        f"    This question takes one answer for all of them: it cannot answer one of them otherwise."
     )
 
 
@@ -5027,6 +5463,7 @@ def _put_the_questions(
     questions: "list[asking.Question]",
     held: "tuple[str, ...]" = (),
     distinct: "dict[str, int] | None" = None,
+    people: "dict[str, int] | None" = None,
 ) -> "tuple[list[str], list[str], list[str], list[str], list[str], list[tuple[str, str]], list[tuple[str, str, str]], list[str]] | None":
     """Put every question; return the columns named as codes and as IDs, and the questions left open.
 
@@ -5049,10 +5486,19 @@ def _put_the_questions(
     column's count of different values), and Enter at a question about
     numbers that may be dates takes the one plausible counting system its
     name allows (decision 4). Each is said on the round's last screen.
+
+    AND IN THE ONE ROUND (lane ASKFIX): a person question of a column whose
+    name says a key, of fewer different values than the owner's floor of
+    people, is listed with the record numbers
+    (`_a_key_that_names_no_person`); and Enter at the person question of
+    the one column whose name says the person, of the floor's people or
+    more (``people``, each such column's people with their spellings
+    merged), takes it as the column that identifies the patient
+    (`_the_patient_by_its_name`).
     """
     swapped = _on_the_real_screen()
     try:
-        return _put_the_questions_on_screen(questions, held, distinct)
+        return _put_the_questions_on_screen(questions, held, distinct, people)
     finally:
         _back_to_the_held_screen(swapped)
 
@@ -5062,8 +5508,8 @@ def _put_the_questions(
 # day is, and read so its layout and spread are kept; the word says so.
 _DURATION_WORD = "duration"
 _DURATION_SAID = (
-    "    Type duration if they are lengths of time (02:30 for two and a half hours): they are read as they are "
-    "written, hours and minutes, as times of the day are, so their layout and spread are kept."
+    "    Type duration if they are lengths of time (02:30 for two and a half hours): the twin then keeps them as "
+    "hours and minutes, with their spread."
 )
 
 
@@ -5089,35 +5535,120 @@ _RECORD_NUMBER_WORDS = {
     # answer of the questions file, as `3` typed at the column alone was).
     "record number": asking.ANSWER_IDENTIFIER,
     "record numbers": asking.ANSWER_IDENTIFIER,
+    # ...and the word the screen offers for it (the owner's rule of 12-08).
+    "hide": asking.ANSWER_IDENTIFIER,
 }
 
 
-def _put_the_record_numbers(listed: "list[asking.Question]") -> "dict[str, str] | None":
+# THE OWNER'S WORDS AS A PHYSICIAN READS THEM ON ENTER'S LIST (lane FIX-A, the seventh outside review's item 2).
+_OWNERS_WORD_MEANINGS = {
+    "admission": "the hospital admission",
+    "discharge": "the hospital discharge",
+    "source": "where the patient came from",
+    "type": "a kind of stay or visit",
+    "ward": "a hospital ward",
+}
+
+
+def _what_its_name_says(name: str) -> str:
+    """What the owner's words of a column's name are taken to mean, in a physician's words: `ward_id` is a hospital ward (lane FIX-A).
+
+    Each owner's word once, in the name's order (`taxonomy.OWNERS_WORD_OF_A_FORM`);
+    '' where none. Raises TypeError for a name that is not text.
+    """
+    from synthtwin import taxonomy
+
+    said: "list[str]" = []
+    for word in taxonomy.name_words(name):
+        if word in taxonomy.OWNERS_WORD_OF_A_FORM:
+            meaning = _OWNERS_WORD_MEANINGS[taxonomy.OWNERS_WORD_OF_A_FORM[word]]
+            if meaning not in said:
+                said += [meaning]
+    return _joined(said, ", ")
+
+
+def _put_the_record_numbers(
+    listed: "list[asking.Question]", coded_at_enter: "list[str] | None" = None
+) -> "dict[str, str] | None":
     """The one round's list of the columns held as record numbers while their question is open: each column named with its answer, None where input ended.
 
-    Enter keeps every one held, as Enter kept each when it was put alone; a
-    name and `measurement` or `code` typed is that column's answer, where
-    its question offers it. What was seen of each is its question's own
-    words (no value of the table).
+    Enter keeps every one held, as Enter kept each when it was put alone,
+    but the short lists of codes named as keys in ``coded_at_enter``, which
+    Enter reads as codes (the owner's ruling Q2, lane ASKFIX), each named on
+    the screen; a name and `measurement` or `code` typed is that column's
+    answer, where its question offers it. What was seen of each is its
+    question's own words (no value of the table).
     """
     names = tuple(question.name for question in listed)
     widest = max(len(_shown(name)) for name in names)
     lines = ""
     for question in listed:
         name = _shown(question.name)
-        lines = lines + f"\n  {name}{' ' * (widest - len(name))}   {_one_stop(_first_clause(question.shape))}"
+        lines = lines + f"\n  {name}{' ' * (widest - len(name))}   {_one_stop(_plain_shape(_first_clause(question.shape)))}"
+    # ...AND A COLUMN NAMED AS A KEY OF A FEW VALUES IS LISTED HERE TOO (lane
+    # ASKFIX, `_a_key_that_names_no_person`): the words say codes as well.
+    coded = [name for name in names if name in (coded_at_enter or [])]
+    hidden = [name for name in names if name not in coded]
+    held_words = (
+        "They stay hidden: the twin writes made-up values of the same length and shape in them and shows none of "
+        "yours, so your analysis programs still run on the twin, but a count or a model by these columns will not "
+        "follow your table.\n"
+    )
+    # ...NO COLUMN OF THE LIST GIVEN AS AN EXAMPLE OF `code` (lane ASKFIX, the
+    # physician's second reading of 12-08): the list holds what Enter keeps
+    # hidden, a device's serials among them, and the screen's own example
+    # typed, `device_key code`, wrote every serial many patients share.
+    enter = (
+        "Enter (the default) = keep every one of them hidden. If one of them holds codes or a measurement, type "
+        "its name followed by the word code or measurement -- the twin then keeps it as codes or as a measurement."
+    )
+    # ...BUT ENTER READS A SHORT LIST OF CODES NAMED AS A KEY AS CODES (the
+    # owner's ruling Q2): the screen says so, names what Enter keeps hidden,
+    # and says how to keep a list of codes hidden too.
+    enter_does = "keep them all hidden"
+    typed = "measurement or code"
+    if coded:
+        named = _joined([_shown(name) for name in coded], " and ")
+        enter_does = f"read {named} as codes" + (
+            f" and keep {_joined([_shown(name) for name in hidden], ' and ')} hidden" if hidden else ""
+        )
+        typed = "measurement, code or hide"
+        held_words = held_words.replace("They stay hidden", "Those kept hidden") if hidden else ""
+        # ...AT THE SMALLEST GROUP IN FORCE, NEVER A FIXED ELEVEN (lane FIX-A, the
+        # outside review I40F's item 9: `--smallest-group 20` pooled a code 15
+        # patients hold that these words promised kept), and promising no code
+        # kept: a code is written only where that many patients have it.
+        floor_here = _floor_in_force()
+        # ...AND WHAT THE NAME'S WORD IS TAKEN TO MEAN, IN A PHYSICIAN'S WORDS (lane
+        # FIX-A, the seventh outside review's item 2, CARRIED as a stated limit):
+        # the owner's words are read off the name, never off the values -- a
+        # `ward_id` holding a city's wards, or a `source_id` holding equipment
+        # numbers, is read as codes too, so the screen says what each word is
+        # taken to mean and how to keep such a column hidden.
+        meanings = _joined([f"{_shown(name)} = {_what_its_name_says(name)}" for name in coded], "; ")
+        enter = (
+            f"Enter (the default) = {enter_does} -- {'its values are' if len(coded) == 1 else 'their values are'} "
+            f"a short list of codes and the patient is known, so the twin writes a code as it is only where "
+            f"{floor_here} or more of your patients have it, and replaces the rarer codes with made-up ones (they are "
+            "never shown). "
+            f"Their names are read as a hospital's words: {meanings}. "
+            "If one of them holds anything else -- a city's or a county's wards, equipment or device numbers -- or to "
+            "keep a list of codes hidden too, type its name and hide, for example: "
+            f"{_shown(coded[0])} hide" + (
+                "; if a hidden one holds codes or a measurement, type its name and code or measurement."
+                if hidden else "."
+            )
+        )
     _say(
-        f"\n{'=' * 66}\n{len(listed)} COLUMN(S) LOOK LIKE RECORD NUMBERS\n{'=' * 66}\n"
-        "These columns look like record numbers (a key given to one record, report, sample, visit or person):"
-        f"{lines}\nThey stay hidden: none of their values is published, and the twin writes made-up values of "
-        "the same length and shape, so code written on it still runs.\n"
-        "Enter = keep every one of them hidden. If one of them is really a measurement or a code, type its "
-        f"name and measurement or code, for example: {_shown(names[0])} code"
+        f"\n{'=' * 66}\n{len(listed)} COLUMN(S) LOOK LIKE ID NUMBERS OR SHORT CODE LISTS\n{'=' * 66}\n"
+        "These columns look like ID numbers (a number given to one visit, sample or patient, as an encounter or "
+        "chart number is) or like the codes of a short list (an admission type, a ward, a discharge code):"
+        f"{lines}\n{held_words}{enter}"
     )
     while True:
         read = _read_a_list_line(
             names, tuple(_RECORD_NUMBER_WORDS),
-            "Please type a column's name listed above and measurement or code, or press Enter to keep them all hidden.",
+            f"Please type a column's name listed above and {typed}, or press Enter to {enter_does}.",
         )
         if read is None:
             return None
@@ -5126,19 +5657,94 @@ def _put_the_record_numbers(listed: "list[asking.Question]") -> "dict[str, str] 
         for name, word in read:
             question = [one for one in listed if one.name == name][0]
             answer = _RECORD_NUMBER_WORDS[word] if word else ""
-            if not answer or answer not in [choice.answer for choice in question.choices]:
+            offered = [choice.answer for choice in question.choices]
+            # ...`measurement` is the reading a person question's `keep` stands on
+            # where the question offers no `measurement` of its own (the outside
+            # review's item 8: a code column named as a key, listed here, refused
+            # the answer the screen invites).
+            if answer == asking.ANSWER_MEASUREMENT and answer not in offered and asking.ANSWER_KEEP in offered:
+                answer = asking.ANSWER_KEEP
+            if not answer or answer not in offered:
                 refused = name
                 break
             found[name] = answer
         if not refused:
+            # ...AND A NAME HOLDING A WORD OF WHAT CAN POINT TO A PATIENT IS ASKED
+            # ONCE MORE BEFORE ITS VALUES ARE SHOWN (lane ASKFIX, the
+            # coordinator's item 2 of 12-09; any word `_identifying_word` reads,
+            # a device's, an account's, a record's, a household's, a date's or a
+            # place's among them): `code` or `measurement` typed for such a
+            # column writes into the twin each value 11 or more patients share
+            # -- the first outside review's 26 device serials, every one. The
+            # same line typed again stands; anything else, Enter among it,
+            # keeps the column hidden, which is Enter's answer here.
+            for name in list(found):
+                word = _identifying_word(name)
+                if not word or found[name] == asking.ANSWER_IDENTIFIER:
+                    continue
+                # ...at the smallest group in force, counted in the patients where they
+                # are named and in rows where not (lane FIX-A, the review I40F's item 9).
+                _say(_asked_once_more_said(name, word))
+                again = _read_a_list_line(
+                    (name,), tuple(_RECORD_NUMBER_WORDS),
+                    f"Please type {_shown(name)} and the same word again, or press Enter to keep it hidden.",
+                )
+                if again is None:
+                    return None
+                same = False
+                if len(again) == 1 and again[0][0] == name and again[0][1]:
+                    question = [one for one in listed if one.name == name][0]
+                    offered = [choice.answer for choice in question.choices]
+                    answer = _RECORD_NUMBER_WORDS[again[0][1]]
+                    if answer == asking.ANSWER_MEASUREMENT and answer not in offered and asking.ANSWER_KEEP in offered:
+                        answer = asking.ANSWER_KEEP
+                    same = answer == found[name]
+                if not same:
+                    del found[name]
             return found
-        _say(f"    Please type measurement or code after {_shown(refused)}, or press Enter to keep them all hidden.")
+        _say(f"    Please type {typed} after {_shown(refused)}, or press Enter to {enter_does}.")
+
+
+def _asked_once_more_said(name: str, word: str) -> str:
+    """The second asking at the ID numbers' list, in words true of every word `_identifying_word` reads (the release review of 40f, item 32).
+
+    It said "as a device's serial number, an account or a record number is
+    named" for every word of the list -- `household`, `plan`, `date`,
+    `county` among them. It says the word, what such words name under
+    HIPAA's Safe Harbor rule, and what the answer would write, at the
+    smallest group in force, counted in the patients where they are named
+    and in rows where not (lane FIX-A, the review I40F's item 9). Names the
+    column and the word, never a value. Raises nothing.
+    """
+    return (
+        f"    '{_shown(name)}': its name says '{word}', and what such a word names -- a name, a date, a place "
+        "smaller than a state, a device's serial number, an account, a record number and the like -- can point to "
+        "a patient under HIPAA's Safe Harbor rule. With this answer the twin would write each of its values that "
+        f"{_floor_in_force()} or more {_counted_in()} share as it is. Type the same again only if its values are "
+        "codes or a measurement that point to no one; press Enter (the default) to keep it hidden."
+    )
+
+
+def _identifying_word(name: str) -> str:
+    """The first word of a column's name that the Safe Harbor list holds, the bare key words aside (`id`, `no`, `number`, ...); '' where none (lane ASKFIX).
+
+    Read as `taxonomy.key_named_codes` reads it (`taxonomy.identifying_name_word`
+    with ``keys`` False): as written, as a plural and joined to a key word --
+    `devices_id` was asked nothing more and its serials written whole (lane
+    FIX-A, the outside review I40F's item 1).
+    """
+    from synthtwin import taxonomy
+
+    if not isinstance(name, str):
+        raise TypeError("a column's name must be text")
+    return taxonomy.identifying_name_word(name, keys=False)
 
 
 def _put_the_questions_on_screen(
     questions: "list[asking.Question]",
     held: "tuple[str, ...]",
     distinct: "dict[str, int] | None",
+    people: "dict[str, int] | None" = None,
 ) -> "tuple[list[str], list[str], list[str], list[str], list[str], list[tuple[str, str]], list[tuple[str, str, str]], list[str]] | None":
     """`_put_the_questions`' work, on whichever screen the run shows."""
     from synthtwin import taxonomy
@@ -5146,6 +5752,9 @@ def _put_the_questions_on_screen(
     session = _current()
     decided: "list[asking.Question]" = []
     enter_gives: "dict[str, tuple[str, str]]" = {}
+    # ...the person question Enter answers `identifier` (lane ASKFIX), and the
+    # words its Enter line says.
+    patient_by_name = ""
     if session is not None and session.one_round:
         kept: "list[asking.Question]" = []
         for question in questions:
@@ -5154,8 +5763,8 @@ def _put_the_questions_on_screen(
                 session.auto_said += [
                     (
                         question.name,
-                        f"read as codes or labels, not asked whether it names the person: fewer different values "
-                        f"than the {parsing.TABLE_PEOPLE_FLOOR:,} people a table holds",
+                        f"read as codes or labels, not asked whether it is the patient: it has fewer different values "
+                        f"than the {parsing.TABLE_PEOPLE_FLOOR:,} patients a table needs",
                         f"{distinct[question.name]:,} values",
                     )
                 ]
@@ -5163,17 +5772,25 @@ def _put_the_questions_on_screen(
             member, means = _plausible_date_count(question, taxonomy.SAFE_HARBOR_REFERENCE_YEAR)
             if member:
                 enter_gives[question.name] = (member, means)
+            # ...never over a person `--person` named (the final review's item 8):
+            # a second column whose name says the person is then one more record.
+            elif not _persons_typed_now() and _the_patient_by_its_name(question, people, questions):
+                patient_by_name = question.name
+                enter_gives[question.name] = (asking.ANSWER_IDENTIFIER, "the column that identifies the patient")
             kept += [question]
         questions = kept
     # ...THE COLUMNS HELD AS RECORD NUMBERS WHILE THEIR QUESTION IS OPEN, in
     # one list in the one round (the review's prompt 2): Enter keeps every
     # one held, as it kept each before; a name and `measurement` or `code`
-    # typed is that column's answer. The person question is not among them.
+    # typed is that column's answer. The person question is not among them,
+    # but for a column named as a key that cannot name the patients (lane
+    # ASKFIX, `_a_key_that_names_no_person`).
     listed: "list[asking.Question]" = []
     if session is not None and session.one_round:
         listed = [
             question for question in questions
-            if question.name in held and question.reason != asking.BECAUSE_REPEATS_AND_MANY
+            if question.name in held
+            and (question.reason != asking.BECAUSE_REPEATS_AND_MANY or _a_key_that_names_no_person(question, distinct))
             and question.name not in enter_gives and asking.offers_identifier(question)
         ]
         questions = [question for question in questions if question not in listed]
@@ -5196,13 +5813,11 @@ def _put_the_questions_on_screen(
             f"\n{'=' * 66}\n"
             f"{total + len(listed)} COLUMN(S) CAN BE READ MORE THAN ONE WAY\n"
             f"{'=' * 66}\n"
-            f"synthtwin cannot tell a coding system from a measurement -- "
-            f"they are written identically, and only you know which these "
-            f"are. Press Enter to leave a question unanswered, as a run with "
-            f"nobody at the keyboard leaves it. Your answers "
-            f"are recorded in the profile, and the exact "
-            f"options to repeat this run without typing are printed at the "
-            f"end.{together}"
+            f"These columns can be read in more than one way, and only you "
+            f"know which is right. Each question says what each answer does "
+            f"to the twin, and which answer Enter gives. Your answers are "
+            f"saved, and the end of the run shows how to repeat it without "
+            f"typing them again.{together}"
         )
     codes: list[str] = []
     identifiers: list[str] = []
@@ -5220,26 +5835,49 @@ def _put_the_questions_on_screen(
             asking.ANSWER_KEEP, question, _keep_beside_measurement(question), codes, identifiers,
             measurements, commas, twelve, counted, left_open, figures,
         )
-    if listed:
-        read = _put_the_record_numbers(listed)
-        if read is None:
-            return None
-        for question in listed:
-            listed_answer = read[question.name] if question.name in read else _LEFT_OPEN
-            _answer_taken(
-                listed_answer, question, _keep_beside_measurement(question), codes, identifiers,
-                measurements, commas, twelve, counted, left_open, figures,
-            )
-    place = 0
-    for group in groups:
+    # THE PERSON QUESTIONS COME FIRST (lane ASKFIX): once a column is said to
+    # identify the patient, a column named as a key of fewer different values
+    # than the owner's floor of people is no candidate, and is read as it is
+    # (`keep`, said on the last screen) rather than listed as a record number --
+    # the description that follows asks it nothing, the person being named
+    # (plan P4-D401's route three), and the round's last screen says so.
+    placed = [0]
+    # ...the columns answered `keep` (key 1) here, which Enter at the subject
+    # prompt then names as no patient (`_subject_by_its_name`).
+    kept_seen: "dict[str, bool]" = {}
+
+    def put(group: "list[asking.Question]") -> bool:
+        place = placed[0]
         first = group[0]
+        # ...whether Enter was pressed at the person question's second asking (lane FIX-C).
+        asked_again = [False]
+        # ...ONCE THE PATIENT IS NAMED, ENTER AT ANOTHER PERSON QUESTION KEEPS ITS
+        # COLUMN HIDDEN AS A RECORD NUMBER (lane ASKFIX; the coordinator's ruling Q5
+        # of 12-07): left open, a question about who the people are keeps every
+        # relation between columns and each patient's rows off (lane CHON's F2) --
+        # measured on an invented encounters table, a diagnosis code column of
+        # 1,885 codes put the person question kept the twin at two or three rows a
+        # patient with the patient named. Declared a record number it is held,
+        # never published, and joins nobody.
+        named_now = (
+            [one for one in _persons_said_now() + _persons_typed_now() if one != first.name]
+            if session is not None and session.one_round and first.reason == asking.BECAUSE_REPEATS_AND_MANY
+            and first.name != patient_by_name and len(group) == 1
+            else []
+        )
         if len(group) == 1:
             place = place + 1
             enter_said = ""
-            if first.name in enter_gives:
+            if first.name == patient_by_name and people is not None:
+                enter_said = _patient_enter_said(first.name, people[first.name])
+            elif named_now:
+                enter_said = _record_enter_said(named_now[0], first)
+            elif first.name in enter_gives:
+                # ...marked as every other Enter line is (lane FIX-C, the physician
+                # review of 40f, items 23 and 28: the default was not marked).
                 enter_said = (
-                    f"Press Enter to read them as {enter_gives[first.name][1]}: its name says dates, and no other "
-                    f"way of counting gives dates of the last {_PLAUSIBLE_YEARS} years."
+                    f"Enter (the default) = read them as {enter_gives[first.name][1]}: its name says dates, and no "
+                    f"other way of counting gives dates of the last {_PLAUSIBLE_YEARS} years."
                 )
             # (called with four arguments where no rule chose Enter, as the
             # suite's stand-ins for the person wrap it)
@@ -5267,16 +5905,85 @@ def _put_the_questions_on_screen(
         # as the questions file refuses an answer its entry did not
         # offer (`answers_answer_is_not_offered`).
         while answer is not None and not _offered_here(answer, first):
+            # ...Enter gives what its own line says (lane FIX-C, the physician
+            # review of 40f, item 9): at the patient's question it names the
+            # patient, and "leave the question unanswered" said otherwise.
             _say(
                 "    Please type one of the numbers offered, or press Enter "
-                "to leave the question unanswered."
+                "for the answer its Enter (the default) line gives."
             )
             answer = _duration_or_offered(first) if timed else _answer_typed(_LEFT_OPEN, _keep_beside_measurement(first))
         if answer is None:
-            return None
+            return False
+        # ...AN ANSWER THAT WOULD PUBLISH THE VALUES OF A COLUMN WHOSE NAME SAYS
+        # THE PERSON IS ASKED ONCE MORE (lane ASKFIX): `1` read as "not a person"
+        # released the patient numbers as points along a count's range.
+        if (
+            session is not None
+            and session.one_round
+            and first.reason == asking.BECAUSE_REPEATS_AND_MANY
+            # (key 1, `measurement`, stands for `keep` here: `_offered_here`)
+            and answer in (asking.ANSWER_KEEP, asking.ANSWER_CODE, asking.ANSWER_MEASUREMENT)
+            and asking.names_a_person(first.name)
+        ):
+            # ...ITS ENTER SAYS WHAT ENTER DOES THERE (lane FIX-C, the physician
+            # review of 40f, item 9): the question's own Enter -- the patient,
+            # where its name took it; an ID number of the patient's stays, the
+            # patient being named; else hidden until answered.
+            again_enter = (
+                "press Enter (the default) to take it as the patient after all, as Enter at its question does: "
+                "its numbers stay hidden"
+                if first.name == patient_by_name
+                else "press Enter (the default) to keep it hidden as a number of one stay, order or test of the "
+                "patient: its numbers stay hidden"
+                if named_now
+                else "press Enter (the default) to keep its numbers hidden until you answer"
+            )
+            again = _a_person_released_again(first, answer, again_enter)
+            # ...the end of input there ends the round, as at any prompt (the
+            # final review's item 9).
+            if again is None:
+                return False
+            if not again:
+                answer = _LEFT_OPEN
+                asked_again[0] = True
         # ...ENTER TAKES DECISION 4'S SYSTEM, and the system taken is said on
         # the last screen (lane Q-FLOW).
-        if first.name in enter_gives:
+        # ...AND THE PATIENT BY ITS NAME (lane ASKFIX), said there too.
+        if named_now and answer == _LEFT_OPEN:
+            # (the list `_put_the_questions` returns, grown in place)
+            identifiers[len(identifiers):] = [first.name]
+            _answer_stands(asking.ANSWER_IDENTIFIER, asking.question_put(first))
+            if session is not None:
+                session.records_at_enter += [first.name]
+                session.records_at_their_question += [first.name]
+                session.auto_said += [
+                    (
+                        first.name,
+                        f"kept hidden as an ID number: Enter was pressed at its question, the patient being "
+                        f"'{_shown(named_now[0])}'",
+                        "",
+                    )
+                ]
+            placed[0] = place
+            return True
+        if first.name == patient_by_name:
+            if answer == _LEFT_OPEN:
+                answer = asking.ANSWER_IDENTIFIER
+                if session is not None and people is not None:
+                    session.auto_said += [
+                        (
+                            first.name,
+                            # ...and where Enter was pressed when it was asked once
+                            # more, said so (lane FIX-C, the physician review of
+                            # 40f, item 9: an answer was typed at its question).
+                            "taken as the patient: its name says so, and Enter was pressed when it was asked once more"
+                            if asked_again[0]
+                            else "taken as the patient: its name says so, and Enter was pressed at its question",
+                            f"{people[first.name]:,} patients",
+                        )
+                    ]
+        elif first.name in enter_gives:
             if answer == _LEFT_OPEN:
                 answer = enter_gives[first.name][0]
             if answer == enter_gives[first.name][0] and session is not None:
@@ -5288,6 +5995,97 @@ def _put_the_questions_on_screen(
                 answer, question, both, codes, identifiers, measurements,
                 commas, twelve, counted, left_open, figures,
             )
+            if answer == asking.ANSWER_KEEP or (answer == asking.ANSWER_MEASUREMENT and not both):
+                kept_seen[question.name] = True
+        placed[0] = place
+        return True
+
+    # ...THE PATIENT ITS NAME SAYS PUT FIRST among them (lane ASKFIX, Q5), so the
+    # other person questions are put once it is named.
+    asked_first = [group for group in groups if group[0].reason == asking.BECAUSE_REPEATS_AND_MANY]
+    asked_first = (
+        [group for group in asked_first if group[0].name == patient_by_name]
+        + [group for group in asked_first if group[0].name != patient_by_name]
+    )
+    for group in asked_first:
+        if not put(group):
+            return None
+    # ...ONCE THE PATIENT IS NAMED, A KEY THAT NAMES NO PERSON STAYS HELD ON ENTER
+    # (the outside review's item 2): the description that follows asks such a
+    # column nothing, the person being named (plan P4-D401's route three), so
+    # an open question would hold nothing there -- 26 reused device serials
+    # in a column named as a key, answered `keep` by a rule, were written in
+    # every twin cell. Enter at the list declares it a record number (as `--identifier`
+    # does: held, joining nobody, the patient counting the people); `code`
+    # or `measurement` typed reads it so.
+    named_patient = bool(listed and session is not None and session.one_round and _persons_said_now())
+    # ...BUT A SHORT LIST OF CODES NAMED AS A KEY IS READ AS CODES ON ENTER (the
+    # owner's ruling Q2 of 12-08): with the patient named, each code 11 or more
+    # patients hold is kept as written and the rarer ones are pooled, never
+    # named -- the description's pool counted in people, as `code` typed reads
+    # it, and a column none of whose codes 11 patients hold stays held whole.
+    # Only where its name says nothing but a key and every value is a code by
+    # its shape (`taxonomy.key_named_codes`): the outside review's 26 device
+    # serials, each shared by hundreds of patients, stay record numbers.
+    coded_at_enter = [
+        question.name
+        for question in listed
+        if named_patient
+        and session is not None
+        and question.name in session.short_code_keys
+        and _a_key_that_names_no_person(question, distinct)
+    ]
+    if listed:
+        read = _put_the_record_numbers(listed, coded_at_enter)
+        if read is None:
+            return None
+        for question in listed:
+            listed_answer = read[question.name] if question.name in read else _LEFT_OPEN
+            if listed_answer == _LEFT_OPEN and question.name in coded_at_enter:
+                codes += [question.name]
+                _answer_stands(asking.ANSWER_CODE, asking.question_put(question))
+                if session is not None:
+                    session.codes_at_enter += [question.name]
+                continue
+            if listed_answer == _LEFT_OPEN and named_patient and _a_key_that_names_no_person(question, distinct):
+                identifiers += [question.name]
+                _answer_stands(asking.ANSWER_IDENTIFIER, asking.question_put(question))
+                if session is not None:
+                    session.records_at_enter += [question.name]
+                continue
+            # ...AND `hide` OR `record number` TYPED THERE KEEPS THE COLUMN HIDDEN AS
+            # ENTER DOES, NEVER AS THE PERSON (lane FIX-A, the outside review I40F's
+            # item 6): through `_answer_taken`, the person question's `identifier`
+            # said the column named the people -- `ward_id hide` typed beside a
+            # patient nobody named counted six people and the table was refused,
+            # and beside a named one the questions file kept the ward as a person
+            # for the next run. With the patient named it is an ID number, held and
+            # joining nobody, as Enter's record numbers above; else its question
+            # stays open, which holds it, as Enter leaves it there (a repeating
+            # record number declared with no patient named counts the people).
+            if listed_answer == asking.ANSWER_IDENTIFIER and question.reason == asking.BECAUSE_REPEATS_AND_MANY:
+                if named_patient:
+                    identifiers += [question.name]
+                    _answer_stands(asking.ANSWER_IDENTIFIER, asking.question_put(question))
+                else:
+                    left_open += [asking.question_put(question)]
+                    if session is not None:
+                        session.hidden_as_typed += [question.name]
+                continue
+            _answer_taken(
+                listed_answer, question, _keep_beside_measurement(question), codes, identifiers,
+                measurements, commas, twelve, counted, left_open, figures,
+            )
+    for group in groups:
+        if group[0].reason != asking.BECAUSE_REPEATS_AND_MANY and not put(group):
+            return None
+    # ...AND THE PATIENT ENTER WOULD NAME AT THE SUBJECT PROMPT IS NONE A PERSON
+    # ANSWERED OTHERWISE HERE (the outside review's item 5): `patient_key code`
+    # typed, then Enter naming it the patient, gave two answers the run refuses.
+    if session is not None:
+        answered_otherwise = codes + measurements + commas + twelve + figures + [name for name, _member in counted]
+        for name in [one for one in session.people_by_name if one in answered_otherwise or one in kept_seen]:
+            del session.people_by_name[name]
     return codes, identifiers, measurements, commas, twelve, counted, left_open, figures
 
 
@@ -5379,8 +6177,8 @@ def _how_to_repeat(
     out = ""
     if answers_file:
         out = (
-            "The questions file named after --answers keeps your answers "
-            "that no option repeats.\n"
+            "The questions file named in that line keeps the answers no "
+            "option repeats.\n"
         )
     if taken_out:
         out = out + (
@@ -5391,7 +6189,7 @@ def _how_to_repeat(
         f"\nTO REPEAT THIS RUN WITHOUT THE QUESTIONS, add:\n  "
         f"{flags}\n"
         f"{out}"
-        f"Those answers are also recorded inside the profile itself. "
+        f"Those answers are also saved in the summary itself. "
         f"Each value is {_shell_named()}."
     )
 
@@ -5952,20 +6750,46 @@ def _counted_in_rows_notice(names: "list[str]", small_tables_refused: bool = Fal
     floor_said = f" {_people_floor_said()}" if small_tables_refused else ""
     return (
         f"\nHOW THIS RUN COUNTED YOUR TABLE\n"
-        f"No column that names PEOPLE has been declared, so this "
-        f"table's population was counted in ROWS. If one row of your "
-        f"table is one visit rather than one person, that count is "
-        f"larger than the number of people in it.\n"
-        f"\nThe questions file asks about "
-        f"{_joined(names, ' and ')}, whose values repeat and are "
-        f"either many or written as codes -- the shape a column that "
-        f"names people wears. Answer it there, or run the command "
-        f"again with --identifier and the column's name, and the "
-        f"population will be counted in people.{floor_said}"
+        f"{_COUNTED_IN_ROWS_SAID}\n"
+        f"\nThe values of {_joined(names, ' and ')} repeat, many of them or "
+        f"written as codes, as a patient number's do; if one of them is the "
+        f"patient number, {_asked_at_the_end()}, and the patients are then "
+        f"counted as patients.{floor_said}"
     )
 
 
-def _withheld_notice(names: "tuple[str, ...]") -> str:
+# THE NOTICE'S FIRST SENTENCE, AND ALL OF IT A PERSON AT THE KEYBOARD IS SHOWN
+# (lane FIX-A, the coordinator's decision (b) of 12-09): a person who pressed
+# Enter at each person question was told nothing after the questions, so the
+# screen never said the table had been counted one patient a row.
+_COUNTED_IN_ROWS_SAID = (
+    "No column was named as the patient, so each row was counted as a different patient. If a patient can have "
+    "several rows, as with visits, the table holds fewer patients than that."
+)
+
+
+def _counted_in_rows_at_a_keyboard(small_tables_refused: bool = False) -> str:
+    """What the screen says after the questions where Enter at every person question left the count in rows (lane FIX-A).
+
+    The coordinator's decision (b) of 12-09: the first sentence of
+    `_counted_in_rows_notice` in a physician's words and, where the table
+    floor is on, the patients it then needs -- with no way back to the
+    question, no question put again and no heading a question opens with
+    (the person has just answered it at the keyboard). Before, the screen
+    said nothing there and only the run's result kept the caution.
+
+    Guarantees: a fixed function of whether the table floor is on; names
+    no column and no value. Raises nothing, opens no file.
+    """
+    floor_said = (
+        f" A table in which a patient has several rows needs at least {parsing.TABLE_PEOPLE_FLOOR:,} patients, "
+        f"beside {parsing.TABLE_ROW_FLOOR:,} rows that hold a value, once a column is named as the patient: "
+        f"synthtwin refuses a smaller one and writes nothing."
+    ) if small_tables_refused else ""
+    return f"\n{_COUNTED_IN_ROWS_SAID}{floor_said}"
+
+
+def _withheld_notice(names: "tuple[str, ...]", kept_at_enter: "tuple[str, ...]" = ()) -> str:
     """What the screen says of the columns held back until answered.
 
     Plan P4-D401. Each was asked a question `identifier` answers, and
@@ -5973,21 +6797,35 @@ def _withheld_notice(names: "tuple[str, ...]") -> str:
     publishes none of its values.
     The sentence names the way back, which is answering.
 
-    Guarantees: accepts the columns held back; returns one paragraph. A
-    fixed function of the names, which are the table's own column names
-    and are published in the description like every other. Raises
-    nothing, opens no file.
+    ...AND A QUESTION ENTER LEFT OPEN AT A PROMPT IS SAID SO (lane ASKFIX;
+    lane PUBDATA measured "Nobody has answered the question about
+    encounter_id" printed just after "Enter = keep every one of them
+    hidden" was pressed at its list): ``kept_at_enter``, those of the
+    names whose question this run put at a prompt, are said kept hidden
+    at Enter, which is right for a record number, with the way back for
+    one that is not.
+
+    Guarantees: accepts the columns held back; returns one or two
+    paragraphs. A fixed function of the names, which are the table's own
+    column names and are published in the description like every other.
+    Raises nothing, opens no file.
     """
-    return (
-        f"\nCOLUMNS HELD BACK UNTIL YOU ANSWER\n"
-        f"Nobody has answered the question about "
-        f"{_joined(list(names), ' and ')}, and `identifier` -- record "
-        f"numbers -- is among its answers, so this description treats "
-        f"them as record numbers and publishes none of their values, and "
-        f"the twin writes made-up record numbers there. Answer the "
-        f"questions file, and run the command again with --answers: any "
-        f"answer gives the column the description that answer names."
-    )
+    unput = [name for name in names if name not in kept_at_enter]
+    said = ""
+    if unput:
+        said = (
+            f"\nCOLUMNS HIDDEN UNTIL YOU ANSWER\n"
+            f"Nobody has answered the question about "
+            f"{_joined(unput, ' and ')}. To be safe, until it is answered the "
+            f"twin makes up every value there and none of its values is "
+            f"shown; {_asked_at_the_end()}."
+        )
+    # ...AND NOTHING OF THE COLUMNS ENTER KEPT HIDDEN AT A PROMPT (lane ASKFIX,
+    # the coordinator's item 1 of 12-09): the person answered their question a
+    # moment ago and the last screen said them hidden; a paragraph here asked
+    # it again (the second physician reading: "Enter was pressed" beside
+    # "hidden until you answer"). '' where every one was.
+    return said
 
 
 def _made_up_held_said(
@@ -6050,10 +6888,15 @@ def _made_up_held_notice(
     as_record_numbers: "tuple[str, ...]" = (),
     unmade: "tuple[str, ...]" = (),
 ) -> str:
-    """What the screen says of the columns written apart because their made-up spellings would be real values or cannot be made (plan P4-D489)."""
+    """What the screen says of the columns written apart because their made-up spellings would be real values or cannot be made (plan P4-D489).
+
+    In a physician's words on the screen (lane FIX-C, the physician review
+    of 40f, item 16); the questions file keeps the words its entries were
+    written in (`_made_up_held_said`).
+    """
     return (
-        "\nCOLUMNS WRITTEN APART FROM THEIR OWN VALUES WHATEVER THE ANSWER\n"
-        f"{_made_up_held_said(names, as_record_numbers, unmade)}"
+        "\nCOLUMNS THE TWIN FILLS WITH MADE-UP VALUES WHATEVER THE ANSWER\n"
+        f"{_plain_notice(_made_up_held_said(names, as_record_numbers, unmade), tuple(names))}"
     )
 
 
@@ -6143,21 +6986,26 @@ def _safe_harbor_notice(names: "tuple[str, ...]", held: bool) -> str:
     if held:
         said = (
             f"{_joined(list(names), ' and ')} may hold ZIP codes (whole "
-            f"numbers of four or five figures) or ages over 89, so this "
-            f"description publishes none of their values and the twin writes "
-            f"made-up record numbers there"
+            f"numbers of four or five figures) or ages over 89, so the twin "
+            f"writes made-up numbers there and the summary of your table shows "
+            f"none of their values"
         )
-    else:
+    released = "no name, birth date, age over 89, place, ZIP code or device number, and it is shown"
+    if not held:
         said = (
             f"{_joined(list(names), ' and ')} may hold ages, and an age over "
-            f"89 is part of a birth date, so this description reads every "
-            f"value above 89 as 90 (\"90 or more\") and the twin writes none "
-            f"above 90"
+            f"89 is part of a birth date, so the summary of your table reads "
+            f"every value above 89 as 90 (\"90 or more\") and the twin writes "
+            f"none above 90"
         )
+        released = "no ages of people (a laboratory value, for one), and its values above 89 are shown as written"
+    # ...THE SECOND PHYSICIAN READING'S HARDEST PASSAGE (lane ASKFIX, 12-09):
+    # "answer 'no' or 'yes' to the question about them in the questions file",
+    # in his words, and with no file to open.
     return (
         f"\nTHE SAFE HARBOR QUESTION\n"
-        f"{said}. Answer 'no' or 'yes' to the question about them in the "
-        f"questions file, and run the command again with --answers."
+        f"{said}. They stay so until you answer their question: "
+        f"{_asked_at_the_end()}; say there that a column holds {released}."
     )
 
 
@@ -6171,11 +7019,11 @@ def _safe_harbor_years_notice(names: "tuple[str, ...]", cutoff: int) -> str:
     return (
         f"\nTHE SAFE HARBOR QUESTION\n"
         f"{_joined(list(names), ' and ')} may hold years of birth, and a year "
-        f"that shows an age over 89 is part of a birth date, so this "
-        f"description reads every year up to {cutoff} as {cutoff} (\"{cutoff} "
-        f"or earlier\") and the twin writes none before it. Answer 'no' or "
-        f"'yes' to the question about them in the questions file, and run the "
-        f"command again with --answers."
+        f"that shows an age over 89 is part of a birth date, so the summary of "
+        f"your table reads every year up to {cutoff} as {cutoff} (\"{cutoff} "
+        f"or earlier\") and the twin writes none before it. They stay so "
+        f"until you answer their question: {_asked_at_the_end()}; say there "
+        f"that a column holds no years of birth, and its years are shown as written."
     )
 
 
@@ -6185,11 +7033,11 @@ def _safe_harbor_held_notice(names: "tuple[str, ...]") -> str:
         f"\nTHE SAFE HARBOR QUESTION\n"
         f"{_joined(list(names), ' and ')} may hold a person's name, a year or "
         f"date of birth that shows an age over 89, a place smaller than a "
-        f"state, a ZIP code or a device number, so this description publishes "
-        f"none of their "
-        f"values and the twin writes made-up values there. Answer 'no' or "
-        f"'yes' to the question about them in the questions file, and run the "
-        f"command again with --answers."
+        f"state, a ZIP code or a device number, so the twin writes made-up "
+        f"values there and the summary of your table shows none of their "
+        f"values. They stay hidden until you answer their question: "
+        f"{_asked_at_the_end()}; say there that a column holds no name, birth "
+        f"date, age over 89, place, ZIP code or device number, and it is shown."
     )
 
 
@@ -6205,15 +7053,19 @@ def _counted_in_people_notice(names: "tuple[str, ...]", floor: int) -> str:
     paragraph. A fixed function of the names, which are the table's own
     column names and are published in the description like every other.
     Raises nothing, opens no file.
+
+    IN A PHYSICIAN'S WORDS (lane FIX-C, the physician review of 40f, item
+    16): "HELD", "published" and "described as record numbers" were printed
+    after the one round's last screen, never through the plain words.
     """
     return (
-        f"\nVALUES HELD BY FEWER THAN {floor} PEOPLE\n"
+        f"\nVALUES FEWER THAN {floor} PEOPLE SHARE\n"
         f"This table has several rows a person, so each value of "
         f"{_joined(list(names), ' and ')} was counted in people as well "
-        f"as rows: a value fewer than {floor} people hold is not "
-        f"published however many rows hold it, so these columns are "
-        f"described as record numbers and the twin writes made-up values "
-        f"there. No answer gives such a value back."
+        f"as rows: a value fewer than {floor} people share is not shown "
+        f"however many rows have it, so these columns are hidden -- the "
+        f"twin writes made-up values in them and shows none of yours. No "
+        f"answer gives such a value back."
     )
 
 
@@ -6231,16 +7083,18 @@ def _dates_held_in_rows_notice(names: "tuple[str, ...]", floor: int) -> str:
     A fixed function of the names, which are the table's own column names
     and are published in the description like every other. Raises
     nothing, opens no file.
+
+    In a physician's words (lane FIX-C, the physician review of 40f, item 16).
     """
     return (
-        f"\nDATES HELD BY FEWER THAN {floor} ROWS\n"
+        f"\nDATES FEWER THAN {floor} ROWS SHARE\n"
         f"No column of this table that names a person on several rows names "
         f"{floor} people or more, so each row of "
         f"{_joined(list(names), ' and ')} was counted as its own: "
-        f"a date fewer than {floor} rows fall on is not published, at the "
+        f"a date fewer than {floor} rows fall on is not shown, at the "
         f"day, the month, the quarter or the year, so these columns are "
-        f"described as record numbers and the twin writes made-up dates "
-        f"there, in each column's own layouts."
+        f"hidden -- the twin writes made-up dates in them, each written "
+        f"the way its column writes dates, and shows none of yours."
     )
 
 
@@ -6681,6 +7535,16 @@ def _people_of_each_key(
     )
 
 
+# ...AND WHAT COUNTING EACH ROW AS ONE PERSON DOES TO THE TWIN, said plainly
+# (lane ASKFIX; lane PUBDATA's user (c) named `encounter_id` as the person on
+# the public diabetes table, and nothing said the 71,518 patients' repeated
+# stays were no longer tied).
+_UNLINKED_SAID = (
+    "so the twin links none of a patient's repeated rows: visits per patient, readmissions of one patient, a "
+    "patient's first stay and models by patient do not follow your table."
+)
+
+
 def _rows_counted_said(
     said: "list[str]", others: "list[str]", governing: "list[str]", too_few: bool = False
 ) -> None:
@@ -6707,10 +7571,55 @@ def _rows_counted_said(
         f"You said {names} {'names' if one else 'name'} the people. "
         f"{'Its' if one else 'Their'} values are different on every row, so "
     )
+    # ...ON A TWIN'S SCREEN, A WAY BACK THAT WORKS AS PRINTED, IN PLAIN WORDS (lane
+    # FIX-C, the physician review of 40f, item 20, and its second review, item
+    # 7: "run the same command again with patient_nbr in place of encounter_id"
+    # was refused as printed, the twin's folder being there, and "the fewer
+    # holders govern" was a coder's phrase). A typed person: the twin's end
+    # prints the line that makes the twin again with the column that repeats
+    # (the one, or the one whose name says the patient) in its place; a person
+    # said at the keyboard: the twin's line that starts again.
+    if _in_a_twin() and not too_few:
+        typed_said = [name for name in said if name in typed]
+        candidates = list(governing) if governing else list(others)
+        by_name = [name for name in candidates if asking.names_a_person(name)]
+        candidate = candidates[0] if len(candidates) == 1 else by_name[0] if len(by_name) == 1 else ""
+        which = _shown(candidate) if candidate else "one of them"
+        if typed_said:
+            way = (
+                f"the line at the end of this run makes the twin again with "
+                f"{_shown(candidate) if candidate else 'that column'} as the patient in place of {_shown(typed_said[0])}"
+            )
+            if session is not None and session.screen_held:
+                session.person_instead_held = (typed_said[0], candidate)
+            elif session is not None:
+                session.person_instead = (typed_said[0], candidate)
+        else:
+            way = (
+                f"{_from_the_start('the line at the end of this run that starts again asks who each row is about')}: "
+                f"give {which if candidate else 'that column'} there as the patient"
+            )
+        repeats = _joined([_shown(name) for name in candidates], " and ")
+        counted = (
+            f" with as many different values as {parsing.TABLE_PEOPLE_FLOOR:,} people or more, so each value was counted "
+            "in its people too, and a value is shown only where enough people of each kind have it"
+            if governing
+            else ""
+        )
+        text = (
+            f"{opening}each row was counted as one person, {_UNLINKED_SAID} {repeats} "
+            f"{'repeats' if len(candidates) == 1 else 'repeat'}{counted}: if {which} names the patients, {way}."
+        )
+        if session is not None:
+            if text in [caution.words for caution in session.warnings]:
+                return
+            session.rows_said = text
+        _warn(text, caution=results.CAUTION_COUNTED_IN_ROWS)
+        return
     if governing:
         named = _joined([_shown(name) for name in governing], " and ")
         text = (
-            f"{opening}{'it counts' if one else 'they count'} each row as one person. {named} "
+            f"{opening}{'it counts' if one else 'they count'} each row as one person, {_UNLINKED_SAID} {named} "
             f"{'repeats' if len(governing) == 1 else 'repeat'} with as many different values as "
             f"{parsing.TABLE_PEOPLE_FLOOR:,} people or more, so every count was also counted in "
             f"{'its' if len(governing) == 1 else 'their'} people, and the fewer holders govern: if "
@@ -6727,12 +7636,12 @@ def _rows_counted_said(
         )
     elif len(others) == 1:
         text = (
-            f"{opening}each row was counted as one person. {_shown(others[0])} repeats: if it "
+            f"{opening}each row was counted as one person, {_UNLINKED_SAID} {_shown(others[0])} repeats: if it "
             f"names the patients, run the command again with --person {_shown(others[0])}{instead}."
         )
     else:
         text = (
-            f"{opening}each row was counted as one person. "
+            f"{opening}each row was counted as one person, {_UNLINKED_SAID} "
             f"{_joined([_shown(name) for name in others], ' and ')} repeat: if one of them names the "
             f"patients, run the command again with --person and that column{instead}."
         )
@@ -6901,12 +7810,12 @@ def _subject_question_on_screen(repeating: "tuple[str, ...]") -> "str | None":
         lines = lines + f"\n      [{place}] {_shown(name)}"
     _say(
         f"\n{'=' * 66}\nWHO ARE THE ROWS ABOUT?\n{'=' * 66}\n"
-        f"These columns hold record numbers, and the values of each repeat on "
-        f"several rows. Which of these columns names the patients the rows are "
-        f"about? The people are then counted by it alone, and the other "
-        f"columns are held as record numbers and join nobody.{lines}\n"
-        f"    Press Enter to count rows sharing a value of any of them as one "
-        f"person, as before."
+        f"These columns hold ID numbers, and the values of each repeat on "
+        f"several rows. Which of them is the patient number? Type its number: "
+        f"the twin then keeps each patient's rows together, and keeps the "
+        f"other columns hidden, as numbers of nobody.{lines}\n"
+        f"    Enter (the default) = rows sharing a value of any of them are "
+        f"counted as one person, as before."
     )
     session = _current()
     if session is not None:
@@ -7287,13 +8196,17 @@ _HOLD_SUBJECT = (
     "table, and it is in ",
     " under between_columns.",
 )
+# ...AND NO QUESTION THE FILE DOES NOT HOLD YET IS SENT FOR (lane ASKFIX; lane
+# PUBDATA measured the screen saying "answer the question under
+# between_columns" over a questions file holding no such entry): the question
+# whether one person may stand on more than one row is written there by the
+# run after the person question is answered.
 _HOLD_PERSON = (
     "Between columns: nothing is published for this table yet. A question about "
     "a column of record numbers that repeat comes first, whether it identifies "
-    "the person or a record of the person, then the question under "
-    "between_columns, whether one person may stand on more than one row; both "
-    "are in ",
-    ".",
+    "the person or a record of the person; it is in ",
+    ". Where its answer names no person, the next run asks there, under "
+    "between_columns, whether one person may stand on more than one row.",
 )
 _HOLD_LEDGER = (
     "Answer there and run the command again with that file handed back "
@@ -7311,17 +8224,18 @@ _HOLD_PERSON_NAMED = (
     "answered: ",
     ". Answer keep where its values are codes or a measurement, identifier "
     "where rows sharing a value are one person, or record where they are one "
-    "record of a person (an encounter, an order, an account); then answer the "
-    "question under between_columns, whether one person may stand on more "
-    "than one row. Both are in ",
-    ".",
+    "record of a person (an encounter, an order, an account). It is in ",
+    ". Where its answer names no person, the next run asks there, under "
+    "between_columns, whether one person may stand on more than one row.",
 )
 # ...AND THE ROUND AFTER ONE (LANE CHON RULINGS 1 (2)), told before 4.6b.4's
 # own refusal, which gives the remedy and why.
+# ...in a physician's words (lane FIX-C, the physician review of 40f, item 5):
+# it stands beside the refusal of a twin's way back.
 _AFTER_A_HELD_ROUND = (
-    "This run is the one after a question held the relationships between "
-    "columns back: the earlier description of this table published none, and "
-    "this one would be the first to publish them."
+    "This run follows one where an open question kept the summary from "
+    "showing how the columns go together: the earlier summary of this table "
+    "showed none of it, and this one would be the first to show it."
 )
 
 
@@ -7329,6 +8243,17 @@ def _guard_line(sized: "typing.Any") -> str:
     """The screen's one line above even the degraded chain's budget (plan P4-D464): the projections in words, never a count of the table's."""
     from synthtwin import chain
 
+    # ...in a physician's words on a twin's screen (lane FIX-C, the physician
+    # review of 40f, second review, item 9).
+    if _in_a_twin():
+        return (
+            "\nHow columns go together: the summary of your table shows none of it for this table. The run is "
+            f"projected at about {chain.hours_of(sized.seconds_plain)} hours of computing already, and even two "
+            f"columns together would take it past the {chain.hours_of(chain.RUN_SECONDS_AT_MOST)} hours this version "
+            f"allows a whole run (all of them together, about {chain.hours_of(sized.seconds_whole)}). The twin then "
+            "keeps how the columns go together only from the private model of your table, where this computer "
+            "writes one."
+        )
     return (
         "\nBetween columns: no relationship between columns is published for this table. The run without "
         f"them is projected at about {chain.hours_of(sized.seconds_plain)} hours of computing already, and "
@@ -7353,6 +8278,17 @@ def _degraded_line(sized: "typing.Any", statistical: "dict[str, object]") -> str
     ladder = statistical["ladder"]
     drawn = len(ladder) if isinstance(ladder, list) else 0
     aside = len(_set_aside_for_size(statistical))
+    # ...in a physician's words on a twin's screen (lane FIX-C, the physician
+    # review of 40f, second review, item 9).
+    if _in_a_twin():
+        return (
+            f"How columns go together, for this table's size: the summary of your table keeps it among the {drawn} "
+            "columns that go together most, so that the whole run stays within the "
+            f"{chain.hours_of(chain.RUN_SECONDS_AT_MOST)} hours of computing this version allows (about "
+            f"{chain.hours_of(sized.seconds)} projected; all of them together, about "
+            f"{chain.hours_of(sized.seconds_whole)}). The other {aside} columns are kept each on its own; the summary "
+            "of your table lists them, and the private report names them."
+        )
     return (
         f"Between columns, for this table's size: the relationships are kept among the {drawn} columns whose "
         "pairs carry the most dependence, so that the whole run stays within the "
@@ -7429,6 +8365,35 @@ def _hold_paragraph(waiting: str, questions: str, columns: "tuple[str, ...]" = (
         return "\n" + _HOLD_PERSON_NAMED[0] + named + _HOLD_PERSON_NAMED[1] + questions + _HOLD_PERSON_NAMED[2] + " " + _HOLD_LEDGER
     head, tail = _HOLD_PERSON if waiting == _WAITS_FOR_PERSON else _HOLD_SUBJECT
     return "\n" + head + questions + tail + " " + _HOLD_LEDGER
+
+
+def _hold_twin_said(waiting: str, columns: "tuple[str, ...]" = ()) -> str:
+    """The hold's paragraph on a twin's screen where nobody is at the keyboard, in a physician's words (lane FIX-C).
+
+    THE PHYSICIAN REVIEW OF 40F, ITEM 15: `_hold_paragraph` sent a twin's
+    reader to a section of the questions file, to `--answers` and to
+    `--replace-description`, in the words "description", "record numbers"
+    and "identifier". The same facts: nothing is shown yet of how the
+    columns go together, the question that decides it (and, where the open
+    person question holds columns, the columns), the way back a twin made
+    again at a keyboard gives, and the record's condition before any file
+    leaves this computer. Names columns only, no value. Raises nothing.
+    """
+    if waiting == _WAITS_FOR_PERSON and columns:
+        named = _joined([_shown(column) for column in columns], ", ")
+        asked = (
+            f"none can be until the question whether one of these columns is the patient number is answered: {named}"
+        )
+    elif waiting == _WAITS_FOR_PERSON:
+        asked = "none can be until the question whether a column that repeats is the patient number is answered"
+    else:
+        asked = "one question decides it, whether one patient may have more than one row in this table"
+    return (
+        f"\nHow the columns go together: the summary of your table shows none of it yet, and {asked}. To answer it, "
+        f"{_from_the_start('run the line at the end of this run that starts again: it asks you')}. Until then, keep "
+        "this twin's files on this computer: this computer makes a summary that shows how the columns go together "
+        "only if no file of this twin has left it."
+    )
 
 
 def _private_folder_refusal(folder: pathlib.Path, profile_path: pathlib.Path, os_name: str, shared: bool = False) -> str:
@@ -7857,7 +8822,8 @@ def _row_sequences_of(published: "dict[str, object]") -> "tuple[str, ...]":
 
 
 def _inside_record_written(read: object, published: "dict[str, object]", written: pathlib.Path,
-                           rows_described: "dict[str, object] | None" = None) -> None:
+                           rows_described: "dict[str, object] | None" = None,
+                           absent: "tuple[str, ...]" = ()) -> None:
     """Write the inside record of a table just described (lane IN-2, plan P4-D496): its marginals and its relations.
 
     THE TWIN IS BUILT FROM IT. Once the description is written, the table
@@ -7873,6 +8839,9 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
     as `rows_described`, the same run's description before the layer, wrote
     them (`inside_relations.record_document`; batch 4y's fix round): its age
     top code, its year cut, its identifier reading stand in the record.
+    ``absent`` holds the spellings `--missing-value` declared, which the
+    dates zone's census of people reads as naming nobody, as the
+    description's key rule does (`inside_dates.Census.absent`).
 
     Where the guard refuses the private folder, the record is not written
     and the twin is built from the description alone; the refusal is said
@@ -7969,7 +8938,7 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
     gathered: "inside_dates.Census | None" = inside_dates.census(person, _inside_date_readings(published), skipped,
                                                                  True, _inside_dated_held(published), held_readings,
                                                                  held_centuries, _text_zone_floor(settings_block),
-                                                                 _inside_partial_dates(holding))
+                                                                 _inside_partial_dates(holding), absent)
     # THE TIES' SOURCES (lane STATS-B): each modelled column's cells on a fixed spread of at most
     # `inside_dates.TIE_ROWS` rows, so a chain's gap can be fitted on the other columns of its row once the dates zone
     # is built (`inside_dates.tie_chains`); at most 200,000 cells a column, never the table (lane STATS-E: 8,000
@@ -8123,6 +9092,13 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
         owners = [persons.person[row] for row in sample] if persons is not None else None
         # THE FITS KEPT FROM THE LAST ROUND (lane SPEED-2M): a fit whose every input is the same is taken, not made.
         kept_fits = _fits_kept_read(target)
+        # ...said at a terminal before the longest step (lane ASKFIX, lane PUBDATA's D19).
+        # ...one name for it, the private model (lane FIX-C, the physician review
+        # of 40f, second review, item 11).
+        progress.stage(
+            "building the private model of your table, which keeps how its columns go together on this computer; "
+            "on a table of 100,000 rows it can take hours"
+        )
         zone = inside_relations.fit_zone(encoded, len(sample), rows, owners, person, frames, kept_fits)
     except (ValueError, ArithmeticError, IndexError, KeyError, TypeError):
         # The description is written: a fit that stops leaves it and the exit
@@ -8343,7 +9319,16 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
     # ...on a network drive (lane NET) the record is written as anywhere else, and the line recalls the start's caution.
     drive = (" It is on a network drive or another disk, as the caution at the start of this run said: check that its "
              "folder is yours alone." if inside.place_caution(made.path, places) else "")
-    _say(f"The {inside.describe(made.path)}. synthtwin generate builds the twin from it.{drive}")
+    said_made = f"The {inside.describe(made.path)}. synthtwin generate builds the twin from it.{drive}"
+    # ...on a twin's screen in a physician's words (lane FIX-C, the physician
+    # review of 40f, item 18): the line every twin on a person's computer prints
+    # named the "inside record" and the command `synthtwin generate`.
+    if _in_a_twin():
+        said_made = _replaced_word(
+            said_made, "The inside record (stays on this computer)", "The private model of your table (it stays on this computer)"
+        )
+        said_made = _replaced_word(said_made, "synthtwin generate builds the twin from it.", "The twin is drawn from it.")
+    _say(said_made)
     if links_zone is not None:
         _say(
             f"It also holds how this table's {_shown(link_key)} joins {_shown(linking)}. To make the two twins join "
@@ -9670,8 +10655,21 @@ def _requests_line(
 
 
 def _chain_line(statistical: "dict[str, object] | None") -> str:
-    """The one line on the screen about the chain: how many pairs share a family table."""
+    """The one line on the screen about the chain: how many pairs share a family table.
+
+    ON A TWIN'S SCREEN, WITH NO CHAIN, IN A PHYSICIAN'S WORDS (lane FIX-C, the
+    physician review of 40f, second review, item 9): "no family table is
+    published" spoke of the summary in its own terms, and "every pair is
+    carried as the twin's columns on their own" is not true of a twin the
+    private model draws.
+    """
     if statistical is None:
+        if _in_a_twin():
+            return (
+                "\nHow columns go together: the summary of your table shows none of it for this table, so the twin "
+                "keeps it only where this computer writes a private model of your table, approximately (a line "
+                "below says so when it does)."
+            )
         return (
             "\nBetween columns: no family table is published for this table; "
             "every pair of columns is carried as the twin's columns on their own."
@@ -9686,10 +10684,15 @@ def _chain_line(statistical: "dict[str, object] | None") -> str:
                 if entry["word"] == "exact":
                     exact += 1
     return (
-        f"\nBetween columns: {exact} of the {total} pairs of eligible columns "
-        "share a family table and are carried exactly; the others are carried "
-        "as the chain implies. The questions file names the pairs, and a pair "
-        "to add or drop can be named there; nothing waits for it."
+        (
+            f"\nHow columns go together: the twin keeps it exactly for {exact} "
+            f"of the {total} pairs of columns synthtwin could check, and "
+            "approximately for the others."
+            if total
+            else "\nHow columns go together: no pair of columns could be "
+            "checked here, so the twin keeps how they go together only "
+            "approximately."
+        )
     )
 
 
@@ -10708,7 +11711,13 @@ def _entry_keys(record: "results.Asked") -> "tuple[tuple[str, str], ...]":
 
 
 def _enter_said(record: "results.Asked") -> str:
-    """What Enter does at one entry, from the reading it stands on unanswered (its `read_as_now`)."""
+    """What Enter does at one entry, from the reading it stands on unanswered (its `read_as_now`).
+
+    In a physician's words, marked as every question's Enter is (lane FIX-C,
+    the physician review of 40f, items 12 and 13: "Press Enter to leave it
+    open: the column stays held as record numbers" at the rounds after the
+    files and at the one round's 'HOW SOME COLUMNS ARE READ').
+    """
     now = record.read_as_now
     if record.section == asking.BETWEEN_COLUMNS:
         # The subject question (Codex's review of batch 4u, item 6): what
@@ -10716,23 +11725,74 @@ def _enter_said(record: "results.Asked") -> str:
         # ...and a column's name typed is taken, as the questions file takes
         # it (lane Q-FLOW, step 1; the review's defect 9).
         return (
-            "Or type the name of the column that identifies the person, as it is "
-            f"written in your table's first row.\n    Press Enter to leave it open. {_one_stop(now)}"
+            "Or type the name of the column that says who the person is, as it is "
+            "written in your table's first row.\n    Enter (the default) = not sure: the twin keeps no person's rows "
+            "together, and the summary of your table shows nothing of how the columns go together."
         )
     if now == asking.ANSWER_IDENTIFIER:
         return (
-            "Press Enter to leave it open: the column stays held as record "
-            "numbers, and none of its values is published."
+            "Enter (the default) = keep it hidden until you answer: the twin "
+            "writes made-up values in it and shows none of yours."
         )
     if now == asking.SAFE_HARBOR_TOP_CODED:
         return (
-            "Press Enter to leave it open: the Safe Harbor top-code stays, so "
-            "no value past it is published or written to the twin."
+            "Enter (the default) = keep the Safe Harbor cap: no value past it "
+            "is shown in the summary or written to the twin."
         )
     for offer in record.offers:
         if offer.answer == now:
-            return f"Press Enter to leave it open: it stays read as {_one_stop(offer.means)}"
-    return "Press Enter to leave it open: it keeps the reading it has now."
+            return f"Enter (the default) = {_one_stop(_plain_notice(offer.means))}"
+    return "Enter (the default) = leave it as it is read now."
+
+
+def _entry_twin_said(record: "results.Asked", offer: "results.Offer") -> str:
+    """What one answer of an entry does to the twin, as the screen says it under the answer (lane FIX-C).
+
+    THE TWIN, NOT THE DESCRIPTION (the physician review of 40f, items 12
+    and 13): the entries put at the one round's 'HOW SOME COLUMNS ARE READ'
+    and in the rounds after the files said under each answer "then the
+    description publishes" with the questions file's words, option names
+    among them (`--missing-value`, `--keep-value`). Each answer of an entry
+    says here what the twin then does, as a column's question says it
+    (`asking.twin_under`). A fixed function of the entry, the answer and
+    the run's floor; raises nothing.
+    """
+    answer = offer.answer
+    if record.section == asking.BETWEEN_COLUMNS:
+        if answer == asking.ANSWER_ONE_ROW_EACH:
+            return "the twin makes every row a different person"
+        if answer == asking.ANSWER_NO_PERSON_COLUMN:
+            return "the twin cannot keep a person's rows together"
+        return "the twin keeps each person's rows together"
+    if answer == asking.ANSWER_NO_DATE:
+        return "the twin reads the column as dates or times, and writes those spellings back where your table has them"
+    if answer == asking.ANSWER_REAL_VALUE:
+        return "the twin keeps the column as synthtwin reads it now, and this question is not asked again"
+    if answer == asking.ANSWER_DATES:
+        return "the twin reads the column as dates, and writes its other values as made-up text"
+    if answer == asking.ANSWER_CENTURY_POSIX or answer in asking.CENTURY_ANSWERS:
+        return f"the twin reads each two-figure year as one of {_replaced_word(answer, '-', ' to ')}, and writes its dates the same way"
+    if answer == asking.ANSWER_DAY_FIRST:
+        return "the twin reads every such date day first, and writes its dates the same way"
+    if answer == asking.ANSWER_MONTH_FIRST:
+        return "the twin reads every such date month first, and writes its dates the same way"
+    if answer == asking.ANSWER_METADATA_ROWS:
+        return "the twin takes those rows out of your records and writes them back as written, under the column names"
+    if answer == asking.ANSWER_UNITS_ROW:
+        return "the twin takes that row out of your records and writes it back as written, under the column names"
+    if answer == asking.ANSWER_DATA:
+        return "the twin keeps those rows among your records"
+    if answer in asking.ANSWER_DELIMITERS:
+        return "the twin reads your file with that character between the columns"
+    if answer == asking.ANSWER_FIRST_ROW_NAMES:
+        return "the twin reads the first row as the names of the columns"
+    if answer == asking.ANSWER_FIRST_ROW_DATA:
+        return "the twin keeps the first row among your records, and the columns are named column_1, column_2 and so on"
+    if answer in date_counts.MEMBERS:
+        return _DATE_COUNT_TWIN_SAID
+    # ...counted in patients where a column is said or typed to name them, as a column question's answer is (lane
+    # FIX-A's `_persons_named_now`, the fourth argument FIX-C's note left for the landing).
+    return asking.twin_under(answer, record.role, _floor_now(), bool(_persons_named_now()))
 
 
 def _the_entry(record: "results.Asked", number: int, place: int, total: int) -> str:
@@ -10740,7 +11800,9 @@ def _the_entry(record: "results.Asked", number: int, place: int, total: int) -> 
 
     THE ENTRY'S OWN WORDS AND NO CELL: what it is about, what synthtwin
     saw (a count, a width or a separator), each answer with what the
-    description then publishes, and what Enter leaves standing.
+    twin then does (`_entry_twin_said`; lane FIX-C: what the description
+    then publishes was said before, with the questions file's option
+    names), and what Enter (the default) leaves standing.
 
     ITS NUMBER IS THE FILE'S (lane EZ-a's repair; the orchestrator's LANE EZ
     RULINGS 4 (2) (a)): ``number`` is the entry's place among every
@@ -10754,14 +11816,17 @@ def _the_entry(record: "results.Asked", number: int, place: int, total: int) -> 
     keys = _entry_keys(record)
     for place_offered in range(len(record.offers)):
         offer = record.offers[place_offered]
+        # ...EACH ANSWER WITH WHAT IT DOES TO THE TWIN, in a physician's words
+        # (lane FIX-C, the physician review of 40f, items 12 and 13): what the
+        # summary then carries is the questions file's to say.
         lines = lines + (
-            f"\n      [{_shown(keys[place_offered][0])}] {offer.means}\n"
-            f"          then the description publishes {offer.publishes}"
+            f"\n      [{_shown(keys[place_offered][0])}] {_plain_notice(offer.means)}\n"
+            f"          -- {_entry_twin_said(record, offer)}"
         )
     named = f"Question {number} ({place} of {total} in this round)" if number else f"({place} of {total} in this round)"
     return (
         f"\n  {named}: {about}\n"
-        f"    what synthtwin saw: {_one_stop(record.saw)}\n"
+        f"    what synthtwin saw: {_one_stop(_plain_shape(record.saw))}\n"
         f"    Which of these fits it?{lines}\n"
         f"    {_enter_said(record)}"
     )
@@ -10803,15 +11868,17 @@ def _put_the_entries(
     """
     session = _current()
     total = len(entries)
+    # ...IN A PHYSICIAN'S WORDS (lane FIX-C, the physician review of 40f, item
+    # 12): "FROM THE QUESTIONS FILE", "synthtwin describes the table again" and
+    # "a text file of answers" were the first words of this round.
     _say(
         f"\n{'=' * 66}\n"
-        f"{total} MORE QUESTION(S), FROM THE QUESTIONS FILE\n"
+        f"{total} MORE QUESTION(S)\n"
         f"{'=' * 66}\n"
-        f"The files above are written. These questions are in the questions "
-        f"file too: answer them here, and synthtwin describes the table again "
-        f"with your answers. Press Enter to leave one open; what stands until "
-        f"it is answered is said on its last line. In a text file of answers, "
-        f"write a column's name exactly as shown; the numbers are labels. "
+        f"The files above are written, and the summary of your table raised "
+        f"these questions too: answer them here, and synthtwin makes the "
+        f"summary again with your answers. Each question says what Enter "
+        f"(the default) keeps. "
         f"{_STOP_KEYS_SAID}: the files above stay as they are."
     )
     given: "list[tuple[results.Asked, str]]" = []
@@ -10907,30 +11974,36 @@ def _the_entry_group(group: "list[results.Asked]", numbers: "list[int]", place: 
     Each entry's column and what synthtwin saw in it, with its number in
     the questions file where the file could be read (the number a
     plain-text answers file names it by); the answers once, in the first
-    entry's words, which every entry of the group shares; and what Enter
-    leaves standing, for each of them. No cell of the table.
+    entry's words, which every entry of the group shares, each with what
+    the twin then does (`_entry_twin_said`); and what Enter leaves
+    standing, for each of them -- one answer for all of them, no file to
+    edit and no option to type (lane FIX-C). No cell of the table.
     """
     first = group[0]
     lines = ""
     keys = _entry_keys(first)
     for place_offered in range(len(first.offers)):
         offer = first.offers[place_offered]
+        # ...each answer with what it does to the twin (lane FIX-C, `_the_entry`).
         lines = lines + (
-            f"\n      [{_shown(keys[place_offered][0])}] {offer.means}\n"
-            f"          then the description publishes {offer.publishes}"
+            f"\n      [{_shown(keys[place_offered][0])}] {_plain_notice(offer.means)}\n"
+            f"          -- {_entry_twin_said(first, offer)}"
         )
     seen = ""
     for at in range(len(group)):
         number = f"question {numbers[at]}, " if numbers[at] else ""
-        seen = seen + f"\n      '{_shown(group[at].subject)}' ({number}{place + at} of {total}): {_one_stop(group[at].saw)}"
+        seen = seen + (
+            f"\n      '{_shown(group[at].subject)}' ({number}{place + at} of {total}): "
+            f"{_one_stop(_plain_shape(group[at].saw))}"
+        )
+    # ...AND NO FILE TO EDIT AND NO OPTION TO TYPE (lane FIX-C, the physician
+    # review of 40f, item 13): the group's answer is each one's, said so.
     return (
         f"\n  {len(group)} columns raised the same question ({place} to {place + len(group) - 1} of {total} "
         f"in this round)\n"
         f"    what synthtwin saw in each:{seen}\n"
         f"    Which of these fits each of them? The answer you type is the answer for each.{lines}\n"
-        f"    {_enter_said(first)} That is so for each of them. To answer one of them otherwise, write its "
-        f"answer in the questions file, or in a text file of answers as 'column = answer', and run synthtwin "
-        f"profile again with --answers naming that file."
+        f"    {_enter_said(first)} That is so for each of them: this question takes one answer for all of them."
     )
 
 
@@ -11166,11 +12239,8 @@ def _profile_again(questions: str, replacing: bool = False) -> str:
     # ...and the study's other table `--linked-to` named (lane W5-F14), which the twin command does not read.
     if typed.linked_to is not None:
         words += _option_words("--linked-to", typed.linked_to)
+    # ...the record's own options typed already among them (`_twin_again`, lane FIX-C).
     if replacing:
-        if typed.name is not None:
-            words += _option_words("--name", typed.name)
-        if typed.private_folder is not None:
-            words += _option_words("--private-folder", typed.private_folder)
         words += ["--replace-description"]
     return _typed_words(words)
 
@@ -11495,6 +12565,8 @@ _KIND_CHECKLIST = "checklist"
 _KIND_OTHER = "other"
 # The role of a column no value of which is published (`taxonomy.ROLE_IDENTIFIER`).
 _HIDDEN_ROLE = "identifier"
+# How the last screen's rule line for the patient Enter took by its name opens (lane FIX-C, `_the_last_screen`).
+_TAKEN_AS_THE_PATIENT = "taken as the patient"
 _KINDS_IN_ORDER = (_KIND_SUBJECT, _KIND_HARBOR, _KIND_AGES, _KIND_DATED, _KIND_MORE, _KIND_CHECKLIST, _KIND_OTHER)
 
 # The Safe Harbor reasons whose open reading is the top-code: put in the list of ages.
@@ -11595,6 +12667,643 @@ def _few_valued_not_the_person(question: asking.Question, distinct: "dict[str, i
         if word in _PERSON_LIKE_WORDS:
             return False
     return True
+
+
+def _a_key_that_names_no_person(question: asking.Question, distinct: "dict[str, int] | None") -> bool:
+    """Whether a person question is put at the keyboard among the record numbers, not as a person question (lane ASKFIX).
+
+    A column decision 3 leaves to its question because its NAME says a key
+    (`admission_kind_id`, `ward_id`), with fewer different values than the
+    owner's floor of people, cannot name the patients of a table the floor
+    lets through: answered `identifier`, the table would be refused for
+    holding fewer people than that floor. It is listed with the record
+    numbers (`_put_the_record_numbers`), where Enter keeps it hidden as
+    before and its name and `code` typed reads it as codes; it is asked
+    nothing about the patient. A column whose name says the person
+    (`asking.names_a_person`), or one offering no `code`, is put the person
+    question as before. MEASURED on the public diabetes table: three
+    admission and discharge code columns of 8 to 26 values were each put
+    "the people the rows are about", an answer that refuses the table.
+    Raises nothing.
+    """
+    if distinct is None or question.reason != asking.BECAUSE_REPEATS_AND_MANY or question.name not in distinct:
+        return False
+    if distinct[question.name] >= parsing.TABLE_PEOPLE_FLOOR or asking.names_a_person(question.name):
+        return False
+    return asking.ANSWER_CODE in [choice.answer for choice in question.choices]
+
+
+# THE MADE-UP COLUMNS, SAID LAST (lane ASKFIX). A person who reads one thing
+# after the twin is written must learn which columns hold no value of theirs:
+# MEASURED on the public diabetes table, 34 of 50 columns were made up and
+# the run's last lines spoke of open questions and the checks; the columns
+# were named only in the middle of thousands of lines. Said where a column a
+# person can get back is made up -- hidden until its question is answered, or
+# held because some of its values belong to too few people -- and never
+# where only the record numbers a person named are.
+
+
+def _made_up_columns_said(
+    described: str, answer_line: str, at_enter: "tuple[str, ...]" = (), questions_file: str = "",
+    asked: "tuple[str, ...]" = (), typed_hidden: "tuple[str, ...]" = (),
+) -> str:
+    """The last block of `synthtwin twin`: each column of the twin whose every value is made up, grouped by why, with what gets it back (lane ASKFIX).
+
+    Read from the description written (`contract.load_profile`), a column
+    in `roles.MADE_UP_EVERYTHING`, grouped by its block's evidence:
+    waiting for an answer (`taxonomy.EVIDENCE_UNANSWERED_IDENTITY`: an open
+    question offering `identifier`, a Safe Harbor question); held because
+    some of its values belong to too few people (or rows) to publish
+    (`EVIDENCE_HELD_IN_PEOPLE`, `EVIDENCE_HELD_IN_ROWS`); record numbers a
+    person named (`EVIDENCE_DECLARED_IDENTIFIER`), apart from those Enter
+    declared so at the record numbers' list (``at_enter``: named as keys,
+    of few values, which codes of a short list look like), each with the
+    way back -- `code` written beside 'your_answer' in ``questions_file``;
+    free text; and the rest (numbers too large to hold, labels every one of
+    which is too rare). ``answer_line`` is the command that puts the open
+    questions at the keyboard ('' where none is open). ``typed_hidden`` are
+    the columns a person typed `hide` for at the ID numbers' list while no
+    patient was named, their question left open (lane FIX-A): said kept
+    hidden as typed, never "when Enter was pressed". '' where no column a
+    person can get back is made up, or the description cannot be read.
+    Names columns and counts only, no value. Raises nothing.
+    """
+    from synthtwin import contract, roles, taxonomy
+
+    try:
+        loaded = contract.load_profile(described)
+    except (errors.ProfileError, PathValidationError, OSError, ValueError):
+        return ""
+    waiting: "list[str]" = []
+    few: "list[str]" = []
+    named: "list[str]" = []
+    entered: "list[str]" = []
+    worded: "list[str]" = []
+    other: "list[str]" = []
+    opened = f"{taxonomy.note(taxonomy.EVIDENCE_UNANSWERED_IDENTITY)}"
+    held = (f"{taxonomy.note(taxonomy.EVIDENCE_HELD_IN_PEOPLE)}", f"{taxonomy.note(taxonomy.EVIDENCE_HELD_IN_ROWS)}")
+    declared = f"{taxonomy.note(taxonomy.EVIDENCE_DECLARED_IDENTIFIER)}"
+    for column in loaded.columns:
+        if roles.made_up_class(column) != roles.MADE_UP_EVERYTHING:
+            continue
+        evidence = f"{column.detection_evidence}"
+        name = _shown(column.name)
+        if evidence == opened:
+            waiting += [name]
+        elif evidence in held:
+            few += [name]
+        elif evidence == declared and column.name in at_enter:
+            entered += [name]
+        elif evidence == declared:
+            named += [name]
+        elif column.role == "free_text":
+            worded += [name]
+        else:
+            other += [name]
+    if not waiting and not few and not entered:
+        return ""
+    # ...A COLUMN WHOSE QUESTION THIS RUN PUT AT A PROMPT IS SAID KEPT HIDDEN AT
+    # ENTER, never "until you answer" (lane ASKFIX, the coordinator's item 1 of
+    # 12-09: the second physician reading found "Enter was pressed at the
+    # question" beside "Hidden until you answer their question").
+    kept_as_typed = [name for name in waiting if name in [_shown(one) for one in typed_hidden]]
+    kept_at_enter = [
+        name for name in waiting if name in [_shown(one) for one in asked] and name not in kept_as_typed
+    ]
+    waiting = [name for name in waiting if name not in kept_at_enter and name not in kept_as_typed]
+    made_up = (
+        len(kept_as_typed) + len(kept_at_enter) + len(waiting) + len(few) + len(entered) + len(named) + len(worded)
+        + len(other)
+    )
+
+    # ...EVERY ONE NAMED, as the manual and README promise (the second outside
+    # review's item 6: 41 columns of one reason were counted and 40 named, "and
+    # 1 more" naming nobody).
+    def listed(names: "list[str]") -> str:
+        return _joined_or_none(names)
+
+    lines = (
+        f"\n{'=' * 66}\nMADE-UP COLUMNS: {made_up} OF THE TWIN'S {len(loaded.columns)} COLUMNS HOLD NO VALUE OF YOURS\n"
+        f"{'=' * 66}\n"
+        "Every value in these columns was made up by synthtwin. Your analysis programs still run on them, but a count, a "
+        "group, a test or a model built on them will not follow your table."
+    )
+    if kept_as_typed:
+        lines = lines + f"\n  Kept hidden as you typed (hide) at their question: {listed(kept_as_typed)}."
+    if kept_at_enter:
+        lines = lines + f"\n  Kept hidden when Enter was pressed at their question: {listed(kept_at_enter)}."
+    if waiting:
+        lines = lines + (
+            f"\n  Hidden until you answer their question (codes, a measurement or an ID number? could a value name "
+            f"a person?): {listed(waiting)}."
+        )
+    if waiting or kept_at_enter or kept_as_typed:
+        lines = lines + (
+            # ...and that the record may refuse it, said before the line (lane
+            # FIX-C, the physician review of 40f, item 5): the run this line
+            # makes was refused, its questions answered, with nothing said first.
+            " To answer these questions now, copy this line into the terminal: it asks them at the keyboard and "
+            "makes the twin again in the same folder (your table is not changed; where your answers change the "
+            "summary of your table, this computer makes the new twin only if no file of this twin has left it, as "
+            "said above).\n    "
+            f"{answer_line}{_quoting_said(answer_line)}"
+            if answer_line
+            # ...where no line answers them (no questions file was kept), the
+            # twin's line that starts again: run bare, the twin is refused by
+            # the files already in its folder (lane FIX-C, the physician review
+            # of 40f, second review, item 13).
+            else f" To answer these questions now, {_from_the_start(_STARTS_AGAIN_SAID)}."
+        )
+    if few:
+        # ...and where a question about who the people are is still open, its
+        # answer can give them back (the outside review's item 9: a code column
+        # offered as the person counted them in its "people").
+        lines = lines + (
+            "\n  Hidden because some of their values belong to too few patients (or rows) to show: "
+            f"{listed(few)}. "
+            + (
+                "Answering the questions above can change who the people are and give some of them back; where "
+                "the patients are already named, no answer does."
+                if waiting or kept_at_enter or kept_as_typed
+                else "No answer gives them back."
+            )
+        )
+    # ...EACH WITH THE WAY BACK ITS OWN QUESTION TAKES (lane FIX-C, the physician
+    # review of 40f, item 11): a column Enter so declared at its own question
+    # (ruling Q5) is never on the list of ID numbers, and the list refused its
+    # name typed there -- the way back printed again on the next run.
+    session_now = _current()
+    alone = [] if session_now is None else [_shown(one) for one in session_now.records_at_their_question]
+    by_question = [name for name in entered if name in alone]
+    entered = [name for name in entered if name not in alone]
+    if entered:
+        # ...THE KEYS ENTER KEPT HIDDEN, apart from the record numbers (lane
+        # ASKFIX): at the record numbers' list Enter declared them record
+        # numbers, and a short list's codes are written as they are.
+        # ...and the way back with no file to open and no option to type (lane
+        # ASKFIX, the coordinator's item 1 of 12-09): Enter answered their
+        # question, so only a run that asks again from the start reaches them.
+        # ...the way back the twin's last line that starts again gives, which this
+        # computer's record does not refuse partway (lane FIX-C, the physician
+        # review of 40f, second review, item 13).
+        lines = lines + (
+            "\n  Kept hidden as ID numbers when Enter was pressed at the list of ID numbers, the patient being known "
+            "(a column named like an ID number with few values is read as a number of the patient's stays): "
+            f"{listed(entered)}. If one of them holds codes -- an admission type, a ward, a discharge code -- "
+            f"{_from_the_start(_STARTS_AGAIN_SAID)}: at the list of ID numbers type its name and code."
+        )
+    if by_question:
+        # ...and the list that may ask once more where a code few patients share
+        # could point to a person (lane FIX-C, the physician review of 40f, second
+        # review, item 6: 1 typed alone left a diagnosis column hidden).
+        lines = lines + (
+            "\n  Kept hidden as ID numbers when Enter was pressed at their own question, the patient being known (one "
+            "more column that repeats is read as a number of the patient's stays): "
+            f"{listed(by_question)}. If one of them holds codes -- a diagnosis, a procedure, a ward -- "
+            f"{_from_the_start(_STARTS_AGAIN_SAID)}: at that column's own question type 1 (no, not the patient), or "
+            "the number of the answer that says codes where it offers one, and if the list that follows asks about "
+            "it once more, type its name there too."
+        )
+    if named:
+        lines = lines + f"\n  ID numbers, which a twin always makes up: {listed(named)}."
+    if worded:
+        lines = lines + f"\n  Free text, always made up: {listed(worded)}."
+    if other:
+        lines = lines + f"\n  Every value too rare, or too large, to show: {listed(other)}."
+    return lines
+
+
+def _a_person_released_again(
+    question: asking.Question, answer: str,
+    enter_said: str = "press Enter (the default) to keep its numbers hidden until you answer",
+) -> "bool | None":
+    """Whether the person gives again an answer that would publish the values of a column whose name says the person (lane ASKFIX).
+
+    Asked once, after `keep` or `code` to the person question of such a
+    column: the same answer again stands; anything else -- Enter among it --
+    gives the question back to its Enter (the patient, where
+    `_the_patient_by_its_name` reads so, else left open and held, as nobody's
+    run holds it). A clinician reading "[1] not a person" as "it is a number,
+    not a person" would otherwise publish the patients' own numbers.
+    ``enter_said`` is what Enter does there, in the words the screen says it
+    (lane FIX-C, the physician review of 40f, item 9: "press Enter to keep
+    them hidden" was printed where Enter took the column as the patient).
+    Raises nothing.
+    """
+    _say(
+        f"    '{_shown(question.name)}': its name says it is the patient number, and this answer would show your "
+        "real patient numbers in the summary and write them into the twin. Type the same answer again only if these "
+        f"numbers were never given to patients; {enter_said}."
+    )
+    again = _answer_typed(_LEFT_OPEN, _keep_beside_measurement(question))
+    if again is None:
+        return None
+    return again == answer
+
+
+def _record_enter_said(patient: str, question: "asking.Question | None" = None) -> str:
+    """What Enter does at another person question once the patient is named (lane ASKFIX, the coordinator's ruling Q5).
+
+    ...AND THE ANSWER THAT KEEPS ITS CODES, BY ITS NUMBER (lane FIX-C, the
+    physician review of 40f, item 10): "type the number of the answer that
+    says so" sent a diagnosis column to an answer no question of its kind
+    offers. `code` where the question offers it; else 1, which keeps the
+    reading synthtwin has, where that reading writes its values (labels);
+    and nothing where neither keeps a code (numbers). Raises nothing.
+    """
+    tail = ""
+    if question is not None:
+        offered = [choice.answer for choice in question.choices]
+        key = ""
+        if asking.ANSWER_CODE in offered:
+            key = _key_shown(asking.ANSWER_CODE, question)
+        elif asking.ANSWER_KEEP in offered and question.role not in asking.NUMERIC_ROLES and asking.publishes_its_values(
+            question.role
+        ):
+            key = _key_shown(asking.ANSWER_KEEP, question)
+        # ...AND THE LIST THAT MAY FOLLOW (lane FIX-C, the physician review of 40f,
+        # second review, item 6): a column of codes some of which few patients
+        # share is held under the Safe Harbor list that follows, whose Enter
+        # keeps the whole column hidden -- measured, 1 typed alone at a column of
+        # ICD-10 codes left every one of its 20,000 cells made up.
+        if key:
+            tail = (
+                f" If it holds codes, such as diagnoses, type {key}; if the list that follows then asks about it once "
+                f"more (a code few patients share could point to a person), type its name there too, as Enter there "
+                f"keeps the whole column hidden: the summary of your table then shows each code that {_floor_now()} "
+                "or more of your patients have, and the twin writes codes there, not made-up ID numbers."
+            )
+    return (
+        f"Enter (the default) = keep it hidden: '{_shown(patient)}' is the patient, so this column is read as a "
+        f"number of one stay, order or test of the patient -- the twin writes made-up values in it and shows none of "
+        f"yours.{tail}"
+    )
+
+
+def _floor_now() -> int:
+    """The smallest group this run's description shows, as the screen says it (`_Session.question_floor`); 11 outside a run (lane FIX-C)."""
+    session = _current()
+    return 11 if session is None else session.question_floor
+
+
+def _persons_typed_now() -> "list[str]":
+    """The columns `--person` named in this run (lane ASKFIX)."""
+    session = _current()
+    return [] if session is None else list(session.persons_typed)
+
+
+def _patient_enter_said(name: str, people: int) -> str:
+    """What Enter does at the person question `_the_patient_by_its_name` reads (lane ASKFIX): a count of people, no value."""
+    return (
+        f"Enter (the default) = this is the patient: its name says so, and it holds {people:,} patients. The twin "
+        f"shows none of its numbers and writes made-up patient numbers, each on as many rows as one of your "
+        f"patients, so counts per patient and a patient's first visit follow your table (how alike one patient's "
+        f"repeated values are is kept only in part). If it is not the patient, type the number of the answer that "
+        f"fits."
+    )
+
+
+# WHAT EACH ANSWER OF THE PERSON QUESTION DOES TO THE TWIN, in words a person
+# reads at the keyboard beside what the description publishes (lane ASKFIX).
+_PERSON_TWIN_SAID = {
+    asking.ANSWER_KEEP: "the twin keeps its values that enough rows share, as synthtwin reads it now",
+    asking.ANSWER_IDENTIFIER: (
+        "the twin writes made-up numbers in it, each on as many rows as one of your patients, and keeps each "
+        "patient's rows together (visits per patient; how alike one patient's repeated values are is kept only in "
+        "part)"
+    ),
+    asking.ANSWER_RECORD: (
+        "the twin writes made-up numbers in it; no column then says who the patient is, so the twin keeps no "
+        "patient's rows together"
+    ),
+}
+
+# WHAT [1] OF THE PERSON QUESTION DOES TO A COLUMN READ AS NUMBERS (lane FIX-C,
+# the physician review of 40f, item 8): "keeps its values that enough rows
+# share" was printed under [1] whatever the reading, and a column of patient
+# numbers so answered printed 36 real patient numbers in the summary as its
+# percentiles and most common value -- values single patients hold.
+_PERSON_KEPT_AS_NUMBERS = (
+    "the twin writes made-up numbers with the same average and spread, and the summary of your table prints real "
+    "numbers of it -- its percentiles and its most common value -- which for patient numbers are real patients' "
+    "numbers"
+)
+
+# ...AND WHAT A DATE-COUNT ANSWER DOES (lane FIX-C, the physician review of 40f,
+# item 23): each said "the twin reads the column that way", which says nothing.
+_DATE_COUNT_TWIN_SAID = (
+    "the twin reads its numbers as dates counted that way, and writes made-up dates back as numbers counted the "
+    "same way"
+)
+
+
+def _answer_twin_said(choice: asking.Choice, question: asking.Question, person: bool) -> str:
+    """What one answer of a column's question does to the twin, as the screen says it under the answer (lane FIX-C).
+
+    The person question's [1] by the reading it keeps -- numbers
+    (`_PERSON_KEPT_AS_NUMBERS`), or a reading that keeps values, said as
+    any question's `keep` says it; a date-count answer by what the twin
+    writes (`_DATE_COUNT_TWIN_SAID`); every other answer as `_twin_said`
+    says it. A fixed function of the three and the run's floor; raises
+    nothing.
+    """
+    if person and choice.answer == asking.ANSWER_KEEP:
+        if question.role in asking.NUMERIC_ROLES:
+            return _PERSON_KEPT_AS_NUMBERS
+        return _twin_said(choice, question, False)
+    if choice.answer in date_counts.MEMBERS:
+        return _DATE_COUNT_TWIN_SAID
+    return _twin_said(choice, question, person)
+
+
+def _people_by_their_name(
+    questions: "list[asking.Question]",
+    table: object,
+    settings: object,
+    declared: "list[str]",
+    codes: "list[str]",
+    measurements: "list[str]",
+    decimal_commas: "list[str]",
+    stored_as: "tuple[str, ...]",
+) -> "dict[str, int]":
+    """The people of the one column put a question offering `identifier` whose name says the person, as the table floor counts them (lane ASKFIX).
+
+    Asked only in the one round and only where exactly one such column is
+    put such a question -- the person question, or one asked of record
+    numbers (figures all one width, padded, each on one row) -- one walk of
+    the table (`profile.people_of_each_key`, through `_people_of_each_key`).
+    Kept on the session too (`_Session.people_by_name`), where the subject
+    prompt reads it (`_subject_by_its_name`). Empty otherwise. Raises what
+    that walk raises.
+    """
+    session = _current()
+    if session is None or not session.one_round:
+        return {}
+    named: "list[str]" = []
+    for one in questions:
+        if asking.offers_identifier(one) and asking.names_a_person(one.name) and one.name not in named:
+            named += [one.name]
+    if len(named) != 1:
+        session.people_by_name = {}
+        return {}
+    counted = _people_of_each_key(table, settings, declared, named, codes, measurements, decimal_commas, stored_as)
+    session.people_by_name = {named[0]: counted[0]}
+    return dict(session.people_by_name)
+
+
+def _short_code_keys(questions: "list[asking.Question]", table: object, settings: object) -> "tuple[str, ...]":
+    """The columns put a question whose names say a key and whose present values are a short list of codes (the owner's ruling Q2, lane ASKFIX).
+
+    Read once in the one round, before the prompts: each column of a
+    question offering `code` whose name `taxonomy.key_named_codes` reads
+    with its present values' folded spellings (a short list: at most
+    `taxonomy.LEVELS_READ_AS_CODES_AT_MOST` of them). Kept on the session
+    (`_Session.short_code_keys`), where Enter at the record numbers' list
+    reads it. Empty outside the one round. One walk of each such column.
+    Raises nothing.
+    """
+    from synthtwin import reading, taxonomy
+
+    session = _current()
+    if session is None or not session.one_round or not isinstance(table, reading.Table):
+        return ()
+    if not isinstance(settings, taxonomy.Settings):
+        return ()
+    found: "list[str]" = []
+    for question in questions:
+        if question.name in found or asking.ANSWER_CODE not in [choice.answer for choice in question.choices]:
+            continue
+        place = -1
+        for at in range(len(table.column_names)):
+            if table.column_names[at] == question.name:
+                place = at
+        if place < 0:
+            continue
+        present, _absent = taxonomy.split_missing(reading.column_values(table, place), settings)
+        spellings: "dict[str, bool]" = {}
+        for cell in present:
+            spellings[parsing.folded(cell)] = True
+            if len(spellings) > taxonomy.LEVELS_READ_AS_CODES_AT_MOST:
+                break
+        if len(spellings) <= taxonomy.LEVELS_READ_AS_CODES_AT_MOST and taxonomy.key_named_codes(
+            question.name, list(spellings)
+        ):
+            found += [question.name]
+    session.short_code_keys = tuple(found)
+    return session.short_code_keys
+
+
+def _distinct_and_present(block: "dict[str, object]") -> "tuple[int, int] | None":
+    """A described column's count of different values and of present cells, where its block publishes both (lane ASKFIX)."""
+    distinct = block["n_distinct"] if "n_distinct" in block else None
+    present = block["n_present"] if "n_present" in block else None
+    if isinstance(distinct, int) and isinstance(present, int) and not isinstance(distinct, bool):
+        return distinct, present
+    return None
+
+
+def _replacement_subject(subject: str, counts: "dict[str, tuple[int, int]]") -> str:
+    """The column Enter takes in place of ``subject`` typed at the subject prompt; '' where Enter offers none (lane FIX-A).
+
+    Asked once more only where ``subject`` is different on every present row
+    beside a column whose name says the patient and repeats
+    (`_stays_unlinked_by`), and Enter's column is the one the subject
+    prompt's own Enter names (`_subject_by_its_name`): THE SAME FLOOR AND THE
+    SAME AMBIGUITY RULE (the outside review I40F's item 7) -- the one column
+    whose name says the person, of the owner's floor of people or more --
+    and one that repeats. MEASURED before this: beside `subject_id` of the
+    1,000 patients, the first repeating column so named, of 500 reused
+    numbers, was offered, and Enter took it and the table was refused.
+    Counts only, no value. Raises nothing.
+    """
+    if not _stays_unlinked_by(subject, counts):
+        return ""
+    by_name = _subject_by_its_name()
+    if not by_name or by_name == subject or by_name not in counts:
+        return ""
+    distinct, present = counts[by_name]
+    return by_name if 0 < distinct < present else ""
+
+
+def _stays_unlinked_by(subject: str, counts: "dict[str, tuple[int, int]]") -> str:
+    """The column whose name says the patient and repeats, where ``subject`` is different on every present row; '' else (lane ASKFIX).
+
+    ``counts`` are each column's different values and present cells
+    (`_distinct_and_present`). The first such column in the table's order.
+    Counts only, no value. Raises nothing.
+    """
+    if subject not in counts:
+        return ""
+    distinct, present = counts[subject]
+    if present == 0 or distinct < present:
+        return ""
+    for name in counts:
+        if name == subject or not asking.names_a_person(name):
+            continue
+        other_distinct, other_present = counts[name]
+        if 0 < other_distinct < other_present:
+            return name
+    return ""
+
+
+def _the_patient_unasked(
+    questions: "list[asking.Question]",
+    table: object,
+    settings: object,
+    declared: "list[str]",
+    codes: "list[str]",
+    measurements: "list[str]",
+    decimal_commas: "list[str]",
+    stored_as: "tuple[str, ...]",
+) -> "tuple[str, int]":
+    """The column a run with nobody at the keyboard takes as the patient by its name, and its people; ('', 0) where none (lane ASKFIX, the coordinator's ruling Q1).
+
+    As Enter takes it at the keyboard (`_the_patient_by_its_name`, and at
+    the subject prompt `_subject_by_its_name`): exactly one column put a
+    question offering `identifier` whose name says the person
+    (`asking.names_a_person`), whose people -- its spellings merged, as the
+    table floor counts them (`profile.people_of_each_key`) -- reach the
+    owner's floor (`parsing.TABLE_PEOPLE_FLOOR`), so the answer never
+    refuses the table. Its values are published nowhere, as with its
+    question left open; what the answer adds is the patient: each patient's
+    rows kept together. One walk of the table where such a column stands.
+    Raises what that walk raises.
+
+    ONLY WHERE NO OTHER COLUMN IS PUT A QUESTION OFFERING `identifier`
+    (lane ASKFIX, measured on the final head's re-proof). The patient taken
+    in the middle of a run moves what the run's last questions -- read with
+    the patient named -- ask of the other columns: a question it put is put
+    nowhere again, so the file lost it while its column stayed held,
+    answerable by no file (K-RU-01's long charting table, whose value
+    column is put the person question: 1.0847 fell to 0.9967), and the
+    other columns are asked and counted otherwise (three kinds of the
+    catalogue -- social numbers, payer members and relatives' numbers --
+    then wrote identifier columns in forms their tables do not hold, one of
+    them failing anew). Where the patient's question is the only one
+    offering `identifier`, nothing of that is moved. An open person
+    question keeps each patient's rows apart anyway (the patient layer's
+    gate): the whole public diabetes table, whose three admission and
+    discharge code columns are put one, kept 57.7 % of its twin's patients
+    on one row against 76.5 % with the patient taken.
+    """
+    named: "list[str]" = []
+    for one in questions:
+        if asking.offers_identifier(one) and asking.names_a_person(one.name) and one.name not in named:
+            named += [one.name]
+    if len(named) != 1:
+        return "", 0
+    for one in questions:
+        if one.name != named[0] and asking.offers_identifier(one):
+            return "", 0
+    counted = _people_of_each_key(table, settings, declared, named, codes, measurements, decimal_commas, stored_as)
+    if counted[0] < parsing.TABLE_PEOPLE_FLOOR:
+        return "", 0
+    return named[0], counted[0]
+
+
+def _nobody_at_the_keyboard() -> bool:
+    """Whether nobody is at this run's keyboard at all: no reader, and none set aside (lane ASKFIX, ruling Q1).
+
+    A later round's description, inside a run somebody answers, is made
+    with the reader set aside (`_Session.subject_reader`, the rounds after
+    the files): the person is there, and what they left open stays open --
+    MEASURED before this: that description took the patient they had left
+    open by its name. Raises nothing.
+    """
+    session = _current()
+    if session is None:
+        return not _a_person_at_the_terminal()
+    return session.ask is None and session.subject_reader is None
+
+
+def _the_patient_taken_unasked(
+    questions: "list[asking.Question]", patient: str
+) -> "tuple[list[str], list[str], list[str], list[str], list[str], list[tuple[str, str]], list[tuple[str, str, str]], list[str]]":
+    """`_put_the_questions`' answers where nobody is at the keyboard and ``patient`` is taken by its name (lane ASKFIX, Q1).
+
+    The patient's question answered `identifier` and its column said to
+    name the person, as the keyboard's Enter answers it; every other
+    question left open, as nobody's run leaves it. Raises nothing.
+    """
+    codes: "list[str]" = []
+    identifiers: "list[str]" = []
+    measurements: "list[str]" = []
+    commas: "list[str]" = []
+    twelve: "list[str]" = []
+    counted: "list[tuple[str, str]]" = []
+    left_open: "list[tuple[str, str, str]]" = []
+    figures: "list[str]" = []
+    for question in questions:
+        if question.name == patient and asking.offers_identifier(question):
+            _answer_taken(
+                asking.ANSWER_IDENTIFIER, question, False, codes, identifiers, measurements, commas, twelve,
+                counted, left_open, figures,
+            )
+            _person_said(question.name)
+        else:
+            left_open += [asking.question_put(question)]
+    return codes, identifiers, measurements, commas, twelve, counted, left_open, figures
+
+
+def _the_patient_unasked_said(patient: str, people: int) -> str:
+    """What a run with nobody at the keyboard says of the patient it took by its name (lane ASKFIX, Q1): a count, no value.
+
+    In a physician's words (lane FIX-A, the coordinator's item of 12-09): no
+    file to open and edit, and the way back the run's last block gives for a
+    column Enter kept hidden -- the twin made again from the start, where the
+    column's question is put again: the line the twin's end prints for it
+    (`_from_the_start`; lane FIX-C, the physician review of 40f, second
+    review, item 13: "move this twin's folder aside and run synthtwin twin
+    again" was refused partway through the questions by this computer's
+    record).
+    """
+    return (
+        f"NOBODY WAS AT THE KEYBOARD, SO THE PATIENT WAS TAKEN BY ITS NAME: '{_shown(patient)}' (its name says it "
+        f"is the patient, and it holds {people:,} patients). The twin shows none of its numbers and writes made-up "
+        f"patient numbers, each on as many rows as one of your patients, so counts per patient follow your table "
+        f"(how alike one patient's repeated values are is kept only in part). If it is not the patient, "
+        f"{_from_the_start(_STARTS_AGAIN_SAID)}: "
+        f"say at this column's question that it is not the patient."
+    )
+
+
+def _patients_by_their_name(questions: "list[asking.Question]") -> "list[str]":
+    """The columns put a person question whose NAME says the person (`asking.names_a_person`), in order (lane ASKFIX)."""
+    return [
+        one.name for one in questions
+        if one.reason == asking.BECAUSE_REPEATS_AND_MANY and asking.names_a_person(one.name)
+    ]
+
+
+def _the_patient_by_its_name(
+    question: asking.Question, people: "dict[str, int] | None", questions: "list[asking.Question]"
+) -> bool:
+    """Whether Enter at a person question takes its column as the one that identifies the patient (lane ASKFIX).
+
+    THE SAFE AND USEFUL ANSWER, WHERE NOTHING ELSE COMPETES: the only person
+    question of the round whose column's NAME says the person
+    (`_patients_by_their_name`: `patient_nbr`, `PatientID`, `subject_id`),
+    whose people -- each person's spellings merged, as the table floor
+    counts them (``people``, `profile.people_of_each_key`) -- reach the
+    owner's floor (`parsing.TABLE_PEOPLE_FLOOR`), so the answer never
+    refuses the table. Answered `identifier` its values are published
+    nowhere -- as with the question left open -- and every other column is
+    counted in its people, as an open candidate of that many people is
+    counted (`profile._subject_floor`); what the answer adds is the patient:
+    the twin keeps each patient's rows together (visits per patient, a
+    first visit, repeated measures, a mixed model's groups), which the open
+    question keeps from it. Said in the question and on the last screen;
+    typed otherwise, the answer typed stands. Raises nothing.
+    """
+    if people is None or question.reason != asking.BECAUSE_REPEATS_AND_MANY:
+        return False
+    if asking.ANSWER_IDENTIFIER not in [choice.answer for choice in question.choices]:
+        return False
+    return (
+        _patients_by_their_name(questions) == [question.name]
+        and question.name in people
+        and people[question.name] >= parsing.TABLE_PEOPLE_FLOOR
+    )
 
 
 def _plausible_date_count(question: asking.Question, this_year: int) -> "tuple[str, str]":
@@ -11699,7 +13408,7 @@ def _read_a_list_line(names: "tuple[str, ...]", words: "tuple[str, ...]", again:
 
 def _seen_short(record: "results.Asked") -> str:
     """What synthtwin saw of a column, as its entry says it, cut to its first clause: no Safe Harbor sentence, no legal paragraph, no value."""
-    return _first_clause(_before(record.saw, ". Could a value of"))
+    return _plain_shape(_first_clause(_before(record.saw, ". Could a value of")))
 
 
 def _round_header(number: int, total: int, title: str) -> str:
@@ -11741,19 +13450,55 @@ def _each_named(records: "list[results.Asked]", read: "list[tuple[str, str]]") -
     return given
 
 
+def _subject_by_its_name() -> str:
+    """The column Enter names at the subject prompt (lane ASKFIX): the one held column whose name says the person, of the owner's floor of people or more (`_Session.people_by_name`); '' where there is none."""
+    session = _current()
+    if session is None:
+        return ""
+    found = [name for name in session.people_by_name if session.people_by_name[name] >= parsing.TABLE_PEOPLE_FLOOR]
+    return found[0] if len(found) == 1 and found[0] in session.subject_columns else ""
+
+
 def _put_the_subject_prompt(record: "results.Asked", number: int, total: int) -> "list[tuple[results.Asked, str]] | None":
-    """The subject question as the one round's first prompt: two numbered answers, or a column of the table typed; Enter leaves it open."""
+    """The subject question as the one round's first prompt: two numbered answers, or a column of the table typed; Enter leaves it open.
+
+    AND ENTER NAMES THE PATIENT COLUMN BY ITS NAME where one held column's
+    name says the person and it holds the owner's floor of people
+    (`_subject_by_its_name`, lane ASKFIX): its values stay held either way,
+    the table is counted in its people, which the floor then admits, and
+    the twin keeps each person's rows together. Said in the prompt and on
+    the last screen.
+    """
     session = _current()
     words = [offer.answer for offer in record.offers]
     one = asking.ANSWER_ONE_ROW_EACH if asking.ANSWER_ONE_ROW_EACH in words else ""
     none = asking.ANSWER_NO_PERSON_COLUMN if asking.ANSWER_NO_PERSON_COLUMN in words else ""
+    by_name = _subject_by_its_name()
+    enter = (
+        f"\nEnter (the default) = '{_shown(by_name)}' is the person: its name says so, and it holds "
+        f"{session.people_by_name[by_name]:,} people. The twin keeps each person's rows together, so counts per "
+        "person and a first visit follow your table (how alike one person's repeated values are is kept only in "
+        "part)."
+        if by_name and session is not None
+        # ...WHAT ENTER LEAVES OUT, AND NO MORE (lane FIX-C, the physician review
+        # of 40f, item 7): "but not how the columns go together" was false -- a
+        # twin drawn from the inside record keeps the relations (r 0.864 against
+        # 0.865, measured); what the open question leaves out is the summary's
+        # tables between columns and each person's rows kept together.
+        else "\nEnter (the default) = not sure: the twin keeps each column but keeps no person's rows together, and "
+        "the summary of your table shows nothing of how the columns go together."
+    )
     _say(
         _round_header(number, total, "WHO IS EACH ROW ABOUT?")
-        + "\nCan one person (a patient, a participant or another subject) stand on more than one row of this table?"
-        + ("\n  [1] no: every row describes a different person" if one else "")
-        + ("\n  [2] yes, but no column says whose rows they are" if none else "")
-        + "\n  or type the name of the column that identifies the person, as it is written in your table's first row."
-        + "\nEnter = not sure: the table is described, but nothing that links two columns is published."
+        + "\nCan one person (a patient or a participant) have more than one row in this table?"
+        + ("\n  [1] no, every row is a different person -- the twin makes every row a different person" if one else "")
+        + (
+            "\n  [2] yes, but no column says whose rows they are -- the twin cannot keep a person's rows together"
+            if none else ""
+        )
+        + "\n  or type the name of the column that says who the person is (the patient number), as your table's "
+        "first row writes it -- the twin then keeps each person's rows together."
+        + enter
     )
     names = session.subject_columns if session is not None else ()
     keys: "list[tuple[str, str]]" = []
@@ -11771,7 +13516,40 @@ def _put_the_subject_prompt(record: "results.Asked", number: int, total: int) ->
     if answer is None:
         return None
     if answer == _LEFT_OPEN:
+        if by_name and session is not None:
+            # ...Enter's column, said on the last screen as the answer it is.
+            return [(record, by_name)]
         return []
+    # ...A COLUMN DIFFERENT ON EVERY ROW, BESIDE ONE WHOSE NAME SAYS THE PATIENT
+    # AND REPEATS, IS ASKED ONCE MORE (lane ASKFIX; lane PUBDATA's user (c) typed
+    # `encounter_id` here, and every row became a person of its own: the 71,518
+    # patients' repeated stays were no longer tied) -- where the column Enter
+    # would take in its place is the one this prompt's own Enter names, of the
+    # owner's floor of people and the only one (lane FIX-A, `_replacement_subject`).
+    instead = _replacement_subject(answer, session.held_counts if session is not None else {})
+    if instead:
+        _say(
+            f"    '{_shown(answer)}' is different on every row: taken as the person, every row would be a person of "
+            f"its own, and a patient's repeated stays would not be linked (visits per patient, readmissions of one "
+            f"patient and analyses by patient would not follow your table). '{_shown(instead)}' repeats and its name "
+            f"says the patient. Type {_shown(answer)} again to keep it; press Enter (the default) to take "
+            f"{_shown(instead)}."
+        )
+        if session is not None:
+            session.offered_now = tuple(keys) + tuple((name, name) for name in names)
+        try:
+            again = _read_one_answer(_LEFT_OPEN)
+        finally:
+            if session is not None:
+                session.offered_now = ()
+        if again is None:
+            return None
+        # ...Enter takes the patient column; the same name typed again keeps
+        # it, and another column typed is taken as typed (the final review's
+        # item 7).
+        if again == _LEFT_OPEN:
+            return [(record, instead)]
+        return [(record, again)]
     return [(record, answer)]
 
 
@@ -11779,15 +13557,14 @@ def _put_the_harbor_prompt(records: "list[results.Asked]", number: int, total: i
     """Every column a Safe Harbor question holds whole, in one list: Enter keeps each hidden, a column's name typed is its `no` (decision 2)."""
     _say(
         _round_header(number, total, "COLUMNS THAT MAY NAME A PERSON, A PLACE OR A DATE")
-        + "\nThe Safe Harbor rule of 45 CFR 164.514(b)(2) counts as identifiers a person's name, a place smaller than a state, any "
-        "date of a person other than its year (an age over 89 among them) and a number given to one person. "
-        "These columns look like one of them:"
+        + "\nHIPAA's Safe Harbor rule (45 CFR 164.514(b)(2)) lists what can point to a patient: a name, a place smaller "
+        "than a state, any date of a person other than the year (an age over 89 among them) and a number given to "
+        "one person. These columns look like one of them:"
         + _listed_with_seen(records)
-        + "\nThey stay hidden until you say otherwise: none of their values is published, and the twin writes "
-        "made-up values in their layouts, so code written on it still runs."
         + f"\n{asking.SAFE_HARBOR_CLASSES}"
-        + "\nEnter = keep every one of them hidden. Type a column's name only if you are sure it holds none of "
-        "these (several names: a space or a comma between them)."
+        + "\nEnter (the default) = keep every one of them hidden: the twin writes made-up values of the same "
+        "shape in them, and shows none of yours. Type a column's name only if you are sure it holds none of these: "
+        "the twin then keeps its values (several names: a space or a comma between them)."
     )
     read = _read_a_list_line(
         _names_of(records), (),
@@ -11813,14 +13590,14 @@ def _put_the_ages_prompt(records: "list[results.Asked]", number: int, total: int
     units = _unit_words(records)
     _say(
         _round_header(number, total, "AGES OVER 89")
-        + "\nThe Safe Harbor rule of 45 CFR 164.514(b)(2) counts an age over 89 as an identifier. These columns hold numbers "
-        "between 0 and 125 (or years, or ages in another unit) as ages are written, some past 89:"
+        + "\nHIPAA's Safe Harbor rule (45 CFR 164.514(b)(2)) counts an age over 89 as something that can point to a "
+        "patient. These columns hold numbers between 0 and 125 (or years, or ages in another unit) as ages are "
+        "written, some past 89:"
         + f"\n  {_joined_or_none([_shown(name) for name in _names_of(records)])}"
-        + "\nEvery column you leave is read as an age: each value from 90 up is read as 90 (\"90 or more\") in the "
-        "description and in the twin, and nothing else of the column changes."
         + f"\n{asking.SAFE_HARBOR_CLASSES}"
-        + "\nEnter = read every one of them as an age. Type the names of any that are NOT ages (a lab value, a "
-        "score, a percentage)."
+        + "\nEnter (the default) = read every one of them as an age: the twin writes every value from 90 up as 90 "
+        "(\"90 or more\") and keeps the rest of the column as it is. Type the names of any that are NOT ages (a lab "
+        "value, a score, a percentage): the twin then keeps their values above 89 as they are."
         + (
             f" If an age is counted in months, weeks or days, type its name and the unit, for example: "
             f"{_shown(records[0].subject)} months"
@@ -11841,11 +13618,46 @@ def _put_the_ages_prompt(records: "list[results.Asked]", number: int, total: int
             if word and word not in [offer.answer for record in records if record.subject == name for offer in record.offers]
         ]
         if not refused:
+            # ...A COLUMN WHOSE NAME SAYS AGE, TYPED ALONE, IS ASKED ONCE MORE (lane
+            # ASKFIX; lane PUBDATA's third person typed `Age` here, reading "type the
+            # names" as "name the ages", and every age past 89 would have been
+            # released): its name typed again releases it, Enter keeps it capped.
+            from synthtwin import taxonomy
+
+            aged = [name for name, word in read if not word and taxonomy.named_as_an_age(name)]
+            if aged:
+                again = _an_age_released_again(aged)
+                # ...the end of input there ends the round (the final review's item 9).
+                if again is None:
+                    return None
+                if not again:
+                    read = [(name, word) for name, word in read if word or name not in aged]
             break
         _say(f"    {_shown(refused[0])} is not offered a unit: type its name alone if it is not an age.")
     return [
         (record, word if word else asking.ANSWER_SAFE_HARBOR_NO) for record, word in _each_named(records, read)
     ]
+
+
+def _an_age_released_again(aged: "list[str]") -> "bool | None":
+    """Whether the person types again the names of columns named as ages that they typed as NOT ages (lane ASKFIX).
+
+    Asked once, of every such column at once: the same names typed again
+    release them as typed; anything else -- Enter among it -- keeps every one
+    of them read as an age, capped at 90, which is what nobody's run does.
+    Raises nothing.
+    """
+    names = _joined_or_none([_shown(name) for name in aged])
+    one = len(aged) == 1
+    _say(
+        f"    {names}: the name says age, and every value past 89 would then be shown in the summary and written to "
+        f"the twin. Type {'it' if one else 'them'} again only if {'it is' if one else 'they are'} NOT an age; press "
+        f"Enter (the default) to keep {'it' if one else 'them'} read as an age, capped at 90."
+    )
+    again = _read_a_list_line(tuple(aged), (), "Please type those names again, or press Enter to keep them read as ages.")
+    if again is None:
+        return None
+    return sorted({name for name, _word in again}) == sorted(set(aged))
 
 
 def _put_the_dated_prompt(
@@ -11857,11 +13669,10 @@ def _put_the_dated_prompt(
         + "\nSome values of these columns are written the way a spreadsheet or a database writes a date (a number "
         "of five figures counting days, seconds since 1970, or a date written as text), beside their other values:"
         + _listed_with_seen(records, counts)
-        + "\nUntil you say otherwise each such value is read as a possible date of a person and left blank in the "
-        "description and in the twin, so the twin's average and spread of the column move."
         + f"\n{asking.SAFE_HARBOR_CLASSES}"
-        + "\nEnter = keep those values blank. If a column is an amount, a count or a lab value, type its name: its "
-        "values are then read as they are written."
+        + "\nEnter (the default) = leave those values blank in the twin, as possible dates of a person: the twin's "
+        "average and spread of the column move. If a column is an amount, a count or a lab value, type its name: "
+        "the twin then keeps its values as they are written."
     )
     read = _read_a_list_line(
         _names_of(records), (),
@@ -11875,17 +13686,18 @@ def _put_the_dated_prompt(
 def _put_the_more_prompt(records: "list[results.Asked]", number: int, total: int) -> "list[tuple[results.Asked, str]] | None":
     """The columns whose `no` would publish more of what is described now (values too few rows hold, numbers one cell holds): Enter keeps them as they are."""
     _say(
-        _round_header(number, total, "COLUMNS THAT COULD PUBLISH MORE")
-        + "\nThese columns are described with their rare values held back:"
+        _round_header(number, total, "COLUMNS WITH RARE VALUES")
+        + "\nThese columns have values that too few rows share to show; the twin replaces those rare values with "
+        "made-up ones:"
         + _listed_with_seen(records)
         + f"\n{asking.SAFE_HARBOR_CLASSES}"
-        + "\nEnter = keep them as they are described now. Type a column's name only if you are sure its rare "
-        "values name no person, place or date: the description then also names them, without how many rows "
-        "hold each, and the twin writes them."
+        + "\nEnter (the default) = keep the rare values hidden. Type a column's name only if you are sure its rare "
+        "values name no person, place or date: the twin then writes them too, and the summary names them without "
+        "counting their rows."
     )
     read = _read_a_list_line(
         _names_of(records), (),
-        "Please type the names of columns listed above, or press Enter to keep them as they are.",
+        "Please type the names of columns listed above, or press Enter to keep the rare values hidden.",
     )
     if read is None:
         return None
@@ -11898,6 +13710,8 @@ _CHECKLIST_WORDS = {
     "record number": asking.ANSWER_IDENTIFIER,
     "record numbers": asking.ANSWER_IDENTIFIER,
     "identifier": asking.ANSWER_IDENTIFIER,
+    # ...and the word the screen offers for it (the owner's rule of 12-08).
+    "hide": asking.ANSWER_IDENTIFIER,
     "measurement": asking.ANSWER_MEASUREMENT,
     "measurements": asking.ANSWER_MEASUREMENT,
 }
@@ -11917,22 +13731,34 @@ def _put_the_checklist_prompt(
     """
     kept = list(categories or [])
     lines = ""
-    if records:
+    # ...A COLUMN ALREADY READ AS CODES IS SAID TO BE (lane ASKFIX; lane PUBDATA
+    # measured three diagnosis columns listed as "read as measurements" beside
+    # an earlier notice saying "already read as codes").
+    measured = [record for record in records if record.reason != asking.BECAUSE_LISTED_AS_CODES]
+    coded = [record for record in records if record.reason == asking.BECAUSE_LISTED_AS_CODES]
+    if measured:
         lines = lines + (
             "\nThese columns are read as measurements, so the twin keeps their averages, their spreads and how they "
-            f"move with the other columns:\n  {_joined_or_none([_shown(name) for name in _names_of(records)])}"
+            f"move with the other columns:\n  {_joined_or_none([_shown(name) for name in _names_of(measured)])}"
+        )
+    if coded:
+        lines = lines + (
+            "\nThese columns are read as codes already, a code kept as written only where "
+            f"{asking.shared_by(_floor_in_force(), bool(_persons_named_now()))} share it:"
+            f"\n  {_joined_or_none([_shown(name) for name in _names_of(coded)])}"
         )
     if kept:
         lines = lines + (
-            "\nThese repeat with fewer different values than the people a table holds, so they are read as "
-            "categories, each value that 11 or more rows share published:"
+            "\nThese repeat with only a few different values, so they are read as categories: the twin writes a "
+            f"value as it is only where {asking.shared_by(_floor_in_force(), bool(_persons_named_now()))} share it."
             f"\n  {_joined_or_none([_shown(name) for name in _names_of(kept)])}"
-            "\n  (If one of them is a record number, stop here with Ctrl+C and run the command again with "
-            "--identifier and its name, and --person and the column that names the person.)"
+            "\n  (If one of them is an ID number, stop here with Ctrl+C and start again with this line, your table "
+            "and the two names filled in:"
+            "\n    synthtwin twin <your table> --identifier <that column> --person <the patient column>)"
         )
     if not records:
         # Only categories to show: nothing to answer here.
-        _say(_round_header(number, total, "NUMBER COLUMNS: MEASUREMENTS OR CODES?") + lines + "\nPress Enter to go on.")
+        _say(_round_header(number, total, "NUMBER COLUMNS: MEASUREMENTS OR CODES?") + lines + "\nPress Enter (the default) to go on.")
         read = _read_a_list_line((), (), "Please press Enter to go on.")
         return None if read is None else []
     example = f"{_shown(records[0].subject)} code"
@@ -11940,16 +13766,16 @@ def _put_the_checklist_prompt(
         _round_header(number, total, "NUMBER COLUMNS: MEASUREMENTS OR CODES?")
         + lines
         + "\nA coding system and a column of counts are written alike, so only you know which these are."
-        + "\nEnter = keep this reading for every one. To change one, type its name and code (a coding system, each "
-        "value naming a thing) or record number (a key nothing should publish), for example: "
-        f"{example}"
+        + "\nEnter (the default) = keep these readings. To change one, type its name and code (a coding system: "
+        f"the twin writes a value as it is only where {asking.shared_by(_floor_in_force(), bool(_persons_named_now()))} "
+        f"share it) or hide (an ID number: the twin shows none of its values), for example: {example}"
     )
     names = _names_of(records) + _names_of(kept)
     category_names = _names_of(kept)
     while True:
         read = _read_a_list_line(
             names, tuple(_CHECKLIST_WORDS),
-            "Please type a column's name listed above and code or record number, or press Enter to keep them all.",
+            "Please type a column's name listed above and code or hide, or press Enter to keep them all.",
         )
         if read is None:
             return None
@@ -11959,12 +13785,13 @@ def _put_the_checklist_prompt(
             break
         if wrong:
             _say(
-                f"    {_shown(wrong[0])} stays read as categories here: to hold it as record numbers, stop with "
-                "Ctrl+C and run the command again with --identifier and its name, and --person and the column that "
-                "names the person. Or press Enter to keep the readings listed."
+                f"    {_shown(wrong[0])} stays read as categories here: to hide it, stop with Ctrl+C and start again "
+                "with this line, your table and the patient column filled in:"
+                f"\n    synthtwin twin <your table> --identifier {_shown(wrong[0])} --person <the patient column>"
+                "\n    Or press Enter to keep the readings listed."
             )
         else:
-            _say(f"    Please type code or record number after {_shown(bare[0])}, or press Enter to keep them all.")
+            _say(f"    Please type code or hide after {_shown(bare[0])}, or press Enter to keep them all.")
     given = [(record, _CHECKLIST_WORDS[word]) for record, word in _each_named(records, read)]
     return [(record, answer) for record, answer in given if answer in [offer.answer for offer in record.offers]]
 
@@ -11991,9 +13818,11 @@ def _put_the_other_prompt(
 ) -> "list[tuple[results.Asked, str]] | None":
     """Every other entry (about the file, how values are written, a column held under another question) as the rounds after the files put them, the same ones together from the first (no Safe Harbor entry is among them)."""
     session = _current()
+    # ...marked as every question's Enter is (lane FIX-C, the physician review of 40f, item 13).
     _say(
         _round_header(number, total, "HOW SOME COLUMNS ARE READ")
-        + "\nPress Enter at each to leave it as it is read now, which is said on its last line."
+        + "\nEach question below says what each answer does to the twin. Enter (the default) leaves a column as it "
+        "is read now, which is said on its last line."
     )
     given: "list[tuple[results.Asked, str]]" = []
     groups = _entry_groups(records, together_from=1)
@@ -12094,10 +13923,35 @@ def _the_last_screen(
     released: "list[str]" = []
     changed: "list[str]" = []
     by_rule = [column for column, _words, _detail in decided]
+    # ...THE PATIENT'S NOTE ON THE PATIENT ALONE (lane FIX-C, the physician review
+    # of 40f, item 6): every column a rule decided and the held description
+    # holds was said "(the patient: ...)" -- a diagnosis Enter kept hidden, the
+    # column a typed --person did not name, and a case date the rule reads as
+    # dates, which the twin writes as dates and was counted among the hidden.
+    patients_by_rule = [
+        column for column, words, _detail in decided if words[: len(_TAKEN_AS_THE_PATIENT)] == _TAKEN_AS_THE_PATIENT
+    ]
+    # ...AND ON THE PATIENT NAMED BY AN ANSWER (lane FIX-C, the physician review
+    # of 40f, second review, item 12): a patient named at WHO IS EACH ROW ABOUT?
+    # or by its own question's answer was listed hidden among columns "no count,
+    # test or model on them follows your table", beside the promise that counts
+    # per person follow it.
+    patients_named = [name for name in _persons_said_now() if name not in patients_by_rule]
+    if subject and subject not in (asking.ANSWER_ONE_ROW_EACH, asking.ANSWER_NO_PERSON_COLUMN):
+        patients_named += [subject] if subject not in patients_named + patients_by_rule else []
+    dated_by_rule = session.dated_by_rule if session is not None else {}
     for name, role, top_coded in reading:
         shown = _shown(name)
         if name in by_rule:
-            # ...said once, on its own line below, with why.
+            # ...said once, on its own line below, with why -- and counted among
+            # the hidden where it is hidden (the outside review's item 10).
+            if role == _HIDDEN_ROLE and name in patients_by_rule:
+                hidden += [f"{shown} (the patient: its made-up numbers keep each patient's rows together, said below)"]
+            elif role == _HIDDEN_ROLE and name not in dated_by_rule:
+                hidden += [shown]
+            continue
+        if name in patients_named and role == _HIDDEN_ROLE:
+            hidden += [f"{shown} (the patient: its made-up numbers keep each patient's rows together)"]
             continue
         answers = answered[name] if name in answered else []
         released_by = [record for record, answer in answers if answer == asking.ANSWER_SAFE_HARBOR_NO]
@@ -12118,7 +13972,7 @@ def _the_last_screen(
         if coded and coded[0] == asking.ANSWER_IDENTIFIER:
             hidden += [shown]
             continue
-        if coded:
+        if coded and not (session is not None and name in session.codes_at_enter):
             changed += [f"{shown} (codes)"]
         if role == _HIDDEN_ROLE:
             hidden += [shown]
@@ -12140,14 +13994,40 @@ def _the_last_screen(
             else "several rows a person, no column says whose" if subject == asking.ANSWER_NO_PERSON_COLUMN
             else f"the person is named by {_shown(subject)}"
         )
+        # ...and where that leaves a patient's repeated rows unlinked, said
+        # before anything is written (lane ASKFIX, lane PUBDATA's user (c)).
+        unlinked = _stays_unlinked_by(subject, session.held_counts if session is not None else {})
+        if unlinked:
+            lines = lines + (
+                f" -- so every row is a person of its own and a patient's repeated stays are NOT linked, although "
+                f"{_shown(unlinked)} repeats and its name says the patient"
+            )
+    # ...THE HIDDEN COLUMNS COUNTED, AND WHAT HIDING DOES TO AN ANALYSIS (lane
+    # ASKFIX): a list of thirty names read as one more line.
     lines = lines + (
-        f"\n  hidden (the twin writes made-up values in their layouts): {_joined_or_none(hidden)}"
+        f"\n  hidden, {len(hidden)} column(s) (the twin makes up every value in them: your analysis programs still run, but no "
+        f"count, test or model on them follows your table): {_joined_or_none(hidden)}"
         f"\n  ages capped at 90: {_joined_or_none(capped)}"
         f"\n  values that read as dates, left blank: {_joined_or_none(blanked)}"
         f"\n  released by your answers: {_joined_or_none(released)}"
     )
     if changed:
         lines = lines + f"\n  read otherwise by your answers: {_joined_or_none(changed)}"
+    # ...and the short lists of codes named as keys that Enter read as codes (the
+    # owner's ruling Q2, lane ASKFIX).
+    # ...AT THE SMALLEST GROUP IN FORCE, AND A COLUMN HIDDEN WHOLE SAID HIDDEN
+    # (lane FIX-C, the physician review of 40f, item 19): "11 or more" was printed
+    # under `--smallest-group 20`, and a column the held description holds
+    # whole -- none of its codes held by enough patients -- was listed both
+    # hidden and read as codes; it is said once, among the hidden.
+    if session is not None and session.codes_at_enter:
+        coded_now = [_shown(name) for name in session.codes_at_enter if _shown(name) not in hidden]
+        if coded_now:
+            lines = lines + (
+                "\n  read as codes at Enter, short code lists named like ID numbers (the twin writes a code as it is "
+                f"only where {session.question_floor} or more of your patients have it, and replaces the rarer "
+                f"ones): {_joined_or_none(coded_now)}"
+            )
     # ...each rule's sentence once, its columns after it.
     sentences: "list[str]" = []
     for _column, words, _detail in decided:
@@ -12159,13 +14039,13 @@ def _the_last_screen(
             for column, said, detail in decided
             if said == words
         ]
-        lines = lines + f"\n  decided without a question, {words}: {_joined_or_none(named)}"
-    built = "describe the table and build the twin" if twin else "describe the table"
+        lines = lines + f"\n  decided for you, {words}: {_joined_or_none(named)}"
+    built = "make the summary of your table and the twin" if twin else "make the summary of your table"
     again = " Type a question's number to answer it again." if numbers else ""
     return (
         lines
-        + f"\nPress Enter to {built}.{again} To stop here, press Ctrl+C or Ctrl+D (on Windows: Ctrl+Z, then "
-        "Enter): nothing is written until you press Enter."
+        + f"\nPress Enter (the default) to {built}.{again} To stop here, press Ctrl+C or Ctrl+D (on Windows: Ctrl+Z, "
+        "then Enter): nothing is written until you press Enter."
     )
 
 
@@ -12245,7 +14125,7 @@ def _decided_in_the_round(entries: "list[results.Asked]") -> "tuple[list[results
             decided += [(record, asking.ANSWER_SAFE_HARBOR_NO)]
             if session is not None:
                 session.auto_said += [
-                    (record.subject, "its values that read as dates are read as written: its name says an amount of money", "")
+                    (record.subject, "values that look like dates kept as written, because its name says money", "")
                 ]
             continue
         if (
@@ -12394,6 +14274,15 @@ def _screen_given_back(shown: bool) -> None:
         session.screen = session.real_screen
         session.screen_held = False
         session.real_screen = None
+    # ...and a notice it held that promised a line at the twin's end counts
+    # where it is shown, and only there (lane FIX-C, `_from_the_start`,
+    # `_rows_counted_said`).
+    if shown and session.from_the_start_held:
+        session.from_the_start = True
+    if shown and session.person_instead_held[0]:
+        session.person_instead = session.person_instead_held
+    session.from_the_start_held = False
+    session.person_instead_held = ("", "")
     if shown:
         for stream, text in held:
             _show(stream, text)
@@ -12608,9 +14497,13 @@ def _held_for_the_round(
     session.held_document = questions_document
     reading: "list[tuple[str, str, bool]]" = []
     blocks = published["columns"] if "columns" in published else None
+    session.held_counts = {}
     for block in blocks if isinstance(blocks, list) else []:
         if isinstance(block, dict) and "name" in block and "role" in block:
             reading += [(f"{block['name']}", f"{block['role']}", "top_coded" in block)]
+            counted = _distinct_and_present(block)
+            if counted is not None:
+                session.held_counts[f"{block['name']}"] = counted
     session.held_reading = tuple(reading)
     dated = [one.subject for one in records if one.reason == asking.BECAUSE_SAFE_HARBOR_DATED_VALUES]
     session.dated_counts = _dated_counts_measured(read, dated) if dated else {}
@@ -13683,6 +15576,13 @@ def _run_profile_body(
         # FORMATS-1), not only a million cells.
         workbook_cells=_workbook_cells(),
     )
+    # THE TABLE'S COLUMN NAMES, KEPT AS WRITTEN BY EVERY NOTICE FROM HERE ON
+    # (lane FIX-C, the third Codex review of 40f, item 4): recorded at the
+    # read, the first moment they exist, so no notice can print before them
+    # (`_Session.table_names`, `_names_to_keep`).
+    reading_names = _current()
+    if reading_names is not None:
+        reading_names.table_names = tuple(read.column_names)
     # WHICH SHEET WAS READ, AND WHAT THE TWIN HOLDS ON THE OTHERS (lane
     # FORMATS-1): said at the start, never a refusal.
     _sheets_said(read, table)
@@ -13743,8 +15643,14 @@ def _run_profile_body(
     delimiter_tie: "tuple[str, ...]" = ()
     if read.survey is not None and not declared_delimiter:
         delimiter_tie = read.survey.delimiter_tie
-    if delimiter_tie:
-        _say(f"\n{_delimiter_tie_notice(delimiter_tie)}\n")
+    # ...NOT OF A QUESTION THE ROUND PUT (lane FIX-C, the physician review of
+    # 40f, second review, item 10): at a keyboard these three notices print
+    # only with the description after the one round, whose 'HOW SOME COLUMNS
+    # ARE READ' put the same question a moment before; and their way back is
+    # the twin's last line (`_asked_at_the_end`).
+    file_put = [reason for _column, _role, reason in _asked_at_a_prompt()]
+    if delimiter_tie and asking.BECAUSE_DELIMITER_TIE not in file_put:
+        _say(f"\n{_plain_notice(_delimiter_tie_notice(delimiter_tie))}\n")
 
     # AND THE PERSON IS TOLD WHAT WAS SEEN AND NOT ACTED ON (plan
     # P4-D81). The shape some survey exports wear is recognised and
@@ -13752,11 +15658,17 @@ def _run_profile_body(
     # whose file really is such an export with two rows of machine
     # text among their records and no idea why.
     surveyed = read.survey
-    if surveyed is not None and surveyed.metadata_shape and not metadata_rows:
-        _say(f"\n{_metadata_rows_notice()}\n")
+    if (
+        surveyed is not None and surveyed.metadata_shape and not metadata_rows
+        and asking.BECAUSE_EXPORT_SHAPE not in file_put
+    ):
+        _say(f"\n{_plain_notice(_metadata_rows_notice())}\n")
     # ...AND A UNITS ROW TAKEN OUT IS SAID OUT LOUD (lane ZOO-Y, plan P4-D517).
-    if surveyed is not None and surveyed.units_shape and not metadata_rows and not metadata_rows_confirmed:
-        _say(f"\n{_units_row_notice()}\n")
+    if (
+        surveyed is not None and surveyed.units_shape and not metadata_rows and not metadata_rows_confirmed
+        and asking.BECAUSE_UNITS_SHAPE not in file_put
+    ):
+        _say(f"\n{_plain_notice(_units_row_notice())}\n")
 
     # ...AND A DECLARATION THE FILE DOES NOT BEAR OUT IS QUESTIONED THE
     # OTHER WAY ROUND. The notice above exists because acting on a
@@ -14525,8 +16437,36 @@ def _run_profile_body(
         prompting = _current()
         if prompting is not None and prompting.twin_step:
             prompting.promptable = [asking.question_put(one) for one in asked_about]
-        if _there_is_somebody_to_ask():
-            given = _put_the_questions(
+        # ...AND WITH NOBODY AT THE KEYBOARD, THE PATIENT BY ITS NAME (lane
+        # ASKFIX; the coordinator's ruling Q1 of 12-07): the one column put a
+        # question offering `identifier` whose name says the person, holding
+        # the owner's floor of people, is taken as the patient as Enter takes
+        # it at the keyboard (`_the_patient_unasked`); every other question
+        # stays open, as nobody's run leaves it. MEASURED on the whole public
+        # diabetes table, nobody at the keyboard: its patient numbers were held
+        # while the twin kept no patient's rows together (57.7 % of its
+        # patients on one row against 76.5 %, at most 2 rows against 40).
+        # Never over a person typed with `--person` that repeats (it is among
+        # `person_columns`: the final review's item 8); one typed that repeats
+        # on no row counts the table in rows exactly as `--identifier` does
+        # (lane EZ-a's gate case), so it reads here as `--identifier` reads.
+        unasked_patient, unasked_people = (
+            ("", 0)
+            if not _nobody_at_the_keyboard() or person_columns
+            else _the_patient_unasked(
+                asked_about, read, settings, forced_identifiers, forced_codes, forced_measurements,
+                list(forced_decimal_commas), storage,
+            )
+        )
+        if _there_is_somebody_to_ask() and not unasked_patient:
+            # ...the columns named as keys that hold a short list of codes, for
+            # Enter at the record numbers' list (the owner's ruling Q2).
+            _short_code_keys(asked_about, read, settings)
+            asked_now = _current()
+            if asked_now is not None:
+                asked_now.question_floor = settings.small_cell_floor
+        if _there_is_somebody_to_ask() or unasked_patient:
+            given = _the_patient_taken_unasked(asked_about, unasked_patient) if unasked_patient else _put_the_questions(
                 asked_about,
                 asking.unanswered_identities(
                     asked_about,
@@ -14544,8 +16484,14 @@ def _run_profile_body(
                 ),
                 # ...each column's count of different values (decision 3).
                 _distinct_of(document),
+                # ...and the people of the one column whose name says the
+                # person, its spellings merged (lane ASKFIX).
+                _people_by_their_name(
+                    asked_about, read, settings, forced_identifiers, forced_codes, forced_measurements,
+                    list(forced_decimal_commas), storage,
+                ),
             )
-            if given is not None:
+            if given is not None and not unasked_patient:
                 # ...but a question the one round's rule answered was put
                 # at no prompt (decision 3, lane Q-FLOW).
                 _put_at_a_prompt(_put_not_decided(asked_about))
@@ -14809,13 +16755,34 @@ def _run_profile_body(
                 # here that is not taken (Codex's review of lane TR, item 2).
                 _figures_not_taken_said(sorted(new_figures), read, settings)
             answered = True
+            if unasked_patient:
+                _say(f"\n{_the_patient_unasked_said(unasked_patient, unasked_people)}")
+                still_asked = [
+                    question for question in asked_about
+                    if question.name != unasked_patient and question.name not in _columns_asked_this_run()
+                ]
+                if still_asked:
+                    _say(f"\n{_plain_notice(_assumptions_notice(still_asked, small_tables_refused))}\n")
+                    assumptions_said = True
         else:
-            _say(f"\n{_assumptions_notice(asked_about, small_tables_refused)}\n")
+            # ...NOT OF A QUESTION THIS RUN PUT AT A PROMPT (lane ASKFIX, the
+            # coordinator's item 1 of 12-09): after the one round a keyboard
+            # run reads its open questions here too, and the notice asked
+            # again what the person had just answered.
+            unasked_about = [question for question in asked_about if question.name not in _columns_asked_this_run()]
+            if unasked_about:
+                _say(f"\n{_plain_notice(_assumptions_notice(unasked_about, small_tables_refused))}\n")
             # THAT NOTICE ALREADY SAYS THE POPULATION WAS COUNTED IN
             # ROWS, in its own block, so the sentence below is not said
             # a second time (plan P4-D340). One fact, one place, on the
-            # screen as well as on a page.
-            assumptions_said = True
+            # screen as well as on a page. ...WHERE IT SAID IT: a person
+            # question the round put at a prompt is not in it, and Enter
+            # there was told nothing at all (lane FIX-A, the coordinator's
+            # decision (b) of 12-09).
+            assumptions_said = False
+            for question in unasked_about:
+                if question.reason == asking.BECAUSE_REPEATS_AND_MANY:
+                    assumptions_said = True
     # THE CHECKLIST IS SHOWN ONCE PER RUN, WHOEVER IS THERE (review
     # round 1 of landing L17a, item 1). It hung off the scripted notice
     # above, which fires only where a column's VALUES raised a question
@@ -14850,8 +16817,11 @@ def _run_profile_body(
     # record numbers (Codex's review of lane ID-ROOM4, item 1).
     spelled_held, spelled_unmade = _made_up_spellings_held(read, document, settings, early_subjects)
     listed_about = [question for question in listed_about if question.name not in spelled_held]
-    if listed_about:
-        _say(f"\n{_checklist_notice(listed_about)}\n")
+    # ...not of a column the one round asked (lane ASKFIX, 12-09): its question
+    # "measurements or codes?" was the round's own.
+    unasked_listed = [question for question in listed_about if question.name not in _columns_asked_this_run()]
+    if unasked_listed:
+        _say(f"\n{_plain_notice(_checklist_notice(unasked_listed))}\n")
     # ...AND THE TWO QUESTIONS ABOUT DATES, ONCE PER RUN AND WHOEVER IS
     # THERE (plan P4-D381), for the checklist's reason: each is put in
     # the questions file, and a run whose only finding is one of them
@@ -14889,8 +16859,13 @@ def _run_profile_body(
             list(settled),
             list(forced_decimal_commas),
         )
-    if codes_seen.questions:
-        _say(f"\n{_date_codes_notice(list(codes_seen.questions))}\n")
+    # ...NOT OF A QUESTION THIS RUN PUT AT A PROMPT (lane FIX-C, the physician
+    # review of 40f, item 14): after the one round the four date notices asked
+    # again what the round had just asked, as the notices above no longer do.
+    put_now = _columns_asked_this_run()
+    codes_unasked = [question for question in codes_seen.questions if question.name not in put_now]
+    if codes_unasked:
+        _say(f"\n{_plain_notice(_date_codes_notice(codes_unasked))}\n")
     # -- 3b.R2c (P4-D383): question Q6, WORKED OUT ONCE A RUN as the codes
     # question is (the R2c repair, item 3): each candidate is described
     # again under the declaration, three to four times its own describe,
@@ -14916,18 +16891,21 @@ def _run_profile_body(
         also=codes_seen.century,
         dated=dates_seen.century,
     )
-    if century_asked:
-        _say(f"\n{_century_notice(century_asked)}\n")
+    century_unasked = [question for question in century_asked if question.name not in put_now]
+    if century_unasked:
+        _say(f"\n{_plain_notice(_century_notice(century_unasked))}\n")
     # ...and Q6 itself, said as Q5 is.
-    if dates_asked:
-        _say(f"\n{_date_column_notice(dates_asked)}\n")
+    dates_unasked = [question for question in dates_asked if question.name not in put_now]
+    if dates_unasked:
+        _say(f"\n{_plain_notice(_date_column_notice(dates_unasked))}\n")
     # A column of dates beside codes whose other cells read either way
     # is asked the order too, in the same file (review of lane R1, item
     # 4): answered `missing` alone, it would be read month first and
     # asked the order only by the file the answering run writes.
     day_or_month_of = (document, settings)
-    if day_or_month:
-        _say(f"\n{_day_or_month_notice(day_or_month)}\n")
+    day_or_month_put = [one for one in _asked_at_a_prompt() if one[2] == asking.BECAUSE_DAY_AND_MONTH]
+    if day_or_month and not day_or_month_put:
+        _say(f"\n{_plain_notice(_day_or_month_notice(day_or_month))}\n")
     # HOW LARGE THE TABLE IS, SAID ONCE, WHOEVER IS THERE (plan
     # P4-D341). It is printed here because here the count is final:
     # the interview above is the last thing that can change which
@@ -14952,10 +16930,18 @@ def _run_profile_body(
         if question.reason == asking.BECAUSE_REPEATS_AND_MANY:
             person_asked += [question.name]
     if person_asked and not person_columns and not assumptions_said and not _persons_given():
-        _warn(
-            _counted_in_rows_notice(person_asked, small_tables_refused),
-            caution=results.CAUTION_COUNTED_IN_ROWS,
-        )
+        # ...said in full only of a person question this run did not put at a
+        # prompt (lane ASKFIX, 12-09); the result keeps the caution either way.
+        person_unasked = [name for name in person_asked if name not in _columns_asked_this_run()]
+        if person_unasked:
+            _warn(
+                _counted_in_rows_notice(person_unasked, small_tables_refused),
+                caution=results.CAUTION_COUNTED_IN_ROWS,
+            )
+        else:
+            # ...and where every one was put at a prompt, the notice's first sentence alone (lane FIX-A, the
+            # coordinator's decision (b) of 12-09): the question is not put again and nothing points back to it.
+            _warn(_counted_in_rows_at_a_keyboard(small_tables_refused), caution=results.CAUTION_COUNTED_IN_ROWS)
     _rows_counted_beside(person_asked, person_columns)
 
     # NO VALUE OF A COLUMN WHOSE IDENTITY QUESTION IS STILL OPEN (plan
@@ -15242,7 +17228,12 @@ def _run_profile_body(
         or spelled_held
     ):
         if withheld:
-            _warn(_withheld_notice(withheld), caution=results.CAUTION_WITHHELD)
+            put_here = [column for column, _role, _reason in _asked_at_a_prompt()]
+            withheld_said = _withheld_notice(withheld, tuple(name for name in withheld if name in put_here))
+            if withheld_said:
+                _warn(withheld_said, caution=results.CAUTION_WITHHELD)
+            else:
+                _caution_kept_unsaid(_withheld_notice(withheld), results.CAUTION_WITHHELD)
         # ...and every column held so -- the candidates of the open
         # person question, and a key held by another identity question,
         # such as a patient number of figures padded with zeros that the
@@ -15359,16 +17350,24 @@ def _run_profile_body(
         five_held = [name for name in five_held if name not in waiting]
         lane_sh = tuple(name for name in five_held if name not in harbor_reasons)
         lane_sh2 = tuple(name for name in five_held if name in harbor_reasons)
-        if lane_sh:
+        # ...each said only of the columns whose question this run did not put
+        # at a prompt (lane ASKFIX, the coordinator's item 1 of 12-09).
+        sh_unasked = tuple(name for name in lane_sh if name not in _columns_asked_this_run())
+        sh2_unasked = tuple(name for name in lane_sh2 if name not in _columns_asked_this_run())
+        if sh_unasked:
             _warn(
-                _safe_harbor_notice(lane_sh, True),
+                _safe_harbor_notice(sh_unasked, True),
                 caution=results.CAUTION_SAFE_HARBOR,
             )
-        if lane_sh2:
+        elif lane_sh:
+            _caution_kept_unsaid(_safe_harbor_notice(lane_sh, True), results.CAUTION_SAFE_HARBOR)
+        if sh2_unasked:
             _warn(
-                _safe_harbor_held_notice(lane_sh2),
+                _safe_harbor_held_notice(sh2_unasked),
                 caution=results.CAUTION_SAFE_HARBOR,
             )
+        elif lane_sh2:
+            _caution_kept_unsaid(_safe_harbor_held_notice(lane_sh2), results.CAUTION_SAFE_HARBOR)
         if spelled_held:
             _warn(
                 _made_up_held_notice(spelled_held, spelled_apart, spelled_unmade),
@@ -15635,7 +17634,11 @@ def _run_profile_body(
         safe_harbor_no + safe_harbor_yes + safe_harbor_dates_no + safe_harbor_dates_yes,
         list(identities_kept_answered) + units_kept + commas_kept + dates_kept, answered_month_first,
     )
-    if (answered or answers_were_handed_back or kept_stands or _persons_answered()) and (
+    # ...NOT IN A TWIN (lane FIX-C, the physician review of 40f, item 18): the
+    # twin's own last lines say its next run on this table and folder asks
+    # nothing, and this block taught options to add, "the questions file named
+    # in that line" and "a POSIX shell such as bash or zsh" between its reports.
+    if not _in_a_twin() and (answered or answers_were_handed_back or kept_stands or _persons_answered()) and (
         counted
         or forced_codes
         or forced_identifiers
@@ -15764,7 +17767,7 @@ def _run_profile_body(
         _described_carried(profile_path, chain_state is not None)
         # THE INSIDE RECORD (lane IN-2, plan P4-D496): the table, still open, read
         # into the record the twin is built from, once the description is written.
-        _inside_record_written(read, published, profile_path, rows_described)
+        _inside_record_written(read, published, profile_path, rows_described, settings.declared_missing_values)
         # THE TRAJECTORIES ZONE OF THE INSIDE RECORD (lane IN-3, plan P4-D498):
         # where the patient layer stands in the description written, its
         # patients' visits as a model, joining that record (Codex's review of
@@ -16023,22 +18026,28 @@ def _run_profile_body(
             for question in harbor_asked
             if question.reason == asking.BECAUSE_SAFE_HARBOR_AGES
         ]
-        if top_coded_names:
+        top_coded_unasked = tuple(name for name in top_coded_names if name not in _columns_asked_this_run())
+        if top_coded_unasked:
             _warn(
-                _safe_harbor_notice(tuple(top_coded_names), False),
+                _safe_harbor_notice(top_coded_unasked, False),
                 caution=results.CAUTION_SAFE_HARBOR,
             )
+        elif top_coded_names:
+            _caution_kept_unsaid(_safe_harbor_notice(tuple(top_coded_names), False), results.CAUTION_SAFE_HARBOR)
         years_coded = [
             question.name
             for question in harbor_asked
             if question.reason == asking.BECAUSE_SAFE_HARBOR_YEARS
         ]
-        if years_coded:
+        years_unasked = tuple(name for name in years_coded if name not in _columns_asked_this_run())
+        if years_unasked:
             _warn(
-                _safe_harbor_years_notice(
-                    tuple(years_coded), harbor_year - _AGE_SHOWN
-                ),
+                _safe_harbor_years_notice(years_unasked, harbor_year - _AGE_SHOWN),
                 caution=results.CAUTION_SAFE_HARBOR,
+            )
+        elif years_coded:
+            _caution_kept_unsaid(
+                _safe_harbor_years_notice(tuple(years_coded), harbor_year - _AGE_SHOWN), results.CAUTION_SAFE_HARBOR
             )
     # ...AND ONCE THAT SAFE HARBOR QUESTION IS ANSWERED, `yes` or `no`, the
     # question offering `identifier` its column answered `keep` is put
@@ -16299,11 +18308,18 @@ def _run_profile_body(
         _say(f"  {shown_questions_path}")
         # THE HOLD, NAMED WITH THE FILE IT IS IN (plan P4-D464), once that
         # file is written: a caution, which moves no exit status.
+        # ...IN A TWIN, IN A PHYSICIAN'S WORDS AND NEVER A QUESTION ASKED AGAIN
+        # (lane FIX-C, the physician review of 40f, item 15): at a keyboard its
+        # question was put a moment ago, and the result keeps the caution; with
+        # nobody, the twin's own words, with no file to edit and no option.
         if chain_state is not None and chain_state.waiting:
-            _warn(
-                _hold_paragraph(chain_state.waiting, shown_questions_path, chain_state.person_held),
-                caution=results.CAUTION_CHAIN,
-            )
+            paragraph = _hold_paragraph(chain_state.waiting, shown_questions_path, chain_state.person_held)
+            if _in_a_twin() and not _nobody_at_the_keyboard():
+                _caution_kept_unsaid(paragraph, results.CAUTION_CHAIN)
+            elif _in_a_twin():
+                _warn(_hold_twin_said(chain_state.waiting, chain_state.person_held), caution=results.CAUTION_CHAIN)
+            else:
+                _warn(paragraph, caution=results.CAUTION_CHAIN)
         # -- lane IN-4c (P4-D514): the measurements held until their own
         # question is answered, named with the file they are asked in.
         for asked_value in _measurements_waiting(blocks_asked):
@@ -17475,6 +19491,8 @@ def _run_generate(
         _warn(refusal)
         return results.UNUSABLE
     loaded = contract.load_profile(description, chain=None if chain else False)
+    # ...the table's column names kept as written by every notice of this step (lane FIX-C, `_Session.table_names`).
+    _names_known(loaded)
     _record_floor(loaded.settings.small_cell_floor, True)
     # A DESCRIPTION WRITTEN UNDER A LOWERED FLOOR IS NOT BUILT FROM (plan
     # P4-D426, HIPAA first): the twin would hold every group it names,
@@ -17640,14 +19658,14 @@ def _run_generate(
     # this one; the exit code does not move for it, because a decline is
     # not a failure and a run that warned still succeeded.
     _warn(
-        rendering.made_up_warning(loaded), caution=results.CAUTION_MADE_UP_COLUMNS
+        _twin_plain(rendering.made_up_warning(loaded, twin)), caution=results.CAUTION_MADE_UP_COLUMNS
     )
     # ...AND WHO THE ROWS ARE ABOUT, where a repeating record number's question
     # is open and no column names the person (lane VALUES): the twin gives each
     # of its values the same number of rows, said here and in the report.
     unnamed = rendering.person_not_named_warning(loaded)
     if unnamed:
-        _warn(unnamed, caution=results.CAUTION_PERSON_NOT_NAMED)
+        _warn(_person_not_named_twin_said(loaded) if _in_a_twin() else unnamed, caution=results.CAUTION_PERSON_NOT_NAMED)
     # ...AND THE DATES THE INSIDE RECORD DID NOT PUT ON THE CALENDAR (release
     # 40e): a column held as record numbers or in people whose twin is made up
     # in years no date of the table takes, said by name, with how to have it
@@ -17655,17 +19673,23 @@ def _run_generate(
     # description alone because the record was not found at its place.
     off_the_calendar = rendering.dates_off_the_calendar_warning(loaded, twin)
     if off_the_calendar:
-        _warn(off_the_calendar, caution=results.CAUTION_DATES_OFF_THE_CALENDAR)
+        _warn(
+            _off_the_calendar_twin_said(loaded, twin) if _in_a_twin() else off_the_calendar,
+            caution=results.CAUTION_DATES_OFF_THE_CALENDAR,
+        )
     _say(
         f"These two files will be written:\n"
         f"  {shown_twin_path}\n  {shown_report_path}"
     )
+    # ...in plain words on a twin's screen (lane FIX-C, the physician review of 40f, item 18).
     _say(
-        "\nBoth carry facts computed from your real data -- the counts, "
-        "ranges and labels the description publishes are in the twin's "
-        "own values. Keep them under the same rules your institution "
-        "applies to the table itself, and read the report above before "
-        "moving them anywhere."
+        _twin_plain(
+            "\nBoth carry facts computed from your real data -- the counts, "
+            "ranges and labels the description publishes are in the twin's "
+            "own values. Keep them under the same rules your institution "
+            "applies to the table itself, and read the report above before "
+            "moving them anywhere."
+        )
     )
 
     # The same two halves as the profile command's write, for the same
@@ -17856,6 +19880,67 @@ def _measured_path(
     return f"{twin_path}"
 
 
+def _off_the_calendar_twin_said(loaded: "typing.Any", twin: "typing.Any") -> str:
+    """`rendering.dates_off_the_calendar_warning` as a twin's screen says it, in a physician's words (lane FIX-C).
+
+    THE PHYSICIAN REVIEW OF 40F, ITEM 18: printed between the summary and the
+    twin's report, it said "held", "inside record", `synthtwin profile` and
+    `synthtwin generate`, and taught a twin -- which makes both steps on the
+    computer that holds the table -- to build the twin on the computer that
+    described the table. The same facts, by column, and the same advice on
+    ages where the private model could not put the dates on the calendar.
+    Names columns, never a value. Raises nothing.
+    """
+    from synthtwin import generation, rendering
+
+    names = [f"'{_shown(name)}'" for name in rendering.dates_off_the_calendar(loaded, twin)]
+    if not names:
+        return ""
+    listed = names[0]
+    for place in range(1, len(names)):
+        listed = f"{listed}{' and ' if place == len(names) - 1 else ', '}{names[place]}"
+    one = len(names) == 1
+    drawn = [each for each in twin.remarks if each.subject == generation.INSIDE_DRAWN_SUBJECT]
+    return (
+        f"{listed} {'holds' if one else 'hold'} dates the summary of your table keeps hidden (a birth date or a "
+        "birth year, or dates hidden under Safe Harbor), and "
+        + (
+            f"the private model of your table could not put {'it' if one else 'them'} on the calendar"
+            if drawn
+            else "this twin was made without the private model of your table"
+        )
+        + f", so {'its' if one else 'their'} dates on this twin are made up in years no date of your table takes, "
+        f"or left empty where no such year exists: an age, a length of stay or a count by month computed from "
+        f"{'it' if one else 'them'} on this twin means nothing. Compute ages from an age column where your table "
+        "has one."
+    )
+
+
+def _person_not_named_twin_said(loaded: "typing.Any") -> str:
+    """`rendering.person_not_named_warning` as a twin's screen says it, in a physician's words (lane FIX-C).
+
+    THE PHYSICIAN REVIEW OF 40F, ITEM 18: printed between the summary and the
+    twin's report, never read by the plain-words test, it sent the person
+    to answer `identifier` in the questions file or to type `--person`. The
+    same facts, by column, and the way back the twin's last line gives
+    (`_asked_at_the_end`): every such column's question is still open, so
+    that line is printed. Names columns and counts, never a value. Raises
+    nothing.
+    """
+    from synthtwin import rendering
+
+    said = ""
+    for name, present, different, fewest, most in rendering.persons_not_named(loaded):
+        said = said + (" " if said else "") + (
+            f"'{_shown(name)}' repeats ({different} different values over {present} rows) and nobody has said "
+            f"whether it is the patient number, so this twin gives every one of its values "
+            f"{rendering.rows_said(fewest, most)} rows and keeps no patient's rows together: visits per patient, a "
+            "patient's first visit, repeated measures, clustering and random effects computed on it do not follow "
+            "your table."
+        )
+    return said + f" If one of them is the patient number, {_asked_at_the_end()}: say there that it is the patient."
+
+
 def _verdict_lines(missed: int, code: int) -> str:
     """What the verdict means, what it does not, and what code was seen.
 
@@ -17863,7 +19948,29 @@ def _verdict_lines(missed: int, code: int) -> str:
     report's own summary says, because the person who reads the screen
     and the person who reads the file are the same person, and two
     accounts of one verdict is one account too many.
+
+    ON A TWIN'S SCREEN, IN A PHYSICIAN'S WORDS (lane FIX-C, the physician
+    review of 40f, item 18): the same three things -- what the verdict
+    says, that it is no verdict of fitness, that it checks nothing the
+    summary does not show and cannot tell a made-up file from a real one --
+    with no "obligation", no "description" and no exit code; the twin's
+    own last lines follow.
     """
+    if _in_a_twin():
+        return (
+            "\nWhat this means. "
+            + (
+                "Every fact of the summary of your table that the twin's file can show was found in it. That is "
+                "the whole of what this says."
+                if missed == 0
+                else f"{missed} fact(s) of the summary of your table that the twin's file can show were not found "
+                "in it. The quality report names every one of them, with what the summary asks for beside what the "
+                "twin holds."
+            )
+            + " It is not a verdict that the twin is fit for any analysis; it checks nothing the summary does not "
+            "show; and it cannot tell a made-up file from a real one, because nothing in a file of rows shows where "
+            "its rows came from."
+        )
     if missed == 0:
         headline = (
             "No checkable obligation was missed. That is the whole of "
@@ -17944,6 +20051,8 @@ def _run_validate(
     else:
         # The internal unswitched setting: S12 as written before plan P4-D464.
         loaded = contract.load_profile(description, chain=False)
+    # ...the table's column names kept as written by every notice of this step (lane FIX-C, `_Session.table_names`).
+    _names_known(loaded)
     _record_floor(loaded.settings.small_cell_floor, True)
     # A DESCRIPTION WRITTEN UNDER A LOWERED FLOOR IS NOT CHECKED AGAINST
     # (plan P4-D426, HIPAA first): the report would quote its small
@@ -18063,8 +20172,15 @@ def _run_validate(
     # verdict travels under the same rules as the thing it measured, and
     # a list that stops partway through reads as a list of the ones that
     # matter.
+    # ...in a twin, in a physician's words (lane FIX-C, the physician review of 40f, item 18).
     _say(
-        "\nIt carries counts and measurements taken from the file it "
+        "\nIt carries counts and measurements taken from the twin, so, like "
+        "the summary of your table, the twin and the twin's report, it "
+        "carries facts computed from your real data. Keep it under the same "
+        "rules your institution applies to the table itself, and read the "
+        "report above before moving it anywhere."
+        if _in_a_twin()
+        else "\nIt carries counts and measurements taken from the file it "
         "checked, so it is real-derived material like the description, "
         "the plain-language summary beside it, the twin and the twin's "
         "report. Keep it under the same rules your institution "
@@ -18650,7 +20766,7 @@ def _check_private_record() -> "_Check | None":
         return None
     folder, why, open_now = found
     shown = (
-        "; WARNING: the drive shows this folder, or synthtwin's private key beside it, open to other accounts now, "
+        "; WARNING: the drive shows this folder, or synthtwin's secret file beside it, open to other accounts now, "
         "so other people on that drive may be able to read them, and synthtwin sets them to yours alone where the "
         "drive allows it" if open_now else ""
     )
@@ -19227,6 +21343,21 @@ def _twin_step(
     # ...and the questions whose answers stand, which the twin's last lines
     # count no more than profile's do (lane EZ-a's repair, LANE EZ RULINGS 4 (4)).
     parent.answers_standing += [one for one in step.answers_standing if one not in parent.answers_standing]
+    parent.records_at_their_question += [
+        one for one in step.records_at_their_question if one not in parent.records_at_their_question
+    ]
+    parent.from_the_start = parent.from_the_start or step.from_the_start
+    if step.person_instead[0]:
+        parent.person_instead = step.person_instead
+    # ...and the table's column names, kept as written by the twin's own last notices too (lane FIX-C).
+    if step.table_names:
+        parent.table_names = step.table_names
+    # ...and the keys Enter declared record numbers, which the twin's last
+    # block says apart (lane ASKFIX, `_made_up_columns_said`).
+    parent.records_at_enter += [one for one in step.records_at_enter if one not in parent.records_at_enter]
+    parent.hidden_as_typed += [one for one in step.hidden_as_typed if one not in parent.hidden_as_typed]
+    parent.asked_columns += [column for column, _role, _reason in step.put if column not in parent.asked_columns]
+    parent.asked_columns += [f"{one[0]}" for one in step.auto_said if f"{one[0]}" not in parent.asked_columns]
     return _result_of(step, verdict)
 
 
@@ -19449,8 +21580,10 @@ def _twin_again(table: str, options: _Options) -> "list[str]":
     `--replace` and `--seed` where given, then each declaration the
     profile step reads in `_twin_words`'s order, each option and its value
     as `_option_words` writes them, `--date-count` with its two values, a
-    flag alone. A seed of 0 is the one given where none is typed, so it is
-    left out. A fixed function of its arguments; raises nothing.
+    flag alone, then the record's own options (`--name`, `--new-key` while
+    no secret file stands, `--private-folder`). A seed of 0 is the one
+    given where none is typed, so it is left out. Reads whether the secret
+    file stands, nothing else; raises nothing.
     """
     words = ["synthtwin", _TWIN, table if table[:1] != "-" else os.path.join(".", table)]
     if options.out_dir is not None:
@@ -19489,7 +21622,31 @@ def _twin_again(table: str, options: _Options) -> "list[str]":
         words += _option_words("--sheet", options.sheet)
     if options.floor_chosen:
         words += _option_words("--smallest-group", options.smallest_group)
+    # ...AND THE RECORD'S OWN OPTIONS (lane FIX-C, the third Codex review of
+    # 40f, item 5): this computer's record keeps each table under its name,
+    # and refuses its content under another, `--replace-description` or not
+    # -- measured, `synthtwin twin visits.csv --name study-visits` taught a
+    # line to start again without `--name`, refused as printed. The name
+    # and the private report's folder as typed; `--new-key` only while no
+    # secret file stands, as it is refused once one does (the run that made
+    # it typed it). `--replace-description` is each caller's to add.
+    if options.name is not None:
+        words += _option_words("--name", options.name)
+    if options.new_key and not _a_secret_file_stands():
+        words += ["--new-key"]
+    if options.private_folder is not None:
+        words += _option_words("--private-folder", options.private_folder)
     return words
+
+
+def _a_secret_file_stands() -> bool:
+    """Whether this computer's secret file stands in its data folder, where `--new-key` is refused (`installation.words_new_key_refused`; lane FIX-C). Reads one path's kind; raises nothing."""
+    from synthtwin import installation
+
+    try:
+        return installation.key_path(installation.data_folder()).is_file()
+    except (OSError, ValueError):
+        return False
 
 
 def _typed_words(words: "list[str] | tuple[str, ...]") -> str:
@@ -19525,6 +21682,142 @@ def _typed_words(words: "list[str] | tuple[str, ...]") -> str:
         line = f"{line} {_shown(word)}"
         place = place + 1
     return line
+
+
+# The word the record's refusals name for a summary never shared (`installation.words_changed`,
+# `installation.words_other_key`), as they write it: the twin's last line copies it (lane FIX-C).
+_BY_THE_RECORD = "`--replace-description`"
+
+
+def _record_said_before(words: "list[str]") -> str:
+    """What this computer's record does with the run a twin's answering line makes, and the line that says no file has left it, in plain words (lane FIX-C).
+
+    THE PHYSICIAN REVIEW OF 40F, ITEMS 5 AND 15: the record of earlier
+    summaries refuses a changed summary of the same table wherever either
+    shows how its columns go together (`installation.decide`), so the line
+    a twin teaches was refused, every question answered first, with nothing
+    said before; and where something was said, it sent a physician to
+    `--replace-description` in a sentence. Here the reason in one sentence,
+    and the same line with that word added, to copy: a line to copy, never
+    the run's next command (`_next` is not called), which stays the line as
+    typed. ``words`` are the answering line's (`_twin_again`). Raises
+    nothing.
+    """
+    instead = _typed_words(list(words) + ["--replace-description"])
+    return (
+        "This computer keeps a record of the summary of your table, and where your answers change it, it makes the "
+        "new summary only if no file of this twin has left this computer: two different summaries of one table "
+        "could narrow a small group of patients. If none has, run this line instead, which says so:\n"
+        f"  {instead}{_quoting_said(instead)}"
+    )
+
+
+def _refused_record_said(table: str, options: _Options) -> str:
+    """The plain line a twin run refused by this computer's record ends with (lane FIX-C); '' where the refusal is not the record's changed summary.
+
+    THE PHYSICIAN REVIEW OF 40F, ITEM 5: the refusal of the way back sent
+    the person to an option name ("run again adding
+    `--replace-description`"). The person's own command line, with that
+    word added, to copy -- never the run's next command. Raises nothing.
+    """
+    if options.replace_description:
+        return ""
+    instead = _typed_words(_twin_again(table, options) + ["--replace-description"])
+    return (
+        "\nIf no file of the first twin of this table has left this computer, run this line, which says so and "
+        f"makes the new summary and twin in place of the first:\n  {instead}{_quoting_said(instead)}"
+    )
+
+
+def _ends_said(session: _Session, table: str, options: _Options, made: bool = True, refused: bool = False) -> None:
+    """The lines a notice of this twin promised at its end (lane FIX-C, the physician review of 40f, second review, items 7 and 13).
+
+    THE TWIN MADE AGAIN FROM THE START (`_Session.from_the_start`): a notice
+    sent the person to answer a question no answering line puts -- the
+    number columns' list, the patient taken by its name, the hold, a column
+    Enter kept hidden at the list or at its own question. Measured, "move
+    this twin's folder aside and run synthtwin twin again at a keyboard" was
+    refused by this computer's record after the first questions (the
+    summary changes, and either summary shows how the columns go together),
+    and the refusal's line put every question again: the line here is the
+    person's own command, without a questions file handed back, with the word
+    that says no file of this twin has left this computer -- run once the
+    folder is moved aside (its files moved out of it, where the person named
+    it: `_aside_said`), it asks every question and is not refused.
+    THE TYPED PERSON'S COLUMN (`_Session.person_instead`): the same, with
+    the column that repeats named as the person in place of the one typed
+    (where several repeat and no name says which, the line to write it in);
+    "run the same command again with patient_nbr in place of encounter_id"
+    was refused as printed, the twin's folder being there. Neither line is
+    the run's next command (`_next` is not called).
+    A RUN THIS COMPUTER'S RECORD REFUSED (``refused``, `_refused_record_said`)
+    ends with the refusal's own line, after these; where that line is the
+    line that starts again -- no questions file typed, no file written over,
+    so nothing is handed back and every question is put -- one block says
+    both, not the same line twice. ``made``: the twin's files were written
+    (`_aside_said`). Raises nothing.
+    """
+    aside = _aside_said(options, made)
+    again = _typed_words(_twin_again(table, options) + ["--replace-description"]) if refused else ""
+    if session.from_the_start:
+        start = _typed_words(
+            _twin_again(table, dataclasses.replace(options, answers=None, replace=False)) + ["--replace-description"]
+        )
+        if start == again:
+            _say(
+                "\nTO START AGAIN, every question asked again: if no file of the first twin of this table has left "
+                "this computer, run this line, which says so and makes the new summary and twin in place of the "
+                f"first:\n  {start}{_quoting_said(start)}"
+            )
+            refused = False
+        else:
+            _say(
+                f"\nTO START AGAIN, every question asked again: {aside}, then run this line. It says that no file of "
+                "this twin has left this computer, so run it only if none has (this computer keeps a record of the "
+                "summary of your table and makes a different one only then):\n"
+                f"  {start}{_quoting_said(start)}"
+            )
+    typed, instead = session.person_instead
+    if typed:
+        persons = [instead if one == typed and instead else one for one in options.persons]
+        line = _typed_words(
+            _twin_again(table, dataclasses.replace(options, persons=persons, answers=None, replace=False))
+            + ["--replace-description"]
+        )
+        # ...WHERE MORE THAN ONE COLUMN REPEATS AND NO NAME SAYS WHICH IS THE PATIENT, THE LINE TO WRITE IT IN.
+        heading = (
+            f"TO MAKE THE TWIN AGAIN WITH {_shown(instead)} AS THE PATIENT, in place of {_shown(typed)}: {aside}, "
+            "then run this line."
+            if instead
+            else f"TO MAKE THE TWIN AGAIN WITH ANOTHER COLUMN AS THE PATIENT, in place of {_shown(typed)}: {aside}, "
+            f"then run this line with that column's name written in it in place of {_shown(typed)}."
+        )
+        _say(
+            f"\n{heading} It says that no file of this twin has left this computer, so run it only if none has:\n"
+            f"  {line}{_quoting_said(line)}"
+        )
+    if refused:
+        _say(_refused_record_said(table, options))
+
+
+def _aside_said(options: _Options, made: bool) -> str:
+    """What the person moves before a line that makes this twin again (lane FIX-C, the physician review of 40f, second review, item 13).
+
+    Measured: where the person named the twin's folder (`--out-dir`), "move
+    this twin's folder aside" left the line naming a folder that is not
+    there, and it was refused ("The folder ... does not exist"); the folder
+    a twin makes for itself beside the table is made again. So the folder
+    aside where the twin made its own, its files out of the folder the
+    person named: either way the line finds no questions file to hand back
+    and no file to write over. Where the run wrote no twin (``made`` false),
+    the folder may hold no twin, so the words say "if". A fixed function of
+    its arguments; raises nothing.
+    """
+    if options.out_dir is None:
+        return "move this twin's folder aside" + ("" if made else ", if there is one")
+    return "move this twin's files out of its folder" + ("" if made else ", if any are there") + (
+        ", leaving the folder where it is"
+    )
 
 
 def _twin_ended(
@@ -19581,7 +21874,20 @@ def _twin_ended(
             f"  {line}{_quoting_said(line)}"
         )
         return decided
+    # ...AND A RUN THIS COMPUTER'S RECORD REFUSED ENDS WITH THE LINE THAT SAYS NO
+    # FILE HAS LEFT IT (lane FIX-C, the physician review of 40f, item 5): the
+    # refusal named an option; a physician copies a line. The lines a notice
+    # of this run promised at its end come before it (the second review), so
+    # the refusal's own line stays the last (`_ends_said`). A refusal is never
+    # a twin made, so this is the run's last branch that can meet one.
+    refused_by_record = (
+        deciding.refusal is not None
+        and deciding.refusal.step == results.STEP_CONTENT
+        and _BY_THE_RECORD in deciding.refusal.words
+        and not options.replace_description
+    )
     if decided not in (results.NO_MISS, results.MISSED):
+        _ends_said(session, table, options, made=False, refused=refused_by_record)
         return decided
     kept = [one.path for one in first.files if one.kind == results.FILE_QUESTIONS]
     # HOW MANY FILES, AS THE STEPS RECORDED THEM (lane TT's repair; Codex's
@@ -19610,6 +21916,8 @@ def _twin_ended(
     # is at the keyboard, the rounds after the files put each entry no prompt
     # put, the Safe Harbor questions and those about the file among them.
     on_screen = list(open_now)
+    # ...the command that answers what is open, for the last block too (lane ASKFIX).
+    line_to_answer = ""
     if kept:
         _say(
             f"Its questions and the answers given stay in {_shown(kept[0])}: "
@@ -19642,6 +21950,7 @@ def _twin_ended(
             )
             command = _next(results.PURPOSE_ANSWER_QUESTIONS, *words)
             line = _typed_words(command.words)
+            line_to_answer = line
             in_the_file = len(open_now) - len(on_screen)
             opened = (
                 f"{len(open_now)} question(s) are still open"
@@ -19658,6 +21967,19 @@ def _twin_ended(
                     f"screen: run this at a terminal\n  {line}"
                     f"{_quoting_said(line)}"
                 )
+                # ...AND WHERE A QUESTION HELD THE RELATIONSHIPS BACK, THE RECORD'S
+                # REFUSAL OF THAT LINE SAID BEFORE IT IS MET (lane ASKFIX; lane
+                # PUBDATA measured the hold paragraph saying the answered run is
+                # refused without --replace-description, and this line leaving it
+                # out). The person decides; the line stays as typed.
+                # ...IN PLAIN WORDS, WITH THE LINE THAT SAYS SO TO COPY, AND
+                # WHEREVER THE LINE IS TAUGHT (lane FIX-C, the physician review of
+                # 40f, items 5 and 15): the record refuses any changed summary of
+                # this table where either summary shows how its columns go
+                # together, not only after a hold -- measured, the made-up block's
+                # line was refused with the patient named and nothing said first;
+                # and the sentence sent a physician to "--replace-description".
+                said = f"{said}\n{_record_said_before(words)}"
                 if in_the_file:
                     said = (
                         f"{said}\nThe other {in_the_file} are answered in "
@@ -19671,6 +21993,21 @@ def _twin_ended(
                     f"\n  {line}{_quoting_said(line)}"
                 )
             _say(said)
+    # ...AND THEN THE COLUMNS THE TWIN MADE UP, named with why and how to get
+    # them back (lane ASKFIX, `_made_up_columns_said`), just before the check
+    # is taught, which stays the run's last line (lane TOOLS).
+    described = [one.path for one in session.files if one.kind == results.FILE_DESCRIPTION]
+    if described:
+        said_last = _made_up_columns_said(
+            described[0], line_to_answer, tuple(session.records_at_enter), kept[0] if kept else "",
+            tuple(session.asked_columns), tuple(session.hidden_as_typed),
+        )
+        if said_last:
+            _warn(said_last, caution=results.CAUTION_MADE_UP_COLUMNS)
+    # ...AND THE LINES A NOTICE OF THIS RUN PROMISED AT ITS END (lane FIX-C, the
+    # physician review of 40f, second review, items 7 and 13), just before the
+    # check, which stays last.
+    _ends_said(session, table, options)
     # THE CHECKS BEFORE THE TWIN LEAVES (lane TOOLS): the one word that runs
     # the five twin-versus-real checks on this twin, taught last, on the
     # person's own folder; it is no next command of the run (the run's next

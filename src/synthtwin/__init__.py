@@ -17,8 +17,10 @@ table and never prints, and that `synthtwin generate` draws the twin
 from there. A twin drawn from it carries how a number or a label depends
 on the columns before it, which cells are empty together and, where a
 column names the person, each person's rows in order with their dates
-as one timeline and their repeated readings' own level and slope; each
-date it draws keeps the real month, weekday and time of day, with the
+as one timeline and part of their repeated readings' own level and
+slope (lane ASKFIX measured the rest lost after the relations draw, as
+the patient layer forms each person's rows again); each date it draws
+keeps the real month, weekday and time of day, with the
 day of the month made up. Record numbers, names, places and other
 identifiers are made up and carry no relation to anything. The
 relations are approximate and the twin can show one the real table does

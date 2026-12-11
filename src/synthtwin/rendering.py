@@ -689,10 +689,13 @@ def _independence_lines(grain: bool = False) -> "list[str]":
             "   order; where the twin was drawn from the inside record, each",
             "   person's dates also run as one timeline, a date keeping the",
             "   real month, weekday and time of day with the day of the",
-            "   month made up, and each person's repeated readings keep that",
-            "   person's own level and slope. Anything else about groups of",
-            "   rows -- per visit, per site -- is not carried: check on your",
-            "   table any finding about persons that the twin shows.",
+            "   month made up. Each person's repeated readings keep only part",
+            "   of that person's own level and slope, so a patient's variance",
+            "   in a mixed model, the correlation of one person's readings and",
+            "   one patient's repeated events come out weaker on the twin than",
+            "   on your table. Anything else about groups of rows -- per",
+            "   visit, per site -- is not carried: check on your table any",
+            "   finding about persons that the twin shows.",
             "",
         ]
     else:
@@ -872,7 +875,9 @@ _made_up_class = roles.made_up_class
 _uncarried_cells = roles.uncarried_cells
 
 
-def _made_up_lines(column: contract.ColumnBlock, floor: int) -> "list[str]":
+def _made_up_lines(
+    column: contract.ColumnBlock, floor: int, from_the_record: bool = False, unit: str = "rows"
+) -> "list[str]":
     """What this column's twin cells are, said once and unconditionally.
 
     Plan P4-D2 item 1. Before this section existed the only place a
@@ -881,6 +886,16 @@ def _made_up_lines(column: contract.ColumnBlock, floor: int) -> "list[str]":
     reader of an ordinary free-text column met a twin full of made-up
     text and no sentence anywhere saying so. The sentence is now a
     property of the CLASS, not of what the cells happen to look like.
+
+    ``from_the_record``: the inside record wrote this column's held-back
+    cells again in the real column's own forms (`generation.INSIDE_TEXT_NOTE`),
+    and they can then be the table's own rarer values -- never said made
+    up (lane FIX-A: measured, a diagnosis one patient holds stood in 20
+    twin cells while this sentence called them "neutral stand-ins").
+    ``unit`` is what the smallest group was counted in -- `patients` where
+    the description names a person column, else `rows` (lane FIX-A, the
+    seventh outside review's item 5: a diagnosis five patients hold on 100
+    rows was said held back as fewer than 11 rows share).
     """
     made_up = _made_up_class(column)
     # WHAT THESE SENTENCES MAY NOT SAY (review item P4-C1-F1). An
@@ -926,13 +941,30 @@ def _made_up_lines(column: contract.ColumnBlock, floor: int) -> "list[str]":
         if not isinstance(facts, contract.LabelFacts):
             return []
         held = _held_back_cells(facts)
+        if from_the_record:
+            return [
+                (
+                    f"  synthtwin wrote {held} of this column's "
+                    f"{column.n_present} present value(s) from the record"
+                ),
+                (
+                    f"  kept on this computer: the labels and spellings fewer than {floor} {unit}"
+                ),
+                "  share are not in your description, so the record wrote those",
+                "  cells again in your column's own forms, and they can be your",
+                (
+                    f"  table's own rarer values. The other {column.n_present - held} are "
+                    f"value(s) your"
+                ),
+                "  description publishes.",
+            ]
         return [
             (
                 f"  synthtwin MADE UP {held} of this column's "
                 f"{column.n_present} present value(s):"
             ),
             (
-                f"  the labels and spellings fewer than {floor} rows share "
+                f"  the labels and spellings fewer than {floor} {unit} share "
                 f"are not in"
             ),
             "  your description, so the twin carries neutral stand-ins at",
@@ -964,20 +996,47 @@ def _made_up_lines(column: contract.ColumnBlock, floor: int) -> "list[str]":
     return []
 
 
+def _written_from_the_record(outcome: "generation.ColumnOutcome") -> bool:
+    """Whether the inside record wrote this column's held-back cells again in the real column's own forms (lane FIX-A)."""
+    return any(
+        held.subject == generation.INSIDE_DRAWN_SUBJECT and held.note == generation.INSIDE_TEXT_NOTE
+        for held in outcome.remarks
+    )
+
+
 def _made_up_totals(profile: contract.Profile) -> "tuple[int, int]":
-    """How many columns are invented outright, and how many in part."""
-    whole = 0
-    part = 0
-    for column in profile.columns:
-        made_up = _made_up_class(column)
-        if made_up == _MADE_UP_EVERYTHING:
-            whole = whole + 1
-        elif made_up in (_MADE_UP_HELD_BACK, _MADE_UP_UNCARRIED):
-            part = part + 1
+    """How many columns are invented outright, and how many in part (a twin of the description alone)."""
+    whole, part, _again = _made_up_counts(profile)
     return whole, part
 
 
-def made_up_warning(profile: contract.Profile) -> str:
+def _made_up_counts(
+    profile: contract.Profile, twin: "generation.Twin | None" = None
+) -> "tuple[int, int, int]":
+    """How many columns are invented outright, how many in part, and how many hold cells the record wrote again.
+
+    A column whose held-back cells the inside record wrote again in the
+    real column's own forms (`_written_from_the_record`) is counted apart
+    and never as made up (the landing of 40f, after lane FIX-A's decision
+    1: they can be the table's own rarer values). Without ``twin`` -- a
+    twin of the description alone -- the third count is 0 and the first
+    two are what they were.
+    """
+    whole = 0
+    part = 0
+    again = 0
+    for place in range(len(profile.columns)):
+        made_up = _made_up_class(profile.columns[place])
+        if made_up == _MADE_UP_EVERYTHING:
+            whole = whole + 1
+        elif made_up == _MADE_UP_HELD_BACK and twin is not None and _written_from_the_record(twin.outcomes[place]):
+            again = again + 1
+        elif made_up in (_MADE_UP_HELD_BACK, _MADE_UP_UNCARRIED):
+            part = part + 1
+    return whole, part, again
+
+
+def made_up_warning(profile: contract.Profile, twin: "generation.Twin | None" = None) -> str:
     """The one screen line naming what this twin invented (P4-D2 item 2).
 
     Guarantees:
@@ -993,12 +1052,22 @@ def made_up_warning(profile: contract.Profile) -> str:
     invented labels, which is the shape of sentence this phase exists to
     remove.
     """
-    whole, part = _made_up_totals(profile)
+    whole, part, again = _made_up_counts(profile, twin)
     total = len(profile.columns)
+    # ...AND THE CELLS THE RECORD WROTE AGAIN, NEVER COUNTED AS MADE UP (the landing
+    # of 40f, after lane FIX-A's decision 1); said only where there are some, so a
+    # twin of the description alone keeps its line word for word.
+    written_again = (
+        f" In {again} more column(s) the record kept on this computer wrote again, in "
+        f"your column's own forms, the cells your description does not publish: "
+        f"they can be your table's own rarer values."
+        if again
+        else ""
+    )
     return (
         f"{whole} of this twin's {total} column(s) hold nothing but values "
         f"synthtwin made up, and {part} more column(s) hold some made-up "
-        f"cells beside values your description publishes. The report says "
+        f"cells beside values your description publishes.{written_again} The report says "
         f"which, and how many, column by column."
     )
 
@@ -1789,7 +1858,11 @@ def _column_lines(
     # WHAT THE CELLS ARE comes before how the column was read, because a
     # reader who stops after three lines has met the one fact that
     # decides whether anything below is worth computing on (plan P4-D2).
-    lines = lines + _made_up_lines(column, floor)
+    # ...AND WHERE THE INSIDE RECORD WROTE ITS HELD-BACK CELLS AGAIN, SAID SO (lane FIX-A).
+    from_the_record = _written_from_the_record(outcome)
+    lines = lines + _made_up_lines(
+        column, floor, from_the_record, "patients" if profile.settings.person_columns else "rows"
+    )
     if column.detection_evidence:
         lines += [
             (
@@ -1814,6 +1887,15 @@ def _column_lines(
         ]
     for note in notes:
         lines += [f"  Held back from the description: {_shown(note)}"]
+    # ...AND THE DESCRIPTION'S OWN NOTE SAYS THE TWIN MAKES THOSE VALUES UP, which a
+    # twin drawn from the record does not (the landing of 40f, after lane FIX-A's
+    # decision 1): said beside it, the description's bytes unchanged.
+    if notes and from_the_record and _made_up_class(column) == _MADE_UP_HELD_BACK:
+        lines += [
+            "  This twin was drawn from the record kept on this computer, so those",
+            "  cells are not made up: the record wrote them again in your column's",
+            "  own forms, and they can be your table's own rarer values.",
+        ]
     lines = lines + _missing_lines(column, floor, profile)
     lines = lines + _sentinel_lines(column)
     lines = lines + _datetime_lines(column)
@@ -2450,7 +2532,7 @@ def report(profile: contract.Profile, twin: generation.Twin) -> str:
     # count is, for the reason the spreadsheet count prints on every run:
     # a number nobody sees until somebody suspects it is a number nobody
     # sees.
-    whole, part = _made_up_totals(profile)
+    whole, part, again = _made_up_counts(profile, twin)
     lines += [
         _RULE,
         "HOW MUCH OF THIS TWIN SYNTHTWIN MADE UP",
@@ -2467,6 +2549,18 @@ def report(profile: contract.Profile, twin: generation.Twin) -> str:
         "values your description publishes. The column blocks above say which",
         "columns those are and how many cells each one holds.",
         "",
+    ]
+    # ...AND THE COLUMNS WHOSE HELD-BACK CELLS THE RECORD WROTE AGAIN, counted apart and
+    # never as made up (the landing of 40f, after lane FIX-A's decision 1).
+    if again:
+        lines += [
+            f"In {again} more column(s) the record kept on this computer wrote",
+            "again, in your column's own forms, the cells your description does",
+            "not publish: they can be your table's own rarer values, and they are",
+            "not counted above.",
+            "",
+        ]
+    lines += [
         "Values synthtwin made up were built to meet the facts your",
         "description publishes and nothing else; where the twin could not",
         "meet one, the sections above name it. They are not your data, and",

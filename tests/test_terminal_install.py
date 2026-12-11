@@ -963,6 +963,13 @@ def test_the_times_of_day_notice_quotes_the_column_it_names(
     time` was two words and `&` ended the command. Both lines now go
     through `_typed_option` and say their shell; a plain name prints as
     before (`--twelve-hour seen_at`).
+
+    RELEASE 40F (lane ASKFIX's 4366192a, the owner's rule of 12-08): the notice
+    offers neither option line any more -- the clock's and the duration's
+    questions are put by `synthtwin twin` at a keyboard, which the notice says
+    twice -- so no line to type carries the column's name; an option line the
+    notice may still print is held to the rule, and the quoting itself is held
+    by the cases of `_typed_option` above.
     """
     monkeypatch.setattr(cli, "_on_windows", lambda: windows)
     table = tmp_path / "clinic.csv"
@@ -971,12 +978,16 @@ def test_the_times_of_day_notice_quotes_the_column_it_names(
     assert cli.main(["profile", str(table), "--out-dir", str(tmp_path), "--replace"]) == 0
     said = capsys.readouterr().out
     shell = "PowerShell" if windows else "a POSIX shell such as bash or zsh"
+    assert "  'Visit & time' -- " in said, said
+    assert said.count("synthtwin twin, run on your table at a keyboard, asks you about them") >= 2, said
+    lines = said.splitlines()
     for option in ("--twelve-hour", "--measurement"):
-        typed = f"\n  {option} 'Visit & time'\n  (each value quoted for {shell})\n"
-        assert typed in said, said
-        line = f"{option} 'Visit & time'"
-        assert shlex.split(line) == [option, "Visit & time"]
-        assert _read_by_powershell(line.split(" ", 1)[1]) == "Visit & time"
+        assert f"{option} Visit & time" not in said, said
+        for at, line in enumerate(lines):
+            if line.startswith(f"  {option} "):
+                assert shlex.split(line) == [option, "Visit & time"], line
+                assert _read_by_powershell(line.split(" ", 3)[3]) == "Visit & time", line
+                assert lines[at + 1] == f"  (each value quoted for {shell})", said
 
 
 # -- the install scripts, README and CI -------------------------------------

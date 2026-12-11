@@ -1,7 +1,7 @@
 """Lane PRT-a: the describe's readers asked once a spelling (plan P4-D468).
 
 Lane PRT-0 profiled the describe function by function at 200,000 rows
-(planning-notes/work-2026-10/wave6/PRT-0-build.md): it made 520 to 838
+(maintainer-private notes): it made 520 to 838
 Python calls per present cell although 80 to 97 per cent of the cells
 repeat a spelling met before. Three of its proposals are built here,
 every byte the describe writes and prints kept:

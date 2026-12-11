@@ -900,7 +900,7 @@ PROBLEMS = ("E11.9", "I10", "N18.3", "E78.5", "J44.9", "F32.9", "I25.10", "K21.9
 ALLERGENS = ("Penicillin", "Sulfa", "Latex", "Peanut", "Codeine")
 
 
-def problem_list(n: int, seed: int) -> "tuple[list[str], list[list[str]]]":
+def problems(n: int, seed: int) -> "tuple[list[str], list[list[str]]]":
     """Several codes or words in one cell: a problem list by ';', allergies by '|'."""
     draw = random.Random(seed)
     header = ["enc_id", "dx_list", "allergies"]
@@ -2159,7 +2159,7 @@ TABLES: "tuple[Table, ...]" = (
         person="patient_id",
     ),
     Table(
-        "problem_list", ".csv", problem_list,
+        "problems", ".csv", problems,
         lambda header, rows: csv_bytes(header, rows),
         {"multi_value_cells": ("enc_id", "dx_list", "allergies")},
         {"enc_id": "identifier", "dx_list": "code"},

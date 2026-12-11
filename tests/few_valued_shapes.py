@@ -66,7 +66,7 @@ SHAPES: "dict[str, typing.Callable[[random.Random], str]]" = {
 }
 GAPPED = ("score5", "pain", "dec_score", "scale7", "days_supply")
 GAPLESS = ("contig", "plain")
-# ...and the sweep's other shapes (planning-notes wave6/GG/gg_probe.py):
+# ...and the sweep's other shapes (maintainer-private notes):
 # codes -9 and -1 below a scale, two codes below one, a code 99 above
 # one, and a dispensed quantity whose mode holds two rows in five.
 MORE: "dict[str, typing.Callable[[random.Random], str]]" = {
@@ -92,7 +92,7 @@ def _lab(
 
 
 # ...and its repair 1's laboratory shapes (the statistics skeptic's items
-# 1 and 2, planning-notes wave6/GG-stat-work): a heart rate of 61 values
+# 1 and 2, maintainer-private notes): a heart rate of 61 values
 # beside -99, a glucose of 46 beside 999, and a potassium to one decimal
 # beside -99 whose tail holds values on one cell each.
 LABS: "dict[str, typing.Callable[[random.Random], str]]" = {

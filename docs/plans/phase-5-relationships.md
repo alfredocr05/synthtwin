@@ -5,7 +5,7 @@ Revision 1 was written the day Phase 4 closed. Revision 2 recorded the
 owner's ruling on P5-D0.2 (**DECLARED**). **Revision 3 is the repair of
 plan review round 1, which returned REJECT with thirteen items, six of
 them blocking, and which was right about all six.** The record is
-`planning-notes/reviews-p5-plan/verdict-round-1.md`. Nothing may be
+in the maintainer-private notes. Nothing may be
 built from this document until a further round ratifies it.
 
 **THREE THINGS THIS PLAN ASSERTED AND HAD WRONG**, named here rather

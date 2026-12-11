@@ -95,17 +95,22 @@ def alone(tmp_path_factory: pytest.TempPathFactory) -> "dict[str, object]":
 
 
 def test_a_twin_built_from_the_description_alone_names_its_held_dates(alone: "dict[str, object]") -> None:
-    """The birth column the description holds is named on the screen under its own key, with what it does to an age
-    and how to have it drawn from the record; the twin's births really are in years no date of the table takes
-    (mutant: the caution not given)."""
+    """The birth column the description holds is named on the screen under its own key, with what it does to an age;
+    the twin's births really are in years no date of the table takes (mutant: the caution not given).
+
+    RELEASE 40F (lane FIX-C, the physician review's item 18): a twin's screen says it in a physician's words -- the
+    summary of the table, the private model -- and no longer teaches moving the description or building the twin
+    where it was described: `synthtwin twin` makes both steps on the computer that holds the table.
+    """
     found = typing.cast(results.Result, alone["found"])
     folder = typing.cast(pathlib.Path, alone["folder"])
     assert found.verdict in (results.NO_MISS, results.MISSED), alone["screen"]
     [words] = _off(found)
-    assert words.startswith("'dob' holds dates your description keeps as record numbers")
-    assert "built from the description alone, without the inside record" in words
+    assert words.startswith("'dob' holds dates the summary of your table keeps hidden"), words
+    assert "this twin was made without the private model of your table" in words, words
+    assert "made up in years no date of your table takes" in words, words
     assert "an age, a length of stay or a count by month" in words and "means nothing" in words
-    assert "synthtwin twin does both steps" in words and "moved, renamed or copied" in words
+    assert "moved, renamed or copied" not in words and "synthtwin generate" not in words, words
     assert "'visit'" not in words and "'ward'" not in words and "'pid'" not in words
     assert words in typing.cast(str, alone["screen"])
     born = _years(folder / "t-twin.csv", 1)

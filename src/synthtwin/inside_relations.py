@@ -60,7 +60,7 @@ import typing
 
 import numpy.random
 
-from synthtwin import arrays, chain_walk, contract, twinstore
+from synthtwin import arrays, chain_walk, contract, progress, twinstore
 
 ZONE = "relations"
 ZONE_VERSION = 1
@@ -4197,7 +4197,9 @@ def fit_zone(encoded: "list[Encoded]", sample: int, rows: int, owners: "list[int
     # Each modelled column's key (lane SPEED-2M), made before its fit reads it: its frame is a fixed function of it.
     base = _fits_base(sample, owners) if kept is not None else ""
     keys: "dict[str, str]" = {}
-    for column in encoded:
+    for place, column in enumerate(encoded):
+        # ...the column reached, at a terminal alone (lane ASKFIX, lane PUBDATA's D19: hours with nothing shown).
+        progress.fitted(place + 1, len(encoded))
         entry = column.entry
         name = _text(entry["name"])
         level = _text(entry["level"]) if "level" in entry else ROW

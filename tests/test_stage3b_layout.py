@@ -4700,7 +4700,7 @@ def test_r2c_unfilled_partial_fhir_red_when_the_target_is_reached_exactly(
 # -- The Codex review of landing R2c: nine items and R1's codes question ----
 #
 # Each clause below reproduces the review's own scenario, and each failed on
-# the reviewed head f4623cc (planning-notes/work-2026-10/codex-w3/fix/R2c/).
+# the reviewed head f4623cc (maintainer-private notes).
 
 _DAY_ONE = datetime.date(2024, 1, 1)
 

@@ -2155,7 +2155,7 @@ def test_the_questions_file_rendered_from_the_result_is_today_s_file(ran: Batter
 
 # THE QUESTIONS FILES OF TWO TABLES THE BATTERY DOES NOT HOLD, as the code
 # before lane S5b wrote them (S5a's head 87dc440e, measured by lane S5b's
-# planning-notes/work-2026-10/wave6/S5b/shapes_probe.py at 20,000 rows):
+# probe, kept in the maintainer-private notes, at 20,000 rows):
 # a patient key, ZIP codes and ages, whose key and ZIP codes HX's literal
 # rule holds (plan P4-D401) and whose questions are asked column by column;
 # and dates whose day and month are each at most 12, which raise the
@@ -2206,14 +2206,23 @@ _TODAY_S_FILES = {
     # `between_columns` entry (its pairs, its question and the subject
     # question) and nothing else, and the lane's (`fcb919ce...` and
     # `73f230cd...`) with lane EZ-a's `how_to_answer` and nothing else.
-    "held": "831ae85613512a22ad10b768dc9d334496a344a80801ab643922ca9697563b91",
+    # MOVED BY RELEASE 40F (lane ASKFIX's plain words, plan P4-D584), 831ae856...
+    # before (release 40e's 48c253a2, rendered by this case's own helpers on
+    # both trees): the checklist's `means` "record numbers -- a key nothing
+    # should publish" -> "ID numbers -- a number given to one visit, sample or
+    # patient, never shown" (two entries) and its question "codes or record
+    # numbers" -> "codes or ID numbers", and nothing else.
+    "held": "c28073c7ac8ce040e99e4979b67b9c4e4556290fe5e348f0b4f042e1053f8d70",
     # ...and the dates' file moved alike (f9a69d98... before): the chain's
     # entry under `between_columns` with the subject question, nothing else.
     # Both digests measured at 20,000 rows on lane CHON's head (2026-11-10),
     # each file as the shipped run wrote it holding that entry; at 4,000
     # rows each shape's file on the base and on the head differs in that
     # entry alone.
-    "filequestion": "a0d379ab22942b55e70e207243278c27d15efcde5daec057ff13d883aedf3190",
+    # MOVED BY RELEASE 40F (lane ASKFIX's plain words), a0d379ab... before: the
+    # checklist's question "codes or record numbers" -> "codes or ID numbers",
+    # and nothing else.
+    "filequestion": "1df5b5e3103ed0c56e046b5efb8e91e2d4fa251974d6071f0adcbad9462405e4",
 }
 
 
@@ -2342,7 +2351,7 @@ def test_the_summary_s_made_up_columns_are_the_carried_ones(ran: Battery) -> Non
 # (lane S5b's repair 1: skeptic 1's items 2 to 4 and Codex's items 1 to 3).
 # Each table is 2,000 rows with the table floor set aside, as the
 # joined-ranking case sets it, and every shape asks what it asks at the
-# floor's size (measured: planning-notes/work-2026-10/wave6/S5b/repair1/).
+# floor's size (measured: maintainer-private notes).
 _LIBRARY_ROWS = 2000
 
 

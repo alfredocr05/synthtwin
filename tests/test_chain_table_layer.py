@@ -2,7 +2,7 @@
 
 Contract 4.6b.2's RULE ONE_BAND, 4.6b.3's bound on the screen, and the
 loader's reading of both: each case is red on the mutant its docstring
-names (the lane's run of them: `planning-notes`, not the suite). Every
+names (the lane's run of them: maintainer-private notes, not the suite). Every
 table here is invented and small, and the file takes seconds. K-S6-08's
 driver enumerates RULE ONE_BAND exactly on a small fixture (90 rows); the
 lane's 20,000- and 200,000-row measurements are plan P4-D451's record, not

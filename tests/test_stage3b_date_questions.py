@@ -233,7 +233,7 @@ def test_every_column_with_codes_is_asked_and_answering_repairs_it(
     # same question in the same words.
     written = (tmp_path / "real-questions.json").read_text(encoding="utf-8")
     notice = said[said.index("THESE COLUMNS READ AS DATES"):]
-    notice = notice[: notice.index("Nothing is wrong with this profile")]
+    notice = notice[: notice.index("Nothing is wrong")]
     # Read over the DECODED file, every key, string and number whole and
     # word by word (HYG-1): the whole-string needle this replaced,
     # `json.dumps(one) in written`, saw a code only as a string of its own.
@@ -1232,15 +1232,25 @@ def test_every_line_to_type_says_its_shell_where_it_quotes_a_value(
     one says which shell it was written for, since PowerShell's quotes
     are not the command prompt's. A line of plain words is unchanged.
     Red on 110cb46, which printed both bare.
+
+    RELEASE 40F (lane ASKFIX's 4366192a, the owner's rule of 12-08): the notice
+    offers no option line any more -- the column's question is put by
+    `synthtwin twin` at a keyboard, which the notice says -- so no line to type
+    carries the column's name; every option line a notice may still print is
+    held to the rule here, and the `validate` line below still quotes its paths.
     """
     import shlex
 
     monkeypatch.setattr(cli, "_on_windows", lambda: False, raising=False)
     spaced = asking.Question("Visit time", "long_tail_labels", asking.BECAUSE_REPEATS_AND_MANY, "a shape", [], "")
     notice = cli._assumptions_notice([spaced])
-    offered = notice.splitlines()[notice.splitlines().index("If any of them names people, run the command again naming them:") + 1]
-    assert shlex.split(offered) == ["--identifier", "Visit time"], offered
-    assert "(each value quoted for a POSIX shell such as bash or zsh)" in notice
+    assert "  'Visit time' -- " in notice and "synthtwin twin, run on your table at a keyboard, asks you" in notice, notice
+    lines = notice.splitlines()
+    for at, line in enumerate(lines):
+        if line.startswith("  --"):
+            assert shlex.split(line)[1:] == ["Visit time"], line
+            assert lines[at + 1] == "  (each value quoted for a POSIX shell such as bash or zsh)", notice
+    assert not any(line.strip().startswith("--identifier Visit time") for line in lines), notice
     plain = asking.Question("visit_time", "long_tail_labels", asking.BECAUSE_REPEATS_AND_MANY, "a shape", [], "")
     assert "each value quoted" not in cli._assumptions_notice([plain])
     twin = pathlib.Path("my data") / "real-twin.csv"

@@ -116,7 +116,8 @@ def test_the_shipped_profile_holds_the_chain_until_the_subject_question_is_answe
     asked = json.loads(questions.read_text(encoding="utf-8"))
     assert asking.ROWS_PER_PERSON in asked[asking.BETWEEN_COLUMNS]
     assert cli._hold_paragraph(cli._WAITS_FOR_SUBJECT, cli._shown(questions)).strip() in said
-    assert "Between columns: 0 of the" not in said and "no family table is published" not in said
+    assert "How columns go together: no pair" not in said and "the twin keeps it exactly for 0 of" not in said
+    assert "no family table is published" not in said
     # The record holds the run's entry, nothing between columns.
     record = json.loads((installation.data_folder() / installation.LEDGER_FILE).read_text(encoding="utf-8"))
     assert [entry["between"] for entry in record["tables"]] == [False]
@@ -125,7 +126,7 @@ def test_the_shipped_profile_holds_the_chain_until_the_subject_question_is_answe
     assert second.verdict == results.NO_MISS, said[-2000:]
     statistical = _statistical(tmp_path / "clinic-profile.json")
     assert isinstance(statistical, dict) and statistical["chain"], said[-2000:]
-    assert "share a family table and are carried exactly" in said
+    assert "the twin keeps it exactly for" in said
 
 
 def test_the_shipped_questions_file_offers_the_record_answer(tmp_path: pathlib.Path) -> None:

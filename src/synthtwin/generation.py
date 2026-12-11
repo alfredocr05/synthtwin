@@ -138,7 +138,7 @@ The relations between columns come from the inside record
 real table on the computer that holds it, from which the modelled
 columns are drawn anew -- a number or a label by its relations to the
 columns before it, which cells are empty together, each person's dates
-as one timeline and their repeated readings' own level and slope -- each
+as one timeline and part of their repeated readings' own level and slope -- each
 drawn date keeping the real month, weekday and time of day with the day
 of the month made up. The relations are approximate; any effect the twin
 shows is checked on the real table. The report states what the twin
@@ -76981,6 +76981,16 @@ INSIDE_DATES_NOTE = (
     "spellings, and that twin's months where whole weeks can move it there; its counts by day and by hour follow "
     "the record's shares, not the description's counts."
 )
+# The note a persons' timeline whose months the record's own calendar held carries (lane MONTHS): the sentence above
+# says the description's own twin's months, which that column does not keep.
+INSIDE_TIMELINE_MONTHS_NOTE = (
+    "This column's dates were made up from the inside record kept on this computer: the real weekday and clock, the "
+    "day of the month made up. It holds a date where the description's own twin holds one, in that twin's "
+    "spellings. Each person's dates were moved together by whole weeks toward the record's own count of dates a "
+    "month, as far as such moves can bring them there, a month held by fewer people than the description's floor "
+    "counted with the month beside it; each date keeps its weekday and its local clock, and a person's dates keep "
+    "their gaps in days. Its counts by day and by hour follow the record's shares, not the description's counts."
+)
 # The note a measurement column whose cells past the real column's ends were drawn again carries (lane ZOO-Y, plan
 # P4-D517).
 INSIDE_RANGE_SUBJECT = "kept inside the real range by the inside record"
@@ -77227,6 +77237,51 @@ def published_windows(profile: contract.Profile) -> "dict[str, tuple[int, int]]"
         if window[0] <= window[1]:
             out[column.name] = window
     return out
+
+
+def months_published(column: contract.ColumnBlock) -> bool:
+    """Whether a date column's description publishes every month it holds at its count (lane MONTHS): described at
+    the month (its time grain's rung), and every cell read as a date counted in a month the description names with
+    its exact count -- its dates that stand out (`heavy_dates`, each month at its count), and each tail that holds rows
+    naming its one value (its rows that month's count). Only then are the months of the description's own twin the
+    real months' counts; at the month with no such list its twin draws them from the ladder of its percentiles, which
+    cannot carry a busy month (the catalogue's admissions: 1,917 admissions a March against about 620 a month). The
+    cells counted are the dates (`n_present` less the cells read as no date), so a column some of whose cells are
+    unread text keeps its published months (the lane's outside review, item 5). A fixed function of the
+    description."""
+    facts = column.facts
+    grain = column.time_grain
+    if grain is None or grain.rung != grains.MONTH or not isinstance(facts, contract.DatetimeFacts):
+        return False
+    counted = 0
+    for _day, count in facts.heavy_dates:
+        counted += count
+    for tail in (facts.low_tail, facts.high_tail):
+        if tail is None or tail.rows == 0:
+            continue
+        if tail.values is None or len(tail.values) != 1:
+            return False
+        counted += tail.rows
+    return counted > 0 and counted >= column.n_present - facts.n_unparsed
+
+
+def months_calendar_named(profile: contract.Profile, zone: "dict[str, object]",
+                          written: "typing.Collection[str]") -> "frozenset[str]":
+    """The persons' timeline of a dates zone whose months the zone's own calendar holds (lane MONTHS): the zone's
+    timeline column where the record keeps the blocks of its months (`inside_dates.timeline_held`), the zone writes it
+    (`written`) and its description does not publish its months at their counts (`months_published`); empty
+    elsewhere. Read by the generate step (`generate_inside`) and by the trajectories zone, which writes the dates
+    again over the patients its rows form (`inside_trajectories.twin_with_zone`), so both hold the same months. A
+    fixed function of the description and the zone."""
+    from synthtwin import inside_dates
+
+    line = inside_dates.timeline_held(zone)
+    if not line or line not in written:
+        return frozenset()
+    for column in profile.columns:
+        if column.name == line:
+            return frozenset() if months_published(column) else frozenset({line})
+    return frozenset()
 
 
 def _holds_value(cell: object) -> bool:
@@ -77785,6 +77840,8 @@ def generate_inside(profile: contract.Profile, record: "dict[str, object]", seed
     # The ordinary date columns the dates zone wrote above, whose cells known to the month alone are still the
     # description's stand-ins (release 40e's outside review, item 6): the month-only step below writes them too.
     calendar_written: "set[str]" = set()
+    # The persons' timeline whose months the zone's own calendar holds (lane MONTHS), named in its column's note.
+    months_calendar: "frozenset[str]" = frozenset()
     if isinstance(zones, dict) and "dates" in zones:
         from synthtwin import inside_dates
 
@@ -77830,6 +77887,12 @@ def generate_inside(profile: contract.Profile, record: "dict[str, object]", seed
                 if profile.columns[places[each]].time_grain is not None
                 and typing.cast("grains.Grain", profile.columns[places[each]].time_grain).rung == grains.MONTH
             )
+            # ...and the persons' timeline whose description does not publish its months at their counts (lane
+            # MONTHS: no month census, or a month rung whose months only its percentiles' ladder carries) holds the
+            # zone's own calendar's months instead, person by person (`inside_dates._held_months`).
+            if people_cells is not None:
+                months_calendar = months_calendar_named(profile, dzone, months_of)
+                months_held = months_held - months_calendar
             # ...each column's hole spellings read as no date (lane CAT-B): an open end `9999-12-31` the description
             # counts absent stands where that twin wrote it, never a made-up date (`inside_dates._holes_unread`).
             every_hole = _every_hole_spelling(profile)
@@ -77841,7 +77904,7 @@ def generate_inside(profile: contract.Profile, record: "dict[str, object]", seed
             # month put a month's dates past it).
             written = inside_dates.write_dates_held(dzone, profile.n_rows, people_cells, given_cells, None, None,
                                                     seeds[1], months_of, months_held, published_windows(profile),
-                                                    holes_of)
+                                                    holes_of, months_calendar)
             del months_of
             people_cells = None
             given_cells = {}
@@ -77859,7 +77922,8 @@ def generate_inside(profile: contract.Profile, record: "dict[str, object]", seed
             cells = twinstore.column_cells(column)
             present, absent, different, folded = _recounted(cells, ())
             del cells
-            remark = Remark(column=name, subject=INSIDE_DRAWN_SUBJECT, held="inside record", note=INSIDE_DATES_NOTE)
+            remark = Remark(column=name, subject=INSIDE_DRAWN_SUBJECT, held="inside record",
+                            note=INSIDE_TIMELINE_MONTHS_NOTE if name in months_calendar else INSIDE_DATES_NOTE)
             added += [remark]
             old = outcomes[place]
             outcomes[place] = dataclasses.replace(

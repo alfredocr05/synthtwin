@@ -120,7 +120,7 @@ def test_switch_off_writes_todays_bytes_and_switch_on_adds_only_the_chain(tmp_pa
     data = tmp_path / "data"
     code, said = _profile(on_folder, "clinic.csv", cli.ChainRun(rows_per_person=asking.ANSWER_ONE_ROW_EACH, folder=str(data)), capsys)
     assert code == 0
-    assert "Between columns:" in said
+    assert "How columns go together:" in said
     off = json.loads((off_folder / "clinic-profile.json").read_text(encoding="utf-8"))
     on = json.loads((on_folder / "clinic-profile.json").read_text(encoding="utf-8"))
     assert off["relationships"]["statistical"] is None
@@ -186,10 +186,10 @@ def test_the_ledger_refuses_a_second_name_and_warns_on_a_name_reused(tmp_path, m
     assert _profile(tmp_path, "clinic.csv", cli.ChainRun(rows_per_person=asking.ANSWER_ONE_ROW_EACH, folder=data), capsys)[0] == 0
     code, said = _profile(tmp_path, "clinic.csv", cli.ChainRun(rows_per_person=asking.ANSWER_ONE_ROW_EACH, name="renamed", folder=data), capsys, "--replace")
     assert code == 1
-    assert "described before under the name 'clinic'" in said and "--name clinic" in said
+    assert "summarised before under the name 'clinic'" in said and "--name clinic" in said
     code, said = _profile(tmp_path, "other.csv", cli.ChainRun(rows_per_person=asking.ANSWER_ONE_ROW_EACH, name="clinic", folder=data), capsys)
     assert code == 0
-    assert "A different table was described before under the name 'clinic'" in said
+    assert "A different table was summarised before under the name 'clinic'" in said
 
 
 @pytest.mark.parametrize("os_name", ["posix", "nt"])
@@ -212,7 +212,7 @@ def test_the_ledger_decides_each_case_in_both_forms(tmp_path, monkeypatch, os_na
         assert folder == pathlib.Path(tmp_path / "xdg", "synthtwin")
     opened = installation.open_installation(folder, os_name=os_name)
     assert not opened.refusal and len(opened.key) == 32
-    assert any("A new private key was made" in line for line in opened.lines)
+    assert any("synthtwin made a new secret file on this computer" in line for line in opened.lines)
     entry = installation.Entry("clinic", "c1", installation.fingerprint(opened.key), "d1", True)
     installation.record(opened, entry)
     installation.release(opened)
@@ -234,7 +234,7 @@ def test_the_ledger_decides_each_case_in_both_forms(tmp_path, monkeypatch, os_na
     assert decide(plain, "t", "c9", "d9", False).verdict == installation.PROCEED
     # One run at a time: a second open finds the lock the first holds.
     blocked = installation.open_installation(folder, os_name=os_name)
-    assert "Another synthtwin profile is running" in blocked.refusal
+    assert "Another synthtwin run is making a summary" in blocked.refusal
     installation.release(blocked)
     assert (folder / installation.LOCK_FILE).exists()
     installation.release(again)
@@ -242,7 +242,7 @@ def test_the_ledger_decides_each_case_in_both_forms(tmp_path, monkeypatch, os_na
     # A ledger without its key is refused before anything is read.
     installation.key_path(folder).unlink()
     missing = installation.open_installation(folder, os_name=os_name)
-    assert "is missing, but this installation has described tables before" in missing.refusal
+    assert "is missing, but this computer has summarised tables before" in missing.refusal
     installation.release(missing)
     renewed = installation.open_installation(folder, new_key=True, os_name=os_name)
     assert not renewed.refusal and renewed.key != opened.key
@@ -989,7 +989,7 @@ def test_a_blank_record_keeps_the_content_hash_and_the_ledger_refuses_the_copy(t
     data = str(tmp_path / "data")
     assert _profile(tmp_path, "clinic.csv", cli.ChainRun(rows_per_person=asking.ANSWER_ONE_ROW_EACH, folder=data), capsys)[0] == 0
     code, said = _profile(tmp_path, "copy.csv", cli.ChainRun(rows_per_person=asking.ANSWER_ONE_ROW_EACH, folder=data), capsys)
-    assert code == 1 and "described before under the name 'clinic'" in said
+    assert code == 1 and "summarised before under the name 'clinic'" in said
 
 
 def test_neither_record_prints_its_key():
@@ -1653,7 +1653,7 @@ def test_a_damaged_key_is_moved_aside_and_made_again(tmp_path, monkeypatch, os_n
     assert "is damaged" in damaged.refusal and "move the damaged file aside" in damaged.refusal and "--new-key" in damaged.refusal
     installation.release(damaged)
     refused = installation.open_installation(folder, new_key=True, os_name=os_name)
-    assert "--new-key makes a new private key only where" in refused.refusal
+    assert "`--new-key` makes a new secret file only where" in refused.refusal
     installation.release(refused)
     key_file.replace(folder / "chain-key.damaged")
     renewed = installation.open_installation(folder, new_key=True, os_name=os_name)

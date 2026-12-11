@@ -428,7 +428,7 @@ def test_an_open_key_on_a_network_drive_is_said_and_off_one_refused(tmp_path: pa
     inst.release(opened)
     if on_a_network_drive:
         assert opened.refusal == "" and len(opened.key) == inst.KEY_BYTES
-        assert [words[:36] for words in opened.cautions] == ["WARNING: synthtwin's private key at "]
+        assert [words[:36] for words in opened.cautions] == ["WARNING: synthtwin's secret file at "]
         assert inst.shows_open(folder)
     else:
         assert "can be read or changed by other accounts" in opened.refusal and opened.cautions == ()
@@ -461,7 +461,7 @@ def test_a_key_made_on_a_network_drive_that_shows_open_is_said(tmp_path: pathlib
     reached = inst.with_key(opened)
     inst.release(reached)
     assert reached.key_made and reached.refusal == ""
-    assert [words[:36] for words in reached.cautions] == ["WARNING: synthtwin's private key at "]
+    assert [words[:36] for words in reached.cautions] == ["WARNING: synthtwin's secret file at "]
 
 
 @posix_only
@@ -539,7 +539,7 @@ def test_through_the_command_an_open_key_on_a_network_drive_is_said_first_and_th
     key = results.CAUTION_KEY_OPEN_ON_A_NETWORK_DRIVE
     if on_a_network_drive:
         assert code != 1 and pathlib.Path(tmp_path, "out", "t-profile.json").exists(), said
-        assert "WARNING: synthtwin's private key at" in said
+        assert "WARNING: synthtwin's secret file at" in said
         assert events.index(("caution", key)) < events.index(("read", ""))
     else:
         assert code == 1 and "can be read or changed by other accounts" in said
@@ -588,4 +588,4 @@ def test_the_doctor_says_an_open_key_on_a_network_drive_loudly(tmp_path: pathlib
     pathlib.Path(inst.key_path(pathlib.Path(tmp_path, "installation", "synthtwin"))).chmod(0o644)
     code, said = _doctor(tmp_path, _network(tmp_path))
     assert code == 0 and "PROBLEM" not in said
-    assert "WARNING: the drive shows this folder, or synthtwin's private key beside it, open" in said
+    assert "WARNING: the drive shows this folder, or synthtwin's secret file beside it, open" in said

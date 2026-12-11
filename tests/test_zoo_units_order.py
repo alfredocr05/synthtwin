@@ -410,7 +410,9 @@ def test_the_scripted_notice_names_a_unit_column_as_labels(tmp_path: pathlib.Pat
             assert cli.main(["profile", f"{table}", "--out-dir", f"{tmp_path}", "--replace"]) == 0
     screen = said.getvalue()
     assert "READ AS LABELS, AND MIGHT BE AMOUNTS IN A UNIT" in screen
-    assert "--measurement stature" in screen
+    # ...its way back the line at the end of the run, never an option to type (lane ASKFIX, the coordinator's
+    # item 1 of 12-09).
+    assert cli._ASKED_BY_A_TWIN in screen and "--measurement stature" not in screen
     assert "MIGHT BE CODES" not in screen
 
 

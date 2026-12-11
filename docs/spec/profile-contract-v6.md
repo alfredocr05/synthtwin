@@ -4626,10 +4626,15 @@ file; a refused run writes nothing and exits with status 1. THE WALK
 OF THE QUESTIONS (LANE CHON RULINGS 1 (2), option (a): this section's
 refusals as written): a round a hold keeps at `null` (the subject
 question of 4.6c.12 open, or the person question before it) says on the
-screen, before anything is shared, which question waits and in which
-file, and that the answered run, where it publishes between columns,
-will be refused unless this description was never shared and
-`--replace-description` is given; that run is told, before the refusal
+screen, before anything is shared, which question waits --
+`synthtwin profile` names the file it is in, and a twin's screen, where
+nobody is at the keyboard, names the line its end prints to start again
+(at a keyboard the twin's question was put a moment before, and the
+screen does not repeat it) -- and that the answered run, where it
+publishes between columns, will be refused unless this description was
+never shared and `--replace-description` is given (a twin's own lines
+carry that word, for the person who has shared nothing; amended
+2026-12-09, release 40f, plan P4-D586); that run is told, before the refusal
 above, that it is the one after a round a question held. A table whose
 chain stays off in every round, or is published in its first, meets no
 change.
@@ -4664,50 +4669,57 @@ twin, a log or either report (inventory row 33):
   proceeds;
 - **the same content, name and key, and a DIFFERENT description** (an
   answer in the questions file, a setting or a newer synthtwin changed
-  what it would publish): REFUSED: "This table was described before
-  under the name '<name>', and this run would publish a different
-  description of it (an answer, a setting or a newer version of
-  synthtwin changed it). Someone holding both descriptions could narrow
-  a small group of patients. If the earlier description was never
-  shared with anyone, run again with --replace-description; otherwise
-  share only the earlier one.";
+  what it would publish): REFUSED: "This table was summarised before
+  under the name '<name>', and this run would write a different summary
+  of it (an answer, a setting or a newer version of synthtwin changed
+  it). Someone holding both summaries could narrow a small group of
+  patients. If the earlier summary was never shared with anyone, run
+  again adding `--replace-description`; otherwise share only the earlier
+  one.";
 - **the same content under another name:** REFUSED: "This table was
-  described before under the name '<old>'. Describing it again under
-  another name would give a second, different description, and someone
-  holding both could narrow a small group of patients. Run again with
-  --name <old>.";
+  summarised before under the name '<old>'. Summarising it again under
+  another name would give a second, different summary, and someone
+  holding both could narrow a small group of patients. Run again adding
+  `--name <old>`.";
 - **the same content under another key:** REFUSED: "This table was
-  described before with a different private key. Describing it again
-  could let someone who holds both descriptions narrow a small group of
-  patients. Put the old key file back at <path>; or, if no description
-  of this table made with the old key was ever shared, run again with
-  --replace-description.";
+  summarised before with a different secret file. Summarising it again
+  could let someone who holds both summaries narrow a small group of
+  patients. Put the old secret file back at <path>; or, if no summary of
+  this table made with the old one was ever shared, run again adding
+  `--replace-description`.";
 - **a different content under a name already used:** a one-line warning,
-  and the run proceeds: "A different table was described before under
+  and the run proceeds: "A different table was summarised before under
   the name '<name>'. If this is a newer extract of the same table, share
-  only one of the two descriptions with the same people; if it is a
-  different table, run again with --name and a new name.";
+  only one of the two summaries with the same people; if it is a
+  different table, run again adding `--name` and a new name.";
 - **a ledger but no readable key file:** REFUSED before anything is
-  read: "The private key at <path> is missing, but this installation has
-  described tables before. Put the key file back. If it is lost, run
-  again with --new-key: each table described before will then be
-  refused until you confirm, with --replace-description, that its
-  earlier descriptions were never shared.";
+  read: "The secret file synthtwin keeps at <path> is missing, but this
+  computer has summarised tables before. Put the file back. If it is
+  lost, run again adding `--new-key`: each table summarised before will
+  then be refused until you confirm, by adding `--replace-description`,
+  that its earlier summaries were never shared.";
 - **no ledger and no key** (a new installation, or a deleted data
-  folder): a new key is made, and one line says so: "A new private key
-  was made at <path>. Keep it: describing the same table again needs the
-  same key.";
+  folder): a new key is made, and one line says so: "synthtwin made a
+  new secret file on this computer, <path>. Keep it: making the summary
+  of the same table again needs it.";
 - **a key file but no ledger** (the ledger deleted or lost): the run
   proceeds, starts a new ledger, and one line says so: "No record of
-  earlier descriptions was found beside the private key at <path>, so a
-  new record was started. If this installation described tables before,
-  describe each again only under its old name." (stated limit 2: a
+  earlier summaries was found beside the secret file at <path>, so a new
+  record was started. If this computer summarised tables before,
+  summarise each again only under its old name." (stated limit 2: a
   deleted ledger);
 - **a ledger that cannot be read** (damaged, or written in a form this
   version does not know): REFUSED before anything is read: "The record
-  of earlier descriptions at <path> cannot be read. Put back a copy that
-  can; or, if no description made on this installation was ever shared,
-  move it aside and run again."
+  of earlier summaries at <path> cannot be read. Put back a copy that
+  can; or, if no summary made on this computer was ever shared, move it
+  aside and run again."
+
+**Amended 2026-12-09 (release 40f, plans P4-D584 and P4-D586; the
+release review's item 33):** the messages above are quoted in the words
+the code prints since lanes ASKFIX and FIX-C wrote the screen in a
+physician's words -- the description is "the summary" on the screen, the
+private key "the secret file", and an option is added ("run again adding
+`--name <old>`"); what each case does is unchanged.
 
 **Amended 2026-10-21 (lane CHa, plan P4-D418): the folder and the lock
 as built.** The DATA FOLDER is `$XDG_DATA_HOME/synthtwin` where that is
@@ -11120,8 +11132,8 @@ than the page allows, or corrects a sentence by measurement.**
     edges, its `level` written `garbage`, or its edges written as three
     `2099-12-31`) are refused.
 
-**MEASURED by the build** (invented tables only; `planning-notes` keeps
-the logs): the census scan of 4.6c.3 (e) reproduced (50,127 censuses of
+**MEASURED by the build** (invented tables only; the maintainer-private notes
+keep the logs): the census scan of 4.6c.3 (e) reproduced (50,127 censuses of
 11 to 20 patients, 930 with 1 to 10 extra rows, none eligible); the
 class witness on the first skeptic's fixture at `f = 11` refuses all 330
 descriptions the class makes leak (4,990 PWIT passes; it refuses 1,211);
@@ -13469,7 +13481,7 @@ subgroup rates and logistic terms (`F1` 8, `F4` 17); by prefix `rare` 3,
 13; `rate` 0, 7; the battery's logistic `a2` and
 interaction terms 1, 5 and 3, 5, one
 rare-outcome-by-ward table holding 10 of it. The study of 2026-10-21
-(held unreported; `synthtwin-scratch/MOM-study/out/interim-200k.md` and
+(held unreported; maintainer-private notes and
 `interim-20k.md`, outside the repository) read the kit over two draws: at
 200,000 rows without slopes 115 and 121 on the seeded chain and 109 and
 102 without seeds, with slopes 134 and 145, and 127 and 118; so slopes
@@ -13577,7 +13589,7 @@ this lane studied one class, `window`: for a hub and a leaf the forest of
 the chain pairs, one coarsened whole number, the hub's code times the
 leaf's centred code summed over the rows holding a reading of the leaf,
 decided by a witness of its own, `"maw1"`, with a theorem and an attack
-(the lane's notes, `planning-notes/work-2026-10/wave6/MPOL2/maw.md` and
+(the lane's notes, among the maintainer-private notes, and
 `attack.md`, outside the repository). It is NOT ADOPTED: rule B
 takes the place of the strict proof it was built for, its review's items
 on the proof close with it, and no description offers it. Its measured

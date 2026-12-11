@@ -742,7 +742,7 @@ _GUIDE_NEEDED = (
     "synthtwin twin my-table.csv",
     "about 4.1 GB of memory at the most",
     "FIRST, CHECK THE ZIP (before you unzip it)",
-    "Get-FileHash -Algorithm SHA256 .\\synthtwin-*-windows-ready.zip",
+    "Get-FileHash -Algorithm SHA256 .\\synthtwin-*-windows-ready*.zip",
     "The trusted start.",
     # The five twin-versus-real checks have a word of their own (lane TOOLS).
     "synthtwin check my-table.csv",
@@ -880,7 +880,7 @@ def test_the_integrity_claim_is_stated_honestly() -> None:
         assert "before anything runs" not in flowing and "before anything ran" not in flowing, name
     for name in ("scripts/windows/INSTALL-WINDOWS.txt", "docs/windows-install.md"):
         flowing = " ".join(pages[name].split())
-        assert "Get-FileHash -Algorithm SHA256 .\\synthtwin-*-windows-ready.zip" in flowing, name
+        assert "Get-FileHash -Algorithm SHA256 .\\synthtwin-*-windows-ready*.zip" in flowing, name
         assert "the folder's own Python and the check itself run before any file is compared" in flowing, name
         assert "damaged on its way or changed by accident" in flowing, name
     for name in ("SECURITY.md", "P4-D483", "tools/bundle/check_folder.py"):

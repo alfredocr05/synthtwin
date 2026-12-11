@@ -180,7 +180,10 @@ folder takes the same way.
    doctor`. It needs no internet and no administrator. If your Python is
    not the one typed first, name it:
    `SYNTHTWIN_PYTHON=/full/path/to/python3.11 sh scripts/install.sh`, or
-   `module load` it first.
+   `module load` it first. If `echo $PYTHONPATH $PYTHONHOME` prints
+   anything, type `unset PYTHONPATH PYTHONHOME` first: a library found
+   there would be taken as installed with no hash checked, and this
+   script does not yet refuse to start then, as the simple way's does.
 6. **Each time you open a terminal**, switch synthtwin on:
 
    ```
@@ -373,7 +376,7 @@ written into the folder's questions file. After answering them there, run
 `sh scripts/run-journey.sh --again` with the same table: the whole
 journey runs again with your answers. Where an answer changes what the
 description publishes, the describe step stops with "This table was
-described before under the name ..."; if the earlier description never
+summarised before under the name ..."; if the earlier description never
 left the protected area, add `--replace-description` after `--` and run
 the same line again.
 
@@ -446,12 +449,18 @@ or `synthtwin` inside the folder the variable `XDG_DATA_HOME` names. It
 holds the inside record of each table -- the rich description that
 carries the relations between columns, which never leaves the computer
 -- and the build step reads it, so it must still be there when the twin
-is built. synthtwin refuses a temporary folder, a folder a cloud service
+is built, and the build step finds it by the description's place: keep
+the description where the describe step wrote it, since a twin built
+from a description moved, renamed or copied to another folder is
+built from the description alone.
+synthtwin refuses a temporary folder, a folder a cloud service
 keeps in step with other computers, and, on a disk of the computer
 itself, a folder other accounts can read; then **the twin is built from
 the description alone: each column right on its own, but without the
-relations between columns**, and, for every one of them but the
-temporary folder, the screen says so at the end of the describe step.
+relations between columns, and with hidden dates -- births, Excel day
+numbers, day counts -- in years no date of the table takes** (the build
+step names those columns), and, for every refusal but the temporary
+folder, the screen says so at the end of the describe step.
 It never refuses a network share.
 
 **Keep the private record off a network share if you can; if you
@@ -483,9 +492,9 @@ column *Type*: `nfs`, `nfs4`, `cifs`, `ceph`, `gpfs`, `lustre` or
   `ls -ld ~/.local/share/synthtwin`, shows `drwx------`); synthtwin sets
   it so where the share allows it, and where the share does not, its
   message says the folder shows open to other accounts: ask the staff to
-  close it. Where synthtwin's private key in that folder shows readable
-  by others, the run starts with a line beginning "WARNING: synthtwin's
-  private key" and goes on. Check that the folder lies inside the protected storage
+  close it. Where synthtwin's secret file (its private key) in that
+  folder shows readable by others, the run starts with a line beginning
+  "WARNING: synthtwin's secret file" and goes on. Check that the folder lies inside the protected storage
   area. Remember that a share may be kept in copies you do not see
   (backups, snapshots), which hold the inside record too. Never move or
   copy the inside record yourself; synthtwin never copies it.
@@ -525,8 +534,10 @@ it, never leaves.
   the public Python index, each then describing, building and measuring
   an invented table there and passing the golden tests; a small package
   with one changed byte is refused before anything is made. Only a small
-  package that passed is kept as the download. That test is new: its
-  first run comes with the release that carries it. The simple way's
+  package that passed is kept as the download. Its first run, with
+  release 40d, stopped at its own first step, which read only the first
+  line of a command's output, so nothing was installed that time; on
+  release 40e it passed whole. The simple way's
   script is also tested with a stand-in Python that records what pip is
   asked to do. On a Mac the small package's way is tested only with that
   stand-in.

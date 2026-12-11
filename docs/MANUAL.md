@@ -7,7 +7,7 @@ means, what the twin is and is not, what it can and cannot tell you, and
 what to do when synthtwin refuses something. The project's front page,
 `README.md`, is the long account for whoever reviews or changes
 synthtwin; this page is the short one. The messages quoted here are
-release 40's own words. Before the first run on a real table, go
+release 40f's own words. Before the first run on a real table, go
 through `FIRST-RUN-CHECKLIST.md`, beside this page: what to settle
 before, during and after the run, what may be copied out and who signs
 what.
@@ -22,6 +22,14 @@ same with the small package or the macOS bundle (its name ends in
 -a 256` where step 1 types `sha256sum`. On a protected Windows computer, steps 1 to 3 are the
 ready folder's (`windows-install.md`, beside this page) and steps 4 to 6
 are typed the same way in the window it opens.
+
+**One rule for the whole run: do not move, rename or copy any file
+synthtwin writes until the whole run has finished -- the twin built and
+checked (step 6).** A description moved, renamed or copied before the
+twin is built no longer finds synthtwin's private record, so the twin
+loses every relation the inside record carries -- it keeps only the
+tables of counts the description publishes -- and writes birth dates
+and other hidden dates in years no date of your table takes.
 
 **What you need first.** If your protected area allows downloads from
 the public Python index, synthtwin's small package (a zip named like
@@ -113,12 +121,22 @@ for "a terminal in the notebook service".
 
    synthtwin reads the whole table, then puts its questions on the
    screen in one round (section 5; a few may follow once the files are
-   written): who each row is about (type the
-   name of the column that says which patient a row belongs to, for
-   example `patient_no`), then lists of columns where Enter keeps
-   synthtwin's cautious reading. A last screen headed "BEFORE ANYTHING
-   IS WRITTEN" says what will be hidden, capped at 90, left blank and
-   released; Enter there starts the writing. Everything goes into the
+   written). Each question says what each answer does to the twin and
+   what Enter does, on a line beginning "Enter (the default) =";
+   pressing Enter at every one gives a twin you can use, with
+   synthtwin's cautious reading of every column that may point to a
+   patient. The first questions are about who
+   each row is about: where one column's name says it is the patient
+   (for example `patient_no`) and it holds at least 1,000 patients,
+   Enter takes it; otherwise type the name of the column that says which
+   patient a row belongs to. A last screen headed "BEFORE ANYTHING IS
+   WRITTEN" says what will be hidden, capped at 90, left blank and
+   released; Enter there starts the writing. Where a column was made up
+   because a question is still open, because Enter kept it hidden or
+   because some of its values belong to too few patients, the run's last
+   block, "MADE-UP COLUMNS", names every column whose values the twin
+   made up, why, and, where an answer can bring one back, how. Everything goes
+   into the
    folder `my-table-synthtwin` beside the table (section 4). On a large
    table the questions appear only after the whole table has been read,
    which takes hours: for a table of more than a few hundred thousand
@@ -221,6 +239,34 @@ patient, a visit's lines are numbered from 1, with at most one primary
 line a visit and no code twice on a visit (each such rule broke on at
 most 0.13 per cent of groups, against 5 to 100 per cent before).
 
+Release 40e keeps three more, measured the same way: a questionnaire
+total stays the sum of its items on every row (6.9 per cent of rows
+differed before); a laboratory value written test by test stands only
+on the rows of the tests that have one (an invented table in the layout
+of a common research data model had put numbers on 84.5 per cent of a
+blood-type test's rows); and in a long table of questions and answers
+where some answers are dates, the yes-or-no answers, short numbers and
+common answer words (never to always, none to severe, home or facility
+and the like) keep their counts, an answer fewer than 11 patients give
+being pooled as every rare label is, while the date answers and the
+free-text answers stay made up (the date answers in years no date of
+your table takes). A total keeps its items' sum only where its own column is
+described: if the screen lists it among the columns that may name a
+person, a place or a date (section 5), type its name, or its values are
+held back and made up.
+
+In release 40f, pressing Enter at every question is enough for a twin
+you can use: Enter takes the column whose name says the patient as the
+patient, reads short lists of codes named like record numbers, and
+diagnosis codes, as codes,
+and keeps synthtwin's cautious reading of every column that may point
+to a patient (section 5); on a public
+table of 101,766 hospital stays, Enter at every question made up 5 of
+its 50 columns, where release 40e made up about 35. Every question now
+says, in everyday words, what each answer does to the twin. And along
+each patient's timeline the number of dates in each calendar month
+follows the real table (section 9).
+
 **Birth dates and the other hidden dates** (release 40e, the owner's
 decisions of 2026-12-05). A column of births that synthtwin keeps
 hidden -- a birth date in any spelling, a two-figure year among them, a
@@ -230,11 +276,17 @@ nothing finer: a year fewer than eleven patients share is pooled with
 its neighbours, every year that shows an age of 90 or more is written
 as one year (1937: this release's reference year, 2027, less 90), and
 the month and day are made up, evenly over the year. Each patient has
-one birth date, never after their own visits, and where an age column
-agrees with the birth, the twin's birth agrees with the twin's age. On
+one birth date, never after their own visits. Where the table has one
+row a patient and an age column agrees with the birth, the twin's birth
+agrees with the twin's age. Where a patient has several visits, the age
+written beside each visit is drawn row by row and is not tied to the
+patient's one birth: on an invented table of about ten visits a
+patient, about 1 row in 100 agreed on the twin, against every row of
+the real table. So take an age either from the birth date or from the
+age column, and do not expect the two to agree on the twin. On
 the project's invented tables of 20,000 rows, ages computed from a
-twin's births had the real median (58 against 58) and none was below
-nought; before this release every one was. No birth on the twin is any
+twin's births had the same median as the real ages (58 against 58) and
+none was below nought; before this release every one was. No birth on the twin is any
 patient's own date, but a made-up date can fall by chance on another
 patient's real birthday, as often as it does in a second sample of
 real patients. The other hidden dates -- a case date kept as an Excel
@@ -263,7 +315,8 @@ on the real table, back on the protected computer, and that run gives
 the results.
 
 **How well it works, measured on invented tables**, never on real data
-(release 40; section 9 says more): 45 analysis scripts -- comparisons,
+(release 40, and the same figures again on release 40e; section 9 says
+more): 45 analysis scripts -- comparisons,
 regressions, survival, mixed models, ordinal and multinomial models,
 prediction, missing-data methods -- each ran on 9 twins of one of the
 project's invented tables of 20,000 rows. All 405 runs ran unchanged on
@@ -290,10 +343,19 @@ measurement on invented tables, not a promise about yours.
   file, the twin, the twin's report and the quality report -- carry
   facts computed from your real data, so your institution's rules for
   real-derived material apply to all six.
-- **Not a twin of a moved description.** A twin built from the
-  description alone, on a computer where the inside record does not
-  stand, carries nothing between columns but the tables of counts the
-  description publishes. Make the twin on the protected computer.
+- **Not a twin of a moved description.** synthtwin finds the inside
+  record by the description's place, so a description moved, renamed
+  or copied to another folder, computer or account before the twin is
+  built gives a twin built from the description alone: it carries
+  nothing between columns but the tables of counts the description
+  publishes, and it writes hidden dates (births, Excel day numbers, day
+  counts) in years no date of your table takes. The screen says so only
+  where such hidden dates stand (the caution `dates-off-the-calendar`,
+  naming them); otherwise nothing on the screen says it, and the twin's
+  report is the place to look: a twin drawn from the inside record opens
+  its report with "THIS TWIN WAS DRAWN FROM THE INSIDE RECORD". Make the
+  twin on the protected computer, from the description where `synthtwin
+  profile` wrote it; `synthtwin twin` does both steps.
 
 ## 2. Before you start
 
@@ -307,7 +369,7 @@ measurement on invented tables, not a promise about yours.
   | Your file | Read | The twin is written as |
   | --- | --- | --- |
   | CSV or other delimited text (comma, semicolon, tab, vertical bar) | yes | the same |
-  | Excel workbook (`.xlsx`, `.xlsm`) | yes | a workbook |
+  | Excel workbook (`.xlsx`, `.xlsm`) | yes | a workbook (`.xlsx`) |
   | Excel 97-2003 workbook (`.xls`), Excel binary workbook (`.xlsb`), OpenDocument spreadsheet (`.ods`) | yes | a workbook (`.xlsx`) |
   | Excel 2003 XML (`.xml`), a web page holding a table saved as `.xls` (many systems "export to Excel" so) | yes | a workbook (`.xlsx`) |
   | Parquet | yes | Parquet, uncompressed |
@@ -325,9 +387,11 @@ measurement on invented tables, not a promise about yours.
 - **A workbook gets the twin its CSV gets.** A table read from an
   Excel workbook gets a workbook twin drawn from the inside record, as
   the same table saved as CSV does: measured on invented tables of
-  20,000 rows, every cell of the two twins reads the same and the two
+  20,000 rows (release 40c, and again on release 40e for all seven
+  kinds below), every cell of the two twins reads the same and the two
   descriptions differ only in what they say about the workbook itself
-  (its sheet, its cells' kinds and formats). If you save a workbook as
+  (its sheet, its cells' kinds and formats). Every workbook's twin is an
+  `.xlsx`, an `.xlsm`'s too: it carries no macro. If you save a workbook as
   CSV anyway, use File, Save As, "CSV UTF-8 (Comma delimited)", and do
   not open and save that CSV in Excel again: Excel rewrites codes such
   as `0250` and dates.
@@ -354,7 +418,13 @@ measurement on invented tables, not a promise about yours.
   twice on an invented table of 2,000,000 rows by 50 columns, before
   this release, on Apple computers, the whole journey took about 13 and
   14 hours and its heaviest step used about 4 GB of memory (4.1 and 3.9
-  GB), half of an 8 GB computer. Close other
+  GB), half of an 8 GB computer. A real table can need more for its
+  size: a public table of 101,766 hospital stays by 50 columns, three
+  of them diagnosis columns of several hundred codes each, took about
+  3.3 GB and 3 hours with its questions answered (2.7 GB and about 2.5
+  hours with Enter at every question), nearly all of it in the inside
+  record's fit -- the many different codes, more than the rows, set
+  that cost. Close other
   programs, keep the computer plugged in, and choose a day without a
   planned restart. The page `memory-and-time.md`, beside this one, gives
   the memory and hours of each table size on 8, 16 and 24 GB computers,
@@ -438,10 +508,13 @@ table, `my-table-synthtwin`:
 `synthtwin check` later adds `my-table-twin-checks.txt` (section 6).
 
 The inside record is written in your account's own private folder, not
-beside the table; the screen names its place and size ("The inside
-record (stays on this computer): ...") and never shows what it holds.
-The same folder holds synthtwin's private key ("A new private key was
-made at ... Keep it"), its record of the tables described before, and a
+beside the table; a twin run names its place and size ("The private
+model of your table (it stays on this computer): ... The twin is drawn
+from it."; `synthtwin profile` says "The inside record (stays on this
+computer): ...") and never shows what it holds.
+The same folder holds synthtwin's private key (on the first run the
+screen says "synthtwin made a new secret file on this computer, ...
+Keep it"), its record of the tables described before, and a
 private report of each run ("for you alone"). None of them leaves. The
 screen ends with the command that checks the twin against your table
 before it leaves (section 6).
@@ -450,8 +523,18 @@ before it leaves (section 6).
 exit status: 0 nothing was missed, 3 something was, 1 a step could not
 run, 2 the command line could not be used. `synthtwin twin` ends with 3
 only where the quality report missed an obligation it could check, and
-then the screen says how many beside "Automation saw exit code 3"; an
-ordinary run ends with 0 beside "No checkable obligation was missed".
+then the screen says how many facts of the summary of your table "were
+not found in it"; an ordinary run ends with 0, the screen saying "Every
+fact of the summary of your table that the twin's file can show was
+found in it" (`synthtwin validate` says "No checkable obligation was
+missed" and names its exit status).
+One case ends with 3 by design: in a long table where a questionnaire
+total repeats over the rows of one visit, keeping every total equal to
+the sum of its items moves the total's own counts by a few rows, and
+the quality report lists those values of the total as missed, each a
+few rows off (on an invented table of 20,000 rows, seven of the total's
+values, for example 1,591 rows where the description says 1,597). The
+total still equals its items on every row.
 The twin's report may still name, under "WHERE THE TWIN DOES NOT MATCH
 THE DESCRIPTION", published facts the twin holds only approximately
 (a field width a few cells off), and the quality report counts, in its
@@ -490,9 +573,10 @@ computers.
   yours alone: no other account or group may open it. synthtwin makes it
   so where the drive allows it; some drives do not, and the message then
   says the folder shows open to other accounts: ask the staff to close
-  it. The same holds for synthtwin's private key beside the record: where
-  the drive shows it readable by others, the run starts with a line
-  beginning "WARNING: synthtwin's private key" and goes on. (2) Check
+  it. The same holds for synthtwin's secret file (its private key)
+  beside the record: where the drive shows it readable by others, the
+  run starts with a line beginning "WARNING: synthtwin's secret file"
+  and goes on. (2) Check
   that the folder lies inside the protected data area, where your
   institution's rules for the real table apply. (3) A network drive may
   be kept in copies you do not see (backups, snapshots): they hold the
@@ -544,7 +628,7 @@ into the folder's questions file with the cautious reading each kept.
 To answer them, write your answers there (section 5), then run the
 journey again with `--again` before the table's path. Where an answer
 changes what the description publishes, the describing step stops with
-"This table was described before under the name ...". If, as this
+"This table was summarised before under the name ...". If, as this
 manual asks, the earlier description never left the protected area, add
 `--replace-description` after `--` and run the same line again:
 
@@ -561,80 +645,184 @@ synthtwin twin my-table.csv --replace --seed 2
 ## 5. The questions, and what Enter does
 
 Some things your values cannot settle: whether a column of numbers is a
-measurement or a code, whether a column names a person, whether a
-five-figure number is a ZIP code. At a keyboard, synthtwin reads the
-whole table first and then puts every such question on the screen in
-one round, before it writes anything, grouped by kind.
-`synthtwin profile`, typed at a keyboard, asks the same round. With
-nobody at the keyboard (a script, the journey, a batch job) nothing is
-asked: every question keeps its cautious reading and is written into
-the questions file.
+measurement or a code, whether a column says which patient a row
+belongs to, whether a five-figure number is a ZIP code. At a keyboard,
+synthtwin reads the whole table first and then puts every such question
+on the screen in one round, before it writes anything, grouped by kind.
+`synthtwin profile`, typed at a keyboard, asks the same round.
 
-The round may open with two lists about single columns:
+**Every question says what it asks, what each answer does to the twin,
+and what Enter does**, on a line that begins "Enter (the default) =".
+Pressing Enter at every question gives a twin you can use, with
+synthtwin's cautious reading of every column that may point to a
+patient. The screen speaks in everyday words: it calls the description
+"the summary" of your table, and record numbers "ID numbers"; this
+manual keeps its own names for them.
+
+The round opens with two lists about single columns:
 
 - **`COLUMN(S) CAN BE READ MORE THAN ONE WAY`**: one column at a time,
-  with what synthtwin saw and the readings on offer, each with what it
-  would publish. Type the number or word of an answer; Enter leaves the
-  question open, as a run with nobody at the keyboard leaves it. Where a
-  column's values repeat like a patient key, its question asks "What
-  does this column hold?" and offers "the people the rows are about":
-  choose it for your patient column.
-- **`COLUMN(S) LOOK LIKE RECORD NUMBERS`**: Enter keeps every one of
-  them hidden; if one is really a measurement or a code, type its name
-  and the word, for example `test_code code`.
+  with what synthtwin saw and the answers on offer, each with what it
+  does to the twin. Where a column's values repeat like a patient
+  number, the question asks "Is this the patient (or participant) number
+  -- do rows with the same value belong to the same person?". Where the
+  column's name says it is the patient (`patient_no`, `PatientID`,
+  `subject_no`) and it holds at least 1,000 patients, **Enter takes it
+  as the patient**: its numbers stay hidden, the twin writes made-up
+  patient numbers, each on as many rows as one of your patients, and
+  visits per patient, a first visit and models by patient follow your
+  table. Answer that such a column is not the patient and synthtwin asks
+  once more; Enter there keeps it the patient. At every other question
+  of this list, Enter gives the answer its own Enter line names; a
+  column that may point to a patient stays hidden until you answer.
+- **`COLUMN(S) LOOK LIKE ID NUMBERS OR SHORT CODE LISTS`**: columns that
+  look like record numbers (an encounter or a chart number), or like a
+  short list of codes named like one (`admission_kind_id`, `ward_id`).
+  Enter keeps the record numbers hidden. Once the patient is known,
+  Enter reads as codes a short list of codes whose name is made only of
+  known words -- one at least an admission, a discharge, a source, a
+  type or a ward, the rest a key's ending (`id`, `no`, `code`) or a word
+  that says what kind of code it is (`admission_kind_id`, `ward_id`):
+  each code 11 or more of your patients have is written as it is, and
+  the rarer ones are replaced by made-up codes. A name with any other
+  word (`unit_id`, `clinic_id`, `state_fips_id`) keeps the column hidden
+  at Enter, as release 40e did. The screen says what each name it reads
+  is taken to mean (`ward_id` = a hospital ward): a name is read by its
+  words, never by its values, so a `ward_id` that holds a city's wards,
+  or a `source_id` that holds equipment numbers, is read as codes too --
+  type its name and `hide` to keep it hidden. A column whose every value
+  is one of a flag's answers (yes, no, unknown, true, false, 0, 1,
+  positive, negative, present, absent and the like), four different
+  values at most, is never hidden for its name alone -- every value it
+  holds counts, an answer written on a few rows too, which the twin
+  still pools as it pools any rare answer; two codes of any other kind
+  (`A1` and `B2`, `31` and `32`) are no flag. To change one,
+  type its name and a word:
+  `code` or `measurement` for a column kept hidden, `hide` for a list of
+  codes you want hidden too. A column whose name holds a word for what
+  HIPAA's Safe Harbor rule counts as able to point to a patient (a name,
+  a date, a place smaller than a state, a household, a device's serial
+  number, an account, a record), as written, joined to `id` or `no`, or
+  as a plural wherever it stands -- unless the word after the plural
+  says what was done with the things (`images_taken`,
+  `care_plans_completed`) or the name ends in a count or a flag
+  (`devices_used_count`) -- is asked once more before its values can be
+  shown: type
+  its name and the same word again only if it really holds codes or a
+  measurement that point to no one; Enter there keeps it hidden.
 
 Then the questions, each headed `QUESTION 1 OF 3` and so on; a table
 shows only the kinds it raises:
 
-1. **Who is each row about?** The screen asks: "Can one person (a
-   patient, a participant or another subject) stand on more than one row
-   of this table?" and offers `[1] no: every row describes a different
-   person` and `[2] yes, but no column says whose rows they are`. Where a
-   column says which patient a row belongs to, type that column's name
-   instead, exactly as the first row of your table writes it (for example
-   `patient_no`), and press Enter. Enter alone means "not sure": the
-   table is described, but nothing that links two columns is published,
-   and the twin keeps nothing about each patient's rows. Where the
-   patient column was already settled in the first list, this question
-   is not asked. Where a column of record numbers repeats and nobody has
-   said whether it names the patient, the twin gives each of its values
-   the same number of rows, and the screen and the twin's report say so
+1. **Who is each row about?** "Can one person (a patient or a
+   participant) have more than one row in this table?", with `[1] no,
+   every row is a different person` and `[2] yes, but no column says
+   whose rows they are`. Where a column says which patient a row belongs
+   to, type that column's name, exactly as the first row of your table
+   writes it (for example `patient_no`). Where one column's name says
+   the patient and it holds at least 1,000 people, Enter takes it, as
+   above. Otherwise Enter means "not sure": the twin keeps each column
+   but keeps no person's rows together, and the summary of your table
+   shows nothing of how the columns go together. Where
+   the patient was settled in the first list, this question is not
+   asked. Where a column of record numbers repeats and nobody has said
+   whether it names the patient, the twin gives each of its values the
+   same number of rows, and the screen and the twin's report say so
    under "WHO THE ROWS ARE ABOUT: NOBODY HAS SAID": visits per patient,
    a first visit, repeated measures and random effects computed on that
    twin do not follow your table until the column is named.
 2. **Columns that may name a person, a place or a date**, the
    identifiers of the Safe Harbor rule of 45 CFR 164.514(b)(2). Enter
-   keeps every one of them hidden: none of their values is published,
-   and the twin writes made-up values in their layouts.
+   keeps every one of them hidden: the twin writes made-up values of the
+   same shape there and shows none of yours. Type a column's name only
+   if you are sure it holds none of these; the twin then keeps its
+   values. A score or a questionnaire total can be listed here when its
+   rarest values are held by few patients: if it names no person, place
+   or date, type its name, or its values are made up and a total no
+   longer equals the sum of its items.
 3. **Ages over 89.** Enter reads every listed column as an age: each
-   value from 90 up is read as 90 ("90 or more") in the description and
-   in the twin. Type the name of a column that is not an age (a
+   value from 90 up is written as 90 ("90 or more") in the description
+   and in the twin. Type the name of a column that is not an age (a
    laboratory value, a score); type a name and a unit, for example
-   `age months`, for an age counted in months, weeks or days.
+   `age months`, for an age counted in months, weeks or days, whose cap
+   is then 90 years in that unit (1,080 months, 4,695 weeks, 32,871
+   days). A column whose name says it is an age, typed as not an age, is
+   asked once more, and Enter there keeps it capped.
 4. **Numbers that may be dates of people.** Enter leaves each value that
-   reads as a date blank in the description and in the twin.
-5. **Number columns: measurements or codes?** Enter keeps the reading
-   for every one. Type a name and `code` (a coding system) or `record
-   number` (a key nothing should publish) to change one.
+   reads as a date blank in the description and in the twin. Type the
+   name of a column that is an amount, a count or a laboratory value.
+5. **Columns with rare values.** Enter keeps the values too few rows
+   share hidden, and the twin makes them up. Type a column's name only
+   if you are sure its rare values name no person, place or date.
+6. **Number columns: measurements or codes?** Enter keeps every
+   reading. Type a name and `code` (a coding system) or `hide` (an ID
+   number, none of whose values should show) to change one.
 
-In each list, **Enter alone keeps every column as synthtwin read it**,
-which is how a run with nobody at the keyboard reads it. For a column
-that may identify a person that is the cautious reading: its values are
-held back and the twin writes made-up values there. **Typing a column's
-name changes that column's reading**; nothing else does. A last screen,
-"BEFORE ANYTHING IS WRITTEN", lists what the twin will hide, which ages
-it caps at 90, which values that read as dates it leaves blank and what
-your answers release. Enter there describes the table and builds the
-twin; a question's number answers it again.
+A column read as labels whose name says a diagnosis (a word such as
+`diag`, `dx`, `icd`, diagnosis, condition, problem, disease,
+comorbidity, complication or disorder, or one ending in `dx`, `diag`,
+`diagnosis` or `icd`: `diag_1`, `admit_dx`, `principaldx`) and whose
+kept values all look like diagnosis codes of the ICD-9 kind, at least
+one of them written with a point or as a V or E code (`428.0`, `V45.1`,
+`E878.1`), is read as codes without a question: each code 11 or more patients share is kept as written, and
+the rarer ones are never named in the summary: the twin writes made-up
+codes in their place or, drawn from the private model, writes those
+cells again in the column's own forms (section 9). Each code must have
+the shape ICD-9 writes: up to three figures before an optional point
+(`428`, `428.0`, `250.01`), or a V or E code (`V57`, `V45.81`, `E888`,
+`E849.7`); and every other word of the column's name must be a known
+one -- a word of a stay, an operation or a code (`admit`, `primary`,
+`preoperative`, `emergency`, `code`) or of a clinical measurement, alone
+or joined into one word (`primarydiagnosis`) -- never a word that says
+an ID number or other identifier, even inside a word (`deviceidx`): a
+column whose name holds an unusual word (a few common words of surgery
+and intensive care, their short forms among them, are not on the
+lists), a column under any other name (`policies` holding codes
+such as `V32`), a column of labels whose codes are written without
+their point (`4280`, `25001`, `V4581`, as many claims extracts write
+them), or one named like `diagnosis_id`, keeps its question. A column
+whose codes are all plain numbers (`250.0`, `251.0`, `428`, with no V
+or E code among them) is not read so, because numbers alone look like a
+measurement or the first figures of a ZIP code: where a few patients
+hold some of its codes the twin makes the whole column up, and typing
+`--code` and its name on the command line reads it as codes, the rarer
+ones replaced.
 
-After the files are written, a few questions may follow under "MORE
-QUESTION(S), FROM THE QUESTIONS FILE" (for example whether a column
+**Typing a column's name changes that column's reading**; nothing else
+does. A last screen, "BEFORE ANYTHING IS WRITTEN", lists what the twin
+will hide, which ages it caps at 90, which values that read as dates it
+leaves blank, what your answers release, and what Enter decided for you
+(the patient taken by its name, the short lists of codes read as
+codes). Enter there writes the description and builds the twin; a
+question's number answers it again.
+
+After the files are written, a few questions may follow under "...
+MORE QUESTION(S)" (for example whether a column
 whose rare labels are held back names a person, a place or a date, and
-so whether those labels may be named): answer one and synthtwin
+so whether those labels may be shown): answer one and synthtwin
 describes the table again with it, or press Enter to leave it open,
-keeping its cautious reading. The run's last lines say how many
-questions are still open and the command that puts them on the screen
-again.
+keeping its cautious reading. Where a column was made up because a
+question is still open or was kept hidden at Enter, or because some of
+its values belong to too few patients, the run's last block,
+"MADE-UP COLUMNS: ... OF THE TWIN'S ... COLUMNS HOLD NO VALUE OF
+YOURS", names every column whose values the twin made up, grouped by
+why (a question still open, values too few patients share, record
+numbers, free text), and, where an answer can bring one back, how
+("No answer gives them back" where none can). A twin whose made-up
+columns are only ID numbers (the patient number among them), free text
+and the like ends without that block; the twin's report names them,
+column by column. The run's last line gives the command
+that checks the twin (section 6).
+
+**With nobody at the keyboard** (a script, the journey, a batch job)
+nothing is asked: every question keeps its cautious reading and is
+written into the questions file. One answer is taken all the same: a
+column whose name says the patient and that holds at least 1,000
+patients is taken as the patient, as Enter takes it, where no other
+column could be a record number and no column typed with `--person`
+repeats. The short
+lists of codes keep their question: answer `code` in the questions file
+to have them read as codes.
 
 To stop in the first round, before "BEFORE ANYTHING IS WRITTEN" is
 answered, press Ctrl+C, or Ctrl+D on a Mac or Linux computer (Ctrl+Z,
@@ -651,9 +839,21 @@ it, and run the same command again with `--replace`
 (`synthtwin twin my-table.csv --replace`). Nothing is asked again: the
 run reads your edited answer and writes every file anew. Where your
 answer changes what the description publishes, synthtwin stops instead
-with "This table was described before under the name ...": add
+with "This table was summarised before under the name ...": add
 `--replace-description` to the same command, as its message says, when
-the earlier description never left the protected computer.
+the earlier description never left the protected computer. Where a
+question can be answered again only from the start -- the number
+columns' list, the patient taken by its name with nobody at the
+keyboard, the question of how the columns go together, a column Enter
+kept hidden -- the run's last lines print "TO START AGAIN, every
+question asked again:" and a line to copy: move the twin's folder aside
+(its files out of it, where `--out-dir` named it) and run the line, only
+if no file of the twin has left the computer (the line says so with
+`--replace-description`). Where the column typed after `--person` is
+different on every row, they print "TO MAKE THE TWIN AGAIN WITH ... AS
+THE PATIENT" and your command with the column that repeats as the
+patient (where several repeat and no name says which, a line to write
+its name in). The line that checks the twin stays the last.
 
 ## 6. What may leave the protected computer
 
@@ -729,14 +929,31 @@ What can differ between the two runs, and why:
 - **The day of the month** of a drawn date is made up, so an analysis
   of the exact calendar day (a holiday, a pattern by day of the month)
   cannot match. Weekday, month and time of day are kept.
+- **A month few patients fall in.** Where one patient has several dated
+  rows, the twin keeps how many dates each month holds as closely as
+  moving each patient's dates together by whole weeks allows, but a
+  month in which fewer than 11 patients have a date (most often the
+  first or the last month of an extract) is not kept on its own: its
+  dates are counted with the month beside it.
 - **Identifiers are made up.** Joining the twin to another table by a
   record number finds nothing real; two twins of one study join by the
   patient column only when made with `--linked-to`.
 - **Rare values are pooled.** A label fewer than 11 rows hold is not
-  named, so the twin writes made-up labels for those rows. Code that
-  names a rare label finds it on the real table and not on the twin.
+  named in the summary. A twin made from the summary alone writes
+  made-up labels for those rows; a twin drawn from the private model
+  writes those cells again in the column's own forms, and some can be
+  your table's own rarer values, so code that names a rare label may
+  find it on the twin too (the twin's report says which columns).
 - **Ages are capped.** A column read as an age holds 90 for every age
-  from 90 up, on the twin as in the description.
+  from 90 up (for an age counted in months, weeks or days, 90 years in
+  that unit), on the twin as in the description.
+- **Births keep their years only.** A birth's month and day are made
+  up, everyone aged 90 or more is born in 1937, and on a table of
+  several visits a patient the age written beside each visit is not
+  tied to the patient's birth (section 1).
+- **A patient's own level** across repeated rows is kept only in part
+  (section 9), so a mixed model's patient variance comes out smaller on
+  the twin.
 - **A step that depends on more than the twin holds**, such as a cut
   into quartiles of a column whose ends are not published, can succeed
   on the twin and fail on the real table.
@@ -785,7 +1002,7 @@ names.
 | "The file ... changed while synthtwin was reading it", "synthtwin read ... twice and got two different answers", "... the two readings do not agree about the name of column ...", "... about the value in row ..." | The file changed during the run, or holds a stray mark two readers read differently. | Make sure nothing else is writing to it; save it again as "CSV UTF-8"; run again. |
 | "... is a workbook protected by a password", "... saved by Excel 95 or earlier", "... an Office compound file that holds no workbook", "... holds a web page or markup rather than a workbook, and no table", "... packed in a way synthtwin cannot open", "... begins like a spreadsheet workbook but the rest of it could not be opened", "... whose inside is damaged", "... contains a document type declaration" | The workbook cannot be read as it is (`.xls`, `.xlsb` and `.ods` are read). | Open it in your spreadsheet program, remove any password, and save it as an ordinary `.xlsx` (or as CSV UTF-8, which also keeps the relations: section 2). |
 | "synthtwin read your table from the sheet ..." (a caution) | The workbook holds rows on more than one sheet, or the table's sheet is not the first: the sheet read is named, and the others holding rows are written EMPTY in the twin. | Nothing, if that is your table's sheet; otherwise name it with `--sheet`. |
-| "... has no sheet called ...", "... has no sheet synthtwin can read", "... holds no cells at all" | The sheet named is not there, or is hidden or empty. | Name the table's sheet with `--sheet`, as the message lists them; unhide it. |
+| "... has no sheet called ...", "... is a spreadsheet workbook with no sheet synthtwin can read", "... holds no cells at all" | The sheet named is not there, or is hidden or empty. | Name the table's sheet with `--sheet`, as the message lists them; unhide it. |
 | "... is an Excel 97-2003 workbook (.xls)", "... an Excel binary workbook (.xlsb)", "... an OpenDocument spreadsheet (.ods)", "... an Excel 2003 XML workbook", "... a web page holding a table" (a caution) | Read as it is; its twin is an `.xlsx` workbook. | Give your code the twin's name. On the real file the same code needs a reader for that kind: in pandas, `xlrd` for `.xls`, `pyxlsb` for `.xlsb`, `odfpy` for `.ods` (an Excel 2003 XML or web-page workbook is read by none of them: save the real file as `.xlsx`). |
 | "... holds more than ... cells", "... stretches across more than ... cells", "... reaching past row 1048576", "... reaching past column 16384", "... a cell with more than 32767 characters" | The sheet is larger than this computer's memory holds read from a workbook (a million cells where the run does not weigh the computer), or holds stray cells far from the table. | Delete stray cells; or save the sheet as CSV and twin that: a CSV is read a group of columns at a time. |
 | "... expands to more than ... megabytes", "... a part that expands to more than 200 times ...", "... more than 4096 parts", "... more than ... entries", "... a part named as though it belonged outside the file" | The workbook is shaped the way files built to exhaust a reader are. | Check that it is the table you meant; save it as CSV. |
@@ -823,18 +1040,18 @@ names.
 
 | The screen says | What it means | What to do |
 | --- | --- | --- |
-| "This table was described before under the name '...', and this run would publish a different description of it" | An answer, a setting or a newer release changes what the description publishes; someone holding both descriptions could narrow a small group of patients. | If the earlier description never left the protected computer, run the same command again with `--replace-description`; otherwise share only the earlier one. |
-| "This table was described before under the name '...'. Describing it again under another name ..." | The same table under a new name. | Run again with `--name` and the old name the message gives. |
-| "A different table was described before under the name ..." | Another table already has this name. | If it is a newer extract of the same table, share only one of the two descriptions; if a different table, run again with `--name` and a new name. |
-| "This table was described before with a different private key", "The private key at ... is missing ...", "The private key at ... is damaged ...", "The record of earlier descriptions at ... cannot be read" | The key or the record of earlier descriptions in the private folder was lost, replaced or damaged. | Put the old file back, as the message says; only if no earlier description of these tables was ever shared, follow its `--new-key` or `--replace-description` advice. |
-| "--new-key makes a new private key only where ..." | `--new-key` was given where it is not needed. | Run again without it. |
-| "Another synthtwin profile is running on this installation" | Two runs at once, or a run that stopped with the computer. | Wait for the other run; if none is running, delete the lock file the message names. |
-| "The private key at ... can be read or changed by other accounts", "The data folder at ... can be changed by other accounts" | On the computer's own disk, the private folder or key is open to others. | `chmod 600` the key or `chmod 700` the folder, as the message writes it, and run again. |
+| "This table was summarised before under the name '...', and this run would write a different summary of it" (the screen's "summary" is the description) | An answer, a setting or a newer release changes what the description publishes; someone holding both descriptions could narrow a small group of patients. | If the earlier description never left the protected computer, run the same command again with `--replace-description`; otherwise share only the earlier one. |
+| "This table was summarised before under the name '...'. Summarising it again under another name ..." | The same table under a new name. | Run again with `--name` and the old name the message gives. |
+| "A different table was summarised before under the name ..." | Another table already has this name. | If it is a newer extract of the same table, share only one of the two descriptions; if a different table, run again with `--name` and a new name. |
+| "This table was summarised before with a different secret file", "The secret file synthtwin keeps at ... is missing ...", "The secret file at ... is damaged ...", "The record of earlier summaries at ... cannot be read" | synthtwin's secret file (its private key) or the record of earlier descriptions in the private folder was lost, replaced or damaged. | Put the old file back, as the message says; only if no earlier description of these tables was ever shared, follow its `--new-key` or `--replace-description` advice. |
+| "`--new-key` makes a new secret file only where ..." | `--new-key` was given where it is not needed. | Run again without it. |
+| "Another synthtwin run is making a summary on this computer" | Two runs at once, or a run that stopped with the computer. | Wait for the other run; if none is running, delete the lock file the message names. |
+| "The secret file at ... can be read or changed by other accounts", "The data folder at ... can be changed by other accounts" | On the computer's own disk, the private folder or its secret file is open to others. | `chmod 600` the secret file or `chmod 700` the folder, as the message writes it, and run again. |
 | "Your private synthtwin folder, ..., is on a network drive or another disk" (a warning) | The inside record will be written on a network drive; the run goes on, and the twin is the same as on the computer's own disk. | Section 4, "Keep the private record off a network drive if you can". |
-| "WARNING: synthtwin's private key at ... is on a network drive ...", "WARNING: synthtwin's data folder at ... is on a network drive ..." (warnings) | On that drive other people may be able to read the key or change the folder. The run goes on. | Ask whoever looks after the drive to make your folder private to you, or point `XDG_DATA_HOME` at a private folder on the computer's own disk. |
+| "WARNING: synthtwin's secret file at ... is on a network drive ...", "WARNING: synthtwin's data folder at ... is on a network drive ..." (warnings) | On that drive other people may be able to read the secret file or change the folder. The run goes on. | Ask whoever looks after the drive to make your folder private to you, or point `XDG_DATA_HOME` at a private folder on the computer's own disk. |
 | "The inside record was not written: ... The twin will be built from the description alone" | The private folder is a downloads folder, a cloud-synced folder, a folder under version control, outside your private data folder, or open to other accounts on this disk. The twin loses the relations between columns. | Stop; point `XDG_DATA_HOME` at a private folder that is kept (`chmod 700`), and run again. |
 | "The ... was written beside another version of this description, so the twin is built from the description alone" | The description was changed or rewritten after the record. | Describe the table again. |
-| "A new private key was made at ...", "No record of earlier descriptions was found ..." | Not warnings: the first run of this installation. | Keep the key: describing the same table again needs it. |
+| "synthtwin made a new secret file on this computer, ...", "No record of earlier summaries was found ..." | Not warnings: the first run of this installation. The secret file is synthtwin's private key. | Keep the key: describing the same table again needs it. |
 
 **The questions and the answers file.**
 
@@ -859,10 +1076,13 @@ read it).
 | "This description was written by a newer version of synthtwin" | An older synthtwin met a newer description. | Update synthtwin; do not describe the table again on this computer. |
 | "This description was written by an older version of synthtwin" | A description from an older release. | Describe the table again, with every option you gave the first time. |
 | "... was written with the smallest group size lowered to 1 ..." | A description an earlier version allowed and this one refuses. | Describe the table again; delete the old description and every file made from it. |
-| "... stopped making sense at line ...", "... is not in the exact form synthtwin writes", "The description has no entry called ...", "... has an entry called ... and this version of synthtwin does not know it", "The description does not hold together ...", "... holds something written as a number that is not a number", "... holds a character that cannot be written as text", "... nested inside one another more than 32 deep", "... a number written with more than 64 characters", "... is not readable as text", "The entry called ... holds ...", "The description's chain between columns breaks its rule ..." | The description was edited, cut short or written by something else. synthtwin builds no twin from a description it cannot prove unchanged. | Describe the table again with `synthtwin profile`, and use the file exactly as it is written: never open and save it in an editor. |
+| "... stopped making sense at line ...", "... is not in the exact form synthtwin writes", "The description has no entry called ...", "... has an entry called ... and this version of synthtwin does not know it", "The description does not hold together ...", "... holds something written as a number that is not a number", "... holds a character that cannot be written as text", "... nested inside one another more than 32 deep", "... a number written with more than 64 characters", "... is not readable as text", "The entry called ... holds ...", "The description's chain between columns breaks its rule ..." | The description was edited, cut short or written by something else. synthtwin builds no twin from a description that is not in the exact form it writes or whose facts do not hold together. | Describe the table again with `synthtwin profile`, and use the file exactly as it is written: never open and save it in an editor. |
 | "The description says something under 'grain' ..." | A newer synthtwin wrote it. | Update synthtwin. |
 | "synthtwin stopped because the description asks for a table that cannot exist" | Two published facts cannot both hold. | Describe the table again. |
 | "Column number ... holds numbers shown as times of day ...", and the reading refusals that end "this file may not be your own table" | `validate` was pointed at a file it could not read, or the description is older than the file. | Do what the message says; describe the table again where it asks. |
+| "'...' holds dates your description keeps as record numbers or in people ..., and this twin was built from the description alone, without the inside record" (a caution of `synthtwin generate`) | The description was moved, renamed or copied after `synthtwin profile` wrote it, or the inside record was refused by its folder: the named columns' births and other hidden dates are made up in years no date of your table takes. | Build the twin where the description was written (`synthtwin twin` does both steps); where the record was refused, point `XDG_DATA_HOME` at a private folder that is kept and run again. |
+| "'...' holds dates your description keeps as record numbers or in people ..., and the inside record could not write it on the calendar" (a caution) | A twin drawn from the inside record left that column as the description writes it. | Compute ages from an age column where your table has one, as the message says. |
+| "'...' repeats (... different values over ... rows) and nobody has said whether it names the patient" (a caution, also in the twin's report under "WHO THE ROWS ARE ABOUT: NOBODY HAS SAID") | A column of record numbers repeats and no answer says whether it names the patient: every value of it gets the same few rows on the twin. | If it names the patient, answer `identifier` to its question in the questions file, or add `--person` and its name, and run again; if it names a record of the patient (a visit, an order), answer `record`. |
 
 **The five checks.**
 
@@ -918,7 +1138,8 @@ within about 2.8 standard errors of the real estimate, has a standard
 error 0.8 to 1.25 times the real one and an overlapping confidence
 interval, and nine in ten of all its estimates do the same.
 
-**What the twin reached in release 40, at 20,000 rows.**
+**What the twin reached in release 40, at 20,000 rows** (release 40e
+reached the same figures).
 
 - The 45 headline scripts (405 runs): Table 1 summaries; group tests
   (t-tests, chi-squared and rank tests); linear and logistic regression;
@@ -945,8 +1166,12 @@ interval, and nine in ten of all its estimates do the same.
   agreed 1.033 times as often as the second real sample.
 - At 100,000 rows, measured once (one table seed, two twins): the twin
   reached the real table's conclusion in 0.909 of its runs, against
-  0.955 for a fresh real sample; 20 of 162 twin runs differed from the
-  real table. Release 39's list of the analyses that differed at this
+  0.955 for a fresh real sample, on release 40 and again on release
+  40e; 22 of 162 twin runs differed from the real table on release 40e
+  (20 on release 40). The two more are one mixed logistic script whose
+  own fit on the real table moved between runs and computers, so that
+  fresh real samples differed from it too, while its estimates on the
+  twins stayed the same to three places. Release 39's list of the analyses that differed at this
   size named a multiple-testing adjustment on one association, a
   one-year difference and a Cox model with a time-varying effect on one
   table, patients' trajectories over visits, the five-minute marks and
@@ -962,13 +1187,83 @@ too: the tables and the scripts are the project's own, every figure is
 an agreement over many scripts, it was measured at 20,000 rows and once
 at 100,000, and a single analysis on your table can still differ.
 
-**What is not yet reliable on the twin** (each named as a limit in the
-project's change log or plans, with its owner):
+**What is not yet reliable on the twin.** Every limit release 40f
+carries, each named in the project's change log or plans with whoever
+will take it up next, in the words of what it does to an analysis:
+
+*Dates and timelines.*
 
 - **The calendar day.** A drawn date's day of the month is made up.
   Days around a daylight-saving change, and timestamps whose written
-  offsets swing between extremes, can land on a different calendar day.
-  Dates written only in part (a month and a year) are not all carried.
+  offsets swing between extremes, can land on a different calendar day,
+  and on the night the clocks go back the counts by clock hour differ.
+- **Dates known only to the month** (`03/2019`) are written as
+  month-only dates in their own layout: their years and months follow
+  the whole column's, not each patient's. A span left open as
+  `9999-12-31` keeps its share; the last dates before it come out about
+  a month early.
+- **Counts by month along patients' timelines** (release 40f). Where a
+  column names the patient, each patient's dates are moved together, by
+  whole weeks, toward the real number of dates in each calendar month,
+  which the inside record keeps; each patient's weekdays, clock times,
+  gaps between visits and lengths of stay stay as they were. On the
+  project's 19 invented timeline tables whose months had drifted, the
+  monthly counts now differ from the real ones by 0.2 per cent on
+  average (11 per cent before; a second real sample of the same size
+  differs by about 3), and seasons and interrupted time series come out
+  as on the real table. What is left: a month fewer than 11 patients
+  fall in (often an extract's first or last month) is counted with the
+  month beside it; months are counted in universal time, so where the
+  times carry an offset an evening on a month's last day counts in the
+  next month (on three invented tables, 0.6 to 1.0 per cent off on
+  average, 3 per cent at most); where each patient's dates fill nearly
+  the whole calendar, moves by whole weeks cannot reach the real counts;
+  and a table whose description already lists every month with its count
+  keeps the earlier way of holding months, which on one invented table
+  of device readings left a month near the extract's end a third short
+  and put about 300 rows in the month after the extract ends.
+- **Births and ages.** A birth keeps its real year only, and everyone
+  aged 90 or more is born in 1937 whatever year the table was counted in
+  (section 10). On a table of several visits a patient, the age written
+  beside each visit is not tied to the patient's birth (section 1). On a
+  table of newborns, a birth written with a time of day on the day of a
+  visit can, rarely, fall after that visit's time, and where a length of
+  stay is stored, a discharge set by it can fall before the birth (on a
+  test table built with every birth one day before discharge, 853 rows
+  of 20,000).
+- **Hidden dates on a twin built from the description alone** are
+  written in years no date of your table takes (section 1, "Not a twin
+  of a moved description").
+
+*Patients, visits and groups.*
+
+- **Who the rows are about.** Where the patient column is not named --
+  not typed, and not taken by Enter or by a run with nobody at the
+  keyboard because its name says the patient -- every patient of the
+  twin has the same few rows (the screen says so, section 5). Enter
+  takes a column by its name only where one column's name says the
+  patient: where two do (a patient number and a member number), type the
+  one you mean. Where the patient column's numbers are written in more
+  than one width (`0123` and `123`), every patient has the same few rows
+  too, as if it were not named.
+- **A patient's own level.** Each patient's number of rows, their order
+  and their dates are kept, but how alike one patient's repeated values
+  are is kept only in part: on a public table of 101,766 hospital stays,
+  the correlation between one patient's lengths of stay was 0.19 on the
+  table and about 0 on the twin, and between one patient's counts of
+  medicines 0.29 and 0.01. A mixed model's patient variance, an
+  intraclass correlation and the effect of a patient's earlier stays on
+  the next come out weaker on the twin, or even reversed.
+- **Rows within a patient's visits.** The rules release 40 keeps there
+  have edges: a key written in several layouts can have its rows spread
+  over other patients (about one key in six on the hardest invented
+  table); a column
+  that points to another row (a previous stay, a newborn's row naming
+  the mother's) is not always kept; a code meant to appear once a
+  patient can repeat in large groups; a group key of more than 4,096
+  spellings is not read; and a measurement that goes with its patient
+  can be paired with another patient's row where a yes-or-no rule needs
+  one.
 - **Chains of numbers on wide tables.** On the wide invented table, a
   yes or no's effect on a later number came within 20 per cent of the
   real on 49 of 54 numbers (at 100,000 rows by 100 columns); four
@@ -980,16 +1275,81 @@ project's change log or plans, with its owner):
   (written the same on every row of the patient) is described as record
   numbers: its values are made up and carry no relation, and no answer
   brings it back yet.
+- **Groups that are not inside a patient** (a site, a ward) are carried
+  only as far as the relations carry them.
+- **A key of patient, visit day and line number** can repeat on the
+  twin where it never does in your table (section 10).
+
+*Values and answers.*
+
+- **Questionnaire totals** equal the sum of their items on a twin drawn
+  from the inside record; a total repeated over a visit's rows has its
+  own counts a few rows off (section 4). A subscale total that is itself
+  an item of a later total keeps no sum rule, nor does that later total;
+  and where a total or its
+  items also obey another rule between two columns (one never above
+  another), keeping both can fail on a few rows.
+- **Long tables of questions and answers.** Date answers and free-text
+  answers are made up, the date answers in years no date of your table
+  takes (the twin's report counts these made-up cells); a choice fewer
+  than 11 patients give is pooled and never named in the summary (a twin
+  made from the summary alone writes a stand-in such as `group-12`), as
+  rare labels are in every label column.
+- **A laboratory value written test by test** stays on its own test's
+  rows where the column naming the test and the code beside it name the
+  same tests one to one; where they name them differently, values can
+  move to another test's rows.
+- **Lists in one cell** (`E11.9;I10`): each code keeps its share, but
+  the lists are put together anew, so the count of codes a patient has
+  runs slightly high (four-code cells 31.7 per cent against 25.3 on an
+  invented table).
+- **One value written two ways on a row** (a duration written `48:15`
+  and `PT48H15M`) is drawn as two values on the twin.
+- **Rare labels and codes.** A label or code fewer than 11 rows hold is
+  never named in the summary; the twin writes it made up or, drawn from
+  the private model, again in the column's own forms, where it can be
+  one of your table's own rarer values.
+- **Places and devices** the Safe Harbor rule names, held back as
+  section 5 says, are made up: a five-figure ZIP code, a city, a
+  device's number. A column of three-figure ZIP areas is made up while its Safe Harbor question is
+  open or answered `yes` (the rule's own form, which keeps every area of
+  more than 20,000 people, waits on a list of the restricted areas), and
+  a county code is made up whole (keeping its state's two figures is
+  decided and not built).
+- **Very long free text** keeps its lengths but not its longest cells:
+  on an invented table the longest addendum came back with 2,927 words
+  against 6,381.
+
+*Files.*
+
 - **Rows of totals and lines under a table** are refused, not carried:
   delete them first.
+- **A file's order.** A table sorted by time across several devices or
+  patients comes back in order within each device or patient only: sort
+  it in your code before anything that assumes the whole file is in
+  order.
+- **Workbooks.** An `.xls` file's filters, defined tables and comments
+  are not read; an Excel 2003 XML workbook saved as UTF-16 is not read;
+  a number is read as Excel stores it, not as the cell's format shows it
+  (`72` where the cell showed `72.0`); and a CSV file whose first column
+  name begins like a web page's tag (`<body ...`) is refused as a page.
+
+*Size and time.*
+
 - **Very large tables.** A table that does not fit the computer's memory
   cannot be twinned yet: reading it in pieces is planned and not built.
   The agreement above has not been measured on tables larger than
   100,000 rows.
-- **Groups that are not inside a patient** (a site, a ward) are carried
-  only as far as the relations carry them.
-- **Rare labels and codes.** A label or code fewer than 11 rows hold is
-  made up in the twin.
+- **The hours said before a long run** can be about a third short on a
+  wide table: they do not yet count the time of the newest relations
+  fit.
+
+*The checks of section 6.*
+
+- **C2** can pass a twin with a few rows copied from the real table
+  with small changes, as it could at one split by luck; **C3** can,
+  rarely, fail a good twin through a chance date match: make another
+  twin with another seed, as the screen says.
 
 **Before you trust a result, check:**
 
@@ -1001,8 +1361,10 @@ project's change log or plans, with its owner):
    made up (identifiers, rare labels, held columns) or held only
    approximately.
 4. The analysis does not rest on the day of the month, on a rare label
-   or code, on an identifier's value, on ages above 89 or on the exact
-   ends of a column.
+   or code, on an identifier's value, on ages above 89, on the exact
+   ends of a column, on a month fewer than 11 patients fall in, on how
+   alike one patient's repeated values are, or on an age at a visit
+   checked against the birth date.
 5. Its kind is among the analyses measured above. Where it rests on
    something not yet reliable on the twin, check on the real table that
    every step of the code still does what it did on the twin (the same
@@ -1016,6 +1378,13 @@ project's change log or plans, with its owner):
 - Groups of rows other than the patient (per site, per ward) are not
   modelled beyond what the relations carry; where no column names the
   patient, rows are built on their own.
+- Enter reads a column's name by its words, never by its values: a
+  short list of codes named for a ward or a source (`ward_id`,
+  `source_id`) is read as codes even where it holds a city's wards or
+  equipment numbers -- the screen says what each name is taken to mean;
+  type the name and `hide` where it holds anything else. A name with a
+  word the lists do not know (a few common words of surgery and
+  intensive care, their short forms among them) keeps its question.
 - Free text and structured notes are made up in the layouts at least 11
   different people write: only words that many people write reach the
   twin, and every number in them is drawn anew.

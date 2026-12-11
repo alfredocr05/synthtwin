@@ -1,6 +1,6 @@
 """P4-D446 (lane CZ-H): Safe Harbor dates in disguise are held while their question is open.
 
-THE DEFECT, measured on the base a5702b71 (planning-notes wave6/CZ-H).
+THE DEFECT, measured on the base a5702b71 (maintainer-private notes).
 Real health tables hold a person's dates -- a birth, an admission, a
 discharge, a service time -- where no column name and no cell shape says
 "date". Two forms published them:

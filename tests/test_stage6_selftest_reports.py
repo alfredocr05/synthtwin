@@ -2031,8 +2031,8 @@ def test_k_bc_11_reads_a_pair_of_numbers_on_the_raw_scale_beside_its_ranks():
 # -- BATCH 4q'S MERGE OF LANE ST: THE PRIVATE REPORT BESIDE LANE GRa'S PATIENT LAYER AND SUBJECT QUESTION --
 
 
-def _visit_table(path, patients, visits):
-    """An invented visit table of `patients` people with `visits` rows each, numbers as keys (lane GRa's `_visits`, no dropout)."""
+def _visit_table(path, patients, visits, key="pid"):
+    """An invented visit table of `patients` people with `visits` rows each, numbers as keys under `key` (lane GRa's `_visits`, no dropout)."""
     draw = random.Random(12)
     rows = []
     for patient in range(patients):
@@ -2045,14 +2045,14 @@ def _visit_table(path, patients, visits):
             date = f"{2024 + day // 336}-{1 + (day // 28) % 12:02d}-{1 + day % 28:02d}"
             rows += [[f"{patient + 1}", arm, draw.choice(["F", "M"]), f"{age}", date,
                       f"{base + slope * visit + draw.gauss(0, 6):.1f}", draw.choice(["clinic", "home", "phone"])]]
-    return chain_twins._write(path, ["pid", "arm", "gender", "age", "visit_date", "value", "site"], rows)
+    return chain_twins._write(path, [key, "arm", "gender", "age", "visit_date", "value", "site"], rows)
 
 
 def test_a_patient_layers_private_report_says_what_its_description_carries(tmp_path):
     """The merge's case: where the switched description publishes its patient layer, the private report says so.
 
     An invented visit table of 1,200 people of four rows each; the subject
-    question is answered `pid` from the questions file, as lane GRa's
+    question is answered `ref` from the questions file, as lane GRa's
     command test does, so the description's `grain` and chain are the
     patient layer's. The report reads the patient layer as the description
     writes it, grades each family as a description with a patient layer,
@@ -2067,21 +2067,24 @@ def test_a_patient_layers_private_report_says_what_its_description_carries(tmp_p
     private = _private_dir(tmp_path)
     out = tmp_path / "out"
     out.mkdir()
-    table = _visit_table(out / "visits.csv", 1200, 4)
+    # ...its key under a name that says no person (landing 40f, after lane ASKFIX): `pid`, of keys that repeat, is put
+    # the person question itself (`asking._named_person_repeats`) and, with nobody at the keyboard, taken as the patient
+    # by its name (ruling Q1), so no subject question would stand to be answered; this case walks the answer.
+    table = _visit_table(out / "visits.csv", 1200, 4, key="ref")
     code, said = _quiet(["profile", str(table), "--out-dir", str(out)], cli.ChainRun(folder=str(data), private_folder=str(private)))
     assert code == 0, said
     questions = json.loads((out / "visits-questions.json").read_text(encoding="utf-8"))
-    questions[asking.BETWEEN_COLUMNS][asking.ROWS_PER_PERSON]["your_answer"] = "pid"
+    questions[asking.BETWEEN_COLUMNS][asking.ROWS_PER_PERSON]["your_answer"] = "ref"
     answers = tmp_path / "answers.json"
     answers.write_text(json.dumps(questions), encoding="utf-8", newline="\n")
     again = cli.ChainRun(folder=str(data), private_folder=str(private), replace_description=True)
     code, said = _quiet(["profile", str(table), "--out-dir", str(out), "--answers", str(answers)], again)
     assert code == 0, said
     written = json.loads((out / "visits-profile.json").read_text(encoding="utf-8"))
-    assert isinstance(written["relationships"]["grain"], dict) and written["relationships"]["grain"]["person"] == "pid"
+    assert isinstance(written["relationships"]["grain"], dict) and written["relationships"]["grain"]["person"] == "ref"
     assert isinstance(written["relationships"]["statistical"], dict)
     text = (private / _report_name("visits")).read_text(encoding="utf-8")
-    assert "  The patient layer stands, by pid." in text
+    assert "  The patient layer stands, by ref." in text
     assert "each row is read as one person's" not in text
     assert "no chain is published" not in text
     assert f"The self-test did not run, so nothing is judged: {chain_selftest.PATIENT_LAYER}." in text

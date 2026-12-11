@@ -34255,7 +34255,293 @@ IDENTIFYING_NAME_WORDS = frozenset({
     "birth", "born", "death", "date", "day", "photo", "image", "biometric",
     "fingerprint", "relative", "employer", "household", "guarantor",
 })
+# ...AND THE SHORT NAME OF A RECORD THE PRODUCT ALREADY READS AS ONE (lane
+# FIX-A, the outside review I40F's item 1): `rec`, an opening of a key's name
+# (`asking.KEY_OPENINGS`: `rec_no`, `recno`) -- read only beside a key word or
+# joined to one (`_a_word_beside_a_key`): alone it is a recurrence or a
+# recovery as often (`rec_stage`, `time_to_rec`; the second release review's
+# item 4).
+IDENTIFYING_RECORD_WORDS = frozenset({"rec"})
+# ...AND THE SHORT NAMES OF A PLACE SMALLER THAN A STATE A KEY'S NAME MAY HOLD
+# (lane FIX-A, the release review's privacy item): a county's (`cnty`, `cty`),
+# a FIPS code's, a ZIP code tabulation area's, a census tract's and GEOID's, a
+# health care referral region's and service area's (`hrr`, `hsa`), a
+# metropolitan or core-based statistical area's and a public-use microdata
+# area's. MEASURED on release 40f's merged head: Enter read `cnty_id` and
+# `fips_id`, 26 county codes, as a short list of codes and wrote every twin cell
+# real. Read as the identifying words are (`identifying_name_word`), but only
+# beside a key word or joined to one, as a key's name writes them (`tract_id`,
+# `hrrno`): alone, `tract` is a urinary or a respiratory tract and `msa` a flag
+# as often (the second release review's items 4 and 14), and a place word among
+# them is read by the place hold (`named_as_a_place`), `fips` beside `state` or
+# `st` a state's code, which Safe Harbor leaves free (its items 2 and 5).
+PLACE_CODE_WORDS = frozenset({
+    "cnty", "cty", "fips", "zcta", "tract", "geoid", "hrr", "hsa", "msa", "cbsa", "puma",
+})
+# The key words a name may join in one word to an identifying word, on either
+# side (`deviceid`, `acctno`, `serialnumber`, `iddevice`): the bare key words
+# of `KEY_WORDS_OF_A_CODE_LIST` and their plurals (lane FIX-A) -- AND AN
+# INDEX'S (`idx`; the fifth outside review's item 2: `deviceidx`, a device's
+# index, holding serials written as `V32` and `31`, was read as diagnoses
+# unasked, 19,900 twin cells real).
+_KEY_WORDS_JOINED = (
+    "numbers", "number", "nums", "num", "nbrs", "nbr", "keys", "key", "idxs", "idx", "ids", "id", "nos", "no",
+    "nrs", "nr",
+)
+# ...AND THE WORDS READ WHOLE ONLY: a date's (a plural of one, `days` or
+# `births`, names a span or a count of them, and is read as before) and a
+# bare key's (`numbers`, `keys`), which the rules read whole as they always
+# did. Every other identifying word names a thing a value may identify -- a
+# device, an account, a record, a person's details -- and is read in its
+# plural and joined forms too (lane FIX-A).
+_IDENTIFYING_WORDS_WHOLE_ONLY = frozenset({
+    "dob", "birth", "born", "death", "date", "day",
+    "id", "ids", "key", "uid", "uuid", "guid", "number", "num", "no", "nbr", "nr",
+})
+# ...AND THE WORDS READ IN NO PLURAL: a relative's (the second release review's
+# item 14: `relatives_with_cancer`, a yes-no flag of the family's history, was
+# read as a relative and held whole). Every other identifying word -- a
+# policy's, a plan's, a member's, a household's, a device's, an account's -- is
+# read in its plural too (the third outside review's item 1: read in no plural,
+# `policies` holding policy numbers shaped as diagnosis codes was read as
+# diagnoses unasked, 19,900 twin cells real; `plans_id`, `members_id` and
+# `households_id` were read as codes at Enter).
+_IDENTIFYING_WORDS_IN_NO_PLURAL = frozenset({"relative"})
 HELD_LEVELS_OF_FEW_PEOPLE = "levels-few-people-hold"
+
+
+def _singulars(word: str) -> "list[str]":
+    """A word of a name, and the words its plural endings stand on: `devices` is `device`, `policies` `policy`, `addresses` `address`."""
+    found = [word]
+    if len(word) > 3 and word[len(word) - 3:] == "ies":
+        found += [word[: len(word) - 3] + "y"]
+    if len(word) > 2 and word[len(word) - 2:] == "es":
+        found += [word[: len(word) - 2]]
+    if len(word) > 1 and word[len(word) - 1:] == "s":
+        found += [word[: len(word) - 1]]
+    return found
+
+
+def _an_identifying_word(word: str, keys: bool, whole: bool, plural: bool = True) -> str:
+    """The identifying word one word of a name is, as written or as its plural; '' where none (`identifying_name_word`).
+
+    ``whole`` says the word stands whole in the name: only there is a word
+    of `_IDENTIFYING_WORDS_WHOLE_ONLY` read, and only as written; and only
+    where it does not -- joined to a key word -- is a record's or a place
+    code's short word read (`_a_word_beside_a_key` reads them whole). A
+    plural is read of every word but those (`_IDENTIFYING_WORDS_IN_NO_PLURAL`),
+    and only where ``plural`` says no word after it tells what was done with
+    the things or how many of them there are (`_a_plural_counts`).
+    """
+    for one in _singulars(word):
+        if one != word and (
+            not plural or one in _IDENTIFYING_WORDS_WHOLE_ONLY or one in _IDENTIFYING_WORDS_IN_NO_PLURAL
+        ):
+            continue
+        if not whole and one in _IDENTIFYING_WORDS_WHOLE_ONLY:
+            continue
+        if one in DEVICE_NUMBER_WORDS:
+            return one
+        if not whole and (one in IDENTIFYING_RECORD_WORDS or one in PLACE_CODE_WORDS):
+            return one
+        if one in IDENTIFYING_NAME_WORDS and (keys or one not in KEY_WORDS_OF_A_CODE_LIST):
+            return one
+    return ""
+
+
+# THE WORDS AFTER A PLURAL IDENTIFYING WORD THAT MAKE IT NO IDENTIFIER (lane
+# FIX-A, the fourth outside review's item 2 and the fifth's item 1): the next
+# word says what was done with the things -- `images_taken`,
+# `family_members_affected`, `care_plans_completed`, `records_reviewed`,
+# `plans_discussed`, `accounts_receivable`, yes-no flags and counts -- or the
+# name's last word says a count or a flag (`devices_used_count`,
+# `members_enrolled_flag`). EVERY OTHER WORD KEEPS IT ONE, a key's suffix or a
+# qualifier alike: read only at the name's end or before key words, `current`
+# in `devices_current_id` hid the plural, and Enter wrote 20,000 real serials
+# (`accounts_primary_id`, `policies_secondary_id`, `devices_id_current` the
+# same). A closed list, read off the controls the reviews named: a word not on
+# it holds the column, the safe side.
+_DONE_WITH_THEM = frozenset({"taken", "affected", "completed", "reviewed", "discussed", "receivable"})
+_A_COUNT_OR_A_FLAG = frozenset({"count", "counts", "cnt", "n", "total", "tot", "flag", "flg", "yn", "ind", "indicator"})
+
+
+def _a_plural_counts(words: "list[str]", at: int) -> bool:
+    """Whether a plural identifying word at ``at`` reads as one: none of `_DONE_WITH_THEM` next and no count's or flag's last word (`_A_COUNT_OR_A_FLAG`)."""
+    rest = words[at + 1:]
+    if not rest:
+        return True
+    return rest[0] not in _DONE_WITH_THEM and rest[len(rest) - 1] not in _A_COUNT_OR_A_FLAG
+
+
+def _a_word_beside_a_key(words: "list[str]", at: int, name: str) -> str:
+    """The record's or place code's short word a name holds at ``at`` beside a key word (`rec_no`, `tract_id`, `id_hrr`); '' where none (lane FIX-A).
+
+    THE SECOND RELEASE REVIEW'S ITEMS 2, 4 AND 14: read as any word of a
+    name, `rec` made `rec_stage` a record and `tract` made
+    `urinary_tract_infection` a place, and each such column of a few codes
+    was held whole. A key's name writes them beside a key word. A place
+    word among them (`cnty`, `cty`, `fips`) is read wherever the place hold
+    reads it (`fips_code`, a county's code), and nowhere it does not:
+    `state_fips_id` and `fips_state` -- a state's code -- are none. Raises
+    nothing.
+    """
+    word = words[at]
+    if word not in IDENTIFYING_RECORD_WORDS and word not in PLACE_CODE_WORDS:
+        return ""
+    if word in PLACE_WORDS:
+        return "" if _exempt_where_it_stands(words, at, word) or not named_as_a_place(name) else word
+    before = words[at - 1] if at > 0 else ""
+    after = words[at + 1] if at + 1 < len(words) else ""
+    if before not in _KEY_WORDS_JOINED and after not in _KEY_WORDS_JOINED:
+        return ""
+    return word
+
+
+def _a_place_code_compound(word: str) -> str:
+    """The word of `PLACE_CODE_WORDS` one word of a name joins to another place word, a place code or a place's closing (`cntyfips`, `fipscd`, `countyfips`); '' where none (lane FIX-A).
+
+    Read in a fixed order, the words sorted (the second outside review's item
+    7: the set's own order followed the hash seed, so `cntyfips` gave `cnty`
+    in one run and `fips` in another, and the ID list's second asking printed
+    the word it gave). `fips` joined to `state` or `st` alone is a state's
+    code and none (`fipsst`, `statefips`; the second release review's items 2
+    and 5); joined to a county's word, `co` among them, it is a county's
+    (`cofips`, `stcntyfips`, `countyfp`: `_a_county_fips_compound`).
+    """
+    if _a_county_fips_compound(word):
+        return "fips"
+    for code in sorted(PLACE_CODE_WORDS):
+        if len(word) <= len(code):
+            continue
+        rest = ""
+        if word[: len(code)] == code:
+            rest = word[len(code):]
+        elif word[len(word) - len(code):] == code:
+            rest = word[: len(word) - len(code)]
+        if code == "fips" and rest in _STATE_WORDS_BESIDE_FIPS:
+            continue
+        # ...a closing (`code`, `cd`, `name`) only after a place word's own code (`cntycd`, `fipscd`): `hrrcode`
+        # reads as `hrr_code` does, which no key word stands beside (the orchestrator's decision 2 of 12-09).
+        if rest and (
+            rest in PLACE_CODE_WORDS or rest in PLACE_WORDS or (code in PLACE_WORDS and rest in PLACE_CLOSINGS)
+        ):
+            return code
+    return ""
+
+
+def identifying_name_word(name: str, keys: bool = True) -> str:
+    """The first word of a column's name that says a value may name a person, a record, a device or a date; '' where none (lane FIX-A).
+
+    THE WORDS ARE READ AS A NAME WRITES THEM (the outside review I40F's item
+    1): a word of `name_words` that is one of `IDENTIFYING_NAME_WORDS` or
+    `DEVICE_NUMBER_WORDS` as written, as its plural (`devices`, `policies`;
+    a relative's word but: `_IDENTIFYING_WORDS_IN_NO_PLURAL`),
+    or joined in one word to one of `_KEY_WORDS_JOINED` on either side
+    (`deviceid`, `acctno`, `serialnumber`, `iddevice`) -- a date's word and a
+    bare key's (`_IDENTIFYING_WORDS_WHOLE_ONLY`) read whole and as written
+    only, as before; a record's and a place code's short word
+    (`IDENTIFYING_RECORD_WORDS`, `PLACE_CODE_WORDS`) only beside a key word
+    or joined to one (`rec_no`, `tract_id`, `hrrno`), or in a place code's
+    compound (`cntyfips`, `countyfp`), a place word among them only where
+    the place hold reads the name (lane FIX-A, the second release review's
+    items 0, 2, 4, 5 and 14). MEASURED on release 40f's merged head: read
+    whole only, `devices_id` holding 26 device serials shared by many of
+    1,000 patients was read as a short list of codes at Enter, every one of
+    its 20,000 twin cells a real serial; `devices` holding three common
+    serials and one five patients hold was read unattended as diagnosis
+    codes, 19,900 twin cells real; and C4 counted none of them. ``keys``
+    False leaves out the bare key words and their plurals and joins of each
+    other (`id`, `ids`, `no`, `idno`), as a short list of codes named as a
+    key reads its name (`key_named_codes`). Returns the word of the list it
+    reads. Guarantees: a fixed function of the two. Raises TypeError for a
+    name that is not text. No I/O.
+    """
+    words = name_words(name)
+    for at in range(len(words)):
+        word = words[at]
+        plural = _a_plural_counts(words, at)
+        found = _an_identifying_word(word, keys, True, plural) or _a_word_beside_a_key(words, at, name)
+        found = found or _a_place_code_compound(word)
+        if found:
+            return found
+        for joined in _KEY_WORDS_JOINED:
+            if len(word) <= len(joined):
+                continue
+            if word[len(word) - len(joined):] == joined:
+                stem = word[: len(word) - len(joined)]
+                found = _an_identifying_word(stem, keys, False, plural) or _a_place_code_compound(stem)
+            if not found and word[: len(joined)] == joined:
+                stem = word[len(joined):]
+                found = _an_identifying_word(stem, keys, False, plural) or _a_place_code_compound(stem)
+            # ...a county's or a FIPS code's word so joined only where the place hold reads the name (`state_fipsno`).
+            if found in PLACE_CODE_WORDS and found in PLACE_WORDS and not named_as_a_place(name):
+                found = ""
+            if found:
+                return found
+    return ""
+
+
+# THE OWNER'S OWN WORDS FOR A KEY THAT HOLDS A SHORT LIST OF CODES (the
+# owner's ruling Q2 of 12-08, of the public diabetes table's admission type,
+# discharge disposition and admission source: "we should be able to twin
+# this"), READ AS AN ALLOWLIST (lane FIX-A, the fifth and sixth outside
+# reviews' item 1, the coordinator's rule): a key-named column is read as codes
+# at Enter, and freed by C4, only where EVERY word of its name is one of these
+# -- the owner's words as written, as plurals or short (`OWNERS_WORD_FORMS`), a
+# key's suffix (`CODE_LIST_KEY_SUFFIXES`) or a word that says what kind of code
+# it is (`CODE_LIST_MODIFIERS`) -- and one at least is the owner's. Any other
+# word keeps the column's question, as release 40e kept it: no list of the
+# words a device's, an account's or a region's key may be written in can be
+# whole (`devices_current_id`, `ward_SNs_id`, `ward_currentdevicesid_id`,
+# `ward_HRRs_id` each wrote 20,000 real values), and a list of the words a
+# code's name is written in can be.
+OWNERS_CODE_LIST_WORDS = frozenset({"admission", "discharge", "source", "type", "ward"})
+OWNERS_WORD_FORMS = frozenset({
+    "admission", "admissions", "adm", "admit", "admits", "admitting",
+    "discharge", "discharges", "disch", "dischg",
+    "source", "sources", "src",
+    "type", "types", "typ",
+    "ward", "wards",
+})
+# ...each form's own word of the owner's, which Enter's list says in a physician's words (`cli._what_its_name_says`).
+OWNERS_WORD_OF_A_FORM = {
+    "admission": "admission", "admissions": "admission", "adm": "admission", "admit": "admission",
+    "admits": "admission", "admitting": "admission",
+    "discharge": "discharge", "discharges": "discharge", "disch": "discharge", "dischg": "discharge",
+    "source": "source", "sources": "source", "src": "source",
+    "type": "type", "types": "type", "typ": "type",
+    "ward": "ward", "wards": "ward",
+}
+CODE_LIST_KEY_SUFFIXES = frozenset({
+    "id", "ids", "cd", "cds", "code", "codes", "key", "keys", "no", "nos", "num", "nums", "number", "numbers", "nbr",
+    "nr",
+})
+# ...the corpus's own beside the owner's words (`discharge_disposition_id`,
+# `admission_kind_id`, `ENCNTR_TYPE_CD`), and the coordinator's list of what
+# kind of code a code is.
+CODE_LIST_MODIFIERS = frozenset({
+    "disposition", "kind", "encounter", "encntr", "enc", "visit",
+    "class", "category", "status", "group", "level", "point", "origin", "destination",
+})
+
+
+def names_an_owners_code_list(name: str) -> bool:
+    """Whether every word of a column's name is the owner's, a key's suffix or a code's kind, one at least the owner's (lane FIX-A).
+
+    The words are `name_words`' (cut at every mark, figure and capital
+    after a small letter, figures dropped): `AdmissionTypeID` is
+    `admission`, `type`, `id`; `ward_SNs_id` is `ward`, `s`, `ns`, `id` --
+    two words on no list, so the column keeps its question; `wardid`, one
+    word on no list, keeps it too. A fixed function of the name. Raises
+    TypeError for a name that is not text. No I/O.
+    """
+    owners = False
+    for word in name_words(name):
+        if word in OWNERS_WORD_FORMS:
+            owners = True
+        elif word not in CODE_LIST_KEY_SUFFIXES and word not in CODE_LIST_MODIFIERS:
+            return False
+    return owners
 
 
 def _level_reads_as_a_code(label: str) -> bool:
@@ -34298,11 +34584,76 @@ def _letters_without_a_figure(label: str) -> bool:
     return letter
 
 
+# THE ANSWERS A FLAG IS WRITTEN IN (lane FIX-A, the seventh outside review's
+# items 1 and 3, the coordinator's rule): a column whose every value, trimmed
+# and in small letters, is one of these -- four different values at most --
+# names no one by its values, and no word of its name holds it
+# (`levels_read_as_codes`). Read off the suite's own answer columns: of the 49
+# small value sets of its tests holding two answers or more, these words write
+# 28 whole; the 21 others hold a third code (`0`, `1`, `2`), a unit's word or a
+# test's marker (planning record, FIX-A section 14). Two values are no flag by their
+# number: a device's `A1` and `B2`, a patient's second key `31` and `32`, are
+# none of these, and stay held by the name.
+FLAG_ANSWER_WORDS = frozenset({
+    "y", "n", "u", "yes", "no", "unknown", "unk", "true", "false", "t", "f", "0", "1",
+    "pos", "neg", "positive", "negative", "present", "absent", "+", "-",
+    "not done", "nd", "n.d.", "na", "n/a", "nan", "null", "none",
+    "m", "male", "female", "equivocal", "indeterminate", "detected", "not detected",
+})
+FLAG_ANSWERS_AT_MOST = 4
+
+
+def flag_answers_only(cells: "list[str]", absent: "frozenset[str]") -> bool:
+    """Whether every present value a column holds -- every one OBSERVED, before the floor holds any back -- is a flag's answer (`FLAG_ANSWER_WORDS`), four different values at most (lane FIX-A).
+
+    THE EIGHTH OUTSIDE REVIEW'S ITEM 1: read off the published levels alone,
+    a `U` written on one visit each of five patients -- five rows, under the
+    floor of rows, so unpublished -- left a level unseen, the flag was read
+    as no flag, and its 19,895 `N` were made up whole. Read here off the
+    cells: blank cells and the column's spellings of nothing (``absent``,
+    as `few_whole_numbers` reads them) are no value; a serial on five rows
+    beside `Y` and `N` is no answer, and the name keeps its hold. The values
+    the twin publishes keep their floor (`levels_read_as_codes`). One pass,
+    stopped at the first value that is no answer. Raises nothing. No I/O.
+    """
+    seen: "dict[str, bool]" = {}
+    answers: "dict[str, bool]" = {}
+    for cell in cells:
+        if cell in seen or not parsing.folded(cell) or cell in absent:
+            continue
+        seen[cell] = True
+        answer = parsing.folded(cell)
+        if answer not in FLAG_ANSWER_WORDS:
+            return False
+        answers[answer] = True
+        if len(answers) > FLAG_ANSWERS_AT_MOST:
+            return False
+    return bool(answers)
+
+
+def _flag_answers_only(written: "dict[str, list[str]] | None", different: int) -> bool:
+    """Whether every value of a column is a flag's answer (`FLAG_ANSWER_WORDS`), four different values at most (lane FIX-A).
+
+    ``written`` names each published level's spellings; a level held back
+    on fewer rows than the floor is not among them, and a column with one
+    such level unseen is read as no flag (``different`` counts every
+    level). Raises nothing. No I/O.
+    """
+    if written is None or different > FLAG_ANSWERS_AT_MOST or len(written) < different:
+        return False
+    for label in written:
+        for spelling in [label] + written[label]:
+            if parsing.folded(spelling) not in FLAG_ANSWER_WORDS:
+                return False
+    return True
+
+
 def levels_read_as_codes(
     name: str,
     labels: "list[str]",
     different: int,
     written: "dict[str, list[str]] | None" = None,
+    answers: "bool | None" = None,
 ) -> bool:
     """Whether a column is plainly a list of codes, with nothing to ask (plan P4-D453).
 
@@ -34310,8 +34661,10 @@ def levels_read_as_codes(
     off the values (lane PL's repair 1, skeptic 1's item 1): every value it
     would publish is a short code by its shape (`_level_reads_as_a_code`),
     and it holds few different values. Its name is read only to hold more:
-    a word that says a value may name a person, a record or a date
-    (`IDENTIFYING_NAME_WORDS`) holds it too. Anything else is held, and the
+    a word that says a value may name a person, a record, a device or a
+    date (`identifying_name_word`: `IDENTIFYING_NAME_WORDS` and the device's
+    and record's words, as written, as plurals or joined to a key word; lane
+    FIX-A) holds it too. Anything else is held, and the
     Safe Harbor question is put: a health plan number many people share is
     still a Safe Harbor identifier, whatever its column is called. A level
     of one yes-no letter is a code only beside such levels of one pair in
@@ -34319,17 +34672,280 @@ def levels_read_as_codes(
     RULINGS 27 (1)), the case read off ``written``, the spellings each
     label is published with; a label it does not name is read as itself.
 
+    A NAME HOLDS NO FLAG (lane FIX-A, the sixth and seventh outside reviews'
+    items 2, 1 and 3, the coordinator's rule): a column whose every value is
+    a flag's answer, four at most (`_flag_answers_only`) -- `Y`, `N`, `U` --
+    names no one by its values, whatever its name: held by its name,
+    `images_available` was made up whole and its 19,900 `N` lost. Two values
+    are no flag by their number: `device` holding `A1` and `B2`, or
+    a patient's second key holding `31` and `32`, published 19,900 real cells read
+    so; they stay held by their names, as device serials, accounts and
+    regions of 26 values do.
+
     Guarantees: a fixed function of the four. Raises nothing. No I/O.
     """
     if different > LEVELS_READ_AS_CODES_AT_MOST:
         return False
-    for word in name_words(name):
-        if word in IDENTIFYING_NAME_WORDS:
-            return False
+    # ...``answers`` is the caller's reading of every observed value (`flag_answers_only`); without it, the published
+    # levels alone, a level held back unseen reading as no answer.
+    flag = _flag_answers_only(written, different) if answers is None else answers
+    if identifying_name_word(name) and not flag:
+        return False
     for label in labels:
         if not _level_reads_as_a_code(label):
             return False
     return _yes_no_letters_in_one_pair(labels, written)
+
+
+def levels_read_as_diagnosis_codes(name: str, labels: "list[str]") -> bool:
+    """Whether a column is plainly a list of diagnosis codes, its rare codes pooled unasked (the owner's ruling Q3 (b) of 12-08, lane ASKFIX).
+
+    THE OWNER'S OPTION (b): a column whose kept values -- the codes 11 or
+    more of its people hold, the only ones it publishes -- all have a
+    diagnosis code's shape is read as codes with nothing asked; its rarer
+    codes are pooled and never named, as the floor pools a short list's
+    (`levels_read_as_codes`). The shape (`_level_has_icd9_shape`)
+    is ICD-9's: one to three figures (a three-figure category, its leading
+    noughts dropped as tables write `38` for 038) with one or two after a
+    point, `V` with two figures, `E` with three, each with its point and
+    figures after. MEASURED on the public diabetes table: diag_1, diag_2 and
+    diag_3 keep 380, 360 and 380 codes on the whole table, every one of that
+    shape, and Enter made all three up for a few codes 1 to 10 patients hold.
+    NOTHING LOOSER (the coordinator's word with the ruling): at least one
+    kept code has a point or is a `V` or an `E` code -- a column of whole
+    numbers of three figures alone is the first figures of a ZIP code as
+    often -- and a name that says a value may name a person, a record, a
+    device or a date (`identifying_name_word`, its plurals and joins
+    included: lane FIX-A, the outside review I40F's item 1, where
+    `devices` holding three common serials was read so unattended) holds
+    the column, as for a short list. AND ITS NAME MUST SAY A DIAGNOSIS
+    (`names_a_diagnosis`; lane FIX-A, the third outside review's item 1):
+    read by the shape alone, `policies` holding policy numbers written
+    `V32`, `V33`, `31` was taken for diagnoses with nothing asked, 19,900
+    twin cells real -- and every word a policy, a plan or an account may be
+    written in is a word no list can hold. A column under any other name
+    keeps its question. READ AS AN ALLOWLIST (`names_a_diagnosis`; the fifth
+    and sixth outside reviews' items 2 and 3): `deviceidx` holding serials
+    written `V32`, `V33`, `31` was read as diagnoses unasked, 19,900 twin
+    cells real, and a word read inside another -- `plan` in
+    `planned_admission_dx`, `plate` in `platelet_disorder_dx` -- made two
+    diagnosis columns up whole.
+    ICD-10's shape (`J45.2`) is not this one, and such a column keeps its
+    question. Guarantees: a fixed function of the two. Raises nothing. No I/O.
+    """
+    if not labels:
+        return False
+    if not names_a_diagnosis(name) or identifying_name_word(name):
+        return False
+    marked = False
+    for label in labels:
+        if not _level_has_icd9_shape(label):
+            return False
+        marked = marked or "." in label or label[:1] in ("v", "e")
+    return marked
+
+
+# THE WORDS OF A NAME THAT SAY A DIAGNOSIS (lane FIX-A, the third outside
+# review's item 1; read as an allowlist since the sixth's item 3, the
+# coordinator's rule): read off the public diabetes table's `diag_1` to
+# `diag_3` and the suite's diagnosis columns (`dx`, `admit_dx`, `DX_TYPE`,
+# `icd9`, `diagnoses`, `pcornet_diagnosis`, `problems`, `complication`,
+# `risk_and_comorbidity_codes`, `condition_source_value`), whole words and the
+# joined ones the suite and the claims files write (`principaldx`,
+# `admitdiagnosis`, `PRINDIAG`, `PDX`, `dxcode`, `ECODE1`).
+DIAGNOSIS_NAME_WORDS = frozenset({
+    "dx", "dxs", "diag", "diags", "diagnosis", "diagnoses", "dgns", "icd", "ecode", "ecodes",
+    "comorbidity", "comorbidities", "morbidity", "morbidities", "condition", "conditions", "problem", "problems",
+    "disease", "diseases", "disorder", "disorders", "complication", "complications",
+    "principaldx", "prindx", "pdx", "admitdx", "admdx", "admitdiagnosis", "prindiag", "dxcode", "dxcd", "diagcode",
+    "icdcode", "primarydx", "secondarydx", "dischargedx", "finaldx",
+})
+# ...AND THE WORDS THAT MAY STAND BESIDE ONE: what a diagnosis is to the stay
+# and when it was made (the coordinators' lists of the sixth and seventh
+# reviews: `admit`, `principal`, `planned`, `discharge`, `billing`, `preoperative`,
+# `postoperative`, `emergency`, `referral`, `presenting`, `chief`, `associated`,
+# `clinical`, `stay`), a code's own words, the suite's diagnosis columns' other
+# words (`raw`, `noted`, `risk`, `pcornet`, and the clinical controls' `rec`,
+# `urinary`, `tract`, `biliary`, `uti`), joining words, and every word the
+# product reads as a clinical measurement's (`MEASUREMENT_NAME_WORDS`:
+# `platelet`, `respiratory`). A word on none keeps the column's question.
+_DIAGNOSIS_NAME_MODIFIERS = frozenset({
+    "admit", "admitting", "admtg", "admission", "admissions", "adm",
+    "principal", "prncpal", "prin", "primary", "prim", "secondary", "sec", "tertiary", "other", "oth", "additional",
+    "addl", "final", "working", "provisional", "preliminary", "differential", "planned", "unplanned",
+    "discharge", "dschrg", "disch", "billing", "billed", "visit", "encounter", "enc", "poa", "present",
+    "chronic", "acute", "current", "prior", "history", "hx", "new",
+    "pre", "post", "preoperative", "postoperative", "operative", "perioperative", "periop",
+    "emergency", "emergent", "urgent", "elective", "referral", "referring", "presenting",
+    "chief", "associated", "clinical", "stay", "inpatient", "outpatient", "ed", "er", "cause", "underlying",
+    "contributing", "reason", "complaint", "suspected", "confirmed", "initial", "procedure", "procedures",
+    "surgery", "surgical", "pathology", "pathologic",
+    "code", "codes", "cd", "cds", "type", "types", "typ", "source", "value", "values", "list", "seq", "sequence",
+    "rank", "order", "position", "line", "version", "ver", "status", "category", "class", "group", "kind", "raw",
+    "noted", "risk", "pcornet",
+    "rec", "urinary", "tract", "biliary", "uti",
+    "and", "or", "of", "at", "on", "in", "for", "with", "to", "by",
+})
+
+
+def names_a_diagnosis(name: str) -> bool:
+    """Whether a column's name says a diagnosis and nothing else: a word of `DIAGNOSIS_NAME_WORDS`, every other word one that may stand beside it (lane FIX-A).
+
+    The only names `levels_read_as_diagnosis_codes` reads diagnosis codes
+    under with nothing asked: a code's shape alone is a policy's, a plan's
+    or a device's as often, and a word on no list -- a device's, a
+    policy's, or a clinical word the lists miss -- keeps the column's
+    question rather than reading it unasked. Words are `name_words`'
+    (figures dropped: `ECODE1`, `DGNS_CD_1`, `icd9`). A WORD JOINED OF KNOWN
+    WORDS IS READ AS THEM (the seventh outside review's item 4:
+    `primarydiagnosis`, written as one word, was made up whole): written
+    whole in words of the lists, each of three letters or more or a
+    diagnosis's (`dx`), one of them a diagnosis's where none stands beside
+    (`_known_pieces`); any part left unread keeps the question. A fixed
+    function of the name. Raises TypeError for a name that is not text. No
+    I/O.
+    """
+    known = DIAGNOSIS_NAME_WORDS | _DIAGNOSIS_NAME_MODIFIERS | MEASUREMENT_NAME_WORDS
+    said = False
+    for word in name_words(name):
+        if word in DIAGNOSIS_NAME_WORDS:
+            said = True
+        elif word not in _DIAGNOSIS_NAME_MODIFIERS and word not in MEASUREMENT_NAME_WORDS:
+            whole, diagnosis = _known_pieces(word, known)
+            if not whole:
+                return False
+            said = said or diagnosis
+    return said
+
+
+def _known_pieces(word: str, known: "frozenset[str]") -> "tuple[bool, bool]":
+    """Whether a joined word is written whole in ``known`` words, and whether some such writing holds a diagnosis's word (lane FIX-A).
+
+    Each piece three letters or more, or one of `DIAGNOSIS_NAME_WORDS`
+    (`dx`): `primarydiagnosis` is `primary`, `diagnosis`; `postoperativedx`
+    is `postoperative`, `dx`; `devicedx` has no first piece and is none. Read from the
+    word's end, every writing tried. A fixed function of the two. Raises
+    nothing. No I/O.
+    """
+    size = len(word)
+    whole = [False] * (size + 1)
+    diagnosis = [False] * (size + 1)
+    whole[size] = True
+    for start in range(size - 1, -1, -1):
+        for end in range(size, start + 1, -1):
+            piece = word[start:end]
+            if not whole[end] or piece not in known:
+                continue
+            if len(piece) < 3 and piece not in DIAGNOSIS_NAME_WORDS:
+                continue
+            whole[start] = True
+            diagnosis[start] = diagnosis[start] or piece in DIAGNOSIS_NAME_WORDS or diagnosis[end]
+    return whole[0], diagnosis[0]
+
+
+# The words of a column's name that say a key and nothing of what it keys (the owner's ruling Q2, lane ASKFIX):
+# `admission_kind_id`, `ward_no`. Every other word of `IDENTIFYING_NAME_WORDS` -- `device`, `serial`, `account`,
+# `member`, `record`, `plan`, ... -- says what a value may name, and holds the column, as written, as a plural or
+# joined to a key word (`identifying_name_word`, lane FIX-A).
+KEY_WORDS_OF_A_CODE_LIST = frozenset({"id", "ids", "key", "no", "nbr", "nr", "num", "number"})
+
+
+def key_named_codes(name: str, values: "list[str]") -> bool:
+    """Whether a column named as a key holds a short list of codes: its name and its values' shape (the owner's ruling Q2 of 12-08, lane ASKFIX).
+
+    The owner, of the public diabetes table's admission type (8 values),
+    discharge disposition (26) and admission source (17): "we should be
+    able to twin this". With the patient named, Enter reads such a column
+    as codes, each code 11 or more patients hold kept as written and the
+    rarer ones pooled, never named (the description's pool counted in
+    people, as `code` typed reads it). NOT A KEY OF SOMETHING ELSE: the
+    first outside review's 26 device serials, under a key named for a
+    device and each shared by hundreds of patients (14,000 patients on
+    20,000 rows), would pass the floor; so every word of a name given must
+    be on the owner's list (`names_an_owners_code_list`: the owner's words,
+    a key's suffix, a code's kind; lane FIX-A, the outside reviews I40F,
+    I40J and I40K, item 1 each -- `devices_id`, `devices_current_id`,
+    `ward_SNs_id`, 26 serials of two figures, were read as codes at Enter
+    and every twin cell was a real serial), and every present value, as
+    folded, must be a code by its shape (`_level_reads_as_a_code`: a whole
+    number of at most three figures, or one or two characters holding a
+    figure). Any other key keeps its question, as release 40e kept it
+    (`pump_id`, `state_fips_id`, `place_of_service_id`): typed `code`, it
+    is read so. ``name`` empty reads the values alone. Guarantees: a fixed
+    function of the two. Raises nothing. No I/O.
+    """
+    # ...EVERY WORD OF THE NAME ON THE OWNER'S LIST (lane FIX-A, the fifth and
+    # sixth outside reviews' item 1, the coordinator's rule): a name given is
+    # read by `names_an_owners_code_list` alone, an allowlist -- a device's, an
+    # account's, a place's or a person's word is on none of its lists.
+    if name and not names_an_owners_code_list(name):
+        return False
+    if not values:
+        return False
+    for value in values:
+        if not _level_reads_as_a_code(value):
+            return False
+    return True
+
+
+def a_key_of_what_a_value_may_name(word: str, following: str) -> bool:
+    """Whether one word of a name is a key of a thing a value may name, `following` the word after it (lane FIX-A).
+
+    THE SECOND RELEASE REVIEW'S ITEM 1: `deviceid` -- the identifying word
+    `device` joined to a key word -- was read by `identifying_name_word`,
+    yet `asking.named_as_a_key` knew only a person's and a record's
+    openings, so the column was put no ID question, read as a count, and
+    26 serials shared by many patients were written into every one of its
+    20,000 twin cells. True where the word joins one of `_KEY_WORDS_JOINED`
+    to such a word on either side (`deviceid`, `planid`, `policyno`,
+    `householdid`, `iddevice`), or is such a word with one of them the next
+    word (`device_no`, `policy_number`): the identifying words but a date's
+    and a bare key's (`dayno` is a day's count) and a place code's (the
+    place hold reads those), with the device's and record's words. A fixed
+    function of the two. Raises nothing. No I/O.
+    """
+    if following in _KEY_WORDS_JOINED and _a_thing_a_value_may_name(word):
+        return True
+    for joined in _KEY_WORDS_JOINED:
+        if len(word) <= len(joined):
+            continue
+        if word[len(word) - len(joined):] == joined and _a_thing_a_value_may_name(word[: len(word) - len(joined)]):
+            return True
+        if word[: len(joined)] == joined and _a_thing_a_value_may_name(word[len(joined):]):
+            return True
+    return False
+
+
+def _a_thing_a_value_may_name(word: str) -> bool:
+    """Whether one word, joined to a key word, names a thing a value may identify (`a_key_of_what_a_value_may_name`)."""
+    found = _an_identifying_word(word, False, False)
+    return bool(found) and found not in PLACE_CODE_WORDS
+
+
+def _level_has_icd9_shape(label: str) -> bool:
+    """Whether one published value, as folded, has ICD-9's shape (the owner's ruling Q3 (b), lane ASKFIX).
+
+    `428`, `38`, `250.01`, `v57`, `v45.81`, `e888`, `e849.7`: one to three
+    figures, or `v` and two figures, or `e` and three, then at most a point
+    and one or two figures. Raises nothing. No I/O.
+    """
+    point = -1
+    for at in range(len(label)):
+        if label[at] == ".":
+            if point >= 0:
+                return False
+            point = at
+    head = label if point < 0 else label[:point]
+    tail = "" if point < 0 else label[point + 1:]
+    if point >= 0 and not (1 <= len(tail) <= 2 and _figures_alone(tail)):
+        return False
+    if head[:1] == "v":
+        figures, least, most = head[1:], 2, 2
+    elif head[:1] == "e":
+        figures, least, most = head[1:], 3, 3
+    else:
+        figures, least, most = head, 1, 3
+    return least <= len(figures) <= most and _figures_alone(figures)
 
 
 def _yes_no_letters_in_one_pair(
@@ -39218,7 +39834,24 @@ PLACE_WORDS = frozenset({
     "zipcode", "zipcodes", "place", "places", "birthplace", "birthplaces",
     "hometown", "hometowns", "residence", "residences", "pob", "domicile",
     "censustract",
+    # ...AND A COUNTY'S SHORT NAME AND ITS CODE (lane FIX-A, the release
+    # review's privacy item, the orchestrator's decision of 12-09): a county
+    # is a place smaller than a state, Safe Harbor's (b)(2)(i)(B); `cty`, a
+    # county's or a city's, too (the second release review's item 0).
+    "cnty", "cntys", "cty", "ctys", "fips",
 })
+# ...BUT `fips` RIGHT BESIDE `state` OR `st`, on either side, is a state's code,
+# which Safe Harbor leaves free (`state_fips`, `fips_state`, `FIPS State Code`;
+# the second release review's items 2 and 5: only the order `state_fips` was
+# free, and `fips_state` was held whole).
+_NO_PLACE_BEFORE = {"fips": ("state", "st")}
+_STATE_WORDS_BESIDE_FIPS = ("state", "st")
+# ...AND A FIPS CODE JOINED IN ONE WORD TO A COUNTY'S WORD IS A COUNTY'S (the
+# second release review's item 0): the Census Bureau writes a county's code
+# `COUNTYFP`, and tables write `cofips`, `fipsco`, `stcntyfips` -- `co` read
+# only so, never alone (carbon monoxide, cardiac output).
+_FIPS_WORDS = ("fips", "fp")
+_COUNTY_WORDS_BESIDE_FIPS = ("county", "cnty", "cty", "co")
 # The words a place word may follow inside one word of a name, read as a
 # compound (`birthcity`, `homeaddress`, `patzip`) -- never a bare ending,
 # so `ethnicity` (`-icity`) names no city.
@@ -39233,7 +39866,7 @@ PLACE_PREFIXES = (
 # any ending, so `placebo` names no place (lane SH2's repair 2, its
 # verify's finding 1: `placeofbirth`, `cityname`, `countyname`,
 # `townname` and `streetaddress` published their places).
-PLACE_CLOSINGS = ("name", "nm", "code", "cd", "id", "fips", "line", "state", "st")
+PLACE_CLOSINGS = ("name", "nm", "code", "cd", "id", "fips", "fp", "line", "state", "st")
 _PLACE_CLOSING_OF = "of"
 # ...and `state` and `st` among them: a city beside its state is a place
 # (`citystate`, `cityst`; the orchestrator's LANE SH2 RULINGS 2 (3)).
@@ -39289,7 +39922,11 @@ _ADDRESS_LINES = ("addline", "addrline")
 # place of service (CMS's two-figure code of the setting care was given
 # in: `11` an office, `21` an inpatient hospital), measured as the one
 # false alarm `place` raised among the batteries' names.
-_NO_PLACE_AFTER = {"place": (("of", "service"), ("service",), ("of", "svc"), ("svc",))}
+_NO_PLACE_AFTER = {
+    "place": (("of", "service"), ("service",), ("of", "svc"), ("svc",)),
+    # ...and `fips` before `state` or `st` (`fips_state`, `FIPS State Code`; lane FIX-A).
+    "fips": (("state",), ("st",)),
+}
 # ...and the same within one word (`placeofservice`, `PLACEOFSVC`): `of`
 # and these after it.
 _NO_PLACE_AFTER_OF = {"place": ("service", "svc")}
@@ -39867,8 +40504,10 @@ def named_as_a_place(name: str) -> bool:
     """Whether a column's name says it holds a place smaller than a state (plan P4-D434).
 
     A word of the name (`name_words`) is one of `PLACE_WORDS` -- but
-    `place` before `of service` or `service` -- or one of them after one
-    of `PLACE_PREFIXES` in one word (`birthcity`); or the name holds a
+    `place` before `of service` or `service`, and `fips` after `state` or
+    `st` -- or one of them after one of `PLACE_PREFIXES` in one word
+    (`birthcity`), or joined in one word to a key word on either side
+    (`countyno`, `idcnty`; lane FIX-A); or the name holds a
     line of an address (`add` or `addr` before `line`, or `addline`,
     `addrline`), or `census` before `tract`. Guarantees: a fixed function
     of the name. Raises TypeError for a name that is not text. No I/O.
@@ -39877,13 +40516,23 @@ def named_as_a_place(name: str) -> bool:
     for place in range(len(words)):
         word = words[place]
         following = words[place + 1] if place + 1 < len(words) else ""
-        if word in PLACE_WORDS:
-            exempt = False
-            if word in _NO_PLACE_AFTER:
-                for after in _NO_PLACE_AFTER[word]:
-                    if tuple(words[place + 1: place + 1 + len(after)]) == after:
-                        exempt = True
-            if not exempt:
+        if word in PLACE_WORDS and not _exempt_where_it_stands(words, place, word):
+            return True
+        # ...a place word joined in one word to a key word, on either side
+        # (`countyno`, `idcnty`, `zipkey`; lane FIX-A), as a key's name writes it
+        # -- `fips` beside `state` or `st` still a state's (`state_fipsno`) --
+        # and a place's compound so joined (`countyfpid`, `ctycodeno`).
+        for joined in _KEY_WORDS_JOINED:
+            if len(word) <= len(joined):
+                continue
+            stem = ""
+            if word[: len(joined)] == joined:
+                stem = word[len(joined):]
+            elif word[len(word) - len(joined):] == joined:
+                stem = word[: len(word) - len(joined)]
+            if stem in PLACE_WORDS and not _exempt_where_it_stands(words, place, stem):
+                return True
+            if stem and (_a_place_compound(stem) or _a_county_fips_compound(stem)):
                 return True
         if word in _ADDRESS_LINE_WORDS and following == "line":
             return True
@@ -39892,13 +40541,48 @@ def named_as_a_place(name: str) -> bool:
         for opening in _ADDRESS_LINES:
             if word[: len(opening)] == opening:
                 return True
-        if _a_place_compound(word):
+        if _a_place_compound(word) or _a_county_fips_compound(word):
             return True
         for prefix in PLACE_PREFIXES:
             if len(word) > len(prefix) and word[: len(prefix)] == prefix and (
                 word[len(prefix):] in PLACE_WORDS or _a_place_compound(word[len(prefix):])
             ):
                 return True
+    return False
+
+
+def _exempt_where_it_stands(words: "list[str]", place: int, word: str) -> bool:
+    """Whether the place word ``word``, read at ``place`` of a name's words, names no place there: `place` before `of
+    service`, `fips` right beside `state` or `st` on either side (a state's code; lane FIX-A, the second release
+    review's items 2 and 5)."""
+    if word in _NO_PLACE_AFTER:
+        for after in _NO_PLACE_AFTER[word]:
+            if tuple(words[place + 1: place + 1 + len(after)]) == after:
+                return True
+    return word in _NO_PLACE_BEFORE and place > 0 and words[place - 1] in _NO_PLACE_BEFORE[word]
+
+
+def _a_county_fips_compound(word: str) -> bool:
+    """Whether one word of a name joins a FIPS code's word to a county's (`countyfp`, `cntyfp`, `cofips`, `fipsco`,
+    `stcntyfips`): a county's code, which Safe Harbor holds (lane FIX-A, the second release review's item 0).
+
+    `fips` or `fp` closing the word after a county's word -- `co` among them,
+    read only here -- or `fips` opening it before one. `fips` beside `state`
+    or `st` alone (`statefips`, `fipsst`) is no such word. Raises nothing.
+    """
+    for code in _FIPS_WORDS:
+        if len(word) <= len(code):
+            continue
+        if word[len(word) - len(code):] == code:
+            before = word[: len(word) - len(code)]
+            for county in _COUNTY_WORDS_BESIDE_FIPS:
+                if len(before) >= len(county) and before[len(before) - len(county):] == county:
+                    return True
+        if code == "fips" and word[: len(code)] == code:
+            after = word[len(code):]
+            for county in _COUNTY_WORDS_BESIDE_FIPS:
+                if after[: len(county)] == county:
+                    return True
     return False
 
 
@@ -39913,6 +40597,9 @@ def _a_place_compound(word: str) -> bool:
         if len(word) <= len(opening) or word[: len(opening)] != opening:
             continue
         rest = word[len(opening):]
+        # ...`fips` closed by `state` or `st` is a state's code (`fipsst`; lane FIX-A).
+        if opening == "fips" and rest in _STATE_WORDS_BESIDE_FIPS:
+            continue
         if rest in PLACE_WORDS or rest in PLACE_CLOSINGS:
             return True
         if len(rest) > len(_PLACE_CLOSING_OF) and rest[: len(_PLACE_CLOSING_OF)] == _PLACE_CLOSING_OF:
@@ -40108,9 +40795,20 @@ def named_as_a_measurement(name: str) -> bool:
     """
     if named_as_an_age(name):
         return False
-    for word in name_words(name):
+    words = name_words(name)
+    for word in words:
         if word in MEASUREMENT_NAME_WORDS:
             return True
+    # ...AND A NAME THAT OPENS WITH "NUMBER OF" (lane ASKFIX): `num_lab_procedures`,
+    # `number_inpatient`, `n_visits`, `no_of_children` -- a count word FIRST
+    # and a word after it -- names a count of things, which no age is
+    # (MEASURED on the public diabetes table: the laboratory tests of a stay, 1
+    # to 132, were read as ages and every count from 90 up written 90), unless
+    # a word of it counts time as an age is counted (`COUNT_OF_TIME_WORDS`:
+    # `number_of_years`, `n_years_since_birth`). A count word after another word
+    # (`patient_no`, `record_number`) names a key, and is read as before.
+    if len(words) >= 2 and words[0] in COUNT_OF_FIRST_WORDS and not [one for one in words if one in COUNT_OF_TIME_WORDS]:
+        return True
     run = ""
     for character in _in_small_letters(name) + " ":
         if _a_letter(character) or "0" <= character <= "9":
@@ -40120,6 +40818,53 @@ def named_as_a_measurement(name: str) -> bool:
             return True
         run = ""
     return False
+
+
+def named_as_no_coordinate(name: str) -> bool:
+    """Whether a column's name says a measurement or a span of time, which no geocode is (lane ASKFIX).
+
+    THE PAIRS OF COORDINATES ARE READ FROM THEIR CELLS (plan P4-D434): two
+    columns of decimals written with three places or more, inside a
+    latitude's and a longitude's ranges, are held whole as a place. MEASURED
+    on a public table whose every measurement is written with fifteen
+    decimals (lane PUBDATA, PRIME-CVD, 50,000 rows): four measurements, the
+    systolic pressure and the follow-up time among them, were held as
+    possible latitudes and longitudes, and Enter made them up. A
+    name that names a measurement (`named_as_a_measurement`, the reading the
+    age cap already takes from a name, lane RX-1) or a span of time
+    (`COORDINATE_FREE_WORDS`) names no place, and its column is read as no
+    coordinate -- unless the name also says a coordinate
+    (`named_as_a_coordinate`). Guarantees: a fixed function of the name.
+    Raises TypeError for a name that is not text. No I/O.
+    """
+    if named_as_a_coordinate(name):
+        return False
+    if named_as_a_measurement(name):
+        return True
+    for word in name_words(name):
+        if word in COORDINATE_FREE_WORDS:
+            return True
+    return False
+
+
+# The words of a span of time a name may hold (`named_as_no_coordinate`, lane ASKFIX). A word that only says WHEN
+# (`followup`, `fu`) is none: `followup_x` and `followup_y` may be where a patient lived at follow-up (the final review's
+# item 4: 40,000 real coordinate cells were written).
+COORDINATE_FREE_WORDS = frozenset({
+    "time", "times", "duration", "days", "hours", "weeks", "months", "years", "interval",
+})
+
+
+# The words that open a name saying "the number of" (`named_as_a_measurement`, lane ASKFIX).
+COUNT_OF_FIRST_WORDS = frozenset({"num", "number", "numb", "nbr", "nr", "no", "n"})
+# ...and the words that keep such a name in the age reach: a number of years,
+# months, weeks or days is how an age is counted (the outside review's item 4:
+# `number_of_years`, `n_years` and `n_years_since_birth` holding ages 20 to 100
+# lost the cap), and so is one since a birth.
+COUNT_OF_TIME_WORDS = frozenset({
+    "year", "years", "yr", "yrs", "y", "month", "months", "mo", "mos", "mon", "week", "weeks", "wk", "wks",
+    "day", "days", "d", "old", "born", "birth", "since", "lived", "life",
+})
 
 
 # THE WORDS OF A NAME THAT NAME A MEASUREMENT NO AGE IS (`named_as_a_measurement`;
@@ -40140,6 +40885,13 @@ MEASUREMENT_NAME_WORDS = frozenset({
     "glucose", "sodium", "potassium", "chloride", "creatinine", "urea", "hemoglobin", "haemoglobin",
     "hematocrit", "haematocrit", "platelet", "platelets", "albumin", "calcium", "lactate", "bicarbonate",
     "cholesterol", "triglycerides", "fio2", "etco2",
+    # ...and (lane ASKFIX; lane PUBDATA measured eGFR, normal from 90 up, read as a possible age on a public table) a
+    # filtration rate.
+    "egfr", "gfr",
+    # ...and haemoglobin written short, a word of a glycated haemoglobin's usual name read whole (lane ASKFIX; lane
+    # PUBDATA measured that column, written with fifteen decimals, held as a possible map position on Enter, its hazard
+    # ratio 1.015 on the twin against 2.01 on the table).
+    "hb", "hgb",
     "kg", "lb", "lbs", "mg", "mcg", "ml", "mm", "cm", "dl", "iu", "oz", "mmhg", "bpm", "kpa", "mmol", "degc", "degf",
 })
 

@@ -83,6 +83,24 @@ def stage(text: str) -> None:
     print(f"  ... {text}", file=sys.stderr)
 
 
+def fitted(place: int, total: int) -> None:
+    """Count the column the private record's fit has reached, on the one line written over in place (lane ASKFIX).
+
+    LANE PUBDATA'S D19: on the public diabetes table of 101,766 rows the
+    careful user's run fitted the private record for 2 h 46 min while the
+    screen showed only "... writing the files". Called once a column by
+    `inside_relations.fit_zone`; a call while the sink is off costs one test.
+    """
+    if not _SINK.on:
+        return
+    if not isinstance(place, int) or not isinstance(total, int):
+        raise TypeError("a column's place and the count of columns are whole numbers")
+    print(f"\r  ... building the private model of your table: column {place} of {total}", end="", file=sys.stderr)
+    _SINK.counting = True
+    if place >= total:
+        _closed()
+
+
 def column(place: int, total: int) -> None:
     """Count the column the loop has reached, on the one line written over in place.
 

@@ -3446,8 +3446,13 @@ def _dates_labels(found: object) -> "list[str]":
 
 def _dates_written_again(twin: "typing.Any", place_of: "dict[str, int]", first: Applied, dates: "dict[str, object]",
                          rewritten: "list[str]", person: str, seed: int,
-                         holes: "dict[str, tuple[str, ...]] | None" = None) -> "dict[str, list[str]]":
-    """The date columns the dates zone wrote, written by it again over the twin's rows as the timing step laid them out (each patient's rows together, the census met): every day of the month made up, each patient one timeline."""
+                         holes: "dict[str, tuple[str, ...]] | None" = None,
+                         calendar: "frozenset[str]" = frozenset()) -> "dict[str, list[str]]":
+    """The date columns the dates zone wrote, written by it again over the twin's rows as the timing step laid them out (each patient's rows together, the census met): every day of the month made up, each patient one timeline.
+
+    `calendar` names the persons' timeline whose months the generate step held to the zone's own calendar (lane
+    MONTHS, `generation.months_calendar_named`): written again, it is held so again, over the patients as they now
+    stand, never to the first writing's months by the hold that reads them (`inside_dates._held_months`)."""
     from synthtwin import inside_dates, twinstore
 
     def laid_out(name: str) -> "list[str]":
@@ -3469,7 +3474,8 @@ def _dates_written_again(twin: "typing.Any", place_of: "dict[str, int]", first: 
         if name in place_of:
             months[name] = laid_out(name)
     made = inside_dates.write_dates(dates, rows, people, given, None, None,
-                                    next_word(stream_of(seed, name_salt(ZONE))), months, holes=holes)
+                                    next_word(stream_of(seed, name_salt(ZONE))), months, holes=holes,
+                                    months_calendar=calendar if calendar and people is not None else None)
     del months
     out: "dict[str, list[str]]" = {}
     for name in rewritten:
@@ -3532,7 +3538,9 @@ def twin_with_zone(twin: "typing.Any", profile: "typing.Any", zone: "dict[str, o
             if f"{column.name}" in rewritten:
                 holes_of[f"{column.name}"] = generation.holes_reserved(column, holes_everywhere)
         dated = _dates_written_again(twin, place_of, first, typing.cast("dict[str, object]", dates), rewritten,
-                                     _text(zone["person"]), seed, holes_of)
+                                     _text(zone["person"]), seed, holes_of,
+                                     generation.months_calendar_named(profile, typing.cast("dict[str, object]", dates),
+                                                                      rewritten))
         middle: "dict[str, list[str]]" = {}
         for name in needed:
             middle[name] = dated[name] if name in dated else first.columns[name]

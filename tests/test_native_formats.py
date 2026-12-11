@@ -147,12 +147,20 @@ def test_the_opening_bytes_say_which_system_wrote_the_file() -> None:
 
 
 def _frame(rows: int = ROWS, seed: int = 5) -> "pandas.DataFrame":
-    """An invented visit table: a person key, numbers, codes, text, dates and stamps."""
+    """An invented visit table: a key, numbers, codes, text, dates and stamps.
+
+    ITS KEY IS NAMED `rec`, A NAME THAT SAYS NO PERSON (landing 40f). Named `pid`, lane ASKFIX's question by
+    the name (`asking._named_person_repeats`) puts it the person question, and on this table, under the owner's
+    table floor (400 rows, 88 keys), it stays held while the question is open: its made-up keys, in its own
+    layout and equal to no real one, find room for 2 values in a column of one- and two-figure numbers, not 88,
+    and validate misses its counts. A finding only below the floor is none (the owner, 2026-10-22 and
+    2026-11-04); these cases are about the native formats.
+    """
     rng = random.Random(seed)
     start = datetime.datetime(2020, 1, 1, 8, 0, 0)
     frame = pandas.DataFrame(
         {
-            "pid": [float(rng.randint(1, rows // 4)) for _ in range(rows)],
+            "rec": [float(rng.randint(1, rows // 4)) for _ in range(rows)],
             "age": [float(rng.randint(18, 90)) for _ in range(rows)],
             "arm": [float(rng.choice([1, 2])) for _ in range(rows)],
             "sbp": [round(rng.gauss(130, 15), 1) if rng.random() > 0.05 else float("nan") for _ in range(rows)],

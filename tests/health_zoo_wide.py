@@ -2135,7 +2135,7 @@ def sas_export(n: int, seed: int) -> "tuple[list[str], list[list[str]]]":
 
 WIDE_ITEMS = tuple(f"item_{place:03d}" for place in range(1, 301))
 # The items as a survey tool's label export writes them. MEASURED on this
-# lane's head (planning-notes wave6/E0c/probe-20k-slow.log): written as
+# lane's head (maintainer-private notes): written as
 # the raw codes 0 to 4, each of the 300 is put the measurement, code or
 # identifier question (301 questions at 600 rows), and the table takes
 # 46 s at 600 rows and 1,499 s at 20,000 -- over K-HZ-03's 900 s for a
@@ -2863,7 +2863,7 @@ WIDE_FILE_KINDS: "tuple[str, ...]" = (
 # The slow driver's shards (K-HZ-03's bound): each at most
 # `health_zoo.SHARD_KINDS_AT_MOST` kinds, a table's kinds in one shard,
 # balanced on the seconds each table took at 20,000 rows on this lane's
-# head (planning-notes wave6/E0c, probe-20k-rest.log and probe-20k-slow.log;
+# head (maintainer-private notes, probe-20k-rest.log and probe-20k-slow.log;
 # the 302-column export at 479 s since its items are labels). SIX SHARDS
 # since the lane's repair 1: the five of the build summed to 687 to 773 s
 # a shard on those figures, and a loaded machine stretched one of them to
@@ -2875,7 +2875,7 @@ WIDE_FILE_KINDS: "tuple[str, ...]" = (
 SHARDS: "tuple[tuple[str, ...], ...]" = (
     ("excel_mangled",),
     (
-        "encounters", "vitals", "flowsheet", "problem_list", "sql_server", "smart_quotes", "trailing_comma",
+        "encounters", "vitals", "flowsheet", "problems", "sql_server", "smart_quotes", "trailing_comma",
         "time_edges", "zoned_stamps", "medication_administration", "bedside_results", "pharmacy_fills",
         "appointments", "remit_835", "coded_forms",
     ),

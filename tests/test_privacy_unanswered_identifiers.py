@@ -72,7 +72,7 @@ def _check_held(seen: "dict[str, object]", kind: str) -> None:
     assert seen["evidence"] == taxonomy.rendered(
         taxonomy.EVIDENCE_UNANSWERED_IDENTITY, ()
     )
-    assert "COLUMNS HELD BACK UNTIL YOU ANSWER" in f"{seen['screen']}"
+    assert "COLUMNS HIDDEN UNTIL YOU ANSWER" in f"{seen['screen']}"
 
 
 @pytest.mark.parametrize("kind", shapes.HELD)
@@ -129,7 +129,7 @@ def test_an_identifier_beside_a_declared_person_column_is_held(
     assert seen["evidence"] == taxonomy.rendered(taxonomy.EVIDENCE_HELD_IN_PEOPLE, ())
     assert seen["forced_identifiers"] == sorted(["patient", kind])
     assert seen["person_columns"] == ["patient"]
-    assert "VALUES HELD BY FEWER THAN 11 PEOPLE" in f"{seen['screen']}"
+    assert "VALUES FEWER THAN 11 PEOPLE SHARE" in f"{seen['screen']}"
 
 
 @pytest.mark.parametrize("kind", [one for one in shapes.STATED if one not in shapes.STATED_HELD_BY_SH2])
@@ -1071,7 +1071,7 @@ def test_a_list_of_record_numbers_is_held_until_answered(
         assert seen["evidence"] == taxonomy.rendered(
             taxonomy.EVIDENCE_UNANSWERED_IDENTITY, ()
         )
-        assert "COLUMNS HELD BACK UNTIL YOU ANSWER" in f"{seen['screen']}"
+        assert "COLUMNS HIDDEN UNTIL YOU ANSWER" in f"{seen['screen']}"
 
 
 def _listing_off(monkeypatch: pytest.MonkeyPatch) -> None:

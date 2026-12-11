@@ -4,7 +4,7 @@ Shared by `tests/test_zoo_held_layouts.py` (the gate) and `tools/measurements/kp
 (K-HZ-13's driver), so the gate and the ledger measure the same tables the same way.
 
 THE SHAPES (`SHAPES`), each a table of one measured column beside a test and a value, gathered by
-the orchestrator as 'CODES-1 part C' (planning-notes batch3-notes, items (1) to (16)): record
+the orchestrator as 'CODES-1 part C' (maintainer-private notes, items (1) to (16)): record
 numbers beside `-1` and `-99` and their unheld pairs (the layout search beside a negative
 placeholder, items (4) and (10)), a key exported as `100001.0` and whole years written `1932.0`
 (items (8) and (13)), a telephone number opening `+` (item (4)), UIDs with no root and a held UID

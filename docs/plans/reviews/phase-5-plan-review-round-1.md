@@ -2,8 +2,7 @@
 
 **Verdict: REJECT.** Thirteen items, six blocking. `gpt-6-astra` at
 high reasoning effort, read-only, against revision 2. The full text is
-maintainer-private at
-`planning-notes/reviews-p5-plan/verdict-round-1.md`; this is the
+in the maintainer-private notes; this is the
 repository's record of what it found and what revision 3 did.
 
 **It was right about all six blocking items, and three of them were

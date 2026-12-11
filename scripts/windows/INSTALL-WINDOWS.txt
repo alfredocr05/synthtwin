@@ -16,7 +16,7 @@ Copy the zip to the computer, open the folder that holds it, click the
 folder's address bar, type powershell and press Enter: a PowerShell
 window opens in that folder. Copy this line into it and press Enter:
 
-    Get-FileHash -Algorithm SHA256 .\synthtwin-*-windows-ready.zip
+    Get-FileHash -Algorithm SHA256 .\synthtwin-*-windows-ready*.zip
 
 The long line under Hash must be the SHA-256 you were given, every
 letter and digit (capitals or not does not matter). If it is not, do
@@ -103,7 +103,10 @@ THE COMMANDS (type them in that window)
    means "not sure", and the twin then keeps nothing about each
    patient's rows. In the lists that follow, Enter alone keeps every
    column as synthtwin read it; typing a column's name changes it. To
-   stop, press Ctrl+C. To end your answers, press Ctrl+Z, then Enter.
+   stop, press Ctrl+C. Ctrl+Z, then Enter, at a question of the first
+   round, its last screen included, stops the run with nothing
+   written; at the questions that may follow once the files are
+   written, it ends your answers there and the run goes on.
 
 7. Everything is written into the folder my-table-synthtwin beside
    your table, with your answers, so a later run there asks nothing.
@@ -149,7 +152,11 @@ carries facts computed from the real table, so the same rules apply to
 each of them. The table itself, and any part or copy of it, never
 leaves. Do not build a twin on another computer from the description:
 without the inside record it carries nothing between columns but the
-description's tables of counts.
+description's tables of counts, and writes hidden dates (births, Excel
+day numbers, day counts) in years no date of your table takes. The same
+happens on this computer to a description moved, renamed or copied to
+another folder before the twin is built: build the twin where synthtwin
+twin wrote the description.
 
 
 REMOVING IT
@@ -164,7 +171,7 @@ FOR IT
 What it is. synthtwin with python.org's embeddable Python 3.14 for
 Windows x64 (its programs signed by the Python Software Foundation,
 its Visual C++ runtime files by Microsoft) and the libraries numpy,
-pandas, pyarrow, scipy, pyreadstat, python-dateutil, six and
+pandas, pyarrow, scipy, pyreadstat, narwhals, python-dateutil, six and
 tzdata, installed into python\lib when the folder was built in the
 project's public CI run, from the project's hash-pinned
 requirements-install.lock: pip

@@ -4180,7 +4180,7 @@ run with `python -I` from the lane's notes.
 
 **Measured with the least move** (lane BT's repair, plan P4-D429; the
 product's own twins at 20,000 rows, seeds 0 and 1 alike, against the
-twin without L0 and the real column; `planning-notes/work-2026-10/wave6/BT/repair1/`).
+twin without L0 and the real column; maintainer-private notes).
 Every band of every column below holds its published count exactly.
 Kolmogorov-Smirnov distance to the real column in rows, without L0 /
 with the first build's band map / with the least move:

@@ -989,7 +989,7 @@ def memory_not_read(
         f"System, then About, and read Installed RAM. {_rooms_said(rooms)} The run starts now. If "
         f"this computer has less than {least} of memory, please stop it now (press Ctrl+C) and run "
         f"it on a computer with more, or keep only the columns your analysis needs, saved as a "
-        f"table of their own, and describe that; a low-memory mode, which would read the table from "
+        f"table of their own, and run synthtwin on that; a low-memory mode, which would read the table from "
         f"the disk in pieces, is planned but does not exist yet. If it has less than {open_least}, "
         f"close the other programs now and keep them closed until the run ends."
     )
@@ -1013,18 +1013,18 @@ def private_record_on_a_network_drive(folder: str, why: str, open_now: bool) -> 
     if not isinstance(why, str):
         raise TypeError("internal check: the reason was not text")
     shown = (
-        " WARNING: the drive shows this folder, or synthtwin's private key beside it, open to other accounts "
+        " WARNING: the drive shows this folder, or synthtwin's secret file beside it, open to other accounts "
         "now, so other people on that drive may be able to read them: synthtwin sets them to yours alone where "
         "the drive allows it, and some network drives do not allow it."
     ) if open_now else ""
     return (
         f"Your private synthtwin folder, {folder}, is on a network drive or another disk: {why}. The private "
-        f"record of this table, the detailed model the twin is drawn from, will be written there, and the "
+        f"model of this table, which the twin is drawn from, will be written there, and the "
         f"run goes on as it would on this computer's own disk. A network drive is best avoided for it all "
-        f"the same: the record describes your real table in detail and must stay inside the protected data "
+        f"the same: the model holds your real table in detail and must stay inside the protected data "
         f"area, and a network drive may be seen by other people or kept in copies (backups, snapshots) "
         f"beyond this computer.{shown} Please check that this folder is yours alone and lies inside the "
-        f"protected data area. To keep the record on this computer's own disk instead, stop now (press "
+        f"protected data area. To keep the model on this computer's own disk instead, stop now (press "
         f"Ctrl+C), point the variable XDG_DATA_HOME (on Windows, LOCALAPPDATA) at a private folder on that disk, and run the command "
         f"again; the manual says how."
     )
@@ -3518,12 +3518,14 @@ def the_questions_were_not_finished() -> str:
     interview would record some columns as the person described them
     and the rest as synthtwin guessed, with nothing on its face saying
     which were which -- so nothing is written and the run says so.
+
+    IN A PHYSICIAN'S WORDS (lane FIX-C, the physician review of 40f, item
+    20): the way back is the same command again; the options that answer
+    without questions are the manual's to teach, never this sentence's.
     """
     return (
         "You ended the run before answering every question, so nothing "
-        "was written. Run the command again to answer them, or name the "
-        "columns yourself with --code and --identifier and no questions "
-        "will be asked."
+        "was written. Run the command again to answer them."
     )
 
 

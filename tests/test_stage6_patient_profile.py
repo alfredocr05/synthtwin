@@ -739,6 +739,11 @@ def test_the_subject_question_through_the_command(tmp_path, monkeypatch, capsys)
     # Mutant: the hold dropped in the command, or an answer not read back.
     monkeypatch.chdir(tmp_path)
     header, rows = _visits(1200, 12, keys="number")
+    # ...its key under a name that says no person (lane ASKFIX): `pid`, of
+    # keys some of which repeat, is put the person question itself
+    # (`asking._named_person_repeats`), and this case walks the subject
+    # question the chain puts where no person question is open.
+    header = ["ref"] + header[1:]
     fixtures.write(tmp_path, "visits.csv", _csv(header, rows))
     run = cli.ChainRun(folder=str(tmp_path / "data"))
     assert cli.main(["profile", "visits.csv"], chain=run) == 0
@@ -756,7 +761,7 @@ def test_the_subject_question_through_the_command(tmp_path, monkeypatch, capsys)
     (tmp_path / "answers.json").write_text(json.dumps(questions), encoding="utf-8", newline="\n")
     assert cli.main(["profile", "visits.csv", "--answers", "answers.json"], chain=again) == 2
     capsys.readouterr()
-    for answer, stands in ((asking.ANSWER_ONE_ROW_EACH, "statistical"), ("pid", "grain")):
+    for answer, stands in ((asking.ANSWER_ONE_ROW_EACH, "statistical"), ("ref", "grain")):
         entry["your_answer"] = answer
         (tmp_path / "answers.json").write_text(json.dumps(questions), encoding="utf-8", newline="\n")
         assert cli.main(["profile", "visits.csv", "--answers", "answers.json"], chain=again) == 0

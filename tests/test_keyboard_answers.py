@@ -105,7 +105,7 @@ def test_the_keyboard_is_the_file_at_the_table_floor(tmp_path: pathlib.Path) -> 
     err = ""
     assert result.verdict == results.NO_MISS, result.refusal
     assert (typist.refused, typist.mismatched) == (0, 0)
-    assert "MORE QUESTION(S), FROM THE QUESTIONS FILE" in out
+    assert "MORE QUESTION(S)\n" in out
     asked = json.loads((keyed.parent / "clinic-questions.json").read_text(encoding="utf-8"))["asked"]
     assert [entry["column"] for entry in asked if entry["column"] in ("age", "heart_rate")] == []
     shown = out + err + (keyed.parent / "clinic-questions.json").read_text(encoding="utf-8")
@@ -141,7 +141,7 @@ def test_the_entries_are_shown_in_their_own_words_and_no_cell(
     later = out[out.index("MORE QUESTION(S)"):]
     assert "[no] none of these" in later
     assert "[years] yes: the values are ages counted in years" in later
-    assert "Press Enter to leave it open: the Safe Harbor top-code stays" in later
+    assert "Enter (the default) = keep the Safe Harbor cap" in later
     # The keys that stop and end, named as LANE EZ RULINGS 2 (1) words them.
     assert "To stop, press Ctrl+C; to end your answers, press Ctrl+D (on Windows: Ctrl+Z, then Enter)" in later
     assert [value for value in sorted(real) if value in later] == []
@@ -610,7 +610,13 @@ def test_the_laboratory_table_answers_by_the_column_on_the_screen(
     floors lowered for this file's small table alone.
     """
     monkeypatch.setattr(parsing, "TABLE_ROW_FLOOR", 400)
-    monkeypatch.setattr(parsing, "TABLE_PEOPLE_FLOOR", 40)
+    # ...the people floor above the table's 100 patients, so the run with
+    # nobody at the keyboard below leaves `patient_no` open as the keyboard
+    # left it, as this case needs (lane ASKFIX, the owner's ruling Q1 of
+    # 12-07: such a run takes a column whose name says the patient, holding
+    # the floor's people, by its name where no other question offers
+    # `identifier`, as here once `dx` is answered).
+    monkeypatch.setattr(parsing, "TABLE_PEOPLE_FLOOR", 101)
     table, real = measures.labs_table(tmp_path / "labs", 2000, 100)
     result, screen, _typist = measures.typed_run(["profile", f"{table}"], {}, person="")
     assert result.verdict == results.NO_MISS, result.refusal
@@ -995,7 +1001,7 @@ def test_a_keep_typed_at_the_person_question_is_not_put_again(
     """
     table, _real = small
     result, out, _typist = measures.typed_run(
-        ["profile", f"{table}"], {"subject_id": ("means:not a person",)}, person="", refused=False
+        ["profile", f"{table}"], {"subject_id": ("means:no, not the patient",)}, person="", refused=False
     )
     assert result.verdict == results.NO_MISS, result.refusal
     assert "'subject_id'" in out[: out.index("MORE QUESTION(S)")]
@@ -1051,7 +1057,10 @@ def test_the_twin_counts_no_question_whose_answer_stands(
     count the questions still open, and sodium is not among them.
     """
     monkeypatch.setattr(parsing, "TABLE_ROW_FLOOR", 400)
-    monkeypatch.setattr(parsing, "TABLE_PEOPLE_FLOOR", 40)
+    # ...the people floor above the table's 100 patients, so Enter leaves
+    # `patient_no` open as this case needs (lane ASKFIX: Enter takes a
+    # column whose name says the patient once it holds the floor's people).
+    monkeypatch.setattr(parsing, "TABLE_PEOPLE_FLOOR", 101)
     table, _real = measures.stays_table(tmp_path / "stays", 2000, 100)
     screen: "list[tuple[str, str]]" = []
     typist = measures.Typist(screen, {"patient_no": "", "sodium": ("measurement",)}, "")

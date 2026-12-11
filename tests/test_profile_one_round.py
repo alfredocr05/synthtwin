@@ -74,7 +74,7 @@ def test_profile_asks_in_one_round_before_anything_is_written(tmp_path: pathlib.
     assert keyboard.files_seen and not any(keyboard.files_seen), keyboard.files_seen
     assert all((table.parent / name).is_file() for name in _WRITTEN)
     assert "BEFORE ANYTHING IS WRITTEN" in said
-    assert "MORE QUESTION(S), FROM THE QUESTIONS FILE" not in said
+    assert "MORE QUESTION(S)\n" not in said
     assert said.count("These three files will be written") == 1
     assert said.index("BEFORE ANYTHING IS WRITTEN") < said.index("These three files will be written")
 

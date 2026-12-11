@@ -45,7 +45,7 @@ chain. Where openpyxl is absent the workbook exports are left out of both
 runs and said so. The peak memory is read through `resource`, which
 Windows lacks: there the key is left out and the line says it was not
 measured. Every 20,000-row run of this driver goes through the lane's
-memory guard (planning-notes lib-study/formats-probes/guard.sh).
+memory guard (maintainer-private notes).
 
     .venv/bin/python tools/measurements/kpi_health_zoo.py --kpi [--private-beside DIR | --description-alone]
 

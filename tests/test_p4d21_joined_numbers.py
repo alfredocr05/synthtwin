@@ -956,8 +956,9 @@ def test_the_unasked_notice_tells_a_column_read_as_pairs_the_truth() -> None:
 
     It said every joined-looking column "is being described as text
     rather than as numbers". A slashed pair read from its values is not,
-    so that column gets the sentence that is true of it, and the flag it
-    would use to correct a wrong reading is `--code`.
+    so that column gets the sentence that is true of it; the way to
+    correct a wrong reading is the line at the end of the run, which asks
+    it at a keyboard (lane ASKFIX, 12-09: no option to type).
     """
     from synthtwin import asking, cli
 
@@ -973,7 +974,7 @@ def test_the_unasked_notice_tells_a_column_read_as_pairs_the_truth() -> None:
     assert "AND WERE READ AS READINGS" in notice
     assert "described as text" not in notice
     assert "no whole cell is published" in notice
-    assert "--code register" in notice
+    assert cli._asked_at_the_end() in notice and "--code register" not in notice
     assert "--measurement" not in notice
     # ...and a pipe-joined column, still text, keeps the sentence that is
     # true of it.
@@ -982,5 +983,5 @@ def test_the_unasked_notice_tells_a_column_read_as_pairs_the_truth() -> None:
     read = reading.read_table(f"{folder / 't.csv'}")
     asked = asking.questions_for(document, read.columns, taxonomy.Settings(), [])
     notice = cli._assumptions_notice(asked)
-    assert "described as text rather than as numbers" in notice
-    assert "--measurement piped" in notice
+    assert "kept as text, not as numbers" in notice  # its words since lane ASKFIX's last pass of 12-09
+    assert cli._asked_at_the_end() in notice and "--measurement piped" not in notice

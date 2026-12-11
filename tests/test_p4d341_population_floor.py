@@ -24,6 +24,12 @@ case that a description written before this landing still loads: the
 settings block gained a required key, so the loader refuses one and
 says which entry is missing. The test below named for that is what
 holds the corrected sentence true.
+
+RELEASE 40F (lane ASKFIX's 4366192a, the owner's plain-words rule of
+2026-12-08): the screen says the count in a physician's words, "No column
+was named as the patient, so each row was counted as a different
+patient", where it said the population "was counted in ROWS"; the two
+cases that read the printed notice read those words.
 """
 
 import dataclasses
@@ -982,18 +988,26 @@ def test_another_column_declared_silences_the_question_too(
 ) -> None:
     """The rule is "the count is in PEOPLE", not "THIS column is declared".
 
-    `site` is declared here and `subject_id` is not, so a rule that only
-    skipped the declared column would still ask about `subject_id`.
+    `site` is declared here and the repeating key column is not, so a rule
+    that only skipped the declared column would still ask about the key.
     `site` REPEATS, so declaring it moves the population into people and
     says who the rows are about, however odd a choice it is; somebody who
     has said that has answered the question, and asking a second one says
     their answer was not heard. The test beside this one is the other
     half: a declared identifier that does NOT repeat leaves the count in
     rows and settles nothing (review of stage 3, floor item 4).
+
+    The repeating key column is named `visit_ref` here, a name that says
+    no person: a column whose NAME says the person (`subject_id`) is put
+    the person question beside a declared one since lane ASKFIX (its final
+    outside review's item 8: read as numbers there, its points were real
+    patient keys), which is another rule than the population's this case
+    tests.
     """
     folder = tmp_path / "other"
     folder.mkdir()
-    assert _asked_about(folder, _rows(_ASK_ROWS, subjects=_SUBJECTS), ["site"]) == []
+    header = ["visit_ref", "site", "score"]
+    assert _asked_about(folder, _rows(_ASK_ROWS, subjects=_SUBJECTS), ["site"], header) == []
 
 
 def test_a_label_column_and_a_scale_column_are_never_asked_about(
@@ -1078,8 +1092,11 @@ def test_the_screen_says_the_count_was_taken_in_rows_at_the_terminal(
     table = _table(folder, _ASK_ROWS, subjects=_SUBJECTS)
     assert main(["profile", f"{table}"]) == 0
     said = capsys.readouterr()
-    assert "counted in ROWS" in said.err
-    assert "subject_id" in said.err
+    assert "each row was counted as a different patient" in said.err
+    # ...the column named at its question; the sentence told after the
+    # questions names none and puts no question again (lane FIX-A, the
+    # coordinator's decision (b) of 12-09).
+    assert "subject_id" in said.out
     document = json.loads(
         (folder / "clinic-profile.json").read_text(encoding="utf-8")
     )
@@ -1105,7 +1122,7 @@ def test_the_question_reaches_the_questions_file_and_the_screen(
     )
     asked = [entry["column"] for entry in written["asked"]]
     assert "subject_id" in asked
-    assert "counted in ROWS" in screen.err + screen.out
+    assert "each row was counted as a different patient" in screen.err + screen.out
 
 
 def test_the_terminal_notice_does_not_deny_the_declaration_either(
@@ -1149,7 +1166,7 @@ def test_the_terminal_notice_does_not_deny_the_declaration_either(
     ) == 0
     said = capsys.readouterr()
     screen = said.err + said.out
-    assert "counted in ROWS" in screen
+    assert "each row was counted as a different patient" in screen
     assert "Nothing was named" not in screen, (
         "the notice tells somebody who has just typed --identifier that "
         "they did not"
@@ -1197,7 +1214,7 @@ def test_a_visit_key_declared_leaves_the_question_and_the_notice_standing(
     )
     assert "subject_id" in [entry["column"] for entry in written["asked"]]
     said = screen.err + screen.out
-    assert "counted in ROWS" in said
+    assert "each row was counted as a different patient" in said
     # AND THE NOTICE MAY NOT DENY WHAT THE PERSON TYPED. It said
     # "Nothing was named with --identifier", which was true while any
     # declaration silenced the question and is false here: `visit_id`

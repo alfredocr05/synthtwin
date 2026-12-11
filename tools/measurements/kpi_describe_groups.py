@@ -8,7 +8,7 @@ now reads a table too large for one group of columns
 grows with one group's columns and one column's description, not with
 the whole table.
 
-The two tables are lane B0's (planning-notes/work-2026-10/wave6/B0): the
+The two tables are lane B0's (maintainer-private notes): the
 made-up 50-column health table of K-S4-02 (`kpi_reader_memory`'s:
 record numbers, codes, labels, numbers in their spellings, dates,
 stamps, clocks and free texts, seed 20261002) and K-S1-06's Gaussian

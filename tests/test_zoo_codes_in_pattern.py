@@ -1210,7 +1210,10 @@ def test_rule_u_an_open_free_text_person_question_holds_every_census(tmp_path: p
     people = [name for name in names for _row in range(10)]
     draw.shuffle(codes)
     draw.shuffle(people)
-    table = fixtures.write(tmp_path, "t.csv", fixtures.rows_to_csv(["patient", "code"], [[p, c] for p, c in zip(people, codes)]))
+    # ...UNDER A NAME THAT SAYS NO PERSON (landing 40f, after lane ASKFIX): named `patient`, the column of 2,000 names
+    # is taken as the patient by its name with nobody at the keyboard (ruling Q1), so no person question stays open
+    # and the case would not reach rule U; under `who` it is put the person question and left open, as before.
+    table = fixtures.write(tmp_path, "t.csv", fixtures.rows_to_csv(["who", "code"], [[p, c] for p, c in zip(people, codes)]))
 
     def described(folder: str) -> "dict[str, dict]":
         out = tmp_path / folder
@@ -1221,7 +1224,7 @@ def test_rule_u_an_open_free_text_person_question_holds_every_census(tmp_path: p
         return {block["name"]: block for block in document["columns"]}
 
     blocks = described("now")
-    assert blocks["patient"]["role"] == "free_text"
+    assert blocks["who"]["role"] == "free_text"
     assert "shape_form_places" not in blocks["code"]
     monkeypatch.setattr(profile, "without_census_places", lambda document: document)
     assert "shape_form_places" in described("mutant")["code"]

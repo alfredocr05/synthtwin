@@ -141,7 +141,7 @@ def test_a_description_an_earlier_run_wrote_is_still_judged_as_before(tmp_path: 
     assert first.verdict == results.NO_MISS, said[-1500:]
     second, said = _run(["profile", f"{table}", "--replace"], ask=["1", None])
     assert second.verdict == results.REFUSED, said[-2000:]
-    assert "run again with --replace-description" in said
+    assert "run again adding `--replace-description`" in said
     assert _subject_answer(questions) == asking.ANSWER_ONE_ROW_EACH
     assert not _publishes_between(table.parent / "cohort-profile.json")
     third, said = _run(["profile", f"{table}", "--answers", f"{questions}", "--replace-description"])
@@ -232,7 +232,8 @@ def test_the_subject_question_takes_a_column_name_typed_and_numbers_its_answers(
     assert [answer for _record, answer in given] == ["subject_ref"], said
     assert "[1] every row describes a different person" in said
     assert "[2] one person may have several rows" in said
-    assert "Or type the name of the column that identifies the person" in said
+    # ...in a physician's words (lane FIX-C, the physician review of 40f, item 12).
+    assert "Or type the name of the column that says who the person is" in said
     given, _said = _put_with(["1"], columns)
     assert [answer for _record, answer in given] == [asking.ANSWER_ONE_ROW_EACH]
     given, _said = _put_with(["2"], columns)
@@ -243,4 +244,5 @@ def test_the_subject_question_takes_a_column_name_typed_and_numbers_its_answers(
     assert [answer for _record, answer in given] == [cli._LEFT_OPEN]
     given, said = _put_with(["visit_no", ""], columns)
     assert [answer for _record, answer in given] == [cli._LEFT_OPEN]
-    assert "Please type one of the answers offered" in said
+    # ...asked again in a physician's words: what stands in brackets, a column's name, Enter's own answer (lane FIX-C).
+    assert "Please type one of the answers offered, or what stands in square brackets beside it, or a column's name" in said

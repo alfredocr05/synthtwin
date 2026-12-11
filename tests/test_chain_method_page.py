@@ -202,7 +202,9 @@ def test_the_ledger_refuses_a_different_description_of_one_table():
     draw = _part("4")
     assert "DESCRIPTION DIGEST" in draw
     assert 'person=b"synthtwin.desc.1"' in draw
-    assert "this run would publish a different description of it" in draw
+    # ...quoted in the words the code prints since release 40f (lanes ASKFIX and FIX-C; contract 4.6b.4 as amended
+    # 2026-12-09): the screen says "summary" for the description.
+    assert "this run would write a different summary of it" in draw
     assert "--replace-description" in draw
     assert "`--new-key` is accepted only where the ledger exists and no key file can be read" in draw
     assert "the same settings, the same answers in the questions file and the same `procedure` constants" in draw

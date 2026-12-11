@@ -157,8 +157,10 @@ def test_an_open_person_question_does_not_refuse_the_table(
     assert _profile(table) == 0
     screen = capsys.readouterr()
     said = screen.out + screen.err
-    assert "counted in ROWS" in said and "subject_id" in said
-    assert "--identifier subject_id" in said
+    # ...in a physician's words, its way back the line at the end of the run, never an option to type (lane
+    # ASKFIX, the coordinator's item 1 of 12-09).
+    assert "each row was counted as a different patient" in said and "subject_id" in said
+    assert cli._ASKED_BY_A_TWIN in said and "--identifier subject_id" not in said
     assert f"at least {PEOPLE:,} people" in said
     assert "An unanswered question does not refuse the table." in said
     written = json.loads((tmp_path / "clinic-questions.json").read_text(encoding="utf-8"))
@@ -176,9 +178,10 @@ def test_at_the_keyboard_an_unanswered_question_does_not_refuse_either(
     monkeypatch.setattr(cli, "_read_one_answer", lambda standing: next(answers, ""))
     table = _candidate_table(tmp_path)
     assert _profile(table) == 0
-    said = capsys.readouterr().err
-    assert "counted in ROWS" in said
-    assert f"at least {PEOPLE:,} people" in said
+    screen = capsys.readouterr()
+    # ...told at its question; no notice after the questions asks it again (lane ASKFIX, the coordinator's item 1
+    # of 12-09), and the run's result keeps the caution.
+    assert "HOW THIS RUN COUNTED YOUR TABLE" not in screen.out + screen.err and "subject_id" in screen.out
 
 
 def test_the_same_column_answered_as_a_person_column_is_refused(
@@ -641,7 +644,7 @@ _VALUES: "dict[str, list[str]]" = {
 _STOPS_FIRST = ("-h", "--help", "--version")
 # Refused before the table is read, in 4.6b.4's words: a new key where this
 # computer's key stands (each test's data folder holds the fixed test key).
-_REFUSED_FIRST = {"--new-key": "--new-key makes a new private key only where"}
+_REFUSED_FIRST = {"--new-key": "`--new-key` makes a new secret file only where"}
 
 
 def test_no_option_of_the_command_lets_a_small_table_through(

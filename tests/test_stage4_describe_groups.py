@@ -629,7 +629,7 @@ def test_the_walk_held_before_is_let_go_before_the_next_walk_is_read(
 # -- 7. skeptic 1's and Codex's review of the lane (repair 1) -------------
 #
 # Each case below is red on the mutant named in its docstring
-# (planning-notes/work-2026-10/wave6/SR/repair1/mutants.py and its log).
+# (maintainer-private notes and its log).
 # 8. A walk the survey makes again reads the file's lines afresh and
 #    holds no earlier walk; a text repeated late is shared when read
 #    again; a record no longer where it was is a changed file; the

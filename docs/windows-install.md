@@ -14,6 +14,12 @@ each change to what the folder is made from (the workflow
 computer with the network refused, and the steps on this page are run
 there as a person types them. Only a zip that passed is kept, for 90
 days, as a download named `synthtwin-windows-ready` on that run's page.
+Until the project writes down the SHA-256 of the two python.org files
+the folder and its backup are made from (the embeddable Python and its
+installer), the download's name ends in `-unpinned`
+(`synthtwin-windows-ready-unpinned`): its Python was checked by its
+publisher's signatures alone, and such a folder is not meant for a real
+table.
 Its first run is owed to the push that carries it; STATE names the first
 green run. Whoever looks after synthtwin for you downloads it and gives
 it to you with the SHA-256 the run prints: the first step of section 2
@@ -45,7 +51,9 @@ checks the zip against that value before anything in it runs.
   reads a CSV file, an Excel workbook, or a Parquet, SAS (`.sas7bdat`,
   `.xpt`), Stata (`.dta`) or SPSS (`.sav`) file as your statistics
   program saved it, and writes the twin as the same kind of file (a SAS
-  dataset's twin as `.xpt`). A table kept in Excel gets the same twin
+  dataset's twin as `.xpt`; every workbook's -- `.xlsm`, `.xls`,
+  `.xlsb`, `.ods`, Excel 2003 XML, a web page saved as `.xls` -- as an
+  `.xlsx` workbook). A table kept in Excel gets the same twin
   as the same table saved as CSV (the manual, section 2). If you do save
   it as CSV (File, Save As, "CSV UTF-8 (Comma delimited)"), **never open
   and save the CSV in Excel again** before synthtwin reads it: Excel
@@ -64,7 +72,7 @@ folder carries its own.
    window opens in that folder. Copy this line into it and press Enter:
 
    ```
-   Get-FileHash -Algorithm SHA256 .\synthtwin-*-windows-ready.zip
+   Get-FileHash -Algorithm SHA256 .\synthtwin-*-windows-ready*.zip
    ```
 
    The long line under `Hash` must be the SHA-256 you were given, every
@@ -193,8 +201,11 @@ every column as synthtwin read it, and typing a column's name changes
 that column's reading. A last screen says what the twin will hide, cap,
 blank and release. Then everything is written into the folder
 `my-table-synthtwin` beside your table, with your answers, so a later
-run there asks nothing. **To stop, press Ctrl+C. To end your answers,
-press Ctrl+Z, then Enter.**
+run there asks nothing. **To stop, press Ctrl+C. Ctrl+Z, then Enter,
+at a question of the first round, its last screen included, stops the
+run with nothing written; at the questions that may follow once the
+files are written, it ends your answers there and the run goes on**
+(the manual, section 5).
 
 For a large table the screen can stay still for a long time while
 synthtwin reads: that is normal.
@@ -329,14 +340,21 @@ on the protected computer, and the twin's report says what it carries.
 
 Do not build a twin on another computer from the description: there is
 no inside record there, and a twin built from the description alone
-carries nothing between columns but the description's tables of counts.
+carries nothing between columns but the description's tables of counts,
+and writes hidden dates (births, Excel day numbers, day counts) in
+years no date of your table takes. The same happens on the protected
+computer itself to a description moved, renamed or copied to another
+folder before the twin is built: synthtwin finds the inside record by
+the description's place. Build the twin where `synthtwin twin` wrote the
+description.
 
 ## 10. For IT
 
 **What it is.** One folder: synthtwin, python.org's embeddable Python
 3.14 for Windows x64 (its programs signed by the Python Software
 Foundation, its Visual C++ runtime files by Microsoft) and the libraries
-numpy, pandas, pyarrow, scipy, pyreadstat, python-dateutil, six and tzdata,
+numpy, pandas, pyarrow, scipy, pyreadstat, narwhals, python-dateutil,
+six and tzdata,
 installed into `python\lib` when the folder was built in the project's
 public CI run, from the project's hash-pinned
 `requirements-install.lock`, with every wheel's SHA-256 checked (pip

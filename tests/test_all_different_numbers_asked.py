@@ -1,7 +1,7 @@
 """P4-D436 (lane HX5): whole numbers each on one row, or in sequence, asked the identifier question.
 
-WHAT WAS MEASURED (lane E0c's strict twin scan, planning-notes/work-2026-10/
-wave6/E0c-repair2.md, 'NEW' item 1, on ccebc947): the zoo's
+WHAT WAS MEASURED (lane E0c's strict twin scan, maintainer-private notes,
+'NEW' item 1, on ccebc947): the zoo's
 `titled_report.report_ref` -- `RPT` and six figures, one a row, counting up
 -- was read as an affixed number and asked nothing. Its description
 published the run's percentile ladder and its twin wrote the sequence
@@ -28,8 +28,8 @@ column out, and so do values that repeat on two rows each or more.
 Each case runs the product's own command line, nobody at the keyboard (the
 library's small-table switch off, so the 600-row legs stand below the
 command's floor: identifier rules hold at every size), and each is red on
-the mutant its docstring or the lane's mutants log names (planning-notes/
-work-2026-10/wave6/HX5/mutants.log).
+the mutant its docstring or the lane's mutants log names (maintainer-private
+notes).
 """
 
 from __future__ import annotations
@@ -95,12 +95,14 @@ def _check_held(seen: "dict[str, object]", kind: str, rows: int) -> None:
     assert asking.ANSWER_IDENTIFIER in asked[0]
     assert seen["role"] == taxonomy.ROLE_IDENTIFIER
     assert seen["evidence"] == taxonomy.rendered(taxonomy.EVIDENCE_UNANSWERED_IDENTITY, ())
-    assert "COLUMNS HELD BACK UNTIL YOU ANSWER" in f"{seen['screen']}"
+    assert "COLUMNS HIDDEN UNTIL YOU ANSWER" in f"{seen['screen']}"
     # ...and the screen says what the question is about, never that the
     # column is averaged (red on the mutant "falls to the measurements block").
-    # Codex's review, item 7: the third shape is named too.
-    assert ("THESE COLUMNS HOLD WHOLE NUMBERS THAT EACH STAND ON ONE ROW, RUN IN SEQUENCE, OR "
-            "CARRY LETTERS BEFORE FIVE FIGURES OR MORE") in f"{seen['screen']}".replace("\n", " ")
+    # Codex's review, item 7: the third shape is named too -- since the owner's plain-words rule of 12-08 under a
+    # short heading, the three shapes in its first sentence.
+    shown = " ".join(f"{seen['screen']}".split())
+    assert "THESE COLUMNS LOOK LIKE ID NUMBERS." in shown
+    assert "one value a row, numbers counting up, or letters followed by five figures or more" in shown
     assert seen["forced_identifiers"] == [kind]
 
 

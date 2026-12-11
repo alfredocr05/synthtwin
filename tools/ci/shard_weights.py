@@ -76,7 +76,20 @@ five further files (`tests/test_held_dates_calendar.py`,
 `tests/test_held_dates_calendar_zoo.py`, `tests/test_twice_written_push.py`,
 `tests/test_dates_off_the_calendar_said.py` and `tests/test_review_40e.py`) were timed alone on the
 reference machine, or by their lane's report (the zoo file, about nine
-minutes), and scaled by the same 1.9.
+minutes), and scaled by the same 1.9. Lane MONTHS's file
+(`tests/test_timeline_months_held.py`, 12 cases) was timed alone on the
+reference machine (32.4 s) and scaled by the same 1.9. Lane ASKFIX's three files
+(`tests/test_askfix_people.py`, `tests/test_askfix_round.py`,
+`tests/test_plain_words.py`) were timed by release 40f's landing in a
+whole-suite run on the reference machine, six pytest processes at once
+beside another lane's runs (48 s, 318 s, 415 s), and scaled by
+1.23, the median over the 463 files both that run and this
+table time of the table's seconds against that run's: an estimate
+until a run of the lanes times them. The fix
+round's files (`tests/test_review_40f.py`, `tests/test_plain_words.py`,
+`tests/test_timeline_months_held.py`) were timed by the landing's final
+whole suite the same way (418 s, 600 s, 81 s), scaled by 1.48, the median
+over the 459 files both that run and this table time.
 
 A FILE WITH NO ROW weighs `DEFAULT_SECONDS`. Only a file added since
 the last measurement has none: it is placed like an ordinary small file
@@ -107,6 +120,8 @@ SECONDS = {
     "tests/test_ap326_unrebuildable_reading_rule.py": 1.3,
     "tests/test_ap329_reading_rule_from_version_5.py": 1.9,
     "tests/test_arrays.py": 10.8,
+    "tests/test_askfix_people.py": 59.1,
+    "tests/test_askfix_round.py": 390.8,
     "tests/test_bundle.py": 3.1,
     "tests/test_carried_numbers.py": 6.7,
     "tests/test_carried_review_items.py": 0.5,
@@ -470,6 +485,7 @@ SECONDS = {
     "tests/test_person_never_silently_flattened.py": 18.2,
     "tests/test_persons_names_residuals.py": 96.5,
     "tests/test_placeholder_members.py": 7.3,
+    "tests/test_plain_words.py": 887.4,
     "tests/test_polish_curves.py": 2.4,
     "tests/test_polish_grouping_gate.py": 4.7,
     "tests/test_polish_grouping_gate_families.py": 80.7,
@@ -508,6 +524,7 @@ SECONDS = {
     "tests/test_review_39.py": 22.6,
     "tests/test_review_40.py": 3.1,
     "tests/test_review_40e.py": 35.0,
+    "tests/test_review_40f.py": 618.2,
     "tests/test_review_4u_chain.py": 65.7,
     "tests/test_review_4u_keyboard.py": 160.2,
     "tests/test_review_4u_patient.py": 110.5,
@@ -626,6 +643,7 @@ SECONDS = {
     "tests/test_text_zone_details.py": 33.3,
     "tests/test_text_zone_magnitudes.py": 5166.2,
     "tests/test_text_zone_real_values.py": 266.3,
+    "tests/test_timeline_months_held.py": 120.3,
     "tests/test_top_category_held.py": 137.9,
     "tests/test_total_is_its_items_sum.py": 174.8,
     "tests/test_twice_written_push.py": 2.0,

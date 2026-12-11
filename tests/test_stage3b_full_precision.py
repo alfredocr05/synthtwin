@@ -830,7 +830,14 @@ MIXED_AT_668F276 = {
     # (`956ee00e...`) with plan P4-D464's `between_columns` entry and nothing
     # else, and the lane's (`59a5a2d9...`) with lane EZ-a's `how_to_answer`
     # and nothing else.
-    "mixed-1000-s1-questions.json": "19330f2e95ae92114da0828b13583902b7c32ae7be64783f4cfc0629bb03659c",
+    # RE-RECORDED AT RELEASE 40f (landing 40f, after lane ASKFIX's words for a
+    # physician): two values of the checklist moved -- the answer that
+    # "means" `record numbers -- a key nothing should publish`, now `ID
+    # numbers -- a number given to one visit, sample or patient, never shown`,
+    # and the question's "codes or record numbers", now "codes or ID numbers"
+    # -- diffed against release 40e's file (19330f2e... before); the other
+    # four files did not move.
+    "mixed-1000-s1-questions.json": "46cbf8edc0a7a3363da897bcfe29b81a64d8be82698f91946ca5ce4b246a8e2c",
     "mixed-1000-s1-twin.csv": "fcae8034d6551018be81752c89d66faff8d7589e764565b89225cc9bde9d235a",
     "mixed-1000-s1-twin-report.txt": "d28da4db3f76da23bb04160f4425e45d4722d33f3d16d45e471c4fb516c95f25",
 }

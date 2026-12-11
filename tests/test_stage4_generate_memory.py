@@ -134,8 +134,7 @@ _TABLES: "dict[str, tuple[str, typing.Callable[[], bytes], tuple[str, ...]]]" = 
 # that twin on purpose -- 64378477, the merge before it, writes 8a02faa3's
 # e8e29a49... -- so the batch's base af69aaef, before this lane, writes the
 # digest below, and the merged tree writes the same. The other seven are
-# 8a02faa3's and af69aaef's alike (`planning-notes/work-2026-10/wave3/
-# merge-4h/gate-digests-base.txt`).
+# 8a02faa3's and af69aaef's alike (maintainer-private notes).
 #
 # `sorted_floor_one` and `sparse_floor_one` RE-MEASURED AT BATCH 4I'S MERGE
 # OF LANE MIN (plan P4-D426, 2026-10-23): `--smallest-group 1` is refused
@@ -143,8 +142,7 @@ _TABLES: "dict[str, tuple[str, typing.Callable[[], bytes], tuple[str, ...]]]" = 
 # (`tests/lowered_floor.py`, `cli.main`'s `internal_smallest_group`). The
 # batch's base fc25bae4, typing the option, and the merged tree, through
 # the bridge, write the same two twins and the same two descriptions, so
-# both digests stand (`planning-notes/work-2026-10/wave3/merge-4i/
-# floor-one-digests.log`).
+# both digests stand (maintainer-private notes).
 #
 # `utf16` RE-MEASURED AT BATCH 4K'S MERGE OF LANE SH (plan P4-D427,
 # 2026-10-26): its `value` column, the whole numbers 0 to 100 that
@@ -1529,7 +1527,7 @@ def _dated_visits(rows: int, patients: int, first: datetime.date, days: int, see
 # THE CELLS, REPORT AND DRAWS BEFORE THE RELEASE, by sha256 of the twin's
 # cells, its words drawn and its outcomes' text: measured on batch 4h's
 # fc25bae4, which keeps `seen` and `inside`, through the same calls
-# (`planning-notes/work-2026-10/wave3/merge-4i/owes1-digests.log`).
+# (maintainer-private notes).
 # RE-MEASURED AT BATCH 4L PART B'S MERGE OF LANE ID-ROOM (plan P4-D432,
 # 2026-10-29): the declared patient key's twin values are spelled off the
 # real ones by generation's final pass (270 of 300 cells move on `pooled`,

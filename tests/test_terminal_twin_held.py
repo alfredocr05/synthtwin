@@ -51,6 +51,23 @@ def entered_ran(held_ran: "dict[str, typing.Any]") -> "dict[str, typing.Any]":
     return twin.entered(held_ran["held_home"].parent)
 
 
+@pytest.fixture(scope="module")
+def named_ran(held_ran: "dict[str, typing.Any]", tmp_path_factory: pytest.TempPathFactory) -> "dict[str, typing.Any]":
+    """E_named (lane ASKFIX): a twin of the held table with nobody at the keyboard and `patient` declared the person
+    (`--identifier patient`, the answer Enter gives its question), under the same name in a folder of its own; nobody's
+    run leaves that question open here, as the record numbers' and the other questions offering `identifier` stand
+    beside it (ruling Q1 takes no patient there: `cli._the_patient_unasked`)."""
+    home = tmp_path_factory.mktemp("named").resolve()
+    (home / "h.csv").write_text(held_ran["E_real"], encoding="utf-8", newline="\n")
+    target = home / "h-synthtwin"
+    described = twin._run(["twin", "h.csv", "--identifier", "patient"], home)
+    return {
+        "E_named": described,
+        "E_named_description": (target / "h-profile.json").read_text(encoding="utf-8"),
+        "E_named_twin": (target / "h-twin.csv").read_text(encoding="utf-8"),
+    }
+
+
 # -- nobody at the keyboard --------------------------------------------------
 
 
@@ -100,24 +117,40 @@ def _enter_texts(entered_ran: "dict[str, typing.Any]") -> "list[str]":
 
 
 def test_enter_at_every_question_writes_what_nobody_s_run_writes(
-    held_ran: "dict[str, typing.Any]", entered_ran: "dict[str, typing.Any]"
+    held_ran: "dict[str, typing.Any]", entered_ran: "dict[str, typing.Any]", named_ran: "dict[str, typing.Any]"
 ) -> None:
-    """The six files of a twin whose person pressed Enter at every question are nobody's six, byte for byte.
+    """The description of a twin whose person pressed Enter at every question is nobody's, byte for byte, once the
+    patient its name says is declared.
 
     Lane TT's repair (the orchestrator's LANE TT RULINGS 2 (1)): Enter
     leaves each question open, so the key a person presses when unsure
     never releases more than a run with nobody at the keyboard does -- for
     every kind of question the prompt puts here: record numbers of two
-    kinds, the person question, ZIP codes and counts of seconds under the
-    date-counting question, the unit question and the 12-hour question.
-    Measured on lane TT's head c4925cd8, Enter released the record
-    number, `folio` and `patient` (19,998 of 20,000 real record numbers in
-    a twin of the skeptic's table). Red on the mutant Enter = keep.
+    kinds, ZIP codes and counts of seconds under the date-counting
+    question, the unit question and the 12-hour question. Measured on lane
+    TT's head c4925cd8, Enter released the record number, `folio` and
+    `patient` (19,998 of 20,000 real record numbers in a twin of the
+    skeptic's table). Red on the mutant Enter = keep.
+
+    ...BUT THE PATIENT ITS NAME SAYS (lane ASKFIX; the owner's brief of
+    12-07: a real patient-number column must be found and offered, and
+    Enter's default be safe and useful): at the person question of
+    `patient`, the one column whose name says the patient, holding 1,600
+    patients, Enter answers `identifier`, which publishes none of its
+    values. So Enter's description is nobody's given `--identifier
+    patient` (E_named), byte for byte, and differs from nobody's without
+    it only by the patient named; the twin's other files follow from the
+    description (measured on this table: the twin, its report and its
+    quality report the same bytes too).
     """
     pressed, _screen = entered_ran["E_enter"]
     assert [step.command for step in pressed.steps] == [results.PROFILE, results.GENERATE, results.VALIDATE]
     assert dict(pressed.steps[0].tally)["questions-put"] >= 6
-    assert entered_ran["E_enter_files"] == held_ran["E_files"]
+    assert entered_ran["E_enter_description"] == named_ran["E_named_description"]
+    # ...and the twin's own cells too (the final outside review's item 6: the comparison was the description alone).
+    assert entered_ran["E_enter_twin"] == named_ran["E_named_twin"]
+    assert json.loads(entered_ran["E_enter_description"])["settings"]["person_columns"] == ["patient"]
+    assert json.loads(held_ran["E_description"])["settings"]["person_columns"] == []
 
 
 def test_enter_keeps_the_record_numbers_held(entered_ran: "dict[str, typing.Any]", held_ran: "dict[str, typing.Any]") -> None:
@@ -173,13 +206,20 @@ def test_enter_keeps_the_top_code(entered_ran: "dict[str, typing.Any]") -> None:
 
 
 def test_enter_keeps_the_reading_of_codes_against_measurements(
-    entered_ran: "dict[str, typing.Any]", held_ran: "dict[str, typing.Any]"
+    entered_ran: "dict[str, typing.Any]", held_ran: "dict[str, typing.Any]", named_ran: "dict[str, typing.Any]"
 ) -> None:
-    """The unit question and the 12-hour question, which hold nothing: Enter keeps the reading nobody's run keeps, column by column."""
+    """The unit question and the 12-hour question, which hold nothing: Enter keeps the reading nobody's run keeps, column by column.
+
+    The weight's block names the people its top value is counted in, the
+    patient Enter named among them first (lane ASKFIX): it is nobody's
+    with `patient` declared (E_named).
+    """
     pressed = {one["name"]: one for one in json.loads(entered_ran["E_enter_description"])["columns"]}
     nobody = {one["name"]: one for one in json.loads(held_ran["E_description"])["columns"]}
-    for name in ("stature", "clock", "ward", "item_w"):
+    named = {one["name"]: one for one in json.loads(named_ran["E_named_description"])["columns"]}
+    for name in ("stature", "clock", "ward"):
         assert pressed[name] == nobody[name], name
+    assert pressed["item_w"] == named["item_w"]
     result, _screen = entered_ran["E_enter"]
     put = {one.column for one in result.steps[0].questions if one.put}
     assert {"stature", "clock"} <= put
@@ -212,7 +252,7 @@ def test_the_safe_harbor_questions_are_put_before_any_file_and_enter_answers_non
     lists = re.findall(r"\nQUESTION [0-9]+ OF [0-9]+: (?:AGES OVER 89|COLUMNS THAT MAY NAME A PERSON[^\n]*)", text)
     assert lists, text[:3000]
     assert text.index(lists[0]) < text.index("These three files will be written")
-    assert "MORE QUESTION(S), FROM THE QUESTIONS FILE" not in text
+    assert "MORE QUESTION(S)\n" not in text
     shown = re.findall(
         r"\n  (?:Column [0-9]+ of [0-9]+|Question [0-9]+ \([0-9]+ of [0-9]+ in this round\)|\([0-9]+ of [0-9]+ in this round\)): ", text
     )
@@ -251,8 +291,9 @@ def test_enter_is_taught_the_command_nobody_s_run_is_taught(
     table with nobody at the keyboard taught `answer-questions`. Here the
     next command is E's, word for word, and so is the line that teaches
     it, but for its opening: the questions are still open, rather than
-    unanswered for want of anybody. Red on the mutant that teaches it
-    only where nobody was at the keyboard.
+    unanswered for want of anybody -- one fewer than E's, the person
+    question Enter answers by the patient's name (lane ASKFIX). Red on
+    the mutant that teaches it only where nobody was at the keyboard.
     """
     twin, screen = held_ran["E"]
     pressed, pressed_screen = entered_ran["E_enter"]
@@ -264,14 +305,22 @@ def test_enter_is_taught_the_command_nobody_s_run_is_taught(
         for one in pressed.questions
         if one.section in (results.SECTION_ABOUT_FILE, results.SECTION_ASKED)
     ]
-    nobody = f"\nNobody was at the keyboard to answer {len(still_open)} question(s), "
-    somebody = f"\n{len(still_open)} question(s) are still open, "
+    assert still_open
     shown = _text(screen)
     pressed_shown = _text(pressed_screen)
-    assert nobody not in pressed_shown
-    assert pressed_shown[pressed_shown.index(somebody) + len(somebody) :] == shown[
-        shown.index(nobody) + len(nobody) :
-    ]
+    nobody = re.search(r"\nNobody was at the keyboard to answer ([0-9]+) question\(s\), ", shown)
+    somebody = re.search(r"\n([0-9]+) question\(s\) are still open, ", pressed_shown)
+    assert nobody is not None and somebody is not None
+    assert "\nNobody was at the keyboard to answer" not in pressed_shown
+    # ...one question fewer: the person question Enter answered by the
+    # patient's name (lane ASKFIX); the command taught is E's line.
+    assert int(somebody.group(1)) == int(nobody.group(1)) - 1
+    taught = "run this at a terminal\n  "
+    at, there = pressed_shown.index(taught, somebody.end()), shown.index(taught, nobody.end())
+    assert (
+        pressed_shown[at : pressed_shown.index("\n", at + len(taught))]
+        == shown[there : shown.index("\n", there + len(taught))]
+    )
 
 
 def test_the_answers_line_counts_only_the_questions_the_screen_puts(

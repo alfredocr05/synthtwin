@@ -382,8 +382,10 @@ ON_SCREEN = re.compile(
 # The one round's own prompts (lane Q-FLOW, step 2: the twin at a keyboard):
 # its grouped lists and its last screen, which this stand-in answers with Enter.
 _LISTED_NAME = re.compile(r"\n  ([^ \n]+) +(?=[a-z])")
-ROUND_HEADS = re.compile(r"\nQUESTION \d+ OF \d+: |\nBEFORE ANYTHING IS WRITTEN\n|COLUMN\(S\) LOOK LIKE RECORD NUMBERS\n")
-_KEY_LINE = re.compile(r"\n      \[([^\]\n]+)\] ([^\n]*)\n          then the description publishes")
+ROUND_HEADS = re.compile(r"\nQUESTION \d+ OF \d+: |\nBEFORE ANYTHING IS WRITTEN\n|COLUMN\(S\) LOOK LIKE ID NUMBERS[^\n]*\n")
+# ...an answer's line, then what it does to the twin (the one round, since the owner's plain-words rule of 12-08) or
+# what the description then publishes (a later round's entry).
+_KEY_LINE = re.compile(r"\n      \[([^\]\n]+)\] ([^\n]*)\n          (?:-- |then the description publishes)")
 _SUBJECT_KEYS = re.compile(r"\n      \[(\d+)\] ([^\n]+)")
 
 
@@ -445,7 +447,7 @@ class Typist:
         heads = list(ROUND_HEADS.finditer(text))
         if heads and who < heads[len(heads) - 1].start() and (last is None or heads[len(heads) - 1].start() > last.start()):
             head = heads[len(heads) - 1]
-            if "LOOK LIKE RECORD NUMBERS" not in head.group(0):
+            if "LOOK LIKE ID NUMBERS" not in head.group(0):
                 return ""
             # The one round's list of record numbers: each column listed
             # whose answer here is `measurement` or `code`, typed by its

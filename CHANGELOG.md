@@ -6,6 +6,128 @@ exists).
 
 ## [Unreleased]
 
+### Release notes for version 0.1.0 (a draft of 2026-12-07: the release has not happened yet)
+
+synthtwin 0.1.0 is the first version offered for use. These notes are
+written for the person who makes a twin; the entries below them are the
+detailed account of each release that led here. When the release is
+made, this entry stands first under the version's own heading.
+
+- **What it does.** synthtwin makes a synthetic twin of one table of
+  health data on the computer that holds the table, with no network:
+  the same columns, the same number of rows and the same kind of file
+  (a workbook's twin is an `.xlsx`), each column behaving like yours,
+  and the relations between columns
+  drawn from the inside record, a private model of your table that
+  synthtwin fits on that computer and keeps there. You write and test
+  your analysis code on the twin, with any help you like, and then run
+  the finished code on the real table inside the protected area, where
+  it is meant to run unchanged; that run gives the results. Nothing
+  guarantees it does: a step that depends on more than the twin holds
+  can succeed on the twin and fail on the real table. `synthtwin doctor` checks the
+  computer, `synthtwin twin my-table.csv` makes the twin after asking
+  what your values cannot settle (each question says what Enter does,
+  and Enter at every question gives a twin you can use), and
+  `synthtwin check my-table.csv`
+  checks the twin against the real table before it may leave.
+- **What the twin keeps.** Each column's values, spread, common labels
+  and empty cells; how a number or a label depends on the columns before
+  it; each patient's rows in order, with their dates as one timeline
+  keeping the real month, weekday and time of day, the day of the month
+  made up, and the number of dates in each calendar month held close
+  to the real counts (a month fewer than 11 patients fall in is counted
+  with its neighbour; the manual's section 9 says what is left); a
+  birth's real year, everyone aged 90 or more as one year,
+  with the month and day made up; a questionnaire total equal to the sum
+  of its items; a laboratory value only on the tests that have one;
+  yes-or-no and common word answers in long tables of questions and
+  answers; skip logic, bounds between two numbers, stored durations and
+  the numbering of a visit's lines. Record numbers, names, places and
+  the other identifiers the Safe Harbor rule lists are made up wherever
+  synthtwin reads a column as one of them or you name it so. The
+  relations are approximate: check on your table any effect the twin
+  shows, and never read a negative result from the twin. A twin built
+  from the description alone, away from the inside record, carries
+  nothing between columns but the tables of counts the description
+  publishes.
+- **How well it works, measured on invented tables, never on real
+  data.** 45 analysis scripts -- comparisons, regressions, survival,
+  mixed models, ordinal and multinomial models, prediction, missing-data
+  methods -- ran unchanged on every twin (405 of 405 runs, on tables of
+  20,000 rows) and reached the real table's conclusion 1.085 times as
+  often as a second real sample of the same size did, about 97 per cent
+  of runs against about 90; 35 more advanced scripts ran 315 of 315
+  times and agreed 1.033 times as often. At 100,000 rows, measured once:
+  0.909 against 0.955 for a fresh real sample. 143 of 147 kinds of
+  column pass the project's type battery, and no identifier and no
+  value of a column that may name a person, a place or a record reached
+  any twin of its 77 invented health tables (the labels and codes it
+  publishes, each shared by at least 11 patients, are real values and do
+  reach the twin; on a twin drawn from the private model, a rarer label
+  the description holds back can be written again in the column's own
+  forms, and can then be one of the table's own rarer values). These
+  are measurements on
+  invented tables, not a promise about yours.
+- **What it does not do yet.** `docs/MANUAL.md`, section 9, "What a twin
+  can and cannot tell you", names every limit this version carries. The
+  ones met most often: how alike one patient's repeated values are is
+  kept only in part, so a mixed model's patient variance comes out
+  weaker on the twin; on a table of several visits a patient, the age
+  written beside each visit is not tied to the patient's birth; one
+  table at a time; and the table must fit in the computer's memory (an
+  invented table of 2,000,000 rows by 50 columns took about 13 hours and
+  3.8 GB at its heaviest step on release 40's code; a public table of
+  101,766 hospital stays, with diagnosis columns of several hundred
+  codes, about 3 hours and 3.3 GB).
+- **What may leave, plainly.** synthtwin offers no formal privacy
+  guarantee. Its handling is Safe Harbor-informed, not the Safe Harbor
+  method: a date drawn from the inside record keeps its real month. All
+  six files a run leaves -- the description, the plain-language summary
+  beside it, the questions file, the twin, the twin's report and the
+  quality report -- carry facts computed from the real table, so the
+  institution's rules for real-derived material apply to all six. Only
+  the twin and its report are meant to leave, after `synthtwin check`
+  ends with `RESULT: PASS` and the institution approves; whether a rule
+  is met is for the people who set it to decide.
+- **What you need.** A table of at least 20,000 rows, and 1,000 patients
+  where patients have several rows, kept as CSV, as an Excel workbook
+  (`.xlsx`, `.xlsm`, `.xls`, `.xlsb`, `.ods`, Excel 2003 XML, or a web
+  page saved as `.xls`) or as a Parquet, SAS, Stata or SPSS file; and
+  Python 3.11 to 3.14 on a Mac with an Apple chip and macOS 12 or
+  later, on 64-bit Windows on an Intel or AMD processor, or on a 64-bit
+  Intel or AMD Linux whose system library is glibc 2.28 or later (a Mac
+  with an Intel chip, or an Arm processor under Windows or Linux, has
+  no bundle yet). The Windows ready folder carries its own Python.
+- **How to get it.** synthtwin is not published on PyPI. Where a
+  protected area allows downloads from the public Python index, the
+  small package, `synthtwin-0.1.0-public-index.zip`, a few megabytes,
+  takes its libraries from there, each checked against the hash the
+  lock pins; otherwise the whole offline bundle for Linux, a Mac or
+  Windows, `synthtwin-0.1.0-<platform>.zip`; on a protected Windows
+  computer, the ready folder. Each comes with its SHA-256, checked
+  before it is unzipped. The manual opens with a one-page quick start,
+  and `docs/FIRST-RUN-CHECKLIST.md` is the checklist for the first run
+  on a real table.
+- **The project's own checks.** The files that define the checks
+  themselves -- the two workflows under `.github/workflows/` and the 185
+  files under `tools/` (the bundle builders and their checks, CI's
+  shards, the decontamination scanner and its signed attestation, the
+  disposition seal, the commit-message hooks, the measuring scripts, the
+  offline import scan, the provenance check, the reference vectors and
+  the lock validator) -- are all new in this first release;
+  `git log -- .github/workflows tools` lists every commit that changed
+  them, and the release step brings this list up to date.
+
+### Release 40f: Enter at every question gives a twin you can use, every question and notice in a physician's words, monthly counts along patients' timelines follow the real table, and the manual says what the release does (2026-12-09)
+
+- **Enter at every question gives a twin you can use** (lane ASKFIX, plan P4-D584; the owner's rulings Q1, Q2 and Q3 (b)): a column whose name says it is the patient and that holds at least 1,000 patients is taken as the patient at Enter, its numbers hidden and each patient's rows kept together; once the patient is known, a short list of codes named like a record number whose name says an admission, a discharge, a source, a type or a ward is read as codes, each code 11 or more patients have written as it is; a column of labels whose name says a diagnosis and no ID number, and whose codes all have ICD-9's shape (up to three figures before an optional point, or a V or E code), one at least with a point or a V or E code, is read as codes with nothing asked; with nobody at the keyboard the patient is taken by its name only where no other column could be a record number and no column typed with `--person` repeats. On a public table of 101,766 hospital stays Enter made up 3 of 50 columns on 20,000 rows and 5 on the whole table (release 40e: 37 and 36), the 30-day readmission share 11.0 per cent against the table's 11.2. Enter reads a short list of codes as codes only under the owner's own words: of the 213 column names like a record number in the project's test tables it reads 5 so (an earlier working version of this release read 183); every other such column -- a state's code with a key word, a place of service's, a clinic's, a unit's -- stays hidden at Enter, as in release 40e, and typing its name and `code` keeps its codes.
+- **Every question and notice in a physician's words** (the owner's rule of 2026-12-08; lanes ASKFIX and FIX-C): each says what it asks, what each answer does to the twin and what Enter does ("Enter (the default) = ..."); the installation's messages say "secret file" and "summary"; a run the record refuses ends with the line to copy; the run's last block names every made-up column an answer can bring back, why and how.
+- **Monthly counts along patients' timelines follow the real table** (lane MONTHS, plan P4-D585): where the description does not publish a timeline's months at their counts, each person's dates and every column chained to them are moved together by whole weeks toward the real monthly counts the inside record keeps; weekdays, local clock times, gaps, stays and order stay as they were. On 19 catalogue timelines the mean monthly error fell from 11.0 per cent to 0.2 (a second real sample: about 3); seasons and interrupted time series come out as on the real table. A month fewer than the floor's patients fall in is pooled with its neighbour, counted in persons as the key rule reads them.
+- **The outside review and its fix round** (REJECT with twelve items; lanes FIX-A, FIX-B and FIX-C; plan P4-D586): a name that says a device, an account or a record is read so as a plural and joined to a key word, at every reader and in check C4; `hide` at the ID numbers' list never makes a column the patient; a diagnosis one patient holds is no longer published on a table under the floor of people, but where another key beside the patient's names the floor or the patient's key holds 64 values or fewer (both carried); a label column named for a county is held as a place; the month census counts one patient's many key spellings once and every row naming nobody as one unknown person; a person is moved across a change of clocks only where every clock and interval stands; a stray first or last month keeps the dates zone; the twin's report never calls the cells the inside record wrote again made up. A second round on the second reviews: a patient key written across two or three columns is read together; county codes under every county spelling, and a key a device's or an account's word is joined to, are held, while clinical names (a stage of recurrence, the urinary tract) keep their reading; at a keyboard the screen says in one sentence that each row was counted as a patient where no column was named; the last block names every made-up column; a twin's end prints the line to start again, or to make the twin again with another column as the patient, each run as printed. A third round on the third outside review: the unasked diagnosis reading needs a name that says a diagnosis (a column of policy numbers written like `V32` was read as diagnoses), the plural of every identifying word is held again, a patient key written across columns is read over every column offered as the patient, and the restart lines keep the run's own options. A fourth round: a patient key written across columns is read whatever other key names the floor of people and kept only where it names people beyond it; the search for such keys is bounded. A fifth round: Enter reads a key's short list as codes only under the owner's own words (admission, discharge, source, type, ward) with no identifying word anywhere in the name; a plural identifying word counts wherever it stands unless the next word says what was done with the things; no person is read below a column that names the floor of people. A sixth round: the routes that trust a column's name -- Enter's code lists, check C4's exemption and the unasked diagnosis reading -- read every word of the name against closed lists of known words, so a name with an unusual word keeps its question, as in release 40e; a yes-or-no flag is never hidden for its name alone. A seventh round: a column counts as such a flag only where every value is one of a flag's answers (yes, no, unknown, true, false, 0, 1, positive, negative, present, absent and the like), four at most, so two codes such as `A1` and `B2` under a device's or an account's name stay hidden (each had written 19,900 real cells); the unasked diagnosis reading knows the stay's and the operation's words too (`preoperative_diagnosis`, `emergency_admission_dx`) and a name written as one word of known words (`primarydiagnosis`), any part left unread keeping the question; the twin's report counts the labels it held in patients where a column names them; Enter's list says what each name it reads as codes is taken to mean (`ward_id` = a hospital ward) and to type a name and `hide` where the column holds anything else. An eighth round: a flag is judged on every value it holds, before the floor holds any back, so a yes-or-no flag with a third answer written on a few rows keeps its common answers (19,895 `N` on the eighth review's table, as release 40e kept them, where the seventh round had made the column up whole).
+- **The manual, README, the checklist and the install pages say what the release does** (lane REL010 and the landing): the rule not to move, rename or copy any file before the twin is built and checked; Enter's readings and the screen's words; the monthly counts and what is left of them; draft release notes for 0.1.0 that say only what holds. The public files name no institution and no path into the maintainer's private notes.
+- **Measured** (plan P4-D586): the whole suite on the final product head `41a76497`, 22,581 passed, 57 skipped, 17 expected to fail and 2 failed of 22,657; the 20,000-by-50 byte pair against release 40e: the description, its summary, the twin, the twin's quality report and the five checks' report are the same bytes; the questions file differs in two strings (ID numbers where it said record numbers) and the twin's report in one paragraph (a person's level and slope kept only in part), words only; every step ran as fast as release 40e's or faster, its peak memory at most 25 MB higher (184 MB to make the twin, 271 MB for the checks).
+- **Limits** (each with its owner, plan P4-D586): Enter reads a key's short list as codes only under the owner's own words, so a state's code, a clinic's or a unit's keeps its question (adding a word is the owner's call); a label a few patients hold can be counted in the visits again where a patient number written across columns stands beside a visit's key naming the floor and no column names the patient; on a table under the floor of people a diagnosis one patient holds can still be published where a specimen's key beside the patient's names the floor (counted in that patient's specimens) or where the patient's key holds 64 values or fewer, its question open (out of scope by the owner's floor); a column of diagnosis codes, or a short list of codes, whose name says no diagnosis or holds a word the closed lists do not know keeps its question (a few common words of surgery and intensive care, their short forms among them, are not on the lists); Enter reads a name by its words, never by its values, so a `ward_id` that holds a city's wards or a `source_id` that holds equipment numbers is read as codes too (the screen says what each name is taken to mean and to type its name and `hide`; the owner's call); a run whose answers change the summary is refused by the record until the person confirms no file of the first twin left the computer; a later round may ask again about a column the first settled; the description's note under a column whose rare labels are pooled still says the twin makes them up, where a twin drawn from the inside record can write them again; months are counted in universal time (0.6 to 1.0 per cent off a month on three offset tables); a patient's own level is carried only in part; the 2,000,000-row proof on this code is the second computer's.
+
 ### Release 40e: birth dates keep their real years, held dates stay on the calendar, lab values follow their concept, questionnaire totals equal their items, and the glibc 2.31 CI job reads its whole output (2026-12-05)
 
 - **Birth dates keep their real years** (lane DATES, plan P4-D581; the owner's decision of 2026-12-05): on the route that writes the inside record, a column of births the description holds -- a birth date in any spelling, a two-figure year, a birth year, a birth written as a day count -- keeps the real distribution of birth YEARS alone, every year held by fewer than the floor's people pooled with its neighbours and every year that shows an age of 90 or more written as one year (1937), its month and day made up; one birth a person, never after the person's visits, the same day in a second spelling, and the age the row writes where the real rows tie the two. Before, every birth fell in 2028 to 2107 (9010 to 9999 for a birth year), so every age computed on a twin was below nought; now the median age is the real one on the invented tables and none is below nought. No birth on the twin is any person's own date; a made-up one meets another person's real birthday by chance as often as a second real sample does.
@@ -4305,7 +4427,7 @@ named level and every printed rare value as an own-fact group; the
 validator's rule of each; what moves (no golden, checked on the
 fixtures; the frozen vectors each lane names); the KPIs the four lanes
 stamp and the kinds each turns. Measured on 4682d6ad
-(`planning-notes/work-2026-10/wave6/ZRb/`). `tests/test_zoo_stand_ins_page.py`
+(maintainer-private notes). `tests/test_zoo_stand_ins_page.py`
 (314 cases) pins the page's figures and its reading of the product, red on
 each of 314 page mutants after close 6 (close 6 re-ran the 21 whose text it
 touched), on the combined review, the one outside review, the second to

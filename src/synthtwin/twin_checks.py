@@ -2346,8 +2346,20 @@ def sheet_described(description: str) -> str:
 QUESTIONS_SUFFIX = "-questions.json"
 
 
-def place_names_answered(real_path: str, names: "list[str]", questions: str = "") -> "tuple[str, ...]":
-    """The columns named as places that the questions file beside the real table answers a code, a measurement or `no`.
+def place_names_answered(
+    real_path: str, names: "list[str]", questions: str = "", bound: "tuple[int, int] | None" = None,
+) -> "tuple[str, ...]":
+    """The columns named as places, or as keys alone, that the questions file beside the real table answers a code, a measurement or `no`.
+
+    ...A KEY-NAMED COLUMN TOO (lane ASKFIX, `_named_only_as_a_key`): the
+    careful user's admission and discharge code columns, `*_id` by name,
+    answered codes, failed C4 for being the published codes they are. Only
+    from a file BOUND TO THIS VERY TABLE (the final review's item 5): the
+    sentence a twin's questions file binds its answers with (its size and
+    fingerprint, `cli._binding_sentence`) must name ``bound``, this real
+    file's; a file that binds nothing frees no key-named column, and one
+    bound to another file frees nothing at all -- another folder's
+    `encounters.csv` is no answer about this one.
 
     The questions file `synthtwin profile` writes beside the table
     (`<stem>-questions.json`, contract 4.6b) holds the person's answers,
@@ -2393,11 +2405,94 @@ def place_names_answered(real_path: str, names: "list[str]", questions: str = ""
         return ()
     publishing = set(answers.codes) | set(answers.measurements) | set(answers.safe_harbor_no)
     holding = set(answers.identifiers) | set(answers.safe_harbor_yes)
+    binding = _binding_of(document)
+    if binding is not None and bound is not None and binding != bound:
+        return ()
+    keys_free = binding is not None and binding == bound
     found: "list[str]" = []
     for name in names:
-        if taxonomy.named_as_a_place(name) and name in publishing and name not in holding:
+        if name not in publishing or name in holding:
+            continue
+        if taxonomy.named_as_a_place(name) or (keys_free and _named_only_as_a_key(name)):
             found += [name]
     return tuple(found)
+
+
+# The sentence a twin's questions file binds its answers with (`cli._binding_sentence`), read for its size and
+# fingerprint alone (lane ASKFIX): the words are the command's, kept here as they are written there.
+_BINDING_HEAD = "synthtwin twin hands these answers back by itself only to the file they were given about"
+_BINDING_SIZE = ": a file of "
+_BINDING_FOLD = " bytes whose fingerprint is "
+
+
+def _figures_after(text: str, marker: str) -> "int | None":
+    """The whole number standing right after ``marker`` in ``text``, or None (read a slice at a time)."""
+    place = 0
+    while place + len(marker) <= len(text):
+        if text[place : place + len(marker)] == marker:
+            start = place + len(marker)
+            end = start
+            while end < len(text) and "0" <= text[end] <= "9":
+                end += 1
+            return int(text[start:end]) if end > start else None
+        place += 1
+    return None
+
+
+def _binding_of(document: "dict[str, object]") -> "tuple[int, int] | None":
+    """The size and fingerprint a twin's questions file binds its answers to; None where it binds them to nothing (lane ASKFIX)."""
+    said = document["about_your_table"] if "about_your_table" in document else []
+    for sentence in said if isinstance(said, list) else []:
+        if isinstance(sentence, str) and sentence[: len(_BINDING_HEAD)] == _BINDING_HEAD:
+            size = _figures_after(sentence, _BINDING_SIZE)
+            fold = _figures_after(sentence, _BINDING_FOLD)
+            if size is not None and fold is not None:
+                return size, fold
+    return None
+
+
+def _few_valued(cells: "list[str]") -> bool:
+    """Whether a column holds at most `LABEL_LEVELS_MOST` different values, as a short list of codes does (lane ASKFIX). Raises nothing."""
+    seen: "dict[str, bool]" = {}
+    for cell in cells:
+        if cell not in seen:
+            seen[cell] = True
+            if len(seen) > LABEL_LEVELS_MOST:
+                return False
+    return True
+
+
+def _named_only_as_a_key(name: str) -> bool:
+    """Whether a column's name says a key and no other identifier element (lane ASKFIX; lane PUBDATA's D15).
+
+    A KEY-NAMED COLUMN THE PERSON ANSWERED A CODE IS NO IDENTIFIER, as a
+    place-named one is not (lane ZOO-Y, plan P4-D517). MEASURED on the
+    public diabetes table: the careful user answered the admission type,
+    discharge disposition and admission source -- `*_id` columns of 8, 26
+    and 17 codes -- "codes of a coding system", the description published
+    them so, and C4 read each by its name as an identifier and counted
+    101,750 to 101,766 twin cells as copies, every one the published code
+    the person confirmed: the twin that answered rightly could never leave
+    the computer, the Enter user's passed. Freed only where the name says a
+    key (`asking.named_as_a_key`) and nothing else C4 holds by a name -- a
+    person, persons' names, an address part, a place, a coordinate, a
+    device's numbers: a patient number, a name or a serial answered `code`
+    stays an identifier to C4 whatever the answer says. NOR ANY OTHER WORD
+    THAT SAYS WHAT A VALUE MAY NAME (lane FIX-A, the outside review I40F's
+    item 1): a device, an account, a record, a member, a plan, ... -- read
+    as a short list of codes named as a key reads its name
+    (`taxonomy.identifying_name_word` with ``keys`` False: as written, as a
+    plural and joined to a key word), so `devices_id`, `accounts_no` or
+    `record_no` answered `code` stays an identifier to C4, as `device_key`
+    is never read as codes at Enter. AND ONLY UNDER THE OWNER'S OWN WORDS,
+    EVERY WORD OF THE NAME ON THE OWNER'S LIST (lane FIX-A, the fifth and
+    sixth outside reviews' item 1, the coordinator's rule): the list Enter
+    reads as codes (`taxonomy.names_an_owners_code_list`) -- `devices_current_id`,
+    `ward_SNs_id` and `ward_HRRs_id` were freed, their real values counted
+    as no copy. A fixed function of the name. Raises TypeError for a name
+    that is not text. No I/O.
+    """
+    return bool(asking.named_as_a_key(name) and taxonomy.names_an_owners_code_list(name))
 
 
 def _own_file(path: str) -> "dict[str, object] | None":
@@ -2572,7 +2667,19 @@ def run_checks(
     # of its 20,000 twin codes as a copied identifier, every one the
     # published code it is.
     if plan is None:
-        for name in place_names_answered(real_path, real_table.column_names, questions):
+        for name in place_names_answered(
+            real_path, real_table.column_names, questions, (real_table.file_bytes, real_table.fingerprint)
+        ):
+            # ...A KEY-NAMED COLUMN ONLY WHERE ITS REAL VALUES ARE A SHORT LIST (lane
+            # ASKFIX, the final review's item 5): `visit_key` answered `code` but
+            # holding a number a row stays an identifier to C4, which would
+            # otherwise pass a twin that copied every real record number.
+            at = -1
+            for place in range(len(real_table.column_names)):
+                if real_table.column_names[place] == name:
+                    at = place
+            if not taxonomy.named_as_a_place(name) and (at < 0 or not _few_valued(reading.column_values(real_table, at))):
+                continue
             if name not in names:
                 names[name] = ROLE_NOT_IDENTIFIER
     if plan is None and names:

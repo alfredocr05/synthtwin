@@ -855,6 +855,74 @@ def _publishes_under(answer: str, role: str, floor: int) -> str:
     )
 
 
+def shared_by(floor: int, named: bool) -> str:
+    """Who must share a value for the twin to write it, in a physician's words (`twin_under`, lane FIX-A).
+
+    ``floor`` of the patients where ``named`` (a column said or typed to name
+    them), else that many rows, or patients where a column says who they are.
+    Guarantees: a fixed function of the two; raises nothing; no I/O.
+    """
+    if named:
+        return f"{floor} or more of your patients"
+    return f"{floor} or more rows ({floor} or more patients where a column says who the patient is)"
+
+
+def twin_under(answer: str, role: str, floor: int, named: bool = False) -> str:
+    """What the twin does with a column if this answer is taken, in a physician researcher's words (the owner's rule of 12-08, lane ASKFIX).
+
+    The screen says it beside each answer of a question, as
+    `_publishes_under` says what the summary of the table carries: one
+    sentence, no word of synthtwin's own making. Derived from the answer,
+    the role the column holds now and the floor, as that one is.
+    NEVER A PROMISE THE TWIN MAY NOT KEEP (lane FIX-A, the outside review
+    I40F's items 9 and 10): a value or a word is said written ONLY WHERE
+    enough share it -- ``floor`` of the patients where ``named`` (a column
+    said or typed to name them), else that many rows, or patients where a
+    column says who they are: counted in patients, twenty rows of one
+    patient stay replaced, which "each value 11 or more rows share" had
+    promised kept; and free text keeps the words enough patients write,
+    which "none of your words" had denied. Guarantees: a fixed function of
+    the four; raises nothing; no I/O.
+    """
+    if answer == ANSWER_IDENTIFIER or answer == ANSWER_RECORD or answer == ANSWER_SAFE_HARBOR_YES:
+        return "the twin shows none of its values and writes made-up ones of the same length and shape"
+    if answer == ANSWER_MEASUREMENT:
+        return "the twin keeps its average, its spread and how it moves with the other columns"
+    if answer == ANSWER_CODE:
+        if floor > 1:
+            return (
+                f"the twin writes a value as it is only where {shared_by(floor, named)} share it, and "
+                f"replaces the rarer ones with made-up values"
+            )
+        return "the twin writes every value as it is written"
+    if answer == ANSWER_JOINED:
+        return "the twin keeps each number of a cell, each with its own average and spread"
+    if answer == ANSWER_DECIMAL_COMMA:
+        return "the twin reads the comma as the decimal point and keeps the average and the spread"
+    if answer == ANSWER_TWELVE_HOUR:
+        return "the twin reads the times on a 12-hour clock and writes hours 1 to 12, as your table does"
+    if answer == ANSWER_CLOCK_FIGURES:
+        return "the twin reads the figures as clock times and writes its times in the same figures"
+    if answer == ANSWER_TEXT:
+        return (
+            f"the twin writes made-up text of the same lengths, and a word of yours only where "
+            f"{shared_by(max(floor, 1), named)} write it"
+        )
+    if answer == ANSWER_SAFE_HARBOR_NO:
+        return "the twin keeps its values, the rarer ones still replaced with made-up values"
+    if answer != ANSWER_KEEP:
+        return "the twin reads the column that way"
+    if role == taxonomy.ROLE_CLOCK or role == taxonomy.ROLE_DATETIME:
+        return "the twin keeps its times as synthtwin reads them now"
+    if not publishes_its_values(role):
+        return "the twin shows none of its values, as now"
+    if floor > 1:
+        return (
+            f"the twin keeps a value only where {shared_by(floor, named)} share it and replaces the rarer ones, "
+            f"as now"
+        )
+    return "the twin keeps its values as they are written, as now"
+
 def _clock_figures_choice(role: str, floor: int) -> Choice:
     """Q-CLOCK's answer `clock-figures` (lane TR, plan P4-D473; ZR.2)."""
     return Choice(
@@ -889,7 +957,7 @@ def _numeric_choices(
         ),
         Choice(
             ANSWER_IDENTIFIER,
-            "record numbers -- a key nothing should publish",
+            "ID numbers -- a number given to one visit, sample or patient, never shown",
             _publishes_under(ANSWER_IDENTIFIER, role, floor),
         ),
     ]
@@ -933,7 +1001,7 @@ def _point_choices(role: str, floor: int) -> "list[Choice]":
         ),
         Choice(
             ANSWER_IDENTIFIER,
-            "record numbers -- a key nothing should publish",
+            "ID numbers -- a number given to one visit, sample or patient, never shown",
             _publishes_under(ANSWER_IDENTIFIER, role, floor),
         ),
     ]
@@ -978,7 +1046,7 @@ def _joined_choices(role: str, floor: int) -> "list[Choice]":
             ),
             Choice(
                 ANSWER_IDENTIFIER,
-                "record numbers -- a key nothing should publish",
+                "ID numbers -- a number given to one visit, sample or patient, never shown",
                 _publishes_under(ANSWER_IDENTIFIER, role, floor),
             ),
         ]
@@ -997,7 +1065,7 @@ def _joined_choices(role: str, floor: int) -> "list[Choice]":
             ),
             Choice(
                 ANSWER_IDENTIFIER,
-                "record numbers -- a key nothing should publish",
+                "ID numbers -- a number given to one visit, sample or patient, never shown",
                 _publishes_under(ANSWER_IDENTIFIER, role, floor),
             ),
         ]
@@ -1020,7 +1088,7 @@ def _joined_choices(role: str, floor: int) -> "list[Choice]":
         ),
         Choice(
             ANSWER_IDENTIFIER,
-            "record numbers -- a key nothing should publish",
+            "ID numbers -- a number given to one visit, sample or patient, never shown",
             _publishes_under(ANSWER_IDENTIFIER, role, floor),
         ),
     ]
@@ -3697,7 +3765,7 @@ def _each_on_one_person_said(
     # Each answer worded as it writes (skeptic 1 of lane ID-ROOM4, item 8):
     # the question offers keep, code and identifier.
     return (
-        f"{_EACH_ON_ONE_ROW_OPENING} (words and placeholders aside), {said}, "
+        f"{_EACH_ON_ONE_ROW_OPENING} (words and fill-in values such as 'unknown' aside), {said}, "
         f"{_EACH_ON_ONE_PERSON_SEEN}{aside}; until this question itself is "
         f"answered it is described as record numbers; keep describes it as "
         f"it reads now, the twin then drawing its values inside the range the "
@@ -3807,7 +3875,7 @@ def _each_on_one_row_said(
     if unread:
         aside = "; a few cells that read as none of these are set aside"
     return (
-        f"{_EACH_ON_ONE_ROW_OPENING} (words and placeholders aside), most "
+        f"{_EACH_ON_ONE_ROW_OPENING} (words and fill-in values such as 'unknown' aside), most "
         f"of them written with five figures or more, {said}{aside}"
     )
 
@@ -4065,8 +4133,8 @@ def _measurement_choices(
     found = [
         Choice(
             ANSWER_IDENTIFIER,
-            "record numbers -- a key nothing should publish; the "
-            "measurement stays held back",
+            "ID numbers -- a number given to one visit, sample or patient, "
+            "never shown; the measurement stays hidden",
             _publishes_under(ANSWER_IDENTIFIER, "", floor),
         )
     ]
@@ -5655,7 +5723,7 @@ def _layout_question(
             ),
             Choice(
                 ANSWER_IDENTIFIER,
-                "record numbers -- a key nothing should publish",
+                "ID numbers -- a number given to one visit, sample or patient, never shown",
                 _publishes_under(ANSWER_IDENTIFIER, taxonomy.ROLE_DATETIME, floor),
             ),
         ],
@@ -6503,8 +6571,12 @@ def named_as_a_key(name: str) -> bool:
     `KEY_OPENINGS` and closes with one of `KEY_CLOSINGS` or `NUMBER_WORDS`
     and nothing between (`patid`, `personkey`, `recno`), or is one of
     `KEY_OPENINGS` with one of `NUMBER_WORDS` the next word (`patient_num`,
-    `med_rec_no`). A fixed function of the name. Raises TypeError for a
-    name that is not text. No I/O.
+    `med_rec_no`), or is a key of a thing a value may name -- a device, a
+    plan, a policy, a household, a licence -- joined to a key word or with
+    a number's word next (`deviceid`, `policyno`, `device_no`:
+    `taxonomy.a_key_of_what_a_value_may_name`; lane FIX-A, the second
+    release review's item 1). A fixed function of the name. Raises
+    TypeError for a name that is not text. No I/O.
     """
     words = key_name_words(name)
     for place in range(len(words)):
@@ -6520,6 +6592,8 @@ def named_as_a_key(name: str) -> bool:
             for closing in KEY_CLOSINGS + NUMBER_WORDS:
                 if word == opening + closing:
                     return True
+        if taxonomy.a_key_of_what_a_value_may_name(word, following):
+            return True
     return False
 
 
@@ -6648,6 +6722,86 @@ def _named_key_puts(name: str, present: "list[str]", role: str) -> bool:
         and named_as_a_key(name)
         and _a_key_of_figures_repeating(present, True)
     )
+
+
+def _named_person_repeats(name: str, present: "list[str]", role: str) -> bool:
+    """Whether a column whose NAME says the person, of keys some of which repeat, is asked the person question (lane ASKFIX).
+
+    THE PATIENT COLUMN OF A TABLE WHERE MOST PATIENTS HAVE ONE ROW. Routes
+    one to four ask a column whose values stand on two rows each ON AVERAGE
+    (`PERSON_ROWS_PER_VALUE`), which keeps a key of one row each out. A
+    hospital's encounters table holds most patients once and some many
+    times: MEASURED on the public diabetes table (101,766 encounters of
+    71,518 patients, 1.42 rows a patient, 16,773 patients on two rows or
+    more), `patient_nbr` was put no person question, read as a count of
+    things -- its percentiles, mode and tails real patient numbers -- and
+    the three admission code columns its name-key route reached were taken
+    as the people instead (lane PUBDATA, 2026-12-07).
+
+    So a column is asked here where its name, read whole, says the person
+    and no record of the person (`names_a_person`: `patient_nbr`,
+    `PatientID`, `subject_id`, `member_no`), it is no date, clock time or
+    pair of numbers (`_KEY_ROLES_EXCLUDED`), every present cell is a key --
+    a whole number (`_key_figures`), or letters and figures with no space
+    (`parsing.is_code_text` holding a figure) -- or a placeholder
+    (`_a_key_placeholder`, fewer than half of them), it holds
+    `NAMED_KEY_LEAST_VALUES` different keys or more, and ONE KEY AT LEAST
+    STANDS ON TWO ROWS: whatever the average, a person's key that repeats
+    is the person's column or a record of the person, and its question
+    holds it until it is answered. A key of one row each is left to the
+    questions that ask it (`BECAUSE_EACH_ON_ONE_ROW`).
+
+    Guarantees: a fixed function of the three; raises TypeError for a cell
+    that is not text; no I/O, and no cell reaches what it returns. Memory:
+    one entry a different key.
+    """
+    if not present or role in _KEY_ROLES_EXCLUDED or not names_a_person(name):
+        return False
+    keys: "dict[str, bool]" = {}
+    read: "dict[str, str]" = {}
+    placeholders = 0
+    repeated = False
+    for value in present:
+        if value in read:
+            key = read[value]
+        else:
+            # ...the spaces around a key read as the census reads them (the final
+            # review's item 11: " 1000000 " is the patient 1000000).
+            text = parsing.trimmed(value)
+            figures = _key_figures(text)
+            if figures is not None:
+                key = figures
+            elif _a_key_placeholder(text):
+                key = ""
+            elif parsing.is_code_text(text) and any("0" <= mark <= "9" for mark in text):
+                key = text
+            else:
+                return False
+            if parsing.memo_takes(len(read), 0):
+                read[value] = key
+        if not key:
+            placeholders = placeholders + 1
+            continue
+        if key in keys:
+            repeated = True
+        else:
+            keys[key] = True
+    if placeholders * 2 >= len(present):
+        return False
+    # ...AND NO SHORT LIST OF CODES (lane FIX-A, the release review's stats
+    # item): `person_code` holding a claim's person codes 1 to 4, `PID` or
+    # `member` holding a few codes, were put the person question -- left open
+    # with nobody at the keyboard it held the column whole, held every other
+    # short code list with one rare code beside it (no rare value is released
+    # while such a question is open) and kept every relation between columns
+    # off; at Enter it made the column up. Keys that are a short list of codes
+    # by their shape (at most `taxonomy.LEVELS_READ_AS_CODES_AT_MOST` of them,
+    # each a short code: `taxonomy.key_named_codes`'s value test) name no
+    # person of a table at the owner's floor, as a key-named short list does
+    # not (the owner's ruling Q2); a register of patient numbers is longer.
+    if len(keys) <= taxonomy.LEVELS_READ_AS_CODES_AT_MOST and taxonomy.key_named_codes("", list(keys)):
+        return False
+    return repeated and len(keys) >= NAMED_KEY_LEAST_VALUES
 
 
 # ...AND A PADDED KEY BELOW FIVE FIGURES BESIDE WORDS (lane CODES-3, plan
@@ -7126,10 +7280,17 @@ def person_questions(
             or listed > 0
         )
         if (
-            _repeats_naming_one_person_a_cell(present, role)
+            # ...beside a person said, too (lane ASKFIX, the final review's
+            # item 8): with `--person` typed, a second column whose name says
+            # the person was put no question and read as a count, its mode and
+            # points real patient numbers.
+            (_repeats_naming_one_person_a_cell(present, role) or _named_person_repeats(name, present, role))
             if declared_people
             else by_route_four
             or _names_people_past_route_four(present, role, rows, settings)
+            # ...and a column named as the person whose keys repeat at all,
+            # whatever their average (lane ASKFIX, `_named_person_repeats`).
+            or _named_person_repeats(name, present, role)
         ):
             found += [
                 Question(
@@ -7198,8 +7359,8 @@ def _person_choices(
     choices = [
         Choice(
             ANSWER_KEEP,
-            "not a person -- it repeats for some other reason, and the "
-            "reading it has now is right",
+            "no, not the patient -- it repeats for another reason, and "
+            "synthtwin's reading of it is right",
             _publishes_under(ANSWER_KEEP, role, floor),
         ),
     ]
@@ -7207,18 +7368,18 @@ def _person_choices(
         choices += [
             Choice(
                 ANSWER_CODE,
-                "not a person -- codes of a coding system, such as "
-                "diagnoses, procedures or medicines, where each value stands "
-                "for a thing and repeats because that thing is recorded "
-                "on many rows",
+                "no, not the patient -- codes, such as diagnoses, procedures "
+                "or medicines: each value stands for a thing and repeats "
+                "because that thing is recorded on many rows",
                 _publishes_under(ANSWER_CODE, role, floor),
             )
         ]
     choices += [
         Choice(
             ANSWER_IDENTIFIER,
-            "the people the rows are about -- rows sharing a value of "
-            "it are one person, and it is a key nothing should publish",
+            "yes, the patient or participant -- the people the rows are "
+            "about: rows with the same value belong to one person, and its "
+            "numbers are never shown",
             _publishes_under(ANSWER_IDENTIFIER, role, floor),
         ),
     ]
@@ -8373,11 +8534,37 @@ def safe_harbor_sentence(name: str) -> str:
     )
 
 
-def _sh2_seen(reason: str, cutoff: int, held: str) -> str:
+def _coordinates_seen(name: str) -> str:
+    """Which of a coordinate's two readings held a column, as its question says it (lane ASKFIX).
+
+    THE QUESTION SAID BOTH (lane PUBDATA, PRIME-CVD): "its name says it
+    holds a latitude, a longitude or a geographic coordinate, or its
+    values are decimals ..." was put to a column of systolic pressures
+    written with fifteen decimals, whose name says no place. It says now
+    the one that held it: the name, where it says a coordinate
+    (`taxonomy.named_as_a_coordinate`), else the values read beside
+    another column's (`taxonomy.coordinates_held`), and that a measurement
+    written with many decimals looks the same. Guarantees: a fixed
+    function of the name. Raises TypeError for a name that is not text.
+    No I/O.
+    """
+    if taxonomy.named_as_a_coordinate(name):
+        return "its name says it holds a latitude, a longitude or a geographic coordinate"
+    return (
+        "its name says no place, but its values are decimals of three places "
+        "or more inside the ranges a latitude (-90 to 90) and a longitude "
+        "(-180 to 180) keep, beside another column of such decimals, as a map "
+        "position is written -- a measurement written with many decimals "
+        "looks the same"
+    )
+
+
+def _sh2_seen(reason: str, cutoff: int, held: str, name: str) -> str:
     """What lane SH2's question says it saw of a column (plan P4-D434), naming no value of it.
 
     ``cutoff`` is the latest year that shows an age of 90 or more in the
-    year the description is made, ``cutoff`` plus 90.
+    year the description is made, ``cutoff`` plus 90; ``name``, the
+    column's, says which of a coordinate's two readings held it.
     """
     made = cutoff + taxonomy.TOP_CODE
     early = (
@@ -8434,12 +8621,8 @@ def _sh2_seen(reason: str, cutoff: int, held: str) -> str:
         )
     if reason == BECAUSE_SAFE_HARBOR_COORDINATES:
         return (
-            f"its name says it holds a latitude, a longitude or a geographic "
-            f"coordinate, or its values are decimals of three places or more "
-            f"inside the ranges a latitude (-90 to 90) and a longitude (-180 "
-            f"to 180) keep, beside another column of such decimals; a "
-            f"coordinate is a place's equivalent geocode, and names a place "
-            f"smaller than a state; {held}"
+            f"{_coordinates_seen(name)}; a coordinate is a place's equivalent "
+            f"geocode, and names a place smaller than a state; {held}"
         )
     if reason == BECAUSE_SAFE_HARBOR_CITY_STATES:
         return (
@@ -8449,10 +8632,10 @@ def _sh2_seen(reason: str, cutoff: int, held: str) -> str:
         )
     if reason == BECAUSE_SAFE_HARBOR_FEW_PEOPLE:
         return (
-            f"each row belongs to a person, some of its values are held by "
-            f"too few people to publish, and its name or its values do not "
-            f"show whether it is a list of codes or names something about a "
-            f"person, such as a plan number, an account number or a name; "
+            f"each row belongs to a person, some of its values are shared "
+            f"by too few people to show, and neither its name nor its values "
+            f"tell whether it is a list of codes or something about a person, "
+            f"such as a plan number, an account number or a name; "
             f"{held}"
         )
     if reason in PERSONS_NAMES_REASONS:
@@ -8686,7 +8869,7 @@ def _safe_harbor_question(
         "described as record numbers and none of its values is published"
     )
     if reason in SH2_SAFE_HARBOR_REASONS:
-        seen = _sh2_seen(reason, cutoff, held)
+        seen = _sh2_seen(reason, cutoff, held, name)
         unanswered = (
             SAFE_HARBOR_TOP_CODED
             if reason == BECAUSE_SAFE_HARBOR_YEARS
@@ -8827,9 +9010,9 @@ def _safe_harbor_question(
         # floor holds back is said as a fact about the column, and `no` says
         # what it adds; nothing of a value, a count or a row is in it.
         seen = (
-            "some of its values are each held by fewer rows than the "
-            "smallest group size, so the description counts them together "
-            "and does not name them; until this question is answered the "
+            "some of its values are each shared by too few rows to show, so "
+            "they are grouped together and never shown; until this question "
+            "is answered the "
             "column is described as it is now, and with no the description "
             "also names those values, without how many rows hold each, "
             "beside the rows they cover together, and the twin writes them, "
@@ -10617,7 +10800,7 @@ def without_columns_of(
 
 # The one question the checklist puts, in the words every surface uses.
 CHECKLIST_QUESTION = (
-    "Which of these columns hold codes or record numbers rather than "
+    "Which of these columns hold codes or ID numbers rather than "
     "measurements?"
 )
 # The same question as a screen heading. Written out rather than
@@ -10625,7 +10808,7 @@ CHECKLIST_QUESTION = (
 # named attribute of a module and no deeper, so `CHECKLIST_QUESTION
 # .upper()` is two steps past `asking` and is refused (plan D6.2).
 CHECKLIST_HEADING = (
-    "WHICH OF THESE COLUMNS HOLD CODES OR RECORD NUMBERS RATHER "
+    "WHICH OF THESE COLUMNS HOLD CODES OR ID NUMBERS RATHER "
     "THAN MEASUREMENTS?"
 )
 # What the file is, said on its own face. It is real-derived material

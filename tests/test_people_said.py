@@ -305,7 +305,7 @@ def test_a_staff_number_declared_in_a_later_round_puts_the_subject_question(
     put where nothing says (batch 4u's checks).
     """
     plan: "dict[str, object]" = {
-        "record_no": ("means:record numbers",), "staff_no": ("means:not a person", "means:record numbers"),
+        "record_no": ("means:ID numbers",), "staff_no": ("means:no, not the patient", "means:ID numbers"),
         "pulse": ("measurement", "no"), "sodium": ("measurement",), "dx": ("code",),
     }
     table, staff = _stays_with_staff(tmp_path / "said", 2000, 100, patient="record_no")

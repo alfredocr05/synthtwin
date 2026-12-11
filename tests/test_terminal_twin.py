@@ -605,8 +605,9 @@ def test_the_verdict_and_the_exit_status_are_the_most_severe_step_s(ran: "dict[s
     assert made.tally == made.steps[2].tally
     assert made.refusal is None
     said = _text(screen)
-    assert "No checkable obligation was missed." in said and "Automation saw exit code 0:" in said
-    assert "Automation saw exit code 3" not in said
+    # ...in a physician's words on a twin's screen (lane FIX-C, the physician review of 40f, item 18).
+    assert "Every fact of the summary of your table that the twin's file can show was found in it." in said
+    assert "were not found in it" not in said and "exit code" not in said
     assert made.warnings == made.steps[0].warnings + made.steps[1].warnings + made.steps[2].warnings
     assert made.questions == made.steps[0].questions
 
@@ -1308,4 +1309,4 @@ def test_a_twin_whose_measure_step_misses_an_obligation_ends_with_3_and_says_so(
     assert cut.verdict == results.MISSED and results.exit_code(cut) == 3
     assert cut.misses == cut.steps[2].misses and cut.misses
     said = _text(screen)
-    assert "checkable obligation(s) were missed" in said and "Automation saw exit code 3:" in said
+    assert "fact(s) of the summary of your table that the twin's file can show were not found in it" in said

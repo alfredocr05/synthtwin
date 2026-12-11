@@ -39,7 +39,7 @@ ROWS = 20_000
 # Every heading a prompt of the twin's keyboard opens with, the one round's and the first prompt's.
 _HEADS = re.compile(
     r"QUESTION \d+ OF \d+: [^\n]*|BEFORE ANYTHING IS WRITTEN|WHO ARE THE ROWS ABOUT\?"
-    r"|Column \d+ of \d+: '[^'\n]*'|Columns \d+ to \d+ of \d+|COLUMN\(S\) LOOK LIKE RECORD NUMBERS"
+    r"|Column \d+ of \d+: '[^'\n]*'|Columns \d+ to \d+ of \d+|COLUMN\(S\) LOOK LIKE ID NUMBERS"
 )
 
 
@@ -171,7 +171,7 @@ def test_the_cohort_is_asked_in_one_round_before_anything_is_written(tmp_path: p
     assert keyboard.files_seen and not any(keyboard.files_seen), keyboard.files_seen
     assert _out(table, "-twin.csv").is_file()
     assert 2 <= _prompts(keyboard) <= 5, keyboard.heads
-    assert "MORE QUESTION(S), FROM THE QUESTIONS FILE" not in said
+    assert "MORE QUESTION(S)\n" not in said
     assert "described before" not in said
     assert said.count("These three files will be written") == 1
     assert said.index("BEFORE ANYTHING IS WRITTEN") < said.index("These three files will be written")
@@ -198,7 +198,7 @@ def test_ages_are_one_list_where_enter_caps_and_a_name_typed_releases(tmp_path: 
     assert result.verdict in (results.NO_MISS, results.MISSED), said[-2000:]
     ages = _section(said, [one for one in _HEADS.findall(said) if "AGES OVER 89" in one][0])
     assert "age" in ages and "crp" in ages and ages.count("45 CFR 164.514(b)(2)(i)") == 1
-    assert "months" not in ages.split("Enter =")[0]
+    assert "months" not in ages.split("Enter (the default) =")[0]
     assert "top_coded" in _block(table, "crp") and "top_coded" in _block(table, "age")
     assert max(_numbers(_out(table, "-twin.csv"), "crp")) <= 90
     released = _cohort(tmp_path / "b")
@@ -244,7 +244,7 @@ def test_a_few_valued_column_is_not_asked_as_the_person_and_keeps_its_values(tmp
     assert not [one for one in keyboard.heads if "'ward'" in one], keyboard.heads
     assert _block(table, "ward")["role"] == "categorical"
     assert set(_column(_out(table, "-twin.csv"), "ward")) <= set(_column(table, "ward"))
-    assert "not asked whether it names the person" in _section(said, "BEFORE ANYTHING IS WRITTEN")
+    assert "not asked whether it is the patient" in _section(said, "BEFORE ANYTHING IS WRITTEN")
     assert "ward (12 values)" in _section(said, "BEFORE ANYTHING IS WRITTEN")
 
 
@@ -261,7 +261,7 @@ def test_a_money_name_keeps_its_values_that_read_as_dates(tmp_path: pathlib.Path
     real = _numbers(table, "cost")
     twin = _numbers(_out(table, "-twin.csv"), "cost")
     assert abs(sum(twin) / len(twin) - sum(real) / len(real)) < 0.05 * (sum(real) / len(real))
-    assert "its name says an amount of money: cost" in _section(said, "BEFORE ANYTHING IS WRITTEN")
+    assert "because its name says money: cost" in _section(said, "BEFORE ANYTHING IS WRITTEN")
     questions = _out(table, "-questions.json").read_text(encoding="utf-8")
     assert "585" not in questions and "of 20,000 values" not in questions
 
@@ -277,7 +277,8 @@ def test_a_date_named_count_of_days_is_read_as_dates_on_enter(tmp_path: pathlib.
     assert result.verdict in (results.NO_MISS, results.MISSED), said[-2000:]
     case = [one for one in keyboard.heads if "'case_date_serial'" in one]
     assert len(case) == 1, keyboard.heads
-    assert "Press Enter to read them as dates" in _section(said, case[0])
+    # ...its default marked as every question's is (lane FIX-C, the physician review of 40f, items 23 and 28).
+    assert "Enter (the default) = read them as dates" in _section(said, case[0])
     assert _block(table, "case_date_serial")["role"] != "identifier"
     # Every twin value reads as a day of 2000 to 2030 counted from 30 December
     # 1899 (none did with Enter before); the dates zone's own spread of the
@@ -319,11 +320,11 @@ def test_record_numbers_are_one_list_and_a_code_answer_brings_its_safe_harbor_qu
     `zip5` are each put a question of their own.
     """
     table = _zoo(tmp_path / "z", "patients")
-    result, said, keyboard = _twin(table, {"LOOK LIKE RECORD NUMBERS": "zip5 code"})
+    result, said, keyboard = _twin(table, {"LOOK LIKE ID NUMBERS": "zip5 code"})
     assert result.verdict in (results.NO_MISS, results.MISSED), said[-2000:]
-    listed = [one for one in keyboard.heads if "LOOK LIKE RECORD NUMBERS" in one]
+    listed = [one for one in keyboard.heads if "LOOK LIKE ID NUMBERS" in one]
     assert len(listed) == 1, keyboard.heads
-    shown = _section(said, "COLUMN(S) LOOK LIKE RECORD NUMBERS")
+    shown = _section(said, "COLUMN(S) LOOK LIKE ID NUMBERS")
     assert "patient_id" in shown and "zip5" in shown
     assert not [one for one in keyboard.heads if "'patient_id'" in one or "'zip5'" in one], keyboard.heads
     harbor = _section(said, [one for one in _HEADS.findall(said) if "MAY NAME A PERSON" in one][0])
@@ -331,7 +332,7 @@ def test_record_numbers_are_one_list_and_a_code_answer_brings_its_safe_harbor_qu
     assert keyboard.files_seen and not any(keyboard.files_seen)
     assert _block(table, "zip5")["role"] == "identifier"
     assert _block(table, "patient_id")["role"] == "identifier"
-    assert "MORE QUESTION(S), FROM THE QUESTIONS FILE" not in said
+    assert "MORE QUESTION(S)\n" not in said
 
 
 def test_a_length_of_time_is_an_answer_of_its_own(tmp_path: pathlib.Path) -> None:

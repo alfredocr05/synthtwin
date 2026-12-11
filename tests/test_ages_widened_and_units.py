@@ -259,7 +259,14 @@ def test_c5_generated_over_the_nested_layouts_publishes_no_group_fewer_than_the_
 
 
 def test_c5_a_number_column_whose_interior_ten_of_a_subjects_twelve_values_hold_is_held(tmp_path: pathlib.Path) -> None:
-    """1,000 people of 20 rows beside two declared subject columns: the person, and a `site` of twelve values; a reading with three decimals whose 150 lowest rows are site 10's and 150 highest site 11's, inside the 200-row tails, every other row one of sites 0 to 9 (skeptic 1's item 6 (a)). Every value it publishes clears the count in people, but its interior, read by rank, is held by ten sites of the twelve: no run of its bin groups holds the floor's sites, so the column is held as a record number (`profile._groups_in_people` answers None). Red where the caller ignores that answer."""
+    """1,000 people of 20 rows beside two declared subject columns: the person, and a `site` of twelve values; a reading with three decimals whose 150 lowest rows are site 10's and 150 highest site 11's, inside the 200-row tails, every other row one of sites 0 to 9 (skeptic 1's item 6 (a)). Every value it publishes clears the count in people, but its interior, read by rank, is held by ten sites of the twelve: no run of its bin groups holds the floor's sites, so the column is held as a record number (`profile._groups_in_people` answers None). Red where the caller ignores that answer.
+
+    WHERE `site` IS SAID TO NAME THE PEOPLE (landing 40f, after lane ASKFIX's floor for a subject only offered as
+    the person, `profile._subject_floor`): a subject column that is not the person counts the other columns in its
+    people, on a table at the owner's row floor, only where it holds the owner's floor of 1,000 different values --
+    `site`'s twelve name no person of a table the command describes (answered `identifier`, the table would hold
+    twelve people and be refused, plan P4-D425) -- so beside the person `sid` alone the reading is described by its
+    shape, and with `site` among the columns said to name the people the hold above stands as before."""
     draw = random.Random(4869)
     rows: "list[list[str]]" = []
     lowest = set(draw.sample(range(ROWS), 300))
@@ -275,10 +282,15 @@ def test_c5_a_number_column_whose_interior_ten_of_a_subjects_twelve_values_hold_
     path = tmp_path / "sites.csv"
     _write(path, ["sid", "site", "reading"], rows)
     table = reading.read_table(f"{path}", small_cell_floor=FLOOR)
-    settings = dataclasses.replace(taxonomy.Settings(small_cell_floor=FLOOR), person_columns=("sid",))
+    settings = dataclasses.replace(taxonomy.Settings(small_cell_floor=FLOOR), person_columns=("sid", "site"))
     document = profile.build_document(table, settings, ["sid", "site"], [], [], subjects=["sid", "site"], top_code=True)
     blocks = {f"{block['name']}": block for block in document["columns"]}  # type: ignore[union-attr, index]
     assert blocks["reading"]["role"] == taxonomy.ROLE_IDENTIFIER, blocks["reading"]["role"]
+    # ...and with `site` only offered as the person, its twelve values count nothing at the owner's floor (lane ASKFIX).
+    offered = dataclasses.replace(taxonomy.Settings(small_cell_floor=FLOOR), person_columns=("sid",))
+    document = profile.build_document(table, offered, ["sid", "site"], [], [], subjects=["sid", "site"], top_code=True)
+    blocks = {f"{block['name']}": block for block in document["columns"]}  # type: ignore[union-attr, index]
+    assert blocks["reading"]["role"] == taxonomy.ROLE_CONTINUOUS, blocks["reading"]["role"]
 
 
 # -- W (1): plain whole ages from 0 to 89 beside a repeating subject

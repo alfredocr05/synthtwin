@@ -91,6 +91,13 @@ research compliance office).
 
 ## During the run
 
+- [ ] **No file synthtwin writes is moved, renamed or copied until the
+      whole run has finished: the twin built and checked.** A
+      description moved, renamed or copied before the twin is built no
+      longer finds synthtwin's private record, so the twin loses every
+      relation the inside record carries (it keeps only the tables of
+      counts the description publishes) and writes birth dates and other
+      hidden dates in years no date of your table takes.
 - [ ] `synthtwin twin` at a terminal for a smaller table; for a larger
       one the journey helper (in a notebook terminal with `--background`)
       or a batch job, with the patient column named
@@ -110,10 +117,29 @@ research compliance office).
 
 ## After the run
 
-- [ ] The twin's report is read: the columns drawn from the inside
-      record, the columns made up, and what is held only approximately.
+- [ ] The twin's report is read: its first line is "THIS TWIN WAS
+      DRAWN FROM THE INSIDE RECORD" (if it is not, the twin carries no
+      relation between columns beyond the tables of counts the
+      description publishes: build it again where the description was
+      written), the columns drawn from the inside record, the columns
+      made up, and what is held only approximately.
+- [ ] Every caution on the screen is read and its fix taken: above all
+      "nobody has said whether it names the patient" and the hidden
+      dates "made up in years no date of your table takes".
+- [ ] The run's last block, "MADE-UP COLUMNS", is read where the run
+      prints it (without it, the made-up columns are only ID numbers,
+      free text and the like, which the twin's report names column by
+      column): no
+      column the planned analysis rests on is among the made-up ones, or
+      its question is answered as the block says and the twin made again.
 - [ ] The quality report's missed lines are read, and none touches the
-      planned analysis (or each is noted here).
+      planned analysis (or each is noted here). A questionnaire total
+      repeated over a visit's rows shows a few of its counts missed by
+      design (manual, section 4).
+- [ ] The planned analysis is held against the manual's section 9, "What
+      a twin can and cannot tell you": what it rests on that the twin
+      does not yet carry is written down here, to be checked on the real
+      table.
 - [ ] `synthtwin check my-table.csv` ends `RESULT: PASS`. After a
       `RESULT: FAIL`, do what the screen says (usually one more twin with
       another seed); if the same check fails again, nothing leaves and

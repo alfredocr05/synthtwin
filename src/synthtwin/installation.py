@@ -160,83 +160,86 @@ def publishes_between(document: "dict[str, object]") -> bool:
 
 
 # -- THE WORDS PRINTED ON THE SCREEN (4.6b.4), never written anywhere ----
+# ...in a physician's words: four by lane ASKFIX (the owner's rule of 12-08),
+# the rest by lane FIX-C (the physician review of 40f, item 24) -- the key is
+# the secret file, a description the summary, an option in backticks.
 
 
 def words_changed(name: str) -> str:
     return (
-        f"This table was described before under the name '{name}', and this "
-        "run would publish a different description of it (an answer, a "
-        "setting or a newer version of synthtwin changed it). Someone holding "
-        "both descriptions could narrow a small group of patients. If the "
-        "earlier description was never shared with anyone, run again with "
-        "--replace-description; otherwise share only the earlier one."
+        f"This table was summarised before under the name '{name}', and this "
+        "run would write a different summary of it (an answer, a setting or a "
+        "newer version of synthtwin changed it). Someone holding both "
+        "summaries could narrow a small group of patients. If the earlier "
+        "summary was never shared with anyone, run again adding "
+        "`--replace-description`; otherwise share only the earlier one."
     )
 
 
 def words_other_name(old: str) -> str:
     return (
-        f"This table was described before under the name '{old}'. Describing "
-        "it again under another name would give a second, different "
-        "description, and someone holding both could narrow a small group of "
-        f"patients. Run again with --name {old}."
+        f"This table was summarised before under the name '{old}'. Summarising "
+        "it again under another name would give a second, different summary, "
+        "and someone holding both could narrow a small group of patients. Run "
+        f"again adding `--name {old}`."
     )
 
 
 def words_other_key(path: str) -> str:
     return (
-        "This table was described before with a different private key. "
-        "Describing it again could let someone who holds both descriptions "
-        f"narrow a small group of patients. Put the old key file back at {path}; "
-        "or, if no description of this table made with the old key was ever "
-        "shared, run again with --replace-description."
+        "This table was summarised before with a different secret file. "
+        "Summarising it again could let someone who holds both summaries "
+        f"narrow a small group of patients. Put the old secret file back at {path}; "
+        "or, if no summary of this table made with the old one was ever "
+        "shared, run again adding `--replace-description`."
     )
 
 
 def words_name_reused(name: str) -> str:
     return (
-        f"A different table was described before under the name '{name}'. If "
+        f"A different table was summarised before under the name '{name}'. If "
         "this is a newer extract of the same table, share only one of the two "
-        "descriptions with the same people; if it is a different table, run "
-        "again with --name and a new name."
+        "summaries with the same people; if it is a different table, run "
+        "again adding `--name` and a new name."
     )
 
 
 def words_key_missing(path: str) -> str:
     return (
-        f"The private key at {path} is missing, but this installation has "
-        "described tables before. Put the key file back. If it is lost, run "
-        "again with --new-key: each table described before will then be "
-        "refused until you confirm, with --replace-description, that its "
-        "earlier descriptions were never shared."
+        f"The secret file synthtwin keeps at {path} is missing, but this computer "
+        "has summarised tables before. Put the file back. If it is lost, run "
+        "again adding `--new-key`: each table summarised before will then be "
+        "refused until you confirm, by adding `--replace-description`, that its "
+        "earlier summaries were never shared."
     )
 
 
 def words_key_made(path: str) -> str:
     return (
-        f"A new private key was made at {path}. Keep it: describing the same "
-        "table again needs the same key."
+        f"synthtwin made a new secret file on this computer, {path}. Keep it: "
+        "making the summary of the same table again needs it."
     )
 
 
 def words_ledger_started(path: str) -> str:
     return (
-        "No record of earlier descriptions was found beside the private key "
-        f"at {path}, so a new record was started. If this installation "
-        "described tables before, describe each again only under its old name."
+        "No record of earlier summaries was found beside the secret file "
+        f"at {path}, so a new record was started. If this computer "
+        "summarised tables before, summarise each again only under its old name."
     )
 
 
 def words_ledger_unreadable(path: str) -> str:
     return (
-        f"The record of earlier descriptions at {path} cannot be read. Put back "
-        "a copy that can; or, if no description made on this installation was "
+        f"The record of earlier summaries at {path} cannot be read. Put back "
+        "a copy that can; or, if no summary made on this computer was "
         "ever shared, move it aside and run again."
     )
 
 
 def words_locked(path: str) -> str:
     return (
-        "Another synthtwin profile is running on this installation. Run again "
+        "Another synthtwin run is making a summary on this computer. Run again "
         "when it has finished. If none is running (the computer stopped during "
         f"a run), delete {path} and run again."
     )
@@ -244,31 +247,31 @@ def words_locked(path: str) -> str:
 
 def words_key_open(path: str) -> str:
     return (
-        f"The private key at {path} can be read or changed by other accounts on "
-        "this computer. Make it readable by you alone (on macOS or Linux: chmod "
-        f"600 '{path}'), then run again."
+        f"The secret file at {path} can be read or changed by other accounts on "
+        "this computer. Make it readable by you alone (on macOS or Linux, type "
+        f"`chmod 600 '{path}'`), then run again."
     )
 
 
 def words_new_key_refused() -> str:
     return (
-        "--new-key makes a new private key only where this installation has "
-        "described tables before and its key file is gone (lost, or moved "
+        "`--new-key` makes a new secret file only where this computer has "
+        "summarised tables before and its secret file is gone (lost, or moved "
         "aside because it was damaged). Run again without it."
     )
 
 
 def words_key_damaged(path: str, described_before: bool) -> str:
     then = (
-        " with --new-key: each table described before will then be refused "
-        "until you confirm, with --replace-description, that its earlier "
-        "descriptions were never shared."
+        " adding `--new-key`: each table summarised before will then be refused "
+        "until you confirm, by adding `--replace-description`, that its earlier "
+        "summaries were never shared."
         if described_before
         else "."
     )
     return (
-        f"The private key at {path} is damaged: it does not hold the "
-        f"{KEY_BYTES} bytes of a key. Put back a good copy if you have one. "
+        f"The secret file at {path} is damaged: it does not hold the "
+        f"{KEY_BYTES} bytes synthtwin wrote there. Put back a good copy if you have one. "
         "Otherwise move the damaged file aside (rename it) and run again" + then
     )
 
@@ -276,9 +279,9 @@ def words_key_damaged(path: str, described_before: bool) -> str:
 def words_folder_open(path: str) -> str:
     return (
         f"The data folder at {path} can be changed by other accounts on this "
-        "computer, so the record of earlier descriptions in it could be "
-        "replaced. Make it yours alone (on macOS or Linux: chmod 700 "
-        f"'{path}'), then run again."
+        "computer, so the record of earlier summaries in it could be "
+        "replaced. Make it yours alone (on macOS or Linux, type `chmod 700 "
+        f"'{path}'`), then run again."
     )
 
 
@@ -299,13 +302,14 @@ def words_folder_open_on_a_share(path: str) -> str:
     return (
         f"WARNING: synthtwin's data folder at {path} is on a network drive that shows it open to other accounts, "
         "and synthtwin could not make it yours alone there. Other people on that drive may be able to change the "
-        "record of earlier descriptions in it and to read your private record of each table. " + _ON_A_SHARE_ADVICE
+        "record of earlier summaries in it and to read the private files synthtwin keeps of each table. "
+        + _ON_A_SHARE_ADVICE
     )
 
 
 def words_key_open_on_a_share(path: str) -> str:
     return (
-        f"WARNING: synthtwin's private key at {path} is on a network drive that shows it readable by other "
+        f"WARNING: synthtwin's secret file at {path} is on a network drive that shows it readable by other "
         "accounts, and synthtwin could not make it yours alone there. Other people on that drive may be able to "
         "read it. " + _ON_A_SHARE_ADVICE
     )
