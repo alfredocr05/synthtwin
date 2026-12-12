@@ -172,7 +172,7 @@ def kept_column(spec: inside_relations.ColumnSpec, block: object, cells: "list[s
     if empty < MIN_ROWS or len(cells) - empty < MIN_ROWS:
         return None
     marks = ["" if flag == EMPTY else "1" for flag in flags]
-    probe = inside_relations.ColumnSpec(spec.name, spec.place, inside_relations.LABEL, 0, (), "")
+    probe = inside_relations.ColumnSpec(spec.name, spec.place, inside_relations.LABEL, 0, (), "", fixed=spec.fixed)
     level = inside_relations.level_of(probe, marks, persons)
     del marks
     once = inside_relations.level_of(probe, cells, persons) == PATIENT

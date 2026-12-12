@@ -1181,6 +1181,26 @@ _EMPTIED_KEPT = ("name", "position", "role")
 _POSITION_MARKS = ("top_coded", "top_category_pooled", "top_category_people", "top_coded_year", "present_count_withheld")
 
 
+def _published_once_a_patient(document: "dict[str, object]") -> "frozenset[str]":
+    """The columns a description publishes fixed per patient: its grain's class `patient_fixed` (none without one).
+
+    The same reading as `contract.patient_counted` and
+    `inside_relations.fixed_by_the_description`: each such column's block
+    is counted over each patient's first row (landing 40h). A fixed
+    function of the document. Raises nothing. No I/O.
+    """
+    relationships = document["relationships"] if "relationships" in document else None
+    grain = relationships["grain"] if isinstance(relationships, dict) and "grain" in relationships else None
+    classes = grain["classes"] if isinstance(grain, dict) and "classes" in grain else None
+    fixed: "set[str]" = set()
+    if isinstance(classes, list):
+        for entry in classes:
+            if isinstance(entry, dict) and "class" in entry and "column" in entry:
+                if entry["class"] == "patient_fixed" and isinstance(entry["column"], str):
+                    fixed = fixed | {entry["column"]}
+    return frozenset(fixed)
+
+
 def _emptied_by_the_patient_layer(column: "dict[str, object]") -> bool:
     """Whether a block holds no key but its name, place and role, and a position-like column's marks (a switched description's patient layer)."""
     if "statistical_type" not in column or column["statistical_type"] is not None:
@@ -1284,8 +1304,16 @@ def _keyed_lines(column: "dict[str, object]", floor: int) -> "list[str]":
     return found
 
 
-def _column_lines(column: dict[str, object], floor: int) -> list[str]:
-    """The block of lines describing one column."""
+def _column_lines(column: dict[str, object], floor: int, in_patients: bool = False) -> list[str]:
+    """The block of lines describing one column; `in_patients` where the description publishes it once a patient.
+
+    A column the patient layer publishes fixed per patient (its grain's
+    class `patient_fixed`, read by `_published_once_a_patient`) has its
+    block counted over each patient's first row, so the count of rows its
+    held-back values cover is a count of patients, and the line says so
+    (landing 40h; the owner's ruling of 2026-12-11, "show the count of 7
+    patients"). Raises nothing of its own. No I/O.
+    """
     role = _text_of(column["role"])
     unanswered = (
         role == taxonomy.ROLE_IDENTIFIER
@@ -1482,9 +1510,9 @@ def _column_lines(column: dict[str, object], floor: int) -> list[str]:
             lines += [
                 (
                     f"    values left out because too few "
-                    f"{'people or rows hold' if 'pool_in_people' in column else 'rows share'} them: "
+                    f"{'patients share' if in_patients else 'people or rows hold' if 'pool_in_people' in column else 'rows share'} them: "
                     f"{withheld} (covering "
-                    f"{_count_of(column['suppressed_rows'])} rows)"
+                    f"{_count_of(column['suppressed_rows'])} {'patients' if in_patients else 'rows'})"
                 )
             ]
         # ...AND THE SCALE OF THE ONES THAT WERE NUMBERS (plan P4-D301).
@@ -2807,11 +2835,12 @@ def render(document: dict[str, object], encoding_note: str) -> str:
         "",
     ]
     floor = _count_of(_map_of(document["settings"])["small_cell_floor"])
+    once_a_patient = _published_once_a_patient(document)
     for entry in _list_of(document["columns"]):
         if _emptied_by_the_patient_layer(_map_of(entry)):
             lines = lines + _emptied_lines(_map_of(entry)) + [""]
             continue
-        lines = lines + _column_lines(_map_of(entry), floor) + [""]
+        lines = lines + _column_lines(_map_of(entry), floor, _map_of(entry)["name"] in once_a_patient) + [""]
     lines = lines + [_RULE] + _disclosure_lines(document)
     # The lines are joined by hand: the offline policy accepts a text
     # method only with arguments it has resolved, and a list built at

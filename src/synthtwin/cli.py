@@ -2117,8 +2117,63 @@ def _released_while_a_question_is_open(
     be red without the lane's term (the verify of lane CODES-2's repair 1,
     item 8: the term had no case). Guarantees: a fixed function of the
     four. Raises nothing. No I/O.
+
+    A plain list of codes' pool beside an ID-number question left open is
+    the one exception (lane STATREV-2, `_pools_wait`): such a question holds
+    its column as record numbers, so the describe this sends for runs
+    anyway, counting in that column too, and makes the pool there.
     """
     return identities_open and bool(rare_listed or levels_pooled or names_published)
+
+
+def _pools_wait(
+    open_questions: "list[asking.Question]",
+    withheld: "tuple[str, ...]",
+    candidates: "list[str]",
+    declared: "list[str]",
+) -> bool:
+    """RULE U (c) for a plain list of codes' pool counted in people (plan P4-D453): whether it still waits.
+
+    THE OWNER'S RULING OF 2026-12-11 (lane STATREV-2): "the twin should keep
+    the common no value and show the count of 7 patients". On the public
+    diabetes table, Enter at the ID-number question left `encounter_id`'s
+    question open, and rule U (c) held glipizide-metformin whole -- every
+    value made up, its `No` on 101,753 of 101,766 stays lost -- for a value
+    9 patients hold on 13 stays. Typed `--identifier encounter_id`, the same
+    table kept `No` and pooled the rest. So an ID-number question left open
+    -- Enter at a keyboard, a blank in the questions file, nobody there --
+    counts as answered `identifier` FOR THIS POOL ALONE: a question offering
+    `identifier` that is not the question about who the rows are
+    (`asking.BECAUSE_REPEATS_AND_MANY`), put to a column held as record
+    numbers while it is open (``withheld``), which the describe counts as a
+    subject, so the pool's kept levels are held by the floor's people in
+    that column too and its answer cannot widen what the pool publishes.
+    The pool still waits while the person question is open (``candidates``
+    or a held column it was put to), while any other open question offering
+    `identifier` is put to a column that is no subject, and while a column
+    is held for a blank under `identifier` with no question open. Every
+    other hold of rule U (c) -- a rare value listed, a pool named, a key
+    block -- stays as it was (`rare_values_released`).
+
+    Guarantees: a fixed function of the four. Raises nothing. No I/O.
+    """
+    if candidates:
+        return True
+    id_numbers: "dict[str, bool]" = {}
+    person_put: "dict[str, bool]" = {}
+    for question in open_questions:
+        if not asking.offers_identifier(question) or question.name in declared:
+            continue
+        if question.reason == asking.BECAUSE_REPEATS_AND_MANY:
+            person_put[question.name] = True
+        elif question.name in withheld:
+            id_numbers[question.name] = True
+        else:
+            return True
+    for name in withheld:
+        if name not in id_numbers or name in person_put:
+            return True
+    return bool(person_put)
 
 
 def _read_as_labels_in(document: "dict[str, object]") -> "frozenset[str]":
@@ -9390,7 +9445,7 @@ def _row_sequences_of(published: "dict[str, object]") -> "tuple[str, ...]":
 
 def _inside_record_written(read: object, published: "dict[str, object]", written: pathlib.Path,
                            rows_described: "dict[str, object] | None" = None,
-                           absent: "tuple[str, ...]" = ()) -> None:
+                           absent: "tuple[str, ...]" = (), counted_in_others: bool = False) -> None:
     """Write the inside record of a table just described (lane IN-2, plan P4-D496): its marginals and its relations.
 
     THE TWIN IS BUILT FROM IT. Once the description is written, the table
@@ -9409,6 +9464,11 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
     ``absent`` holds the spellings `--missing-value` declared, which the
     dates zone's census of people reads as naming nobody, as the
     description's key rule does (`inside_dates.Census.absent`).
+    ``counted_in_others``: the description counted its values in a subject
+    column the record does not count in -- a column held as record numbers
+    while its question is open, or a candidate of the open person question,
+    beside no person column the record reads (Codex's review of release
+    40h, item 3): there the text zone writes no label's tail (below).
 
     Where the guard refuses the private folder, the record is not written
     and the twin is built from the description alone; the refusal is said
@@ -9610,15 +9670,27 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
                 except (ValueError, ArithmeticError, IndexError, KeyError, TypeError, MemoryError):
                     gathered = None
             text_mode, text_keep = _text_zone_mode(block, specs[place].why_kept, text_held, text_keys)
+            # ...A COLUMN WHOSE YEARS THE DESCRIPTION TOP-CODES is read by the text zone as the description read it
+            # (lane HIPAAFIX-1, `_text_cells_as_described`): its census then holds no year of a person aged 90 or more.
+            text_cells = _text_cells_as_described(block, cells, settings_block) if text_mode else cells
             # ...A COLUMN OF WORDS THE DESCRIPTION HOLDS AS RECORD NUMBERS (lane CAT-C: a report whose signed half names
             # its reader) is written as a person's details -- its layout's words alone kept, every other word made up
             # -- at its real cells' lengths, never by a record number's layout (`inside_text.wordy`).
-            text_held_words = _held_as_words(text_mode, cells)
+            text_held_words = _held_as_words(text_mode, text_cells)
             if text_held_words:
                 text_mode = inside_text.MODE_DETAIL
-            if text_mode == inside_text.MODE_CENSUS and not _census_allowed(name, cells, text_keep):
+            if text_mode == inside_text.MODE_CENSUS and not _census_allowed(name, text_cells, text_keep):
                 text_mode = ""
-            if text_mode in _TEXT_ZONE_WORDED and _names_a_person(name, cells):
+            # ...A LABEL'S TAIL IS COUNTED IN THE PEOPLE THE DESCRIPTION COUNTED IT IN, OR NOT WRITTEN (Codex's review of
+            # release 40h, item 3): the zone counts a tail's words in the person column, in rows where none repeats,
+            # and the description counted the column in every subject (`profile.build_document(subjects=...)`). Beside
+            # a subject the record does not read -- a key held as record numbers while its question is open, the pool
+            # released there by lane STATREV-2's rule (`_pools_wait`) -- a value 5 people hold on 50 rows was held back
+            # by the description and written again on all 50 rows of the twin. Such a tail keeps the description's
+            # twin's stand-ins.
+            if text_mode == inside_text.MODE_TAIL and persons is None and counted_in_others:
+                text_mode = ""
+            if text_mode in _TEXT_ZONE_WORDED and _names_a_person(name, text_cells):
                 # ...A PERSON'S DETAILS (lane TEXTZONE): free text naming a person is written in its real layouts with
                 # every word that could name somebody made up and every cell off the real (`inside_text.MODE_DETAIL`);
                 # a label's tail and a measurement's census naming one keep the description's twin's cells.
@@ -9626,15 +9698,15 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
             if text_mode:
                 # ...an addition: an entry that cannot be read leaves the column the description's twin's.
                 try:
-                    held_cells = _text_cells_held(cells, text_keep) if text_mode == inside_text.MODE_HELD else None
+                    held_cells = _text_cells_held(text_cells, text_keep, name) if text_mode == inside_text.MODE_HELD else None
                     # ...a Safe Harbor element the description holds as record numbers keeps off its layout
                     # (lane CAT-C, `_layout_allowed`).
                     # ...and a column of record numbers its placeholder members the floor of people share (lane
                     # CAT-D), the person's own column counting each row as its own.
-                    found_text = inside_text.entry_of(cells, text_mode, text_keep,
+                    found_text = inside_text.entry_of(text_cells, text_mode, text_keep,
                                                       persons.person if persons is not None else None, text_floor,
                                                       held_cells, text_mode != inside_text.MODE_IDENTIFIER
-                                                      or _layout_allowed(name, block, cells), text_held_words,
+                                                      or _layout_allowed(name, block, text_cells), text_held_words,
                                                       name == person)
                     if found_text is not None:
                         text_entries[name] = found_text
@@ -9654,7 +9726,7 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
                         text_entries[name] = found_keyed
                 except (ValueError, ArithmeticError, IndexError, KeyError, TypeError, MemoryError):
                     pass
-            del cells
+            del cells, text_cells
         key_cells_kept = {}
         owners = [persons.person[row] for row in sample] if persons is not None else None
         # THE FITS KEPT FROM THE LAST ROUND (lane SPEED-2M): a fit whose every input is the same is taken, not made.
@@ -10448,6 +10520,55 @@ def _census_allowed(name: str, cells: "list[str]", keep: "list[str]") -> bool:
     return bool(seen)
 
 
+def _text_cells_as_described(block: object, cells: "list[str]", settings_block: object) -> "list[str]":
+    """A column's cells as the text zone reads them: as the description read them where it top-codes their years.
+
+    THE PUBLIC HEAD'S LEAK (lane HIPAAFIX-1, HIPAA; every release since batch
+    4zz, measured on it and on releases 40f and 40g): the text zone read
+    every column's real cells, and a measurement's census
+    (`inside_text.MODE_CENSUS`) deals each real spelling at its real count,
+    so the twin of a column of birth years the description top-codes --
+    every year from 1850 to `top_coded_year` read as that year, "1937 or
+    earlier" (plan P4-D434), the year that shows an age of 90 -- wrote the
+    real years of the people aged 90 or more: 957 cells of 1923 to 1936 on
+    a table of 20,000 rows, each year at its real count, while the
+    description, its summary and its twin's own rules wrote none. The zone
+    read the year top code nowhere: `_text_zone_mode` keeps an age's top
+    code (`top_coded`) off the census, never the year's.
+
+    So a block carrying `top_coded_year` has its cells read here by the
+    description's own rule (`taxonomy.year_top_coded_cells`, at the year
+    its block records, with its decimal comma as the settings record it
+    and its missing spellings kept as written): every year from 1850 to
+    that year written as it, in the cell's own form (`born 1930` as `born
+    1937`), every other cell as written. The census then holds each later
+    year at its real count and the years of 90 or more as the one year the
+    description writes for them all, as Safe Harbor allows ("aggregated
+    into a single category of age 90 or older"); every other mode of the
+    zone reads the same cells. Any other column's cells are returned as
+    they stand (the same list). Raises TypeError for a cell that is not
+    text; no I/O.
+    """
+    from synthtwin import taxonomy
+
+    if not isinstance(block, dict) or "top_coded_year" not in block:
+        return cells
+    cut = block["top_coded_year"]
+    if isinstance(cut, bool) or not isinstance(cut, int) or cut <= 0:
+        return cells
+    name = block["name"] if "name" in block else None
+    commas = settings_block["forced_decimal_commas"] if isinstance(settings_block, dict) and \
+        "forced_decimal_commas" in settings_block else None
+    comma = isinstance(commas, list) and name in commas
+    missing = block["missing_by_source"] if "missing_by_source" in block else None
+    absent: "list[str]" = []
+    if isinstance(missing, dict):
+        for spelling in missing:
+            if isinstance(spelling, str):
+                absent += [spelling]
+    return taxonomy.year_top_coded_cells(cells, comma, frozenset(absent), cut)
+
+
 def _text_zone_mode(block: object, why_kept: str, held: "tuple[str, ...]",
                     keys: "frozenset[str]" = frozenset()) -> "tuple[str, list[str]]":
     """The text zone's mode for one column of the description just written ('' for none), and the spellings it keeps.
@@ -10680,11 +10801,11 @@ def _keys_of_keyed_columns(blocks: "list[object]") -> "frozenset[str]":
     return frozenset(found)
 
 
-def _text_cells_held(cells: "list[str]", keep: "list[str]") -> "list[bool] | None":
-    """Which cells of a column the description read as dates in disguise and held (`date_counts.dated_values_blanked`)."""
-    from synthtwin import date_counts
+def _text_cells_held(cells: "list[str]", keep: "list[str]", name: str = "") -> "list[bool] | None":
+    """Which cells of a column the description read as dates in disguise and held (`date_counts.dated_values_blanked`), its name read as the description reads it (lane PUBFIX-1)."""
+    from synthtwin import date_counts, taxonomy
 
-    blanked = date_counts.dated_values_blanked(cells, frozenset(keep))
+    blanked = date_counts.dated_values_blanked(cells, frozenset(keep), spans=taxonomy.named_as_no_day_count(name))
     if blanked is None:
         return None
     return [blanked[row] == "" and parsing.trimmed(cells[row]) != "" for row in range(len(cells))]
@@ -15145,7 +15266,7 @@ def _dated_counts_measured(read: object, names: "list[str]") -> "dict[str, str]"
     there). Raises TypeError where the table is not a table (an internal
     invariant), and what `reading.column_values` raises.
     """
-    from synthtwin import reading
+    from synthtwin import reading, taxonomy
 
     if not isinstance(read, reading.Table):
         raise TypeError("internal check: the table is not a table")
@@ -15155,7 +15276,7 @@ def _dated_counts_measured(read: object, names: "list[str]") -> "dict[str, str]"
             if held != name:
                 continue
             cells = reading.column_values(read, place)
-            blanked = date_counts.dated_values_blanked(cells)
+            blanked = date_counts.dated_values_blanked(cells, spans=taxonomy.named_as_no_day_count(name))
             present = 0
             gone = 0
             for at in range(len(cells)):
@@ -18137,6 +18258,9 @@ def _run_profile_body(
                 declared_here
             ):
                 identities_open = True
+    pools_open = _pools_wait(
+        still_open + dates_asked + coded_about, withheld, candidates, declared_here
+    )
     # A COLUMN OF ZIP-SHAPED NUMBERS IS HELD WHOLE until its Safe Harbor
     # question is answered `no` (plan P4-D427; ZR-b's verifies 2 to 6, the
     # orchestrator's LANE SH addenda): whole numbers of four or five
@@ -18381,6 +18505,9 @@ def _run_profile_body(
                 ages_counted_in=_marks_answered(ages_counted_in),
                 counted_in_rows=counted_in_rows,
                 rare_values_released=not identities_open,
+                # ...and a plain list of codes pooled beside an open ID-number
+                # question (lane STATREV-2, `_pools_wait`).
+                pools_released=not pools_open,
                 harbor_year=harbor_year,
                 dated_held=dated_held,
                 dated_values_no=safe_harbor_dates_no,
@@ -18850,7 +18977,8 @@ def _run_profile_body(
         _described_carried(profile_path, chain_state is not None)
         # THE INSIDE RECORD (lane IN-2, plan P4-D496): the table, still open, read
         # into the record the twin is built from, once the description is written.
-        _inside_record_written(read, published, profile_path, rows_described, settings.declared_missing_values)
+        _inside_record_written(read, published, profile_path, rows_described, settings.declared_missing_values,
+                               bool([subject for subject in final_subjects if subject not in person_columns]))
         # THE TRAJECTORIES ZONE OF THE INSIDE RECORD (lane IN-3, plan P4-D498):
         # where the patient layer stands in the description written, its
         # patients' visits as a model, joining that record (Codex's review of

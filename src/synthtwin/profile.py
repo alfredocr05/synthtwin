@@ -4804,6 +4804,7 @@ def _reach_here(
     named: bool = False,
     said: bool = False,
     measured: bool = False,
+    zip_free: bool = False,
 ) -> str:
     """A column's Safe Harbor reach (`taxonomy.safe_harbor_reach`), read on its cells as written (plan P4-D446).
 
@@ -4820,10 +4821,13 @@ def _reach_here(
     meanwhile, so the units its cells write never take it out of the reach
     (lane HB3-a2, plan P4-D486, R); ``measured`` where its name names a
     measurement no age is, so no age reach reads it unless a cell names an
-    age (lane RX-1, R3; `taxonomy.named_as_a_measurement`).
+    age (lane RX-1, R3; `taxonomy.named_as_a_measurement`); ``zip_free``
+    where its name says a year, a time counted from an event, a code
+    system or an amount, so no ZIP reach reads it (lane PUBFIX-1;
+    `taxonomy.named_as_no_zip`).
     """
     reach = taxonomy.safe_harbor_reach(
-        cells, comma, absent, floor, levels, padded, mark, named, said=said, measured=measured
+        cells, comma, absent, floor, levels, padded, mark, named, said=said, measured=measured, zip_free=zip_free
     )
     if reach or dated is None:
         return reach
@@ -6690,7 +6694,8 @@ def _key_cells_as_described(
     named = taxonomy.age_mark_named(name)
     mark = named if named else taxonomy.TOP_CODE
     blanked = date_counts.dated_values_blanked(
-        cells, frozenset(absent), taxonomy.TOP_CODE_REACH_CEILING * mark / taxonomy.TOP_CODE
+        cells, frozenset(absent), taxonomy.TOP_CODE_REACH_CEILING * mark / taxonomy.TOP_CODE,
+        taxonomy.named_as_no_day_count(name),
     )
     return cells if blanked is None else blanked
 
@@ -7053,6 +7058,7 @@ def build_document(
     described_labels: "dict[str, str] | None" = None,
     few_valued: "list[str] | None" = None,
     rare_values_released: bool = True,
+    pools_released: "bool | None" = None,
     rare_listed: "list[str] | None" = None,
     harbor_year: int = 0,
     harbor_reasons: "dict[str, str] | None" = None,
@@ -7255,6 +7261,17 @@ def build_document(
       offering `identifier` is open on any column of the table: the
       stand-ins page's rule U (c), repair 1 of lane GG); each column so
       released is named in ``rare_listed`` where that list is given.
+    - ``pools_released`` (lane STATREV-2; the owner's ruling of
+      2026-12-11): whether the pool counted in people of a column that is
+      plainly a list of codes (plan P4-D453, `taxonomy.levels_read_as_codes`)
+      is made -- its common levels kept with their counts, its levels
+      fewer than the floor's people hold counted together and never
+      named. None follows ``rare_values_released``, as before, byte for
+      byte; the command passes True where the only questions offering
+      `identifier` still open are ID-number questions whose columns are
+      counted as subjects here (Enter at such a question, a blank in the
+      file), since no answer to them changes the people the pool is
+      counted in. It moves nothing else rule U (c) holds.
     - ``long_table_dates`` (lane GRa, plan P4-D449; behind the chain's
       switch alone): the patient table, one row a patient, is usually far
       under the owner's table floor, and its date columns count each
@@ -8011,6 +8028,10 @@ def build_document(
                 cells,
                 absent_here,
                 taxonomy.TOP_CODE_REACH_CEILING * mark_here / taxonomy.TOP_CODE,
+                # ...and a name saying minutes or seconds counted from an
+                # event, or a coding system with no date word beside it, frees
+                # its five-figure numbers (lane PUBFIX-1).
+                taxonomy.named_as_no_day_count(name),
             )
             if dated_cells is not None:
                 if dated_values is not None:
@@ -8204,6 +8225,30 @@ def build_document(
             # (never a column an open question holds), and never where a
             # unit of age is named or answered or a cell names an age.
             measured_name = name_read and not named_mark and taxonomy.named_as_a_measurement(name)
+            # ...AND A NAME THAT SAYS A YEAR, A TIME FROM AN EVENT, A CODE
+            # SYSTEM OR AN AMOUNT keeps the column out of the ZIP reach (lane
+            # PUBFIX-1; `taxonomy.named_as_no_zip`), read where the name is
+            # read, as the measurement's name is -- BUT YEARS ONE OF WHICH MAY
+            # SHOW AN AGE OVER 89 STAY HELD AS BEFORE (`taxonomy.named_as_years`,
+            # `taxonomy.safe_harbor_years`): measured on lane SH2's birth years
+            # under a name saying years, read by the years' top code instead of
+            # held, the twin wrote 1,014 years of an age of 90 or more at 20,000
+            # rows (the top code's own twin writes such years on the shipped
+            # route: 957 for the same years beside a stray cell, as on the
+            # public head), so only years that show no such age are freed --
+            # a discharge year, a survey's year, a visit's year.
+            zip_named = name_read and taxonomy.named_as_no_zip(name)
+            if zip_named and taxonomy.named_as_years(name) and (
+                not harbor_year
+                or taxonomy.safe_harbor_years(
+                    cells_as_written,
+                    name in declared_commas,
+                    frozenset(described.absent_spellings),
+                    settings.small_cell_floor,
+                    harbor_year,
+                )
+            ):
+                zip_named = False
             reach = _reach_here(
                 cells_as_written,
                 dated_cells,
@@ -8230,6 +8275,7 @@ def build_document(
                 age_named or words_named,
                 said_age,
                 measured_name,
+                zip_named,
             )
             reached_by_name = (
                 reach == taxonomy.SAFE_HARBOR_AGES
@@ -9195,7 +9241,8 @@ def build_document(
             # In a label reading it is pooled as a held-back level, whatever
             # its rows, and the other levels keep their spelling and share:
             # once the column's own question is answered `code` or `no`, or,
-            # with no question offering `identifier` open on the table, where
+            # with no question offering `identifier` open on the table (an
+            # ID-number question left open aside, `pools_released`), where
             # the column is plainly a list of codes. Anything else a shape
             # cannot tell from an identifier stays held, and its Safe Harbor
             # question is put. A column with no level to keep stays held.
@@ -9270,8 +9317,17 @@ def build_document(
                     and not declarations_are_reconstructed
                     and _a_total_of_its_neighbours(table, position - 1)
                 )
+                # ...A PLAIN LIST OF CODES BESIDE AN OPEN ID-NUMBER QUESTION
+                # (lane STATREV-2; the owner's ruling of 2026-12-11: "the twin
+                # should keep the common no value and show the count of 7
+                # patients"): Enter at the ID-number question left rule U (c)
+                # holding the whole column on the public diabetes table,
+                # glipizide-metformin made up whole for a value 9 patients
+                # hold on 13 stays. The pool is counted in every subject the
+                # open question's column stands among (`pools_released`).
+                plain_pool = rare_values_released if pools_released is None else pools_released
                 if kept_labels and (
-                    own_answer or summed or (plainly and rare_values_released) or diagnoses
+                    own_answer or summed or (plainly and plain_pool) or diagnoses
                 ):
                     in_levels = _described_with_pool(
                         described_from(

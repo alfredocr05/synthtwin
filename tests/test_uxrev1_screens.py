@@ -70,27 +70,35 @@ def _flat(text: str) -> str:
     return " ".join(text.split())
 
 
-def _visits(folder: pathlib.Path, seed: int = 7, rows: int = 2400) -> pathlib.Path:
+def _visits(folder: pathlib.Path, seed: int = 7, rows: int = 2400, rare_only: bool = False) -> pathlib.Path:
     """Visits of patients shaped as the public diabetes table's drug columns: `drug_a` and `drug_b` hold a few values
     on 4 to 6 rows each (rare values, put the rare values question), `drug_c` holds one value on 15 rows of 3 patients
-    (a value fewer than 11 patients hold, so the column is hidden whatever the answer, with no question put), three
-    laboratory codes written with a leading zero, and a count of days; patient numbers all six figures wide, so the
-    patient is named at WHO IS EACH ROW ABOUT?. ``seed`` draws another table of the same shape: this computer's record
-    refuses a second, different summary of one table, and each case runs with its own record."""
+    beside `No` everywhere else (the owner's glipizide-metformin: since his ruling of 12-11, lane STATREV-2, it keeps
+    `No` and pools the rare value, with no question put), three laboratory codes written with a leading zero, and a
+    count of days; patient numbers all six figures wide, so the patient is named at WHO IS EACH ROW ABOUT?. ``seed``
+    draws another table of the same shape: this computer's record refuses a second, different summary of one table,
+    and each case runs with its own record. ``rare_only`` writes `drug_c` as five values, each on 15 rows of 3
+    patients, and blank on every other row: no value of it is one 11 patients hold, so none can be kept and the column
+    is hidden whatever the answer, with no question put."""
     draw = random.Random(seed)
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / "visits.csv"
+    held = 75 if rare_only else 15
     with open(path, "w", encoding="utf-8", newline="") as handle:
         writer = csv.writer(handle, lineterminator="\n")
         writer.writerow(["patient_nbr", "lab_a", "lab_b", "lab_c", "drug_a", "drug_b", "drug_c", "time_in_hospital"])
         for row in range(rows):
-            patient = f"{900000 + row // 5}" if row < 15 else f"{100000 + draw.randint(0, 1600)}"
+            patient = f"{900000 + row // 5}" if row < held else f"{100000 + draw.randint(0, 1600)}"
+            if rare_only:
+                drug_c = ("Up", "Down", "Steady", "Low", "High")[row // 15] if row < held else ""
+            else:
+                drug_c = "Up" if row < held else "No"
             writer.writerow([
                 patient,
                 *[f"{draw.randint(1, 999):04d}" for _ in range(3)],
                 "Up" if row in (20, 40, 60, 80, 100, 120) else "Down" if row in (30, 50, 70, 90) else "No",
                 "Steady" if row in (25, 45, 65, 85, 105) else "No",
-                "Up" if row < 15 else "No",
+                drug_c,
                 f"{draw.randint(1, 14)}",
             ])
     return path
@@ -360,11 +368,12 @@ def test_a_column_hidden_with_no_question_is_said_why_on_the_last_screen(tmp_pat
     """The owner: "Why is glipizide-metformin showing up as hidden? I made no option on that." A column hidden whatever
     the answer -- a value in it that fewer than 11 patients hold -- is listed hidden on the last screen with one
     sentence under it: why, and that no answer about it changes it. A column hidden by Enter at its question has no
-    such sentence.
+    such sentence. (Glipizide-metformin itself keeps its `No` since the owner's ruling of 12-11, lane STATREV-2:
+    the column hidden here holds no value 11 patients have, `rare_only`.)
 
     MUTANT: `cli._hidden_unasked_said` giving '' -- the column is listed with no word of why.
     """
-    table = _visits(tmp_path / "why")
+    table = _visits(tmp_path / "why", rare_only=True)
     result, said, _keyboard = flow._twin(table, {})
     assert result.verdict in ("no-miss", "missed"), said[-3000:]
     last = flow._section(said, "BEFORE ANYTHING IS WRITTEN")
@@ -379,7 +388,9 @@ def test_a_column_typed_at_a_list_it_is_not_on_is_told_why(tmp_path: pathlib.Pat
 
     MUTANT: `cli._not_on_the_list_said` giving nothing -- only "Please type the names of columns listed above".
     """
-    result, said, _keyboard = flow._twin(_visits(tmp_path / "typed"), {"COLUMNS WITH RARE VALUES": "drug_a, drug_c"})
+    result, said, _keyboard = flow._twin(
+        _visits(tmp_path / "typed", rare_only=True), {"COLUMNS WITH RARE VALUES": "drug_a, drug_c"}
+    )
     assert result.verdict in ("no-miss", "missed"), said[-3000:]
     asked = _flat(flow._section(said, "COLUMNS WITH RARE VALUES"))
     assert (

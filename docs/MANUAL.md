@@ -267,6 +267,23 @@ says, in everyday words, what each answer does to the twin. And along
 each patient's timeline the number of dates in each calendar month
 follows the real table (section 9).
 
+**In release 40h**, a twin drawn from the inside record writes every
+year of birth that shows an age of 90 or more as 1937, as the
+description says. From batch 4zz (2026-11-24) to release 40g it did
+not: where a table of 20,000 rows or more held a column of years of
+birth that synthtwin read as numbers, the twin wrote the real years of
+birth of the people aged 90 or more. If you made a twin with one of
+those releases from such a table, make it again with this release, and
+do not use or share the earlier twin. Enter now also keeps a weight
+or a waist, one in a hundred of whose numbers or more run from 111 to
+125, instead of cutting it at 90 as an age (a pulse or a laboratory
+value with fewer such numbers is still asked: answer that it is no age),
+and keeps years, times, codes and amounts that it held as possible ZIP
+codes or dates; a short list of codes keeps its common values when you press
+Enter at the question about an ID-number column; and the inside record
+keeps more of the relations between columns, at about 40 per cent more
+computer time while the table is described.
+
 **Birth dates and the other hidden dates** (release 40e, the owner's
 decisions of 2026-12-05). A column of births that synthtwin keeps
 hidden -- a birth date in any spelling, a two-figure year among them, a
@@ -835,7 +852,14 @@ it falls on fewer than 11 rows, or its numbers are too large for the
 file -- is listed hidden with one sentence under it saying why, and that
 no answer about it can change this; typed at a list it is not on, it is
 said so, with the same why. Enter there writes the description and
-builds the twin; a question's number answers it again.
+builds the twin; a question's number answers it again. A short list of
+codes -- a drug column of `No`, `Steady`, `Up` and `Down`, say -- is not
+hidden for a value fewer than 11 patients have: it keeps every value 11
+or more patients have, with its count, and counts the rarer values
+together as one, never named, the number held back shown beside them.
+This holds whether you answered the question about an ID-number column
+or pressed Enter there; it still waits while nobody has said which
+column is the patient.
 
 After the files are written, a few questions may follow under "...
 MORE QUESTION(S)" (for example whether a column

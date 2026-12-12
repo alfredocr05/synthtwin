@@ -35522,6 +35522,27 @@ _STRAY_PARTS = 20
 # The placeholders set aside whatever their share, at most: `777`, `888`
 # and one more beside the nines and one-figure negatives already aside.
 _PLACEHOLDERS_AT_MOST = 3
+# A MEASUREMENT'S RANGE, WHICH NO PEOPLE'S AGES HAVE (lane PUBFIX-1;
+# `safe_harbor_reach`): numbers past this many years (to the reach's
+# ceiling, 125) on at least the floor's rows and on at least one in
+# `_BEYOND_LIVES_PARTS` of a column's numbers, `_BEYOND_LIVES_VALUES`
+# different numbers among them, with at least one in `_YOUNGER_PARTS` of
+# them below 90, read as no ages where nothing else says ages. Real ages
+# past 110 are a handful of people in a nation, never a hundredth of a
+# table, and a table of the very old holds few below 90. ONE IN A HUNDRED,
+# NOT ONE IN A THOUSAND (Codex's review of release 40h, item 1): ages 18 to
+# 104 beside twenty typing slips of `115` on 20,000 rows lost their cap, and
+# the twin wrote 3,200 real ages from 91 to 104; a few slips on one value or
+# on a thousandth of the rows free nothing now. The price, measured on the
+# public tables of round 1: a survey's weights and waists (3.7 and 11.3 per
+# cent of their numbers from 111 to 125) and a long table's mean arterial
+# pressures and heart rates (2.6 and 8.0) leave the reach as the lane left
+# them; its pulse, diastolic pressures, HDL, ALT, AST and urine albumin (0.12
+# to 0.49 per cent) keep their age question, as before the lane.
+_BEYOND_LIVES = 110
+_BEYOND_LIVES_PARTS = 100
+_BEYOND_LIVES_VALUES = 7
+_YOUNGER_PARTS = 4
 # The decimal places a twin's value below the top-code is chosen at, at
 # most: finer figures are written as zeros (Codex's review of lane SH,
 # item 4: a search at twenty places did not end).
@@ -35576,6 +35597,28 @@ def _holds_a_figure(text: str) -> bool:
         if _a_figure(character):
             return True
     return False
+
+
+def _a_bare_number(text: str, comma: bool) -> bool:
+    """Whether a cell, its spaces trimmed, is a bare number: a sign or none, ASCII figures, and at most one point (a comma where ``comma``) with figures after it -- no word, unit, letter, grouping, exponent or mark beside it, and no padding nought before a second figure (`0113`: a code's form, or a registry's age written `000` to `120`, the orchestrator's ruling R2 of 2026-10-25) (lane PUBFIX-1, `safe_harbor_reach`). A fixed function of the two. Raises TypeError for a cell that is not text. No I/O."""
+    if not isinstance(text, str):
+        raise TypeError(_NOT_TEXT_HERE)
+    body = parsing.trimmed(text)
+    if body[:1] in ("+", "-"):
+        body = body[1:]
+    if body[:1] == "0" and "0" <= body[1:2] <= "9":
+        return False
+    point = "," if comma else "."
+    figures = 0
+    marks = 0
+    for character in body:
+        if "0" <= character <= "9":
+            figures = figures + 1
+        elif character == point and figures > 0 and marks == 0:
+            marks = 1
+        else:
+            return False
+    return figures > 0 and body[-1:] != point
 
 
 def _figures_alone(text: str) -> bool:
@@ -38148,6 +38191,7 @@ def safe_harbor_reach(
     genders: "bool | None" = None,
     said: bool = False,
     measured: bool = False,
+    zip_free: bool = False,
 ) -> str:
     """Which Safe Harbor reach a column's cells fall in: `ages`, `zips` or none (plan P4-D427).
 
@@ -38182,6 +38226,36 @@ def safe_harbor_reach(
     one of its cells naming an age by a word, a unit or an affix
     (`ages_named_in_cells`: `age 91` among weights in kilograms stays an
     age past 89, HIPAA first). The ZIP reach reads it as before.
+    AND A COLUMN WHOSE NUMBERS RUN PAST ANY PEOPLE'S AGES IS NONE (lane
+    PUBFIX-1; the public tables of round 1, where Enter capped at 90 the
+    weights, waists, pulses, diastolic pressures, HDL, ALT, AST and urine
+    albumin of a survey, a long table's mean arterial pressures and BUN):
+    where nothing says ages -- neither ``said`` nor ``named``, no unit of
+    age (``mark``) -- a column every cell of which holding a figure is a
+    bare number (no word, unit, letter, mark or band beside it: those are
+    the units' rule R's to read, `ages_set_out_by_units`; and no padding
+    nought: a registry's ages are written `000` to `120`) holding numbers
+    from 111 to 125 years on at least ``floor`` rows and on at least one in
+    a hundred of its numbers, seven different numbers among them, with at
+    least a quarter of its numbers below 90, is in no age reach: no
+    population holds that many people older than 110 (the oldest people of
+    a nation are a handful), and a table of the very old holds few below
+    90, so it stays in the reach. Ages of 18 to 104 or 110, ages of the very
+    old, and ages beside typing slips on a thousandth of the rows, slips on
+    one value or a placeholder keep their reach (Codex's review of release
+    40h, item 1: one in a thousand freed ages beside twenty slips of `115`).
+    ``zip_free``: the column's name says a year, a time counted from an
+    event, a code system or an amount (`named_as_no_zip`, lane PUBFIX-1):
+    it is in no ZIP reach. Its NUMBERS free nothing: births written as
+    days counted from 1970 (below nought before it) or as month, day and
+    year run together (six figures from October) are held whole by this
+    reach (measured: where those numbers freed it, 7,124 and 8,158 of a
+    twin's 20,000 cells were a real person's birth date as written; held,
+    none), and five-figure numbers every one a multiple of ten free nothing
+    either, since ZIP codes ending in nought are real ZIP codes (Codex's
+    review of release 40h, item 2: ten of them, each on 2,000 rows, were
+    written in the twin at their real counts). The age reach reads them as
+    before.
 
     ``absent``: the spellings the column was read as holding no value,
     set aside; ``floor``: the rows a value outside the reach must hold
@@ -38222,6 +38296,12 @@ def safe_harbor_reach(
     zip_outside: "dict[float, int]" = {}
     band_in = 0
     band_above = False
+    # ...and the numbers past any people's ages, how many different ones (up to
+    # `_BEYOND_LIVES_VALUES`), and those below 90 (lane PUBFIX-1, `_BEYOND_LIVES`).
+    beyond_lives = 0
+    beyond_values: "dict[float, bool]" = {}
+    younger = 0
+    bare = True
     # ...a lone `m` after an age read as a gender where the column writes both
     # gender letters, or a gender word (lane HB3-a's repair 1, plan P4-D482).
     gendered = _genders_here(cells, absent, words, genders)
@@ -38234,6 +38314,8 @@ def safe_harbor_reach(
             kind = memo[cell]
         else:
             kind = _safe_harbor_kind(cell, comma, mark, words, gendered)
+            if bare and kind[0] != _AGE_ASIDE and not _a_bare_number(cell, comma):
+                bare = False
             if kind[0] == _AGE_OTHER:
                 # ...A BAND OF AGES AMONG AN AGE COLUMN'S NUMBERS (batch 4s's
                 # merge, step 9; the orchestrator's LANE HB2 RULINGS 7 (4), the
@@ -38270,6 +38352,12 @@ def safe_harbor_reach(
                 age_padded += 1
             if age in (_AGE_ABOVE, _AGE_ABOVE_PADDED):
                 age_above = True
+                if value > _BEYOND_LIVES:
+                    beyond_lives += 1
+                    if len(beyond_values) < _BEYOND_LIVES_VALUES:
+                        beyond_values[value] = True
+            else:
+                younger += 1
         if postal == _ZIP_ASIDE:
             zip_aside += 1
         elif postal == _ZIP_IN:
@@ -38325,9 +38413,24 @@ def safe_harbor_reach(
     # its cells read only where the name could decide (``measured``, nothing
     # else saying age), and never where one of its cells names an age.
     alone = measured and not (said or named) and mark == TOP_CODE
+    # ...AND A COLUMN WHOSE NUMBERS RUN PAST ANY PEOPLE'S AGES IS NONE (lane
+    # PUBFIX-1, `_BEYOND_LIVES`): read only where nothing says ages, and on
+    # bare numbers alone, so no cell of it names an age by a word, a unit, a
+    # letter or a band.
+    numbers = present - age_aside
+    past_lives = (
+        not (said or named)
+        and mark == TOP_CODE
+        and bare
+        and beyond_lives >= repeat
+        and _BEYOND_LIVES_PARTS * beyond_lives >= numbers
+        and len(beyond_values) >= _BEYOND_LIVES_VALUES
+        and _YOUNGER_PARTS * younger >= numbers
+    )
     if (
         age_in > 0
         and age_above
+        and not past_lives
         and (named or strays < repeat or _STRAY_PARTS * strays <= present - age_aside)
         and (padded_answered or 2 * age_padded <= age_in)
         # ...BUT A COLUMN NOTHING SAYS IS AGES, HALF OF WHOSE CELLS WRITE A
@@ -38338,8 +38441,17 @@ def safe_harbor_reach(
         and not (alone and not ages_named_in_cells(cells, comma, absent))
     ):
         return SAFE_HARBOR_AGES
+    # ...AND A COLUMN WHOSE NAME NO ZIP CODE HAS IS NONE (lane PUBFIX-1): its
+    # name (``zip_free``) alone. Its numbers free nothing -- not numbers below
+    # nought or of six figures, which births written as days from 1970 or as
+    # month, day and year have, and not ten or more different five-figure
+    # numbers every one a multiple of ten, which the lane read as amounts
+    # rounded to ten: ten real ZIP codes ending in nought, a truthful
+    # `--code` answering the column's other question, were written in the
+    # twin at their real counts (Codex's review of release 40h, item 2).
     if (
         zip_in > 0
+        and not zip_free
         and (zip_five > 0 or levels or zip_in == present - zip_aside)
         and _BULK_PARTS * zip_in >= _BULK_TAKEN * (present - zip_aside)
     ):
@@ -40865,6 +40977,120 @@ def named_as_a_measurement(name: str) -> bool:
     return False
 
 
+def _a_word_or_its_ending(name: str, words: "frozenset[str]", endings: "tuple[str, ...]") -> bool:
+    """Whether a word of a column's name is one of ``words`` or ends with one of ``endings`` run together (`hospitaldischargeyear`), every word read whole (`name_words`; lane PUBFIX-1). No I/O."""
+    for word in name_words(name):
+        if word in words:
+            return True
+        for ending in endings:
+            if len(word) > len(ending) and word[len(word) - len(ending):] == ending:
+                return True
+    return False
+
+
+def named_as_no_zip(name: str) -> bool:
+    """Whether a column's name says a year, a time counted from an event, a code system or an amount, which no ZIP code is (lane PUBFIX-1).
+
+    THE ZIP CODES ARE READ FROM THEIR SHAPE (plan P4-D427): whole numbers of
+    four or five figures held whole until answered. MEASURED on the public
+    tables of round 1: a year of discharge (`hospitaldischargeyear`, 2014 and
+    2015), a visit's year (`OBDATEYR`), a survey's year (`SRVY_YR`), a lab
+    time and a discharge time in minutes (`labresultoffset`,
+    `unitdischargeoffset`), every ICD-9 diagnosis and procedure column
+    (`ICD9_DGNS_CD_1`, 4280 for 428.0) and a payment (`CLM_PMT_AMT`) were held
+    as possible ZIP codes, and Enter made them up. A word of the name, read
+    whole, that is one of `NO_ZIP_NAME_WORDS` or ends with one of
+    `NO_ZIP_NAME_ENDINGS` (`dischargeyear`, `dateyr`, `resultoffset`) says so
+    -- unless the name also says a place (`named_as_a_place`: `zip_dx`,
+    `residence_zip_year` stay ZIP codes, HIPAA first) or a date or a time other
+    than a year (`DATE_NAME_WORDS`: `dx_date`, `payment_date`, `procedure_dt`
+    may hold dates written as numbers -- days from 1970, or month, day and
+    year -- which the ZIP reach holds whole). A year's name
+    (`named_as_years`) frees only years none of which shows an age over 89
+    (its caller, `profile.build_document`): years of birth stay held as
+    before. Guarantees: a fixed function of the name. Raises TypeError for a
+    name that is not text. No I/O.
+    """
+    if named_as_a_place(name):
+        return False
+    for word in name_words(name):
+        if word in DATE_NAME_WORDS and word not in YEAR_NAME_WORDS:
+            return False
+    return _a_word_or_its_ending(name, NO_ZIP_NAME_WORDS, NO_ZIP_NAME_ENDINGS)
+
+
+def named_as_years(name: str) -> bool:
+    """Whether `named_as_no_zip` reads a column's name as saying a year: a word of `YEAR_NAME_WORDS`, or ending with one of `YEAR_NAME_ENDINGS` (lane PUBFIX-1). Its caller frees the ZIP reach by such a name only where no year shows an age over 89 (`profile.build_document`). Guarantees: a fixed function of the name. Raises TypeError for a name that is not text. No I/O."""
+    return _a_word_or_its_ending(name, YEAR_NAME_WORDS, YEAR_NAME_ENDINGS)
+
+
+# The words of a year's name (`named_as_years`), and its endings run together (`OBDATEYR`).
+YEAR_NAME_WORDS = frozenset({"year", "years", "yr", "yrs", "yyyy"})
+YEAR_NAME_ENDINGS = ("year", "yr")
+
+
+def named_as_no_day_count(name: str) -> bool:
+    """Whether a column's name says its five-figure numbers count minutes or seconds from an event, or are codes of a coding system, and no days since 1900 (lane PUBFIX-1).
+
+    THE DATES IN DISGUISE ARE READ FROM THEIR WIDTH (plan P4-D446): a number
+    of five figures inside a day band from 1900 is held as a possible date
+    whatever else the column holds. MEASURED on the public tables of round
+    1: once a lab time and a discharge time in minutes (`labresultoffset`,
+    `unitdischargeoffset`) and the ICD-9 diagnosis and procedure columns
+    (`ICD9_DGNS_CD_1`: `25000`, `41401`) were no longer held as ZIP codes,
+    their five-figure values were read as days and left blank. A word of the
+    name, read whole, that is one of `SPAN_NAME_WORDS` or ends with `offset`
+    says a time counted from an event; one of `CODE_SYSTEM_WORDS` (`icd`,
+    `dgns`, `prcdr`) says a coding system -- either unless another word says
+    a date or a time (`DATE_NAME_WORDS`: `dx_date`, `icd_dt`, `offset_date`
+    may hold dates, HIPAA first). `days` is in no list of the first two
+    (`days_since_1900` is a date), nor is a year's name, nor money's: a name
+    saying money is decision 5's at the keyboard (`cli._says_money`), said
+    on the last screen where the person can undo it. Only five-figure counts
+    are freed by it: seconds and milliseconds since 1970 stay held
+    (`date_counts.dated_values_blanked`). Guarantees: a fixed function of
+    the name. Raises TypeError for a name that is not text. No I/O.
+    """
+    words = name_words(name)
+    for word in words:
+        if word in DATE_NAME_WORDS:
+            return False
+    if _a_word_or_its_ending(name, SPAN_NAME_WORDS, SPAN_NAME_ENDINGS):
+        return True
+    for word in words:
+        if word in CODE_SYSTEM_WORDS:
+            return True
+    return False
+
+
+# The words of a name that say a time counted from an event (`named_as_no_day_count`, lane PUBFIX-1), and their
+# ending run together (`labresultoffset`)...
+SPAN_NAME_WORDS = frozenset({"offset", "offsets", "minutes", "mins", "seconds", "secs", "duration", "elapsed"})
+SPAN_NAME_ENDINGS = ("offset",)
+# ...the words of a coding system (`ICD9_DGNS_CD_1`, `CLM_DRG_CD`)...
+CODE_SYSTEM_WORDS = frozenset({
+    "icd", "dx", "dgns", "diag", "diagnosis", "prcdr", "procedure", "hcpcs", "drg", "ndc", "loinc",
+})
+# ...and the words that say a date or a time beside them, which free nothing.
+DATE_NAME_WORDS = frozenset({
+    "date", "dates", "dt", "dte", "day", "days", "time", "tm", "when", "year", "yr", "month", "mo", "stamp",
+})
+
+
+# The words of a name that say no ZIP code (`named_as_no_zip`, lane PUBFIX-1):
+# a year, a time counted from an event, a code system, an amount. A closed
+# list read word by word: a neutral name (`value`, `v12`) says nothing, and a
+# survey's stratum is not on it (a stratum may be drawn by place).
+NO_ZIP_NAME_WORDS = frozenset({
+    "year", "years", "yr", "yrs", "yyyy",
+    "offset", "offsets", "minutes", "mins", "seconds", "secs", "duration",
+    "icd", "dx", "dgns", "diag", "diagnosis", "prcdr", "procedure", "hcpcs", "drg", "ndc", "loinc",
+    "amt", "amount", "amounts", "pmt", "payment", "payments", "cost", "costs", "charge", "charges", "fee", "fees",
+})
+# ...and the endings of a word run together that say so (`hospitaldischargeyear`, `OBDATEYR`, `labresultoffset`).
+NO_ZIP_NAME_ENDINGS = ("year", "yr", "offset")
+
+
 def named_as_no_coordinate(name: str) -> bool:
     """Whether a column's name says a measurement or a span of time, which no geocode is (lane ASKFIX).
 
@@ -40937,6 +41163,10 @@ MEASUREMENT_NAME_WORDS = frozenset({
     # PUBDATA measured that column, written with fifteen decimals, held as a possible map position on Enter, its hazard
     # ratio 1.015 on the twin against 2.01 on the table).
     "hb", "hgb",
+    # ...and (lane PUBFIX-1; the public claims table of round 1, whose per-diem and primary-payer amounts, written
+    # `_AMT`, were capped at 90 as ages by Enter) an amount of money written short, and urea's nitrogen (an intensive-care
+    # table's BUN, capped at 90 with no question).
+    "amt", "pmt", "payment", "payments", "cost", "costs", "charge", "charges", "fee", "fees", "bun",
     "kg", "lb", "lbs", "mg", "mcg", "ml", "mm", "cm", "dl", "iu", "oz", "mmhg", "bpm", "kpa", "mmol", "degc", "degf",
 })
 

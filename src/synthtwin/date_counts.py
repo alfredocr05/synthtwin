@@ -3584,6 +3584,7 @@ def dated_values_blanked(
     cells: "list[str]",
     absent: "frozenset[str]" = frozenset(),
     ages_up_to: "float | None" = None,
+    spans: bool = False,
 ) -> "list[str] | None":
     """A column with its dates in disguise read as blank cells; None where it holds none to hold.
 
@@ -3601,15 +3602,37 @@ def dated_values_blanked(
     below it is an age, whatever band it lies in, and is kept (the
     orchestrator's LANE CZ-H RULINGS 5 (1)). Guarantees: accepts the
     column's cells; returns a new list of the same length, or None.
-    Determinism: a function of the three. Raises nothing. No I/O.
+    Determinism: a function of the four. Raises nothing. No I/O.
+
+    A FIVE-FIGURE NUMBER IN THE MIDDLE OF A MEASUREMENT'S RANGE IS NO DAY
+    COUNT (lane PUBFIX-1): where the column also writes
+    `_RANGE_VALUES_AT_LEAST` different numbers of four whole figures, as
+    many of six to eight, none of them itself read as a date (a stamp of
+    eight figures beside day counts is one more date, and frees none), and
+    as many of five figures from `_PAST_EVERY_DAY` -- past every day a count
+    from 1900 reaches before 2064 -- on at least one in
+    `_PAST_EVERY_DAY_PARTS` of its five-figure numbers (a column of day
+    counts with a figure typed after one in a hundred of them, measured,
+    holds a few such numbers, fewer; a survey's weights a tenth, a person
+    weight 1.21 in 100, a visit's total charge 2.77) -- its
+    five-figure numbers are one stretch of one range (a survey's weights,
+    2,571 to 433,085, a fifth of them read as days and left blank by Enter;
+    a time in seconds either side of an operation), and none of them is
+    held; and so where ``spans``, the column's name saying a time counted
+    from an event, or a coding system with no date word beside it
+    (`taxonomy.named_as_no_day_count`; a name saying money is left to the
+    twin's screens, `cli._says_money`). Seconds, milliseconds and dates as
+    text stay held as before.
     """
-    # Each cell's kind, one byte a row: 0 for no date in disguise, 1 for one.
-    # A distinct cell is asked once while `_MEMO_AT_MOST` cells are
-    # remembered, so a column of two million different numbers holds a
-    # bounded map, not one of its own size (K-S4-09's bound).
+    # Each cell's kind, one byte a row: 0 for no date in disguise, 1 for one,
+    # 2 for one read as a count of days of five figures. A distinct cell is
+    # asked once while `_MEMO_AT_MOST` cells are remembered, so a column of two
+    # million different numbers holds a bounded map, not one of its own size
+    # (K-S4-09's bound).
     kinds = bytearray(len(cells))
     memo: "dict[str, int]" = {}
     held = 0
+    counted = 0
     for place, cell in enumerate(cells):
         body = parsing.trimmed(cell)
         if not body or cell in absent or body in absent:
@@ -3618,16 +3641,84 @@ def dated_values_blanked(
             found = memo[cell]
         else:
             found = 1 if date_in_disguise(cell) and not _an_age(body, ages_up_to) else 0
+            if found and counted_figures(body) == DAY_FIGURES:
+                found = 2
             if len(memo) < _MEMO_AT_MOST:
                 memo[cell] = found
         kinds[place] = found
-        held = held + found
+        held = held + (1 if found else 0)
+        counted = counted + (1 if found == 2 else 0)
     if held == 0:
         return None
+    # ...the range read only where a five-figure count is held and no name
+    # frees it, so a column with none costs nothing more.
+    crossed = spans or (counted > 0 and _one_measurements_range(cells, absent, kinds))
     blanked: "list[str]" = []
+    kept_all = True
     for place, cell in enumerate(cells):
-        blanked += ["" if kinds[place] else cell]
+        blank = kinds[place] == 1 or (kinds[place] == 2 and not crossed)
+        kept_all = kept_all and not blank
+        blanked += ["" if blank else cell]
+    if kept_all:
+        return None
     return blanked
+
+
+# The different numbers of four whole figures, of six to eight, and of five
+# from `_PAST_EVERY_DAY` (on one in `_PAST_EVERY_DAY_PARTS` of the five-figure
+# rows) that show a column's five-figure numbers are one stretch of a
+# measurement's range (`dated_values_blanked`, lane PUBFIX-1); day 60,000
+# from 1900 falls in 2064, and a count from 1960 or 1970 later.
+_RANGE_VALUES_AT_LEAST = 10
+_PAST_EVERY_DAY = 60_000
+_PAST_EVERY_DAY_PARTS = 200
+_FIVE_FIGURES_FROM = 10_000
+
+
+def _one_measurements_range(cells: "list[str]", absent: "frozenset[str]", kinds: bytearray) -> bool:
+    """Whether a column's numbers run from four figures through five to six or more as one measurement's range (`dated_values_blanked`, lane PUBFIX-1): `_RANGE_VALUES_AT_LEAST` different numbers of four whole figures and as many of six to eight, none of them read as a date (``kinds``, the caller's reading of each cell: 0 for none), and as many of five figures from `_PAST_EVERY_DAY`, on at least one in `_PAST_EVERY_DAY_PARTS` of the five-figure rows. A whole part is asked once while `_MEMO_AT_MOST` cells are remembered (K-S4-09's bound). Raises nothing. No I/O."""
+    wholes: "dict[str, int]" = {}
+    four: "dict[str, bool]" = {}
+    six: "dict[str, bool]" = {}
+    high: "dict[str, bool]" = {}
+    five_rows = 0
+    high_rows = 0
+    for place, cell in enumerate(cells):
+        body = parsing.trimmed(cell)
+        if not body or cell in absent or body in absent:
+            continue
+        whole = wholes[body] if body in wholes else _whole_part(body)
+        if len(wholes) < _MEMO_AT_MOST:
+            wholes[body] = whole
+        if _FIVE_FIGURES_FROM <= whole < 10 * _FIVE_FIGURES_FROM:
+            five_rows += 1
+            if whole >= _PAST_EVERY_DAY:
+                high_rows += 1
+                if len(high) < _RANGE_VALUES_AT_LEAST:
+                    high[body] = True
+        elif kinds[place]:
+            continue
+        elif _FIVE_FIGURES_FROM // 10 <= whole < _FIVE_FIGURES_FROM:
+            if len(four) < _RANGE_VALUES_AT_LEAST:
+                four[body] = True
+        elif 10 * _FIVE_FIGURES_FROM <= whole < 10_000 * _FIVE_FIGURES_FROM:
+            if len(six) < _RANGE_VALUES_AT_LEAST:
+                six[body] = True
+    return (
+        len(four) >= _RANGE_VALUES_AT_LEAST
+        and len(six) >= _RANGE_VALUES_AT_LEAST
+        and len(high) >= _RANGE_VALUES_AT_LEAST
+        and _PAST_EVERY_DAY_PARTS * high_rows >= five_rows
+    )
+
+
+def _whole_part(body: str) -> int:
+    """The whole part of a trimmed cell written as a plain number (its sign and figures after the point aside), -1 for any other spelling. Raises nothing. No I/O."""
+    written = written_count(_plain_count(body))
+    if written is None:
+        return -1
+    numerator, denominator = exact_value(written)
+    return abs(numerator) // denominator
 
 
 def _an_age(body: str, ages_up_to: "float | None") -> bool:

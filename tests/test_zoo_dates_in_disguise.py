@@ -1014,12 +1014,17 @@ def test_at_the_floor_the_answer_column_answered_shows_and_writes_no_real_date(t
 
 
 def _charges(tmp_path: pathlib.Path) -> pathlib.Path:
-    """Two thousand amounts with cents, 68 of them five-figure counts in a day band, read as a measurement."""
+    """Two thousand amounts with cents, 68 of them five-figure counts in a day band, read as a measurement.
+
+    Under a neutral name (`value`): since lane PUBFIX-1 a name saying an
+    amount frees its five-figure numbers (`taxonomy.named_as_no_day_count`),
+    and these cases pin the twin of a column whose dates in disguise ARE held.
+    """
     import random
 
     draw = random.Random(3)
     path = tmp_path / "charges.csv"
-    rows = ["amount"] + [f"{draw.lognormvariate(7, 1.3):.2f}" for _place in range(2000)]
+    rows = ["value"] + [f"{draw.lognormvariate(7, 1.3):.2f}" for _place in range(2000)]
     path.write_text("\n".join(rows) + "\n", encoding="utf-8", newline="\n")
     return path
 
@@ -1034,7 +1039,7 @@ def _charges_twin(tmp_path: pathlib.Path) -> "tuple[int, list[str]]":
         code, said = forms._command(arguments, False)
         assert code == 0, said
     document = json.loads((tmp_path / "charges-profile.json").read_text(encoding="utf-8"))
-    block = next(block for block in document["columns"] if block["name"] == "amount")
+    block = next(block for block in document["columns"] if block["name"] == "value")
     assert block["role"] == taxonomy.ROLE_CONTINUOUS, block["role"]
     assert taxonomy.rendered(taxonomy.REMARK_DATED_VALUES_HELD, ()) in block["remarks"]
     code, _said = forms._command(["validate", f"{tmp_path / 'charges-profile.json'}", "--replace"], False)

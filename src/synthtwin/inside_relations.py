@@ -92,10 +92,30 @@ PARENT_CAP = 12
 # the screen's twelve are all earlier numbers, each read against the intercept alone: a yes/no that moves a later
 # number directly reads weaker than they do and was left out with no second reading, so the twin lost its effect (an
 # invented table of 24 chained numbers: a row's flag on the 17th number 5.50 real, 0.44 twin, given the two before it).
-PARENT_LATE = 6
+# Twelve since lane STATREV-1 (`CONDITIONAL_ROUNDS`).
+PARENT_LATE = 12
 EXTRA_CAP = 4
 # The candidates `select`'s conditional pass reads exactly, the strongest by their residuals' plain score (lane STATS-B).
 CONDITIONAL_EXACT = 6
+# ...THE PLAIN SCORE READ PER DEGREE OF FREEDOM (lane STATREV-1). A plain score is the sum of a block's squared scores,
+# so a block of many terms reads large where nothing moves the target (its mean is the number of terms): a label of
+# 29 indicators, read on two fits, starts at 58. On the public diabetes table the 30-day readmission's conditional pass,
+# given the twelve its screen chose, read the specialty (58 terms, 397), the weight band, the payer, the admission
+# type, the age band and the ethnic group first, and left the glycated haemoglobin's result eighth (6 terms, 42.7) though its
+# exact statistic, 50.1 on 6 degrees of freedom, passes the gate; it never entered, and the twin's chi-square of the
+# two came back 3 to 19 against a real 70. Read as the screen reads (`_standardised`, the terms times the live fits),
+# a block competes on what it adds a degree of freedom. With it off, the plain score, as before.
+CONDITIONAL_PER_FREEDOM = True
+# ...AND READ IN ROUNDS, WITH ROOM FOR TWELVE (lane STATREV-1). One reading of six candidates given the screen's twelve,
+# six entering at most, left a wide table's later columns short of their direct parents whatever their strength: on the
+# public diabetes table the readmission's six places went to the specialty, the weight band, the payer, the admission
+# type, the age band and the ethnic group, and the glycated haemoglobin's result (50.1 on 6 degrees of freedom given the
+# twelve, past the gate) stayed out; insulin's eighteen held no metformin, and the twin's stays with no
+# diabetes medicine came back 856 too many. Now the pass reads the next strongest again given every parent chosen so
+# far, round after round, while a round adds one and `PARENT_LATE` (twelve; six before) leaves room. A round that adds
+# none costs nothing more than the one reading before: its design is the one the last addition made. With
+# `CONDITIONAL_ROUNDS` off, one round, as before.
+CONDITIONAL_ROUNDS = True
 # A label's modelled spellings, its commonest published ones; and the rows a level, state or term needs.
 LEVEL_CAP = 30
 MIN_ROWS = 20
@@ -291,13 +311,92 @@ def persons_of(cells: "list[str]") -> Persons:
 # (a patient's arm, an age at entry); a number counts a person's rows (1, 2, 3 in row order) where this share of
 # its rows do.
 PATIENT_SHARE = 0.95
+# ...AND ONLY WHERE THE PERSONS KEEP ONE VALUE WELL PAST WHAT CHANCE ALONE GIVES (lane STATREV-1). A column one value
+# of which most rows hold is held by one value on most persons' rows whatever their person: on the public diabetes
+# table a glucose test result 'None' on 94.7 % of the stays was one value on 95.2 % of the 16,773 patients of two
+# stays or more, and so was read as held once a patient, though rows drawn apart by the column's own shares are one
+# value on 84.2 % of them. Held once a patient, it was fitted on the patient-level columns before it alone and drawn
+# once a patient, so every relation it has with a stay's own columns was cut: with the admission type, Cramer's V 0.34
+# real, 0.008 on the twin; with the admission source 0.33 against 0.010; nine medicines read the same way (a rare
+# 'Steady' beside 'No' on 98.5 % of the stays) lost theirs. Now at most `1 - PATIENT_SHARE` of the persons chance
+# alone would leave mixed may be mixed (`_mixed_by_chance`): a patient's gender and ethnic group pass as before (3 mixed
+# against 10,389 by chance; 249 against 8,336), the test result (798 against 2,643), the weight band (128 against 628)
+# and the medicines (431 against 864 for the commonest) no longer do. With `CHANCE_CORRECTED` off the rule is the
+# share alone, as before.
+# ...BUT NEVER A COLUMN THE DESCRIPTION PUBLISHES FIXED PER PATIENT (lane STATREV-2; `ColumnSpec.fixed`). The patient
+# layer reads a column fixed per patient by the share alone (its grain's class `patient_fixed`), publishes its block
+# over each patient's first row, and the twin is checked against that block: drawn by row from the record, eight such
+# columns of the public diabetes table (the weight band and seven medicines) missed their published counts of patients
+# and stopped being one value a patient (glipizide-metformin's pool, once a patient in the description: 17 made-up
+# patients' first stays holding its held-back value against 7, and four counts missed). Such a column is held once a
+# person by the share alone, as before; the chance test reads every other column.
+CHANCE_CORRECTED = True
 ROW, PATIENT, SEQUENCE = "row", "patient", "sequence"
 # The level of a number counting each person's rows, as a name other modules read (lane STATS-B).
 SEQUENCE_LEVEL = SEQUENCE
 
 
+def _power(base: float, exponent: int) -> float:
+    """``base`` to a whole ``exponent`` of nought or more, by squaring: binary64 products in a fixed order, no `**`."""
+    result = 1.0
+    factor = base
+    left = exponent
+    while left > 0:
+        if left & 1:
+            result = result * factor
+        factor = factor * factor
+        left >>= 1
+    return result
+
+
+def _mixed_by_chance(cells: "list[str]", persons: Persons) -> float:
+    """How many persons of two rows or more would hold two values or more were each row's cell drawn apart, by the
+    column's own shares on those persons' rows: the persons less the sum, size by size, of each size's persons times
+    the chance that so many draws all fall on one value (the sum of each value's share to that power). A fixed
+    function of the cells and the persons (sums by `math.fsum`, powers by `_power`). Raises nothing.
+
+    THE VALUES ARE TAKEN BY THEIR COUNT (Codex's review of release 40h, item 5): values held on as many rows have one
+    share, so each count's power is taken once and weighed by how many values hold it. A column of a second
+    identifier, one value a person, has about as many values as persons, and every value was raised to every size:
+    750,800 powers on 20,000 rows and 6,006,600 on 80,000, eight times the work for four times the rows. Different
+    counts and different sizes each number under the square root of twice the rows (their sums are the rows), so the
+    work grows with the rows."""
+    tally: "dict[str, int]" = {}
+    total = 0
+    for row in range(len(cells)):
+        if persons.rows_of[persons.person[row]] >= 2:
+            tally[cells[row]] = (tally[cells[row]] if cells[row] in tally else 0) + 1
+            total += 1
+    if total == 0:
+        return 0.0
+    holding: "dict[int, int]" = {}
+    for cell in tally:
+        holding[tally[cell]] = (holding[tally[cell]] if tally[cell] in holding else 0) + 1
+    counts = sorted(holding)
+    sizes: "dict[int, int]" = {}
+    for held in persons.rows_of:
+        if held >= 2:
+            sizes[held] = (sizes[held] if held in sizes else 0) + 1
+    several = 0
+    constant: "list[float]" = []
+    for size in sorted(sizes):
+        several += sizes[size]
+        constant += [sizes[size] * math.fsum([holding[count] * _power(count / total, size) for count in counts])]
+    return several - math.fsum(constant)
+
+
 def level_of(spec: "ColumnSpec", cells: "list[str]", persons: "Persons | None") -> str:
-    """Whether a column varies by row, is held once a person, or counts each person's rows in row order."""
+    """Whether a column varies by row, is held once a person, or counts each person's rows in row order.
+
+    Held once a person where at least `PATIENT_SHARE` of the persons of two
+    rows or more hold one value AND (with `CHANCE_CORRECTED`) at most
+    `1 - PATIENT_SHARE` of the mixed persons chance alone would give are
+    mixed (`_mixed_by_chance`), so a column one common value makes constant
+    on most persons is read by row -- but a column the description
+    publishes fixed per patient (``spec.fixed``) by the share alone, as
+    the description itself reads it. A fixed function of its arguments;
+    raises nothing.
+    """
     if persons is None or not persons.repeats:
         return ROW
     if spec.kind == NUMBER:
@@ -319,7 +418,14 @@ def level_of(spec: "ColumnSpec", cells: "list[str]", persons: "Persons | None") 
             value_of[owner] = cells[row]
     several = len([held for held in persons.rows_of if held >= 2])
     constant = several - len(mixed)
-    return PATIENT if several >= MIN_ROWS and constant >= PATIENT_SHARE * several else ROW
+    if several < MIN_ROWS or constant < PATIENT_SHARE * several:
+        return ROW
+    # ...the chance read only where a person is mixed: where none is, no share of what chance gives is exceeded
+    # (Codex's review of release 40h, item 5).
+    if CHANCE_CORRECTED and not spec.fixed and mixed and len(mixed) > (1.0 - PATIENT_SHARE) * _mixed_by_chance(
+            cells, persons):
+        return ROW
+    return PATIENT
 
 
 def sample_rows(rows: int, cap: int = SAMPLE_CAP, persons: "Persons | None" = None) -> "list[int]":
@@ -398,6 +504,9 @@ class ColumnSpec:
     # Lane IN-7 (`inside_holds.carried_spec`): the spellings are the column's real ones the readers let through,
     # each written as it is, the rest drawn from their real counts.
     carried: bool = False
+    # The description publishes the column fixed per patient (its grain's class `patient_fixed`, read by `specs_of`):
+    # the twin then holds it once a person whatever chance says (`level_of`, lane STATREV-2).
+    fixed: bool = False
 
 
 def number_of(text: object) -> "float | None":
@@ -495,8 +604,23 @@ def record_document(document: object, rows_described: object) -> object:
     return out
 
 
+def fixed_by_the_description(document: object) -> "frozenset[str]":
+    """The columns a description publishes fixed per patient: its `grain`'s class `patient_fixed` (none without one)."""
+    relationships = document["relationships"] if isinstance(document, dict) and "relationships" in document else None
+    grain = relationships["grain"] if isinstance(relationships, dict) and "grain" in relationships else None
+    classes = grain["classes"] if isinstance(grain, dict) and "classes" in grain else None
+    fixed: "set[str]" = set()
+    if isinstance(classes, list):
+        for entry in classes:
+            if isinstance(entry, dict) and "class" in entry and "column" in entry:
+                if entry["class"] == "patient_fixed" and isinstance(entry["column"], str):
+                    fixed = fixed | {entry["column"]}
+    return frozenset(fixed)
+
+
 def specs_of(document: object) -> "list[ColumnSpec]":
-    """Every column of a description written, read by `column_spec`, with the persons its settings name."""
+    """Every column of a description written, read by `column_spec`, with the persons its settings name; each column
+    the description publishes fixed per patient marked so (`fixed_by_the_description`, lane STATREV-2)."""
     columns = document["columns"] if isinstance(document, dict) and "columns" in document else None
     settings = document["settings"] if isinstance(document, dict) and "settings" in document else None
     persons: "list[str]" = []
@@ -505,10 +629,12 @@ def specs_of(document: object) -> "list[ColumnSpec]":
         for each in named:
             if isinstance(each, str):
                 persons += [each]
+    fixed = fixed_by_the_description(document)
     out: "list[ColumnSpec]" = []
     if isinstance(columns, list):
         for place in range(len(columns)):
-            out += [column_spec(columns[place], place, tuple(persons))]
+            spec = column_spec(columns[place], place, tuple(persons))
+            out += [dataclasses.replace(spec, fixed=True) if spec.name and spec.name in fixed else spec]
     return out
 
 
@@ -913,7 +1039,7 @@ def few_valued_spec(spec: ColumnSpec, cells: "list[str]") -> "ColumnSpec | None"
             met[cell] = True
             if _number(cell) is not None:
                 spellings += [cell]
-    return ColumnSpec(spec.name, spec.place, LABEL, 0, tuple(spellings), "")
+    return ColumnSpec(spec.name, spec.place, LABEL, 0, tuple(spellings), "", fixed=spec.fixed)
 
 
 # -- a count and the time it was counted over (lane STATS-C) -------------------------------------------
@@ -2684,6 +2810,9 @@ class Target:
     # response's screen fit with its residuals as binary64 bytes (`arrays.gathered_sums`), made once a fit.
     packed: "tuple[bytes | None, bytes | None] | None" = None
     residual_table: "tuple[Fit, bytearray | None] | None" = None
+    # A number response whose present values are whole and none negative (a count, a score, a scale's grade): the
+    # latent refit's own class where a person column repeats (lane STATREV-1, `TIED_WITH_PERSONS`).
+    ordinal: bool = True
 
 
 def _fits(target: Target, columns_of: "list[list[list[float]]]") -> "list[Fit | None]":
@@ -3234,26 +3363,41 @@ def _conditional(target: Target, candidates: "list[Block]", chosen: "list[Block]
             return chosen + [candidates[place] for place in held], None, None
     design = _design(target, chosen, frames, rows)
     fits = _fits(target, design)
-    again: "list[tuple[float, int]]" = []
-    # ...each read first by its residuals' plain score (one pass over the rows, no projection on the chosen
-    # parents, so it never reads more than the exact statistic does), and the exact statistic made only for the
-    # strongest `CONDITIONAL_EXACT` of them: a table of hundreds of columns reads each candidate once, cheaply.
-    cheap: "list[tuple[float, int]]" = []
-    for place in range(len(candidates)):
-        if not taken[place]:
-            cheap += [(-_residual_score(target, fits, candidates[place], frames, rows), place)]
-    for _negative, place in sorted(cheap)[:CONDITIONAL_EXACT]:
-        statistic, freedom = _block_statistic(target, fits, design, candidates[place], frames, rows)
-        if freedom > 0 and statistic >= critical(freedom):
-            again += [(-_standardised(statistic, freedom), place)]
-    added = [place for _negative, place in sorted(again)[:room]]
+    every: "list[int]" = []
+    while True:
+        again: "list[tuple[float, int]]" = []
+        # ...each read first by its residuals' plain score (one pass over the rows, no projection on the chosen
+        # parents, so it never reads more than the exact statistic does), and the exact statistic made only for the
+        # strongest `CONDITIONAL_EXACT` of them: a table of hundreds of columns reads each candidate once, cheaply.
+        # ...the strongest per degree of freedom (`CONDITIONAL_PER_FREEDOM`, lane STATREV-1), as the screen ranks.
+        live = len([fit for fit in fits if fit is not None])
+        cheap: "list[tuple[float, int]]" = []
+        for place in range(len(candidates)):
+            if not taken[place]:
+                score = _residual_score(target, fits, candidates[place], frames, rows)
+                if CONDITIONAL_PER_FREEDOM:
+                    score = _standardised(score, len(candidates[place].terms) * live)
+                cheap += [(-score, place)]
+        for _negative, place in sorted(cheap)[:CONDITIONAL_EXACT]:
+            statistic, freedom = _block_statistic(target, fits, design, candidates[place], frames, rows)
+            if freedom > 0 and statistic >= critical(freedom):
+                again += [(-_standardised(statistic, freedom), place)]
+        added = [place for _negative, place in sorted(again)[:room]]
+        if added:
+            chosen += [candidates[place] for place in added]
+            for place in added:
+                taken[place] = True
+            every += added
+            room = room - len(added)
+            design, fits = None, None
+            design = _design(target, chosen, frames, rows)
+            fits = _fits(target, design)
+        # ...IN ROUNDS (`CONDITIONAL_ROUNDS`, lane STATREV-1): the next strongest read again given every parent chosen
+        # so far, while a round adds one and the room lasts; the last round's design is the one returned.
+        if not added or room <= 0 or not CONDITIONAL_ROUNDS:
+            break
     if kept is not None:
-        kept.made_models[key] = {"added": [place for place in added]}
-    if added:
-        chosen += [candidates[place] for place in added]
-        design, fits = None, None
-        design = _design(target, chosen, frames, rows)
-        fits = _fits(target, design)
+        kept.made_models[key] = {"added": [place for place in every]}
     return chosen, design, fits
 
 
@@ -3755,7 +3899,7 @@ def fit_number(target: Target, candidates: "list[Block]", frames: "dict[str, Fra
             picked = _with_forced(picked, forced)
             design, screen_fits = None, None
             chosen, fits = _refine(target, picked, frames, rows, None, None, _held_products(taken, picked))
-        return _number_model(target, chosen, _tied_refit(target, chosen, fits, frames, rows, owners), owners)
+        return _number_model(target, chosen, _tied_refit(target, chosen, fits, frames, rows, owners), owners, fits)
     picked, design, screen_fits = _screen(target, candidates, frames, rows, kept, target_key, keys)
     picked, design, screen_fits = _conditional(target, candidates, picked, frames, rows, design, screen_fits, kept,
                                                target_key, keys)
@@ -3775,7 +3919,7 @@ def fit_number(target: Target, candidates: "list[Block]", frames: "dict[str, Fra
     # ...the refinement makes its own sums (`_refine_number`): the pass's design let go first (lane STATS-H).
     design, screen_fits = None, None
     chosen, fits = _refine(target, picked, frames, rows, None, None, products)
-    model = _number_model(target, chosen, _tied_refit(target, chosen, fits, frames, rows, owners), owners)
+    model = _number_model(target, chosen, _tied_refit(target, chosen, fits, frames, rows, owners), owners, fits)
     _keep_model(kept, key, model)
     return model
 
@@ -3978,13 +4122,40 @@ def _normal_shape() -> "list[float]":
     return [chain_walk.normal_score((2 * k + 1) / (2 * RESIDUAL_POINTS)) for k in range(RESIDUAL_POINTS)]
 
 
+# ...AND WHERE A PERSON COLUMN REPEATS (lane STATREV-1). The latent refit was made only where every row is a person of
+# its own, so on a table of several rows a person every few-valued number kept the least-squares slopes the refit was
+# made to mend: on the public diabetes table (101,766 stays of 71,518 patients) the stay's length regressed on its
+# diagnoses (with its procedures, the laboratory tests, the medicines and the age) read 0.109 a diagnosis on the real
+# table and 0.082 to 0.092 on five twins; with the refit made there, 0.101 to 0.111 on three (the procedures' slope, a
+# count with 46 % noughts drawn in two parts, stays high either way). Now it is made there too, and the person's share
+# of the residual and the row's are read off the least-squares residuals' split as before (`person_split`), the two
+# scaled together to the latent fit's own spread (`_number_model`), so a patient's level keeps its share. With
+# `TIED_WITH_PERSONS` off, the least-squares fit stands there, as before.
+TIED_WITH_PERSONS = True
+# ...ONLY ON WHOLE NUMBERS FROM NOUGHT (a count, a score, a grade), the class the refit was made for: a list of codes
+# read as numbers (a survey's -8, -7, -1 beside 1, 2 and 95) has no order its latent scale could stand for, and on the
+# public MEPS office visits (41,182 visits of 4,245 persons, its codes left read as numbers) the refit moved their
+# relations further off on 40 pairs of columns and nearer on 14 (`_whole_from_nought`).
+
+
+def _whole_from_nought(positions: "list[float]", present: "list[int]") -> bool:
+    """Whether every present value of a number column is a whole number of nought or more. A fixed function of its
+    arguments; raises nothing."""
+    for row in present:
+        value = positions[row]
+        if not value >= 0.0 or value != float(int(value)):
+            return False
+    return True
+
+
 def _tied_refit(target: Target, chosen: "list[Block]", fits: "list[Fit | None]", frames: "dict[str, Frame]",
                 rows: int, owners: "list[int] | None") -> "list[Fit | None]":
     """The fits of a number response, its chosen terms fitted again on its latent scale where its values are few
-    (`tied_bands`); as they were elsewhere, and where a person column repeats (`owners`: the person's share is read
-    from the least-squares residuals)."""
+    (`tied_bands`); as they were elsewhere. Where a person column repeats (`owners`) the refit is made only with
+    `TIED_WITH_PERSONS`, and the person's share is read from the least-squares residuals by `_number_model`, which is
+    handed both fits."""
     fit = fits[0] if fits else None
-    if fit is None or owners is not None or target.kind != NUMBER:
+    if fit is None or (owners is not None and not (TIED_WITH_PERSONS and target.ordinal)) or target.kind != NUMBER:
         return fits
     bands = tied_bands(target.response)
     if bands is None:
@@ -3998,15 +4169,28 @@ def _tied_refit(target: Target, chosen: "list[Block]", fits: "list[Fit | None]",
 
 
 def _number_model(target: Target, chosen: "list[Block]", fits: "list[Fit | None]",
-                  owners: "list[int] | None") -> "dict[str, object]":
-    """A number response's model from its chosen blocks and its fit (`fit_number`'s last step)."""
+                  owners: "list[int] | None", least: "list[Fit | None] | None" = None) -> "dict[str, object]":
+    """A number response's model from its chosen blocks and its fit (`fit_number`'s last step).
+
+    Where a person column repeats (`owners`), the residual is split into a
+    person's share and a row's (`person_split`) on the least-squares fit's
+    residuals: ``least``'s where it is handed and the fit is its latent
+    refit (lane STATREV-1), the two spreads then scaled together so their
+    squares add up to the latent fit's variance; ``fits``' own otherwise.
+    """
     fit = fits[0]
     if fit is None:
         raise RelationsError("synthtwin internal check: a number's fit was not made.")
     model: "dict[str, object]" = {"terms": _terms_of(chosen), "coefficients": [value for value in fit.beta],
                                   "spread": math.sqrt(fit.scale), "residuals": _residual_shape(fit)}
     if owners is not None:
-        between, within = person_split(fit.residuals, [owners[row] for row in target.rows])
+        fitted = least[0] if least and least[0] is not None else fit
+        between, within = person_split(fitted.residuals, [owners[row] for row in target.rows])
+        if fitted is not fit:
+            whole = math.sqrt(between * between + within * within)
+            if whole > 0.0:
+                between = between * (math.sqrt(fit.scale) / whole)
+                within = within * (math.sqrt(fit.scale) / whole)
         model["person_spread"] = between
         model["row_spread"] = within
     return model
@@ -4044,8 +4228,12 @@ def _number_model(target: Target, chosen: "list[Block]", fits: "list[Fit | None]
 # time's kinds of rows take the parents of its fit on every row (`STRATA_POOLED_PARENTS`). Version 13 (lane STATS-F):
 # a status read by its words (`_STATUS_WORDS`). Version 14 (lane STATS-F): an event's time's kinds of rows take the
 # parents of the event's label's own model too. Version 15 (lane STATS-G): and the products that model holds. Version
-# 16 (lane STATS-H): the conditional pass reads a full screen too, `PARENT_LATE` parents past `PARENT_CAP`.
-FITS_VERSION = 16
+# 16 (lane STATS-H): the conditional pass reads a full screen too, `PARENT_LATE` parents past `PARENT_CAP`. Version 17
+# (lane STATREV-1): the conditional pass ranks per degree of freedom (`CONDITIONAL_PER_FREEDOM`), a few-valued number
+# is fitted on its latent scale where a person column repeats too (`TIED_WITH_PERSONS`), and a column is held once a
+# person only past chance (`CHANCE_CORRECTED`; a column the description publishes fixed per patient aside, lane
+# STATREV-2), and the conditional pass reads in rounds with twelve places (`CONDITIONAL_ROUNDS`, `PARENT_LATE`).
+FITS_VERSION = 17
 
 
 @dataclasses.dataclass
@@ -4241,7 +4429,8 @@ def fit_zone(encoded: "list[Encoded]", sample: int, rows: int, owners: "list[int
             present = [row for row in fitted if states[row] == PRESENT]
             strata = _strata(name, event_of, frames, encoded, present, held_once or owners is not None)
             if strata is None:
-                value = Target(NUMBER, [middle[row] for row in present], present, [], 0)
+                value = Target(NUMBER, [middle[row] for row in present], present, [], 0,
+                               ordinal=_whole_from_nought(positions, present))
                 # ...its key names the scale its response is read on (the outside review of release 37, item 8): an
                 # event's time is fitted on hazard scores, and a round that holds or lets go the event label beside it
                 # changes the scale while the column stays the same, so a fit kept under the other scale is never taken.
@@ -4773,6 +4962,64 @@ def draw_number(entry: "dict[str, object]", frames: "dict[str, Frame]", rows: in
     return Drawn(cells, Frame(NUMBER, normal_scores(states, positions), states, []))
 
 
+# A LABEL THE DESCRIPTION PUBLISHES NOTHING OF, SETTLED ON THE RECORD'S OWN COUNTS (lane STATREV-1). Such a column
+# (`draw_columns`' spill: the patient layer empties the block of a column repeated within persons) was drawn row by
+# row from its fitted log odds and kept whatever counts the draw gave, so its counts were off by the draw's noise and by
+# every way the twin's parents stand apart from the real ones: on the public diabetes table the diabetes medicine flag
+# read 'Yes' on 77,178 to 77,483 stays of five twins against 78,363 real, the medicine change 46,162 to 46,578 against
+# 47,011. The record holds each modelled level's real count over the rows the fit read (`encode_label`) and the rest's,
+# so the drawn codes are settled on them (`_settled`: the fewest rows moved, each moved where the fitted odds of the
+# under-filled levels stand highest), a person's first row alone for a column held once a person. With `SPILL_SETTLED`
+# off the draw's own counts stand, as before.
+SPILL_SETTLED = True
+# ...NEVER MOVING A ROW ITS PARENTS ALL BUT DECIDE (lane STATREV-2). Settled with no floor, the flag 'Yes' was written
+# on stays the twin gave no diabetes medicine -- a rule every real stay but two keeps ('No' exactly where no medicine
+# is given) broken on 809 to 923 stays of five twins against 470 to 516 unsettled -- because the twin still held about
+# 500 stays too many with no medicine, and the only rows the settle could move were those. Now a row moves only into a
+# class its own fitted chance puts at one in twenty or more (`_settled`'s floor): the rows such a rule decides stay,
+# and the counts come as near the record's as the other rows allow. Measured on one twin of that table (seed 0, the
+# record of lane STATREV-1): a floor of one in a thousand still broke the rule on 593 stays against 384 unsettled, one
+# in a hundred on 424, one in twenty on 377; the readmission's three counts came exact at each.
+SPILL_FLOOR = 0.05
+
+
+def _spill_settled(entry: "dict[str, object]", frames: "dict[str, Frame]", rows: int, words: "list[int] | bytearray",
+                   count: int, codes: "list[int]", places: "list[float] | None", owners: "list[int] | None") -> None:
+    """The drawn codes of a label the description publishes nothing of, settled in place on the record's counts.
+
+    The targets are the entry's `counts` and, where it holds a rest, its
+    `rest`, over the rows the draw writes (each person's first row where
+    `owners` holds a column once a person); where they do not add up to
+    those rows (a record of another size), or the entry holds no counts,
+    nothing moves. A row moves only
+    into a class its fitted chance puts at `SPILL_FLOOR` or more, so the
+    counts may stay short of their targets where the other rows cannot
+    make them up. A row moved into
+    the rest takes a place for its spelling from a fixed hash of the
+    column's first word and the row (`_salted`). A fixed function of its
+    arguments; the draws are hashes, no word of the stream is read anew.
+    """
+    # ...AN ENTRY WITH NO COUNTS IS DRAWN AS BEFORE (lane STATREV-2): lane LEDGER's own cases hand `draw_label` a
+    # carried label of levels and a rest alone, and the settle raised the record's "describe the table again" there.
+    if "counts" not in entry or "rest" not in entry:
+        return
+    counts = [_int(each) for each in _list(_get(entry, "counts"))]
+    rest = _int(_get(entry, "rest"))
+    targets = counts + ([rest] if rest > 0 else [])
+    members = [row for row in range(rows) if owners is None or owners[row] == row]
+    if len(targets) != count or sum(targets) != len(members):
+        return
+    etas = _etas(_dict(_get(entry, "value")), frames, rows, count)
+    salt = _word(words, 0) if _word_count(words) else 0
+    before = [codes[row] for row in members] if places is not None else []
+    _settled(codes, members, targets, etas, [], salt, SPILL_FLOOR)
+    if places is not None:
+        for at in range(len(members)):
+            row = members[at]
+            if codes[row] != before[at] and codes[row] == len(counts):
+                places[row] = _salted(salt, row, _LANE_PICK)
+
+
 def draw_label(entry: "dict[str, object]", frames: "dict[str, Frame]", rows: int, words: "list[int] | bytearray",
                allowed: "set[str]", owners: "list[int] | None" = None, spill: bool = False) -> Drawn:
     """A label column: each row's level by its fitted log odds; a level the description does not publish, and the rest, filled later.
@@ -4798,6 +5045,8 @@ def draw_label(entry: "dict[str, object]", frames: "dict[str, Frame]", rows: int
             listed += _int(_list(pair)[1])
     places: "list[float] | None" = [] if others else None
     codes = _draw_label(_dict(_get(entry, "value")), frames, rows, words, count, places)
+    if spill and SPILL_SETTLED:
+        _spill_settled(entry, frames, rows, words, count, codes, places, owners)
     if owners is not None:
         codes = [codes[owners[row]] for row in range(rows)]
         if places is not None:
@@ -4881,8 +5130,17 @@ def _constant_shares(counts: "list[int]") -> "list[float]":
     return [chain_walk.natural_log(max(float(count), 0.5) / total) for count in counts]
 
 
+def _chances_at(etas: "list[list[float]] | None", constant: "list[float]", row: int, classes: int) -> "list[float]":
+    """Each class's fitted chance at a row (its share of the lifted odds of every class), in class order."""
+    ups = [_share_at(etas, constant, row, kind) for kind in range(classes)]
+    top = max(ups)
+    lifted = [chain_walk.exponential(max(_FAR, up - top)) for up in ups]
+    total = math.fsum(lifted)
+    return [each / total for each in lifted]
+
+
 def _settled(codes: "list[int]", members: "list[int]", targets: "list[int]", etas: "list[list[float]] | None",
-             constant: "list[float]", salt: int) -> int:
+             constant: "list[float]", salt: int, least_chance: float = 0.0) -> int:
     """Move the fewest of `members`' codes so each class holds exactly its target; the number of rows moved.
 
     A class holding more members than its target releases its surplus,
@@ -4892,6 +5150,21 @@ def _settled(codes: "list[int]", members: "list[int]", targets: "list[int]", eta
     under-filled class with room, drawn by those classes' shares at its
     row. `targets` add up to the members. A fixed function of its inputs:
     the draws are hashes of `salt` and the row, no word of the stream.
+
+    With a ``least_chance`` above nought (`SPILL_FLOOR`, lane STATREV-2) a row is
+    released only where an under-filled class has at least that fitted
+    chance at it (`_chances_at`), and takes only such a class with room, so
+    a row whose parents leave its class all but certain -- no diabetes
+    medicine, and so no 'Yes' to "any diabetes medicine" -- never moves.
+    A released row that finds every class it may take full stays; then the
+    rows of each class still over its target are read again in the order
+    they were released in, each taking an under-filled class with room and
+    at least that least chance at it (Codex's review of release 40h, item
+    4: on a fitted record of 20,000 rows one pass left the counts at 4,201,
+    8,400 and 7,399 against 4,200, 8,400 and 7,400, where rows that could
+    take the short class stood unread). The counts then come as near their
+    targets as such rows allow, and the number of rows moved may be fewer
+    than the surplus. At nought, as before, byte for byte.
     """
     classes = len(targets)
     by_class: "list[list[int]]" = [[] for _class in range(classes)]
@@ -4902,11 +5175,16 @@ def _settled(codes: "list[int]", members: "list[int]", targets: "list[int]", eta
     if not under:
         return 0
     released: "list[int]" = []
+    ranked_of: "list[list[int]]" = [[] for _class in range(classes)]
     for kind in range(classes):
         if surplus[kind] <= 0:
             continue
         keyed: "list[tuple[float, int]]" = []
         for row in by_class[kind]:
+            if least_chance > 0.0:
+                chances = _chances_at(etas, constant, row, classes)
+                if max([chances[other] for other in under]) < least_chance:
+                    continue
             ups = [_share_at(etas, constant, row, other) for other in under]
             top = max(ups)
             gain = top + chain_walk.natural_log(math.fsum([chain_walk.exponential(max(_FAR, up - top)) for up in ups]))
@@ -4914,23 +5192,61 @@ def _settled(codes: "list[int]", members: "list[int]", targets: "list[int]", eta
             keyed += [(chain_walk.natural_log(_salted(salt, row, _LANE_RELEASE)) * chain_walk.exponential(-weight), row)]
         ranked = sorted(keyed, reverse=True)
         released += [row for _key, row in ranked[:surplus[kind]]]
+        if least_chance > 0.0:
+            ranked_of[kind] = [row for _key, row in ranked]
     room = [-surplus[kind] if surplus[kind] < 0 else 0 for kind in range(classes)]
+    left = [surplus[kind] if surplus[kind] > 0 else 0 for kind in range(classes)]
+    moved = 0
     for _share, row in sorted((_salted(salt, row, _LANE_ORDER), row) for row in released):
-        open_classes = [kind for kind in under if room[kind] > 0]
-        ups = [_share_at(etas, constant, row, kind) for kind in open_classes]
-        top = max(ups)
-        lifted = [chain_walk.exponential(max(_FAR, up - top)) for up in ups]
-        pick = _salted(salt, row, _LANE_PICK) * math.fsum(lifted)
-        chosen = open_classes[len(open_classes) - 1]
-        running = 0.0
-        for at in range(len(open_classes)):
-            running += lifted[at]
-            if pick < running:
-                chosen = open_classes[at]
-                break
+        chosen = _settled_class(row, under, room, etas, constant, salt, least_chance, classes)
+        if chosen < 0:
+            continue
+        left[codes[row]] -= 1
         codes[row] = chosen
         room[chosen] -= 1
-    return len(released)
+        moved += 1
+    if least_chance > 0.0:
+        # ...AND THE ROWS OF A CLASS STILL OVER ITS TARGET READ AGAIN (Codex's review of release 40h, item 4), in the
+        # order they were released in, while an under-filled class has room.
+        for kind in range(classes):
+            for row in ranked_of[kind]:
+                if left[kind] <= 0 or not [other for other in under if room[other] > 0]:
+                    break
+                if codes[row] != kind:
+                    continue
+                chosen = _settled_class(row, under, room, etas, constant, salt, least_chance, classes)
+                if chosen < 0:
+                    continue
+                left[kind] -= 1
+                codes[row] = chosen
+                room[chosen] -= 1
+                moved += 1
+    return moved
+
+
+def _settled_class(row: int, under: "list[int]", room: "list[int]", etas: "list[list[float]] | None",
+                   constant: "list[float]", salt: int, least_chance: float, classes: int) -> int:
+    """The under-filled class with room a released row takes (`_settled`), drawn by those classes' shares at its row;
+    with a ``least_chance`` above nought only a class with at least that fitted chance at it; -1 where none may take it. A
+    fixed function of its inputs (a hash of `salt` and the row). Raises nothing."""
+    open_classes = [kind for kind in under if room[kind] > 0]
+    if least_chance > 0.0:
+        chances = _chances_at(etas, constant, row, classes)
+        open_classes = [kind for kind in open_classes if chances[kind] >= least_chance]
+    if not open_classes:
+        return -1
+    ups = [_share_at(etas, constant, row, kind) for kind in open_classes]
+    top = max(ups)
+    lifted = [chain_walk.exponential(max(_FAR, up - top)) for up in ups]
+    pick = _salted(salt, row, _LANE_PICK) * math.fsum(lifted)
+    chosen = open_classes[len(open_classes) - 1]
+    running = 0.0
+    for at in range(len(open_classes)):
+        running += lifted[at]
+        if pick < running:
+            chosen = open_classes[at]
+            break
+    return chosen
 
 
 def _number_class(cell: str, low: "float | None", high: "float | None",

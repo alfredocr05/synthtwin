@@ -203,4 +203,4 @@ def narrowed_spec(spec: inside_relations.ColumnSpec, block: object, settings: ob
                 break
         if seen and ages:
             top = 90
-    return inside_relations.ColumnSpec(spec.name, spec.place, inside_relations.NUMBER, top, (), "")
+    return inside_relations.ColumnSpec(spec.name, spec.place, inside_relations.NUMBER, top, (), "", fixed=spec.fixed)

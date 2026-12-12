@@ -942,7 +942,8 @@ def described_cells(
     if dated:
         unit_mark = mark if mark else (taxonomy.age_mark_named(name) or answered or taxonomy.TOP_CODE)
         held = date_counts.dated_values_blanked(
-            image, absent, taxonomy.TOP_CODE_REACH_CEILING * unit_mark / taxonomy.TOP_CODE
+            image, absent, taxonomy.TOP_CODE_REACH_CEILING * unit_mark / taxonomy.TOP_CODE,
+            taxonomy.named_as_no_day_count(name),
         )
         if held is not None:
             image = held

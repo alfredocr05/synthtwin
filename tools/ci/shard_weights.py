@@ -93,7 +93,12 @@ over the 459 files both that run and this table time. Release 40g's two new file
 (`tests/test_age_label_as_written.py`, `tests/test_uxrev1_screens.py`) were timed by its
 landing's whole suite on the reference machine under Python 3.13 (73 s,
 198 s), scaled by 0.94, the median over the 475 files both that
-run and this table time.
+run and this table time. Release 40h's five new files
+(`tests/test_pubfix1_enter_readings.py`, `tests/test_review_40h.py`,
+`tests/test_safe_harbor_years_inside.py`, `tests/test_statrev_pools.py`,
+`tests/test_statrev_relations.py`) were timed by its landing's whole suite on the
+reference machine under Python 3.13 (54 s, 15 s, 53 s, 12 s, 161 s), scaled by 1.47, the median
+over the 462 files both that run and this table time.
 
 A FILE WITH NO ROW weighs `DEFAULT_SECONDS`. Only a file added since
 the last measurement has none: it is placed like an ordinary small file
@@ -508,6 +513,7 @@ SECONDS = {
     "tests/test_profile_version_4.py": 0.6,
     "tests/test_profile_version_5.py": 1.2,
     "tests/test_provenance.py": 82.7,
+    "tests/test_pubfix1_enter_readings.py": 79.9,
     "tests/test_q_flow_one_round.py": 1042.2,
     "tests/test_q_flow_step1.py": 52.4,
     "tests/test_r5_trailing_delimiter_reading.py": 18.5,
@@ -530,6 +536,7 @@ SECONDS = {
     "tests/test_review_40.py": 3.1,
     "tests/test_review_40e.py": 35.0,
     "tests/test_review_40f.py": 618.2,
+    "tests/test_review_40h.py": 22.3,
     "tests/test_review_4u_chain.py": 65.7,
     "tests/test_review_4u_keyboard.py": 160.2,
     "tests/test_review_4u_patient.py": 110.5,
@@ -552,6 +559,7 @@ SECONDS = {
     "tests/test_safe_harbor_ends_and_bounds.py": 102.2,
     "tests/test_safe_harbor_numbers.py": 166.8,
     "tests/test_safe_harbor_places_years_devices.py": 135.6,
+    "tests/test_safe_harbor_years_inside.py": 78.4,
     "tests/test_selftest_tally.py": 6.1,
     "tests/test_shared_computer_limits.py": 1.5,
     "tests/test_shared_linux_tools.py": 0.8,
@@ -638,6 +646,8 @@ SECONDS = {
     "tests/test_stage6_validate_chain.py": 41.8,
     "tests/test_start_check.py": 7.5,
     "tests/test_start_check_words.py": 2.9,
+    "tests/test_statrev_pools.py": 17.4,
+    "tests/test_statrev_relations.py": 237.0,
     "tests/test_summary_and_properties.py": 4.8,
     "tests/test_table_floor.py": 83.5,
     "tests/test_tail_back_solve_without_recursion.py": 12.9,

@@ -77075,6 +77075,14 @@ INSIDE_CENSUS_NOTE = (
     "its place, so the column writes the real column's spellings at its counts, and a row that held a larger number "
     "than another still does."
 )
+# ...a column of years the description top-codes, dealt so (lane HIPAAFIX-1, `years_cut_as_described`).
+INSIDE_CENSUS_YEARS_NOTE = (
+    "The inside record kept on this computer holds the real spellings of this measurement column and how many cells "
+    "write each; the description's own twin's cells were sorted by their number and each took the real spelling of "
+    "its place, every year up to the one the description reads as \"that year or earlier\" written as that year, as "
+    "in the description, so the column writes the real column's later years at their counts, every year that shows "
+    "an age of 90 or more as that one year, and a row that held a larger number than another still does."
+)
 INSIDE_HELD_TEXT_NOTE = (
     "The description reads this column's dates as blank cells until their Safe Harbor question is answered `no`; "
     "the inside record kept on this computer holds the templates they are written in, so this twin writes a "
@@ -77675,6 +77683,38 @@ def bounds_held_again(zone: "dict[str, object]", finished: "list[twinstore.HeldC
         finished[places[name]] = twinstore.held_column([cell if cell is not None else "" for cell in drawn.cells])
 
 
+def years_cut_as_described(profile: contract.Profile, column: contract.ColumnBlock, cells: "list[str]") -> "list[str]":
+    """A column's twin cells with every year from 1850 to its `top_coded_year` written as that year (lane HIPAAFIX-1).
+
+    THE PUBLIC HEAD'S LEAK (HIPAA): the inside record's text zone deals a
+    measurement column the real column's own spellings at their real
+    counts (`inside_text.MODE_CENSUS`), and a column of birth years the
+    description top-codes -- every year up to the one that shows an age of
+    90 read as that year, "1937 or earlier" (plan P4-D434) -- was dealt the
+    real years of the people aged 90 or more: 957 cells of 1923 to 1936
+    on a table of 20,000 rows, each year at its real count, on every
+    release since batch 4zz. The record now holds such a column's census as the
+    description read it (`cli._text_cells_as_described`), and a record an
+    earlier release wrote, still on the person's computer, holds the real
+    years: so the zone's cells are written here by the description's own
+    rule (`taxonomy.year_top_coded_cells`, at the column's year, its
+    decimal comma as the settings record it, its missing spellings kept
+    as written), whatever the record holds. A cell of a later year, and
+    every cell of a column carrying no `top_coded_year`, is returned as it
+    stands (the same list where the column carries none).
+
+    Guarantees: a fixed function of the description and the cells, the
+    cells in their order and as many. Raises TypeError for a cell that is
+    not text. No I/O.
+    """
+    if not column.top_coded_year:
+        return cells
+    return taxonomy.year_top_coded_cells(
+        cells, column.name in profile.settings.forced_decimal_commas, frozenset(column.missing_by_source),
+        column.top_coded_year,
+    )
+
+
 def generate_inside(profile: contract.Profile, record: "dict[str, object]", seed: int) -> Twin:
     """Build the twin from the inside record (lane IN-2, plan P4-D496): the description's twin, its modelled columns drawn anew.
 
@@ -78161,6 +78201,9 @@ def generate_inside(profile: contract.Profile, record: "dict[str, object]", seed
                                                      seeds[1])
                 if rewritten is None:
                     continue
+                # ...A COLUMN WHOSE YEARS THE DESCRIPTION TOP-CODES (lane HIPAAFIX-1) writes no year of a person aged 90
+                # or more, whatever the record holds: a record an earlier release wrote keeps them in its census.
+                rewritten = years_cut_as_described(profile, profile.columns[place], rewritten)
                 finished[place] = twinstore.held_column(rewritten)
                 present, absent, different, folded = _recounted(rewritten, ())
                 del rewritten
@@ -78169,7 +78212,8 @@ def generate_inside(profile: contract.Profile, record: "dict[str, object]", seed
                 detail_here = inside_text.mode_of(text_zone, name) == inside_text.MODE_DETAIL
                 words_here = detail_here and inside_text.held_words(text_zone, name)
                 sized_here = inside_text.mode_of(text_zone, name) == inside_text.MODE_MAGNITUDE
-                note = (INSIDE_HELD_TEXT_NOTE if held_here else INSIDE_CENSUS_NOTE if census_here
+                census_note = INSIDE_CENSUS_YEARS_NOTE if profile.columns[place].top_coded_year else INSIDE_CENSUS_NOTE
+                note = (INSIDE_HELD_TEXT_NOTE if held_here else census_note if census_here
                         else INSIDE_HELD_WORDS_NOTE if words_here else INSIDE_DETAIL_NOTE if detail_here
                         else INSIDE_KEYS_NOTE if laid_here else INSIDE_MAGNITUDE_NOTE if sized_here
                         else INSIDE_TEXT_NOTE)

@@ -410,7 +410,14 @@ def test_the_declared_code_is_read_at_its_published_levels(clinic):
 
 
 def test_the_heavy_long_table_keeps_its_patient_layer(visits):
-    """400 visits a patient: the visit number past 125 is reached as an age (222 and 333 set aside) and the layer stands."""
+    """400 visits a patient: the visit number past 125 is reached as an age (222 and 333 set aside) and the layer stands.
+
+    Lane PUBFIX-1 read it as written: bare numbers from 111 to 125 on one row
+    in a thousand said no ages. Release 40h's outside review (item 1) asks one
+    in a hundred, on seven different numbers (`taxonomy.safe_harbor_reach`),
+    and this table's visit numbers from 111 to 125 are 148 of 21,359, so the
+    column is top-coded again, as on release 40g.
+    """
     rows = visits["rows"]
     assert len(rows) >= 20_000 and len({row[0] for row in rows}) >= 1_000
     written = [row[7] for row in rows]

@@ -362,7 +362,11 @@ def test_a_masked_number_enters_too_and_a_late_parent_takes_no_product_with_a_nu
     interactions = R._interactions
 
     def spied(first, second, frames):  # type: ignore[no-untyped-def]
-        offered.append((first.parent, second.parent))
+        # ...y's own refinement alone (lane STATREV-1): y is the one target fitted after x14, so its frames hold x14; an
+        # earlier number's refinement offers products of its own early parents (x02 by x01 for x03), which may be late
+        # parents of y now that the conditional pass reads in rounds.
+        if "x14" in frames:
+            offered.append((first.parent, second.parent))
         return interactions(first, second, frames)
 
     monkeypatch.setattr(R, "_interactions", spied)

@@ -323,24 +323,34 @@ def _built_select(target: R.Target, candidates: "list[R.Block]", frames: "dict[s
         fits = _built_fits(target, design)
     # Lane STATS-B's conditional pass as built (merged in batch 4zz after this lane froze `select`).
     # ...and lane STATS-H's: a full screen read again too, up to `PARENT_LATE` parents past the cap.
+    # ...and lane STATREV-1's: the cheap score read per degree of freedom, and the pass read again in rounds.
     if chosen and len(chosen) < R.PARENT_CAP + R.PARENT_LATE:
-        again: "list[tuple[float, int]]" = []
         taken = [False for _place in range(len(candidates))]
         for _negative, place in sorted(ranked)[:R.PARENT_CAP]:
             taken[place] = True
-        cheap: "list[tuple[float, int]]" = []
-        for place in range(len(candidates)):
-            if not taken[place]:
-                cheap += [(-R._residual_score(target, fits, candidates[place], frames, rows), place)]
-        for _negative, place in sorted(cheap)[:R.CONDITIONAL_EXACT]:
-            statistic, freedom = _built_block_statistic(target, fits, design, candidates[place], frames, rows)
-            if freedom > 0 and statistic >= R.critical(freedom):
-                again += [(-R._standardised(statistic, freedom), place)]
-        if again:
+        while len(chosen) < R.PARENT_CAP + R.PARENT_LATE:
+            again: "list[tuple[float, int]]" = []
+            live = len([fit for fit in fits if fit is not None])
+            cheap: "list[tuple[float, int]]" = []
+            for place in range(len(candidates)):
+                if not taken[place]:
+                    score = R._residual_score(target, fits, candidates[place], frames, rows)
+                    if R.CONDITIONAL_PER_FREEDOM:
+                        score = R._standardised(score, len(candidates[place].terms) * live)
+                    cheap += [(-score, place)]
+            for _negative, place in sorted(cheap)[:R.CONDITIONAL_EXACT]:
+                statistic, freedom = _built_block_statistic(target, fits, design, candidates[place], frames, rows)
+                if freedom > 0 and statistic >= R.critical(freedom):
+                    again += [(-R._standardised(statistic, freedom), place)]
+            if not again:
+                break
             for _negative, place in sorted(again)[:R.PARENT_CAP + R.PARENT_LATE - len(chosen)]:
                 chosen += [candidates[place]]
+                taken[place] = True
             design = R._design(target, chosen, frames, rows)
             fits = _built_fits(target, design)
+            if not R.CONDITIONAL_ROUNDS:
+                break
     extras: "list[R.Block]" = []
     for block in chosen:
         curve = R._curve_block(block.parent, frames[block.parent])
