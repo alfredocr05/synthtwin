@@ -186,6 +186,48 @@ def test_the_count_finds_a_value_wrapped_in_other_characters() -> None:
     assert prefix["description_fragments"] == 1
 
 
+def test_the_shared_screen_leaves_out_the_lines_that_name_private_files() -> None:
+    """The inside record's line names its file and its size, as the private report's names its file: no value of the
+    table (lane HIPAAFIX-2: read as published, a size equal to a real reference and a digest's figures equal to an age
+    past 90 were K-S3-64's every `description_values` on release 40h's shipped route). The private report's line is
+    left out; the inside record's keeps its words, its path and size left out by its own form (release 40i's outside
+    review, item 7: a line holding those words anywhere else is read whole). Every other line is read."""
+    screen = "\n".join([
+        "The inside record (stays on this computer): '/f/inside/refrand_long-profile-0a95c3d1e2f4.synthtwin-inside', "
+        "147520 bytes. synthtwin generate builds the twin from it.",
+        "The private model of your table (it stays on this computer): '/f/inside/t-profile-0b93.synthtwin-inside', "
+        "147520 bytes. The twin is drawn from it.",
+        "The private report, for you alone: '/f/private-reports/t-0a95.txt'.",
+    ])
+    shared = shapes._shared_screen(screen)
+    assert not [said for said in ("147520", "0a95c3d1e2f4", "0b93", "private-reports", "/f/") if said in shared]
+    assert shared.count("(stays on this computer): <the inside record> bytes.") == 1
+    assert shared.count("(it stays on this computer): <the inside record> bytes.") == 1
+    assert shapes.count_real(["RPT147520"], [shared], [])["description_values"] == 0
+    named = shapes._shared_screen(screen + "\nThe column's most common value is 147520.")
+    assert shapes.count_real(["RPT147520"], [named], [])["description_values"] == 1
+
+
+@pytest.mark.parametrize("kind", ("zipplus4_all", "zipplus4_30", "zipplus4_1234", "zip_plus4", "zip9_unk",
+                                  "zip_pad_unknown", "zip_mixed"))
+def test_the_chance_control_writes_every_real_zip_as_another(tmp_path: pathlib.Path, kind: str) -> None:
+    """The decoy table K-S3-64 measures chance against (`twin_cells_by_chance`) holds no real ZIP code, alone or as a
+    ZIP+4 or nine-figure cell's first five figures, each cell in its own form, its placeholders kept (lane HIPAAFIX-2:
+    the decoy of `zipplus4_all` was the real table itself, so its twin's 1,947 cells opening with a real ZIP code on
+    release 40h's shipped route were all read as chance)."""
+    (tmp_path / "real").mkdir()
+    (tmp_path / "decoy").mkdir()
+    table, real = shapes.write_safe_harbor_table(tmp_path / "real", kind, 2000)
+    decoy, _same = shapes.write_safe_harbor_table(tmp_path / "decoy", kind, 2000, decoy=True)
+    cells, moved = shapes._csv_column(table, 1), shapes._csv_column(decoy, 1)
+    named = set(real)
+    assert len(moved) == len(cells)
+    assert not [cell for cell in moved if cell in named or cell[:5] in named]
+    assert [re.sub(r"[0-9]", "9", cell) for cell in moved] == [re.sub(r"[0-9]", "9", cell) for cell in cells]
+    assert [cell for cell in moved if not re.search(r"[0-9]", cell)] == [
+        cell for cell in cells if not re.search(r"[0-9]", cell)]
+
+
 def test_the_count_finds_figures_printed_as_a_number() -> None:
     """`02100` printed `2100.0`, and `123,456,789` printed `123456789`."""
     zips = shapes.count_real(["02100"], ['"p50": 2100.0'], ["2100"])
@@ -1012,7 +1054,10 @@ def test_k_s3_64_holds_no_list_chance_at_any_shape_or_size() -> None:
                 "twin_fragments": fragments, "twin_members_equal": equal, "twin_members_merging": merging}
 
     def word(*cases: "tuple[str, int, dict[str, object]]") -> str:
-        value = dict(entry["value_at"]["value"])
+        # ...against the entry's BOUNDS, every other key at its bound (lane HIPAAFIX-2): read off the stamp, the case
+        # judged the stamp's other keys too, and K-S3-64's stamp of release 40h's landing, red on keys no list
+        # touches, turned every case OPEN-WORSE.
+        value = dict(entry["expected"])
         for key in owned:
             value[key] = 0
         for kind, rows, counts in cases:
@@ -1046,7 +1091,8 @@ def test_k_s3_64_keeps_no_allowance_for_failing_twins_and_reports_the_known_limi
     assert entry["expected"]["held_limit_twins_failing_validation"] == 2
 
     def word(failing: int, known: int) -> str:
-        value = dict(entry["value_at"]["value"])
+        # ...against the entry's bounds, every other key at its bound, not its stamp (lane HIPAAFIX-2; above).
+        value = dict(entry["expected"])
         value.update({"twins_failing_validation": failing, "held_limit_twins_failing_validation": known})
         return kpi_rules.judge(entry, value).word
 

@@ -3037,6 +3037,23 @@ def _refused_by_the_record(error: str, name: str) -> bool:
     return bool(error) and error == parsing.visible_lines(installation.words_changed(name))[:SAID_AT_MOST]
 
 
+def refused_by_the_record_in(printed: str, name: str) -> bool:
+    """Whether a run that printed ``printed`` ended on the record's refusal of a changed description of ``name``.
+
+    `_refused_by_the_record` read off a run's whole output (its last line
+    that is not blank, cut as `_quietly` cuts it), for the drivers that
+    keep what a run printed: the forms of lanes CZ-A, CZ-H and SH3 answer
+    their rounds as the zoo's walk does, and meet the same refusal once the
+    shipped run publishes between columns after a round a hold kept at null
+    (since batch 4y's patient layer on the shipped route) -- an answered
+    round the record refuses runs once more with --replace-description, as
+    its words tell the person whose earlier description was never shared
+    (LANE CHON RULINGS 7 (1)(b)).
+    """
+    said = [line for line in printed.split("\n") if line.strip()]
+    return _refused_by_the_record((said[-1] if said else "")[:SAID_AT_MOST], name)
+
+
 def people_in(table: Table, header: "list[str]", rows: "list[list[str]]") -> "int | None":
     """The people a table's person column names (every spelling its own), or None where it has none."""
     if not table.person:

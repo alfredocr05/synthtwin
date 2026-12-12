@@ -429,7 +429,21 @@ def profile(main: "typing.Callable[..., int]", table: pathlib.Path, answered: bo
         if not changed:
             return given
         questions.write_text(json.dumps(document, indent=2), encoding="utf-8", newline="\n")
-        code = quiet(main, ["profile", f"{table}", "--replace", "--answers", f"{questions}"], **switches)
+        answering = ["profile", f"{table}", "--replace", "--answers", f"{questions}"]
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed), contextlib.redirect_stderr(printed):
+            code = main(answering, **switches)
+        # ...THE RECORD'S REFUSAL, MET AS ITS WORDS TELL THE PERSON, is no
+        # floor's (contract 4.6b.4; LANE CHON RULINGS 7 (1)(b), as the zoo's
+        # walk meets it): the answered round after one a hold kept at null,
+        # the first to publish between columns, is refused in the record's
+        # own words, and this table's earlier description was never shared,
+        # so the round runs once more with --replace-description.
+        import health_zoo
+
+        if code == 1 and health_zoo.refused_by_the_record_in(printed.getvalue(), table.stem):
+            given += [f"{round_number}:(record)=replaced"]
+            code = quiet(main, [*answering, "--replace-description"], **switches)
         # ...exit 1 where an answer leaves the table under the owner's table
         # floor (100 people): refused, writing nothing; the round before stands.
         assert code in (0, 3) or (code == 1 and floor_on), code

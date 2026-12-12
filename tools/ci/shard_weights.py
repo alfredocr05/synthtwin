@@ -98,7 +98,12 @@ run and this table time. Release 40h's five new files
 `tests/test_safe_harbor_years_inside.py`, `tests/test_statrev_pools.py`,
 `tests/test_statrev_relations.py`) were timed by its landing's whole suite on the
 reference machine under Python 3.13 (54 s, 15 s, 53 s, 12 s, 161 s), scaled by 1.47, the median
-over the 462 files both that run and this table time.
+over the 462 files both that run and this table time. Release 40i's three new files
+(`tests/test_review_40i.py`,
+`tests/test_safe_harbor_ages_inside.py`,
+`tests/test_safe_harbor_runs_inside.py`) were timed by its landing's whole suite on the
+reference machine under Python 3.13 (115 s, 127 s, 61 s), scaled by 1.51, the median
+over the 459 files both that run and this table time.
 
 A FILE WITH NO ROW weighs `DEFAULT_SECONDS`. Only a file added since
 the last measurement has none: it is placed like an ordinary small file
@@ -537,6 +542,7 @@ SECONDS = {
     "tests/test_review_40e.py": 35.0,
     "tests/test_review_40f.py": 618.2,
     "tests/test_review_40h.py": 22.3,
+    "tests/test_review_40i.py": 174.2,
     "tests/test_review_4u_chain.py": 65.7,
     "tests/test_review_4u_keyboard.py": 160.2,
     "tests/test_review_4u_patient.py": 110.5,
@@ -556,9 +562,11 @@ SECONDS = {
     "tests/test_ruling_pooled_held_back_levels.py": 4.5,
     "tests/test_safe_harbor_age_words.py": 128.2,
     "tests/test_safe_harbor_ages_and_address_parts.py": 205.6,
+    "tests/test_safe_harbor_ages_inside.py": 192.4,
     "tests/test_safe_harbor_ends_and_bounds.py": 102.2,
     "tests/test_safe_harbor_numbers.py": 166.8,
     "tests/test_safe_harbor_places_years_devices.py": 135.6,
+    "tests/test_safe_harbor_runs_inside.py": 92.0,
     "tests/test_safe_harbor_years_inside.py": 78.4,
     "tests/test_selftest_tally.py": 6.1,
     "tests/test_shared_computer_limits.py": 1.5,

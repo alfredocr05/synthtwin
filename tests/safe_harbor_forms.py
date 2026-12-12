@@ -1059,7 +1059,19 @@ def measure(
     real value, and the product's own seconds apart from the counting;
     and under `twin_values` each identifier column's different twin
     values, for K-HZ-14's chance of a figure run (`chance_of_runs`).
+
+    THE SHIPPED RUN'S RECORD (contract 4.6b.4), as the zoo's walk meets it
+    (LANE CHON RULINGS 7 (1)(b) and (c)): each item runs in a data folder
+    of its own (`kpi_rules.own_data_folder`, made where the system's
+    temporary folder is, so the inside record is refused or written there as
+    for the driver's own), and an answered round the record refuses in its
+    own words runs once more with --replace-description, its round listed
+    under `record_refused`. Since batch 4y (the patient layer on for the
+    shipped route) every answered item at 20,000 rows met that refusal and
+    wrote no twin; and in one data folder for every item, the next mode's
+    first description of the same table met it again.
     """
+    import kpi_rules
     import unanswered_identifier_shapes as shapes
     from synthtwin import cli
 
@@ -1087,7 +1099,7 @@ def measure(
             if offered not in asked:
                 asked += [offered]
 
-    with shapes.nobody_at_the_keyboard():
+    with shapes.nobody_at_the_keyboard(), kpi_rules.own_data_folder():
         with contextlib.redirect_stdout(screen), contextlib.redirect_stderr(screen):
             code = cli.main(["profile", f"{source}", "--replace"], small_tables_refused=refused)
             found["profile"] = code
@@ -1096,6 +1108,7 @@ def measure(
                 first_roles.update({f"{c['name']}": f"{c['role']}"
                                     for c in json.loads(profile.read_text(encoding="utf-8"))["columns"]})
                 rounds = 0
+                record_refused: "list[int]" = []
                 while mode != "unanswered" and rounds < ANSWER_ROUNDS_AT_MOST:
                     document = json.loads(questions.read_text(encoding="utf-8"))
                     if not [e for e in zoo._entries(document) if not f"{e.get('your_answer') or ''}"]:
@@ -1109,13 +1122,24 @@ def measure(
                     if json.dumps(document, sort_keys=True) == before:
                         break
                     questions.write_text(json.dumps(document, indent=2), encoding="utf-8", newline="\n")
-                    code = cli.main(["profile", f"{source}", "--replace", "--answers", f"{questions}"],
-                                    small_tables_refused=refused)
+                    answering = ["profile", f"{source}", "--replace", "--answers", f"{questions}"]
+                    printed = io.StringIO()
+                    with contextlib.redirect_stdout(printed), contextlib.redirect_stderr(printed):
+                        code = cli.main(answering, small_tables_refused=refused)
+                    screen.write(printed.getvalue())
                     rounds += 1
+                    if code == 1 and zoo.refused_by_the_record_in(printed.getvalue(), table.name):
+                        # THE RECORD'S REFUSAL, MET AS ITS WORDS TELL THE PERSON
+                        # (LANE CHON RULINGS 7 (1)(b), as the zoo's walk meets
+                        # it): this table's earlier description was never
+                        # shared, so the round runs once more, counted.
+                        record_refused += [rounds]
+                        code = cli.main([*answering, "--replace-description"], small_tables_refused=refused)
                     if code != 0:
                         break
                     read_round()
                 found["rounds"] = rounds
+                found["record_refused"] = record_refused
                 found["answers"] = code
             found["profile_seconds"] = round(time.perf_counter() - started, 1)
             stage = time.perf_counter()

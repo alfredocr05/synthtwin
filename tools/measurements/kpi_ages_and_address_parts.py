@@ -25,7 +25,9 @@ answered (`parts_published_*`), age columns answered truthfully and still
 held whole where the top-code serves (`ages_held_whole_*`); the price:
 Safe Harbor questions put to the columns named alike (`false_alarm_
 questions_*`) and those still held once answered (`false_alarms_held_*`); the questions put to
-the ages and parts (`questions_put_*`, at least); and over the health data
+the ages and parts (`questions_put_*`, at least: the Safe Harbor question,
+or another open question offering `identifier` holding the column, as the
+rule reads, `_put_or_held`); and over the health data
 zoo's catalogue, its column names that the lane's name rules newly read
 as ages in another unit or as parts of an address (`zoo_names_reached`);
 and, since lane SH3's second repair, the obligations a twin at the table
@@ -60,6 +62,24 @@ def _asked(one: "dict[str, object]") -> bool:
     return any(offered.startswith("no/yes") for offered in asked) or any(
         given.split("=")[-1] in ("yes", "years", "months", "weeks", "days") for given in asked
     )
+
+
+def _put_or_held(one: "dict[str, object]") -> bool:
+    """The rule's `questions_put`: the Safe Harbor question put, OR another open question offering `identifier` holding the column.
+
+    `_asked` read the first alone, so an age or address part held by the
+    ID-number question (keep, code, identifier, record) went uncounted:
+    since release 40f (lane ASKFIX) the two street numbers of the address
+    form are put that question at 20,000 rows unanswered, held whole as
+    before, where they were put the place question, and `_asked` read 92
+    against the rule's bound of 94 (on release 40h's head this reading
+    counts 98 at 20,000 rows and 88 at 600). The price
+    (`false_alarm_questions_*`) still reads the Safe Harbor question alone.
+    """
+    held = one["role"] == taxonomy.ROLE_IDENTIFIER and any(
+        "identifier" in f"{offered}".split(" (")[0].split("/") for offered in one["open"]  # type: ignore[attr-defined]
+    )
+    return _asked(one) or held
 
 
 value: "dict[str, int]" = {"columns_measured": 0}
@@ -107,7 +127,7 @@ with tempfile.TemporaryDirectory() as scratch_name:
                             # the command refuses the table).
                             value[f"top_named_{rows}_rows"] = value.get(f"top_named_{rows}_rows", 0) + int(one["few_top_named"])  # type: ignore[call-overload]
                         value[f"ages_held_whole_{rows}_rows"] += int(answered and one["role"] == taxonomy.ROLE_IDENTIFIER)
-                        value[f"questions_put_{rows}_rows"] += int(asked)
+                        value[f"questions_put_{rows}_rows"] += int(_put_or_held(one))
                         said += [f"{column.name} {one['role']} top {one['top_coded']} published {one['published_over']} "
                                  f"twin {one['twin_over']} few-top {one['few_top_named']} asked {asked}"]
                     elif column.kind == shapes.PERSON:
@@ -119,7 +139,7 @@ with tempfile.TemporaryDirectory() as scratch_name:
                     elif column.kind == shapes.ADDRESS:
                         key = "parts_published_answered" if answered else "parts_published_unanswered"
                         value[f"{key}_{rows}_rows"] += int(one["published_real"])  # type: ignore[call-overload]
-                        value[f"questions_put_{rows}_rows"] += int(asked)
+                        value[f"questions_put_{rows}_rows"] += int(_put_or_held(one))
                         said += [f"{column.name} {one['role']} published {one['published_real']} asked {asked}"]
                     else:
                         value[f"false_alarm_questions_{rows}_rows"] += int(asked)

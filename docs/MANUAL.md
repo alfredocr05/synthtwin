@@ -284,6 +284,29 @@ Enter at the question about an ID-number column; and the inside record
 keeps more of the relations between columns, at about 40 per cent more
 computer time while the table is described.
 
+**In release 40i**, a twin drawn from the inside record keeps the ZIP
+code inside a ZIP+4 code, each member of a list of record numbers and
+the lot inside a device identifier off the real ones, as it already
+kept each whole value. From batch 4zz (2026-11-24) to release 40h it
+did not: where a table of 20,000 rows or more held ZIP+4 codes under a
+column name that does not say ZIP code or another place, lists of
+record numbers in one cell, or device identifiers carrying a lot, the
+twin could write a real ZIP code as the first five figures of a ZIP+4
+code, a real record number as a member of a list, or a real device's
+lot inside a device identifier (device lots on every one of those
+releases, ZIP+4 codes and lists from release 38 on). If you made a twin
+with one of those releases from such a table, make it again with this
+release, and do not use or share the earlier twin. The inside record on
+your computer need not be deleted: this release writes none of those
+parts from it. Release 40i also writes no age past 89 into a column of
+ages synthtwin top-codes at 90 (90 meaning "90 or older"), whatever
+inside record is on the computer. From batch 4zz to release 40h, where
+a table of 20,000 rows or more held such a column of ages written with
+a letter or a word beside each number that synthtwin read as labels
+(`95y`, `1100m`), the twin could write its rarer real ages past 89
+again; if you made a twin from such a table with one of those releases,
+make it again too.
+
 **Birth dates and the other hidden dates** (release 40e, the owner's
 decisions of 2026-12-05). A column of births that synthtwin keeps
 hidden -- a birth date in any spelling, a two-figure year among them, a

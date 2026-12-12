@@ -9445,7 +9445,8 @@ def _row_sequences_of(published: "dict[str, object]") -> "tuple[str, ...]":
 
 def _inside_record_written(read: object, published: "dict[str, object]", written: pathlib.Path,
                            rows_described: "dict[str, object] | None" = None,
-                           absent: "tuple[str, ...]" = (), counted_in_others: bool = False) -> None:
+                           absent: "tuple[str, ...]" = (), counted_in_others: bool = False,
+                           zip_held: "tuple[str, ...]" = ()) -> None:
     """Write the inside record of a table just described (lane IN-2, plan P4-D496): its marginals and its relations.
 
     THE TWIN IS BUILT FROM IT. Once the description is written, the table
@@ -9469,6 +9470,11 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
     while its question is open, or a candidate of the open person question,
     beside no person column the record reads (Codex's review of release
     40h, item 3): there the text zone writes no label's tail (below).
+    ``zip_held``: the columns the description holds for their ZIP codes
+    (five or nine figures, the Safe Harbor question open or answered
+    `yes`), whose nine-figure runs the text zone reads as ZIP+4 codes
+    written without their hyphen (`inside_text.run_readings`; Codex's
+    review of release 40i, items 2 and 3).
 
     Where the guard refuses the private folder, the record is not written
     and the twin is built from the description alone; the refusal is said
@@ -9707,7 +9713,7 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
                                                       persons.person if persons is not None else None, text_floor,
                                                       held_cells, text_mode != inside_text.MODE_IDENTIFIER
                                                       or _layout_allowed(name, block, text_cells), text_held_words,
-                                                      name == person)
+                                                      name == person, zip_shaped=name in zip_held)
                     if found_text is not None:
                         text_entries[name] = found_text
                 except (ValueError, ArithmeticError, IndexError, KeyError, TypeError, MemoryError):
@@ -10598,6 +10604,16 @@ def _text_zone_mode(block: object, why_kept: str, held: "tuple[str, ...]",
             if isinstance(spelling, str):
                 keep += [spelling]
     if block["name"] in keys:
+        return "", []
+    # ...A COLUMN THE DESCRIPTION TOP-CODES AT AN AGE'S MARK (`top_coded`, plans P4-D427 and P4-D454) is never read by
+    # the zone, whatever its role, as a measurement's census never was: it keeps the description's own twin's cells,
+    # which hold no age past the mark (release 40i's landing, its first measure of `K-HZ-20` on the shipped route: a
+    # column of ages written `95y` and `1100m` answered as ages, read as labels, had its held-back tail written again
+    # from the real cells, 902 of 906 twin cells past 90 years a real one; a column of them held as record numbers, or
+    # read as dates, had its cells made up past the mark). A year's top code keeps lane HIPAAFIX-1's reading
+    # (`_text_cells_as_described`).
+    top_coded = block["top_coded"] if "top_coded" in block else None
+    if top_coded is not None and top_coded is not False:
         return "", []
     # ...THE PERSON'S OWN RECORD NUMBERS (lane CAT-C): written in their real layout off every real key, renamed one for
     # one so each person keeps one key; a person column the description holds otherwise is left as it was.
@@ -18978,7 +18994,8 @@ def _run_profile_body(
         # THE INSIDE RECORD (lane IN-2, plan P4-D496): the table, still open, read
         # into the record the twin is built from, once the description is written.
         _inside_record_written(read, published, profile_path, rows_described, settings.declared_missing_values,
-                               bool([subject for subject in final_subjects if subject not in person_columns]))
+                               bool([subject for subject in final_subjects if subject not in person_columns]),
+                               tuple(name for name in five_held if name in five_figures))
         # THE TRAJECTORIES ZONE OF THE INSIDE RECORD (lane IN-3, plan P4-D498):
         # where the patient layer stands in the description written, its
         # patients' visits as a model, joining that record (Codex's review of

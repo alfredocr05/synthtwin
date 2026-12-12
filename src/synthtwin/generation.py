@@ -77019,6 +77019,17 @@ INSIDE_KEYS_NOTE = (
     "without its case, marks or leading noughts, or as a number. How many different values the column holds and how "
     "many rows hold each stand as that twin had them."
 )
+# A column of record numbers the text zone keeps as the description's own twin writes it (lane HIPAAFIX-2; Codex's review
+# of release 40i, items 1 and 4): an inside record an earlier release wrote, or one whose filter of the real runs inside
+# the keys could not be held, keeps no means of writing them in their real layout with every such piece off the real.
+INSIDE_KEYS_KEPT_NOTE = (
+    "This column holds record numbers and the description publishes none of them; the inside record kept on this "
+    "computer cannot write them in their real layout while keeping every ZIP code, record number or lot inside them "
+    "off the real ones -- it was written by an earlier release, or the column holds more such pieces than it can keep "
+    "-- so the description's own twin's values stand, and each one a real key of any record-number column of the "
+    "table may be, read as written, without its case, marks or leading noughts, or as a number, was written again in "
+    "its own form. How many different values the column holds and how many rows hold each stand as that twin had them."
+)
 # A column of numbers past a double's range the text zone writes in its real scientific form (lane CAT-D).
 INSIDE_MAGNITUDE_NOTE = (
     "This column holds numbers too large or too small for this file format, so the description publishes no statistic "
@@ -77683,6 +77694,37 @@ def bounds_held_again(zone: "dict[str, object]", finished: "list[twinstore.HeldC
         finished[places[name]] = twinstore.held_column([cell if cell is not None else "" for cell in drawn.cells])
 
 
+def kept_by_its_age_mark(column: "typing.Any") -> bool:
+    """Whether the twin drawn from the inside record keeps a column's description's own cells, the text zone writing
+    none: a column the description top-codes at an age's mark (`ColumnSpec.top_coded`, plans P4-D427 and P4-D454),
+    whatever record wrote its entries (release 40i's landing: a record of a release from batch 4zz to 40h keeps a
+    label's held-back tail of real ages past 89 -- 902 of a test column's 906 twin cells past 90 years were real ones
+    -- and writes made-up values past the mark into such a column held as record numbers). The description's own twin
+    writes no age past the mark. A fixed function of the column's block; no I/O."""
+    return bool(column.top_coded)
+
+
+def past_its_age_mark(column: "typing.Any", before: "list[str]", after: "list[str]") -> bool:
+    """Whether the dates zone's fill of a column's held dates (``after``, the column ``before`` it) writes, into a column
+    the description top-codes at an age's mark, a cell that reads as a number past that mark: a day count, where the
+    column's numbers are ages (release 40i's landing: ages in days read as dates until answered had their blank cells
+    filled as day counts on the real calendar, 1,482 of a test column's 20,000 cells past 90 years, 408 of them a real
+    cell). A date written with its marks reads as no number and is kept. A fixed function of the three; raises TypeError
+    for a twin cell that is not text; no I/O."""
+    if not column.top_coded:
+        return False
+    for at in range(min(len(before), len(after))):
+        cell = after[at]
+        if not isinstance(cell, str):
+            raise TypeError("internal check: a twin cell is text")
+        if cell == before[at]:
+            continue
+        written = parsing.trimmed(cell)
+        if written and parsing.is_digit_text(written) and int(written) > column.top_coded:
+            return True
+    return False
+
+
 def years_cut_as_described(profile: contract.Profile, column: contract.ColumnBlock, cells: "list[str]") -> "list[str]":
     """A column's twin cells with every year from 1850 to its `top_coded_year` written as that year (lane HIPAAFIX-1).
 
@@ -77985,8 +78027,14 @@ def generate_inside(profile: contract.Profile, record: "dict[str, object]", seed
                 if name not in places or name in dated or name in keyed:
                     continue
                 place = places[name]
-                filled = inside_dates.fill_held(dzone_held, name, twinstore.column_cells(finished[place]), seeds[1])
+                before = twinstore.column_cells(finished[place])
+                filled = inside_dates.fill_held(dzone_held, name, before, seeds[1])
                 if filled is None:
+                    continue
+                # ...and a column the description top-codes at an age's mark takes none written as a number past that
+                # mark, whatever record wrote the zone (`past_its_age_mark`): ages in days read as dates until answered
+                # had their blank cells filled as day counts, 1,482 of a test column's cells past 90 years.
+                if past_its_age_mark(profile.columns[place], before, filled):
                     continue
                 finished[place] = twinstore.held_column(filled)
                 present, absent, different, folded = _recounted(filled, ())
@@ -78193,10 +78241,18 @@ def generate_inside(profile: contract.Profile, record: "dict[str, object]", seed
                 # ...AND THE PERSON'S OWN RECORD NUMBERS WHERE THE ZONE WRITES THEM IN THEIR REAL LAYOUT (lane CAT-C):
                 # renamed one for one, so every row of a person keeps one key and no two persons share one.
                 laid_here = inside_text.laid_out(text_zone, name)
+                # ...AND A COLUMN OF THEM THE ZONE KEEPS AS THE DESCRIPTION WROTE IT (lane HIPAAFIX-2; Codex's review of
+                # release 40i, items 1 and 4): its values stand but those a real key of the table may be, so that
+                # twin's remark of its values stands too and the report says why.
+                kept_here = inside_text.kept_as_described(text_zone, name)
                 if name not in places or name in dated or (name in keyed_writes and not tail_of_the_key) or \
                         (name == person and not laid_here):
                     continue
                 place = places[name]
+                # ...AND NO COLUMN THE DESCRIPTION TOP-CODES AT AN AGE'S MARK, whatever record wrote its entry
+                # (`kept_by_its_age_mark`).
+                if kept_by_its_age_mark(profile.columns[place]):
+                    continue
                 rewritten = inside_text.write_column(text_zone, name, twinstore.column_cells(finished[place]),
                                                      seeds[1])
                 if rewritten is None:
@@ -78215,7 +78271,8 @@ def generate_inside(profile: contract.Profile, record: "dict[str, object]", seed
                 census_note = INSIDE_CENSUS_YEARS_NOTE if profile.columns[place].top_coded_year else INSIDE_CENSUS_NOTE
                 note = (INSIDE_HELD_TEXT_NOTE if held_here else census_note if census_here
                         else INSIDE_HELD_WORDS_NOTE if words_here else INSIDE_DETAIL_NOTE if detail_here
-                        else INSIDE_KEYS_NOTE if laid_here else INSIDE_MAGNITUDE_NOTE if sized_here
+                        else INSIDE_KEYS_KEPT_NOTE if kept_here else INSIDE_KEYS_NOTE if laid_here
+                        else INSIDE_MAGNITUDE_NOTE if sized_here
                         else INSIDE_TEXT_NOTE)
                 remark = Remark(column=name, subject=INSIDE_DRAWN_SUBJECT, held="inside record", note=note)
                 added = [each for each in added if each.column != name] + [remark]
@@ -78223,8 +78280,9 @@ def generate_inside(profile: contract.Profile, record: "dict[str, object]", seed
                 fresh = held_here or census_here
                 # ...a column of record numbers written in its real layout no longer holds the description's twin's
                 # values spelled wider, so that twin's remark of them goes.
-                kept_remarks = tuple([each for each in old.remarks if not laid_here or each.subject != OFF_THE_REAL])
-                if laid_here:
+                kept_remarks = tuple([each for each in old.remarks
+                                      if not laid_here or kept_here or each.subject != OFF_THE_REAL])
+                if laid_here and not kept_here:
                     laid = laid | {name}
                 outcomes[place] = dataclasses.replace(
                     old, n_present=present, n_missing=absent, n_distinct=different, n_distinct_folded=folded,

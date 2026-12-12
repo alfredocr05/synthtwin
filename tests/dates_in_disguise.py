@@ -897,8 +897,11 @@ def _people_in_month(real: RealDates, iso: str) -> int:
 
 def count_shown(
     real: "dict[str, RealDates]", folder: pathlib.Path, screen: str, skip: "tuple[pathlib.Path, ...]",
+    earlier: "tuple[tuple[str, str], ...]" = (),
 ) -> "dict[str, dict[str, object]]":
-    """Per column, the real dates and clock texts shown in every file the run wrote (but `skip`) and on screen.
+    """Per column, the real dates and clock texts shown in every file the run wrote (but `skip`) and on screen, and in
+    ``earlier``, the files of each round a later one replaced, read as written then (`_round_files`; Codex's review of
+    release 40i, item 6).
 
     A JSON file is read entry by entry: each dict that names the column
     (its description block, a question, a publication note) is read for
@@ -926,7 +929,7 @@ def count_shown(
                  "elsewhere": set(), "elsewhere_bare": set()}
         for column in real
     }
-    texts: "list[tuple[str, str]]" = [("screen", screen)]
+    texts: "list[tuple[str, str]]" = [("screen", screen)] + list(earlier)
     for path in sorted(folder.iterdir()):
         if path in skip or not path.is_file():
             continue
@@ -1073,7 +1076,64 @@ def _command(arguments: "list[str]", small_tables_refused: bool) -> "tuple[int, 
     return int(code or 0), sink.getvalue()
 
 
+def _round_files(folder: pathlib.Path, round_number: int, skip: "tuple[pathlib.Path, ...]") -> "list[tuple[str, str]]":
+    """Every file a run has written so far (but `skip`), as (a name marking the round, its text), read before the next
+    round replaces it: the round before an answered one wrote its description, summary and questions file, and the
+    next writes over them, so a real date the earlier round showed was read nowhere once the answered round, or its
+    run once more after the record's refusal, had written safe files (Codex's review of release 40i, item 6). A JSON
+    file keeps its ending, so `count_shown` reads it entry by entry."""
+    found: "list[tuple[str, str]]" = []
+    for path in sorted(folder.iterdir()):
+        if path in skip or not path.is_file():
+            continue
+        found += [(f"round{round_number}-{path.name}", path.read_text(encoding="utf-8", errors="replace"))]
+    return found
+
+
+def _answered_round(
+    arguments: "list[str]", small_tables_refused: bool, name: str, result: "dict[str, object]",
+) -> "tuple[int, str]":
+    """One answered `profile` round (`_command`); where the record refuses it in its own words, once more with --replace-description.
+
+    THE RECORD'S REFUSAL, MET AS ITS WORDS TELL THE PERSON (contract
+    4.6b.4; LANE CHON RULINGS 7 (1)(b), as the zoo's walk meets it): the
+    shipped run refuses a different description of a table it described
+    before under the same name, where either publishes between columns --
+    the answered round after one a hold kept at null. The form's earlier
+    description was never shared, so the round runs again with
+    --replace-description, and is counted under ``result['record_refused']``.
+    What both runs printed is returned, so the screen of each is read.
+    """
+    code, said = _command(arguments, small_tables_refused)
+    if code == 1 and health_zoo.refused_by_the_record_in(said, name):
+        result["record_refused"] = int(f"{result.get('record_refused', 0)}") + 1
+        code, again = _command([*arguments, "--replace-description"], small_tables_refused)
+        said = said + again
+    return code, said
+
+
 def run_form(
+    table: Table, folder: pathlib.Path, n: int, answered: bool, seed: "int | None" = None,
+    disguised: "tuple[Disguised, ...] | None" = None, twin_seeds: "tuple[int, ...]" = (),
+    dates_answer: str = "", extra: "tuple[str, ...]" = (),
+) -> "dict[str, object]":
+    """`_run_form` in a data folder of its own (`kpi_rules.own_data_folder`), as the zoo's walk runs a table.
+
+    THE SHIPPED RUN'S RECORD (contract 4.6b.4; LANE CHON RULINGS 7 (1)(c)):
+    a run's record of descriptions holds what each form and attack described,
+    so in one data folder for the whole driver a later run of the same table
+    -- an attack on a form's table, a state after another -- would meet the
+    record's refusal at its first description. The folder is made where the
+    system's temporary folder is, as the driver's own is, so the inside
+    record is refused or written there alike.
+    """
+    import kpi_rules
+
+    with kpi_rules.own_data_folder():
+        return _run_form(table, folder, n, answered, seed, disguised, twin_seeds, dates_answer, extra)
+
+
+def _run_form(
     table: Table, folder: pathlib.Path, n: int, answered: bool, seed: "int | None" = None,
     disguised: "tuple[Disguised, ...] | None" = None, twin_seeds: "tuple[int, ...]" = (),
     dates_answer: str = "", extra: "tuple[str, ...]" = (),
@@ -1117,9 +1177,13 @@ def run_form(
     screen += said
     offered = {column: date_questions(questions, column) for column in real} if questions.is_file() else {}
     given: "dict[str, list[str]]" = {}
+    earlier: "list[tuple[str, str]]" = []
     if answered and code == 0:
         put: "set[tuple[object, ...]]" = set()
         for _round in range(health_zoo.ANSWER_ROUNDS_AT_MOST):
+            # ...every file the round before wrote, read as it wrote it, before this round replaces it (Codex's review
+            # of release 40i, item 6).
+            earlier += _round_files(folder, _round, (source,))
             document = json.loads(questions.read_text(encoding="utf-8"))
             entries = health_zoo._entries(document)
             new = [entry for entry in entries if _put_key(entry) not in put
@@ -1140,7 +1204,9 @@ def run_form(
                     given[question["column"]] = given.get(question["column"], []) + [question["given"]]
             put |= {_put_key(entry) for entry in entries}
             questions.write_text(json.dumps(document, indent=2), encoding="utf-8", newline="\n")
-            code, said = _command(["profile", f"{source}", "--replace", "--answers", f"{questions}", *extra], refused)
+            code, said = _answered_round(
+                ["profile", f"{source}", "--replace", "--answers", f"{questions}", *extra], refused, table.name, result,
+            )
             steps["answers"] = code
             screen += said
             if code != 0:
@@ -1193,7 +1259,7 @@ def run_form(
     result["offered"] = offered
     result["given"] = given
     result["asked"] = {column: asks_the_date(found) for column, found in offered.items()}
-    result["shown"] = count_shown(real, folder, screen, (source, twin))
+    result["shown"] = count_shown(real, folder, screen, (source, twin), tuple(earlier))
     return result
 
 
@@ -1624,6 +1690,17 @@ def column_run(
     table: Table, folder: pathlib.Path, n: int, column: str, extra: "tuple[str, ...]" = (), answered: bool = False,
     dates_answer: "str | None" = None,
 ) -> "dict[str, object]":
+    """`_column_run` in a data folder of its own (`kpi_rules.own_data_folder`), as `run_form` runs."""
+    import kpi_rules
+
+    with kpi_rules.own_data_folder():
+        return _column_run(table, folder, n, column, extra, answered, dates_answer)
+
+
+def _column_run(
+    table: Table, folder: pathlib.Path, n: int, column: str, extra: "tuple[str, ...]" = (), answered: bool = False,
+    dates_answer: "str | None" = None,
+) -> "dict[str, object]":
     """profile (unanswered, or answered as the zoo answers), generate and validate one table; one column's block, its real and twin cells.
 
     The cases of a column holding no date in disguise: a declared missing
@@ -1646,6 +1723,7 @@ def column_run(
     steps["profile"], _said = _command(["profile", f"{source}", "--replace", *extra], refused)
     questions = folder / f"{table.name}-questions.json"
     put: "set[tuple[object, ...]]" = set()
+    record: "dict[str, object]" = {}
     for _round in range(health_zoo.ANSWER_ROUNDS_AT_MOST if answered and steps["profile"] == 0 else 0):
         if not questions.is_file():
             break
@@ -1659,13 +1737,15 @@ def column_run(
                 entry["your_answer"] = dates_answer
         put |= {_put_key(entry) for entry in entries}
         questions.write_text(json.dumps(document, indent=2), encoding="utf-8", newline="\n")
-        steps["answers"], _said = _command(["profile", f"{source}", "--replace", "--answers", f"{questions}", *extra], refused)
+        steps["answers"], _said = _answered_round(
+            ["profile", f"{source}", "--replace", "--answers", f"{questions}", *extra], refused, table.name, record,
+        )
         if steps["answers"] != 0:
             break
     profile = folder / f"{table.name}-profile.json"
     twin = folder / f"{table.name}-twin{table.suffix}"
     quality = folder / f"{table.name}-twin-quality.txt"
-    found: "dict[str, object]" = {"steps": steps, "real": real}
+    found: "dict[str, object]" = {"steps": steps, "real": real, **record}
     if steps["profile"] == 0 and steps.get("answers", 0) == 0:
         steps["generate"], _said = _command(["generate", f"{profile}", "--replace", "--seed", "0"], refused)
     if steps.get("generate") == 0 and twin.is_file():

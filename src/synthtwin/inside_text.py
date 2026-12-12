@@ -50,7 +50,13 @@ WHAT THE ZONE HOLDS, a column at a time (`entry_of`):
   hold at least `ENTROPY_BITS` bits, and the twin checks still read
   every twin value against every real one. A key of figures alone
   whose every opening figure is a real key's is written at its own
-  width as a number no real key is (`ABSENT_KEY_WIDTH`).
+  width as a number no real key is (`ABSENT_KEY_WIDTH`). A key of two
+  runs or more (a ZIP+4 code, a list of record numbers, a device's
+  identifier) holds no run of `OPENING_RUN` figures, nor of as many
+  letters and figures holding a figure, that a real cell of the column
+  holds (`run_readings`, the filter's `runs`): kept off the real as a
+  whole, its five figures were still a real ZIP code, its lot a real
+  device's.
 * FOR A COLUMN OF A PERSON'S DETAILS (`MODE_DETAIL`, lane TEXTZONE):
   street addresses, telephone numbers, e-mail and web addresses, names
   and record numbers holding a key, written in their real layouts with
@@ -141,6 +147,19 @@ RUN_CENSUS_CAP = 32
 RUN_CENSUS_WIDTH = 3
 # A run of figures this long or longer opens with a figure no real run of its width opens with.
 OPENING_RUN = 5
+# A run of nine figures is read as a ZIP+4 code written without its hyphen, as the description's ZIP reach reads one
+# (`taxonomy._safe_harbor_kind`: five figures, or nine): its first five figures are a ZIP code (`run_readings`).
+ZIP_PLUS_FOUR_FIGURES = 9
+ZIP_FIGURES = 5
+# A column's nine-figure runs open with at most this many different ZIP codes (half the 100,000 five-figure ones, so
+# a draw can keep off them); past it, or past `RUNS_MOST`, the column keeps the description's own cells
+# (`RUNS_WITHHELD`, Codex's review of release 40i, item 1).
+HEADS_MOST = 50000
+# A filter of real runs the record could not hold (`_identifier_facts`): the column keeps the description's own cells.
+RUNS_WITHHELD = "withheld"
+# The most characters a value drawn again in its own form is widened by before the zone writes it empty
+# (`_drawn_in_its_form`: never the value the filters may hold).
+WIDEN_MOST = 8
 _GOLDEN = 0x9E3779B97F4A7C15
 _MASK = (1 << 64) - 1
 _DIGITS = "0123456789"
@@ -290,6 +309,11 @@ KEY_FILTER_BITS = 16
 KEY_FILTER_LEAST = 1 << 12
 KEY_FILTER_MOST = 1 << 25
 KEY_FILTER_HASHES = 11
+# A column's filter of its real runs (lane HIPAAFIX-2) is sized for the different runs it holds, and holds at most this
+# many at the filter's own rate of false alarms (`KEY_FILTER_BITS` bits a run under the cap): a filter sized for the
+# rows filled with a list's every member set all its bits, and every key of every column read as real (Codex's review
+# of release 40i, item 1).
+RUNS_MOST = KEY_FILTER_MOST // KEY_FILTER_BITS
 LAYOUT_TRIES = 48
 LAYOUT_ROOM = 2
 # THE PLACEHOLDER MEMBERS OF A COLUMN OF RECORD NUMBERS (lane CAT-D, `_members_of`): a member is written as a minus sign
@@ -1095,7 +1119,8 @@ def _free_chain(free: "list[list[tuple[str, str]]]", kept: "set[str]") -> "dict[
 
 def entry_of(cells: "list[str]", mode: str, keep: "list[str]", persons: "list[int] | None", floor: int,
              held: "list[bool] | None" = None, layout: bool = True,
-             held_words: bool = False, own_person: bool = False, rare: bool = False) -> "dict[str, object] | None":
+             held_words: bool = False, own_person: bool = False, rare: bool = False,
+             zip_shaped: bool = False) -> "dict[str, object] | None":
     """One column's entry of the text zone, read from its real cells; None where no template is worth keeping.
 
     ``mode`` is one of `MODES`; ``keep`` the spellings the description's
@@ -1118,7 +1143,10 @@ def entry_of(cells: "list[str]", mode: str, keep: "list[str]", persons: "list[in
     `keyed_entry`), also keeps every template fewer than ``floor`` people
     wear that keeps no letter as written (`_no_letters_kept`: figures,
     letters drawn anew and marks alone, `<n>/<n>`), so no row of the
-    level is left the description's filler.
+    level is left the description's filler. ``zip_shaped``: a column the
+    description holds for its ZIP codes, whose nine-figure runs are read
+    as ZIP+4 codes written without their hyphen (`run_readings`; Codex's
+    review of release 40i, items 2 and 3).
     The real cells are read here, inside, and only the zone's model of
     them is returned. Raises TypeError for a cell that is not text;
     nothing else.
@@ -1256,7 +1284,7 @@ def entry_of(cells: "list[str]", mode: str, keep: "list[str]", persons: "list[in
         # filter of its real keys all the same, so no key another column writes in its layout is one of them.
         laid = layout and mode == MODE_IDENTIFIER and not _wordy([cells[row] for row in read[:2000]])
         _identifier_facts(entry, cells, values, style, kept, floor, persons, laid,
-                          mode == MODE_IDENTIFIER and not laid)
+                          mode == MODE_IDENTIFIER and not laid, zip_shaped)
         entry["longest"] = max(len(cells[row]) for row in values)
         return _members_kept(entry, cells, values, persons, floor, own_person) if mode == MODE_IDENTIFIER else entry
     free_at = [place for place in range(len(read)) if keys[place] and keys[place] not in templates]
@@ -1667,6 +1695,193 @@ def _in_bitmap(bitmap: str, number: int) -> bool:
 # real layout with a number no real key holds: a FILTER of the column's real keys (no real key ever reads as absent
 # from it; a key never written there reads as present only by the filter's rare false alarm, and is then not used),
 # each read as one person is (`key_readings`), and each template's characters place by place over every row.
+#
+# A RUN OF A KEY THAT IS A REAL KEY, A REAL ZIP CODE OR A REAL LOT (lane HIPAAFIX-2, HIPAA). The filter keeps a key
+# off the real as a WHOLE. A key of two runs or more -- a ZIP+4 code, a register list of record numbers, a device's
+# identifier, figures beside letters drawn anew -- drawn place by place in its real layout was off the real as a whole
+# while a run inside it was a real one: measured on release 40h's shipped route (K-S3-64, the inside record written at
+# the table floor), a column of ZIP codes with a few ZIP+4 forms wrote a real ZIP code as the five figures of 564 of
+# its 6,039 twin ZIP+4 cells (each run: unanswered, `keep` and `code`), one written ZIP+4 on every row 1,947 of its
+# 20,000, two register lists a real record number as a member of 3 and 2 cells, and six columns of device identifiers
+# a real device's lot (`LOT` and three figures) on 58 different twin values. Such a column (`_runs_exposed`) keeps
+# beside the filter a filter of every run its real cells hold of `OPENING_RUN` figures or more, or of as many letters
+# and figures holding a figure (`run_readings`, the filter's `runs`), and no key the twin writes holds one of them
+# (`may_be_real`; `_fresh` for a column kept off its layout). A record written before this keeps no such filter: its
+# column with such a template keeps the description's own cells, off the real by their construction
+# (`_entry_written`).
+
+
+def run_readings(text: str, zip_heads: bool = False) -> "list[str]":
+    """Each run of `OPENING_RUN` figures or more a text holds, and each run of `OPENING_RUN` ASCII letters and figures
+    or more holding a figure (a device's lot `LOT123`, a member `R123456`), each read as `parsing.merged_key` reads it
+    (its case folded, the noughts a run of figures opens with dropped: `012345` reads `12345`, `LOT0123` `lot123`),
+    each once, in the order they end; and, with ``zip_heads`` (a column the description holds for its ZIP codes),
+    before a run of exactly `ZIP_PLUS_FOUR_FIGURES` figures, its first `ZIP_FIGURES` figures, the ZIP code a ZIP+4 code
+    written without its hyphen opens with (`522401234` reads `52240` and `522401234`, Codex's review of release 40i,
+    items 2 and 3; never for record numbers of nine figures, padded or counting up, whose first figures would fill
+    their own room). Linear in the text. Raises TypeError for anything but text; no I/O."""
+    written = _text(text)
+    found: "list[str]" = []
+    seen: "set[str]" = set()
+    figures = ""
+    mixed = ""
+    for character in written + " ":
+        if _is_digit(character):
+            figures = figures + character
+        elif len(figures) >= OPENING_RUN:
+            if zip_heads and len(figures) == ZIP_PLUS_FOUR_FIGURES:
+                head = parsing.merged_key(figures[:ZIP_FIGURES])
+                if head not in seen:
+                    seen |= {head}
+                    found += [head]
+            reading = parsing.merged_key(figures)
+            if reading not in seen:
+                seen |= {reading}
+                found += [reading]
+        if not _is_digit(character):
+            figures = ""
+        if _is_digit(character) or _is_ascii_letter(character):
+            mixed = mixed + character
+            continue
+        held = False
+        for each in mixed:
+            held = held or _is_digit(each)
+        if len(mixed) >= OPENING_RUN and held:
+            reading = parsing.merged_key(mixed)
+            if reading not in seen:
+                seen |= {reading}
+                found += [reading]
+        mixed = ""
+    return found
+
+
+def _lettered_runs(text: str) -> "list[str]":
+    """Each run of ASCII letters and figures a text holds that holds a letter and a figure (`LOT123`, `XLOT1234`), as
+    written, in order. Linear in the text; no I/O."""
+    found: "list[str]" = []
+    run = ""
+    for character in _text(text) + " ":
+        if _is_digit(character) or _is_ascii_letter(character):
+            run = run + character
+            continue
+        letter = False
+        figure = False
+        for each in run:
+            letter = letter or _is_ascii_letter(each)
+            figure = figure or _is_digit(each)
+        if letter and figure:
+            found += [run]
+        run = ""
+    return found
+
+
+def _holds_a_real_run(runs: "dict[str, object]", text: str) -> bool:
+    """Whether a key holds a run the filter of a column's real runs holds (`run_readings`): one of its own runs, the
+    ZIP code a nine-figure run opens with, or a stretch inside a longer run of letters and figures as long as a real
+    run of letters and figures is (`widths`: `XLOT123` and `LOT1234` hold a real `LOT123`; Codex's review of release
+    40i, item 2). Raises `TextError` for a damaged filter."""
+    for reading in run_readings(text, "zip" in runs and runs["zip"] is True):
+        if _filter_holds(runs, reading):
+            return True
+    widths = runs["widths"] if "widths" in runs else []
+    if not isinstance(widths, list):
+        raise TextError("The inside record's text zone is damaged; the twin keeps the description's cells.")
+    if not widths:
+        return False
+    for run in _lettered_runs(text):
+        for width in widths:
+            if not isinstance(width, int) or isinstance(width, bool) or width < OPENING_RUN:
+                raise TextError("The inside record's text zone is damaged; the twin keeps the description's cells.")
+            if width >= len(run):
+                continue
+            for start in range(len(run) - width + 1):
+                stretch = run[start:start + width]
+                figure = False
+                for each in stretch:
+                    figure = figure or _is_digit(each)
+                if figure and _filter_holds(runs, parsing.merged_key(stretch)):
+                    return True
+    return False
+
+
+def _runs_exposed(key: object, zip_shaped: bool = True) -> bool:
+    """Whether a key template holds a run another person's key may be read in, which the filter of whole keys does not
+    read -- so its column keeps a filter of its real runs (`_identifier_facts`), or, read in a record an earlier release
+    wrote, which keeps none, keeps the description's own cells (`_kept_as_described`): two runs or more
+    (`run_tokens`' runs, its slots), one of them a run of `OPENING_RUN` figures or wider -- a ZIP+4 code's five figures,
+    figures beside letters drawn anew -- or two runs or more of ASCII letters and figures between its marks (its kept
+    letters and its slots together), one of them `OPENING_RUN` long or longer and holding a figure -- a member of a list
+    of record numbers, a device's lot `LOT123` beside its other numbers; or, ``zip_shaped`` (a column held for its ZIP
+    codes, or a record an earlier release wrote, which does not say), one run of `ZIP_PLUS_FOUR_FIGURES` figures (a
+    ZIP+4 code written without its hyphen); or a run of hexadecimal or base-64 characters `OPENING_RUN` long or longer,
+    inside which figures and letters a real key writes apart stand together (`Ab52391/x1634292`; Codex's review of
+    release 40i, item 3)."""
+    if not isinstance(key, str):
+        return False
+    slots = 0
+    wide = False
+    stretches = 0
+    length = 0
+    figure = False
+    for part in _parts_of(key) + [_LIT + " "]:
+        if part[:1] == _RUN:
+            slots = slots + 1
+            width = f"{part[2:]}"
+            figures = width != ""
+            for character in width:
+                figures = figures and _is_digit(character)
+            if part[1:2] == "d" and figures and int(width) >= OPENING_RUN:
+                wide = True
+            if zip_shaped and part[1:2] == "d" and figures and int(width) == ZIP_PLUS_FOUR_FIGURES:
+                return True
+            if part[1:2] in ("h", "b") and figures and int(width) >= OPENING_RUN:
+                return True
+            length = length + (int(width) if figures else 0)
+            figure = figure or part[1:2] in ("d", "h", "b")
+            continue
+        for character in part[1:] if part[:1] == _LIT else "":
+            if _is_digit(character) or _is_ascii_letter(character):
+                length = length + 1
+                figure = figure or _is_digit(character)
+                continue
+            if length:
+                stretches = stretches + 1
+                wide = wide or (length >= OPENING_RUN and figure)
+            length = 0
+            figure = False
+    return (slots >= 2 or stretches >= 2) and wide
+
+
+def _runs_state(entry: object) -> str:
+    """What a record-number column's entry keeps of its real runs (lane HIPAAFIX-2; Codex's review of release 40i):
+    `held` (their filter, `runs`), `none` (read by this release: a template exposed, no real cell holding a run),
+    `withheld` (more runs than the filter holds at its rate, or nine-figure runs opening with more than `HEADS_MOST`
+    ZIP codes) or `unread` (no `runs` at all: a record an earlier release wrote, or a column no template of which is
+    exposed, `_runs_exposed`, which `_kept_as_described` tells apart)."""
+    if not isinstance(entry, dict):
+        return "unread"
+    for held in ("filter", "guard"):
+        written = entry[held] if held in entry else None
+        if isinstance(written, dict) and "runs" in written:
+            runs = written["runs"]
+            if isinstance(runs, dict):
+                return "held"
+            if runs is None:
+                return "none"
+            return "withheld"
+    return "unread"
+
+
+def _own_runs(entry: object) -> "dict[str, object] | None":
+    """The filter of the real runs a record-number column's entry keeps beside its filter or its guard (`runs`), or
+    None where it keeps none (`_runs_state`)."""
+    if not isinstance(entry, dict):
+        return None
+    for held in ("filter", "guard"):
+        written = entry[held] if held in entry else None
+        if isinstance(written, dict) and "runs" in written and isinstance(written["runs"], dict):
+            return typing.cast("dict[str, object]", written["runs"])
+    return None
 
 
 def key_readings(text: str) -> "list[str]":
@@ -1816,7 +2031,13 @@ def _filter_holds(written: object, text: str) -> bool:
         raise TextError("The inside record's text zone is damaged; the twin keeps the description's cells.")
     for place in _filter_places(text, bits, hashes):
         byte = place // 8
-        if not (int(mapped[2 * byte:2 * byte + 2], 16) >> (place % 8)) & 1:
+        # ...a map of other characters than hexadecimal figures is damaged too, and said so (Codex's review of release
+        # 40i, item 5: `int` raised ValueError, which the links zone's checks do not read as a damaged record).
+        try:
+            value = int(mapped[2 * byte:2 * byte + 2], 16)
+        except ValueError:
+            raise TextError("The inside record's text zone is damaged; the twin keeps the description's cells.") from None
+        if not (value >> (place % 8)) & 1:
             return False
     return True
 
@@ -1834,11 +2055,16 @@ def key_filter_of(zone: object, name: str) -> "dict[str, object] | None":
 
 
 def may_be_real(written: "dict[str, object]", text: str) -> bool:
-    """Whether a key, read every way it is one person (`key_readings`), may be a real key the filter holds. Raises
-    `TextError` for a damaged filter."""
+    """Whether a key, read every way it is one person (`key_readings`), may be a real key the filter holds, or holds a
+    run a real cell of the filter's column holds, where the filter keeps its column's real runs (`runs`, lane
+    HIPAAFIX-2: a ZIP+4 code's five figures, a list's member; `_holds_a_real_run`). A filter whose runs were withheld
+    or need none reads whole keys alone. Raises `TextError` for a damaged filter."""
     for reading in key_readings(text):
         if _filter_holds(written, reading):
             return True
+    runs = written["runs"] if "runs" in written else None
+    if isinstance(runs, dict):
+        return _holds_a_real_run(typing.cast("dict[str, object]", runs), text)
     return False
 
 
@@ -2478,7 +2704,7 @@ def _openings(cells: "list[str]", values: "list[int]") -> "dict[str, str]":
 
 def _identifier_facts(entry: "dict[str, object]", cells: "list[str]", values: "list[int]", style: str,
                       kept: "set[str]", floor: int, persons: "list[int] | None", layout: bool = False,
-                      guard: bool = False) -> None:
+                      guard: bool = False, zip_shaped: bool = False) -> None:
     """Each key template's places, census of short runs, check rules and the mark that keeps it off the real.
 
     With ``layout`` (a column of record numbers, lane CAT-C), also the
@@ -2491,7 +2717,18 @@ def _identifier_facts(entry: "dict[str, object]", cells: "list[str]", values: "l
     ``guard`` alone (a column of record numbers kept off its real layout),
     the filter only, as `entry["guard"]`: the column is written as before,
     and the zone's other columns written in their layout keep off its real
-    keys too (`_zone_filters`).
+    keys too (`_zone_filters`). Either way, where a template holds a run
+    another key may be read in (`_runs_exposed`: a ZIP+4 code's five
+    figures, with its hyphen or without, a list's member, a device's lot,
+    figures inside an encoded run), the filter also keeps, as its `runs`,
+    a filter of every run (`run_readings`) of every present cell, sized
+    for the runs it holds, with the widths of its runs of letters and
+    figures (`widths`), so no key the twin writes holds a real one inside
+    it (lane HIPAAFIX-2; Codex's review of release 40i, items 1 to 3);
+    where no template does, `runs` is null; where the runs pass
+    `RUNS_MOST`, or the nine-figure runs open with more than `HEADS_MOST`
+    ZIP codes, it is `RUNS_WITHHELD` and the column keeps the
+    description's own cells.
     """
     templates = typing.cast("dict[str, dict[str, object]]", entry["templates"])
     # The real values of every row, read once, for each template's mark.
@@ -2501,6 +2738,18 @@ def _identifier_facts(entry: "dict[str, object]", cells: "list[str]", values: "l
     numbers: "set[int]" = set()
     # ...and, for a column of record numbers, the filter of its real keys and each template's places over every row.
     found_filter = _filter_new(len(values)) if layout or guard else None
+    # ...AND THE FILTER OF ITS REAL RUNS (lane HIPAAFIX-2): where a template holds a run another key may be read in
+    # (`_runs_exposed`), every present cell's runs, whatever template it wears, so a ZIP+4 code's five figures keep off
+    # a ZIP code the column writes alone too (`_runs_kept`: read off every cell, the filter sized for them).
+    exposed = False
+    # ...and whether an earlier record's reading (`_kept_as_described`, every nine-figure run a ZIP+4 code) would call
+    # it exposed: such a column says it was read (`runs` null), so its keys are written in their layout.
+    read_as_earlier = False
+    for key in templates:
+        exposed = exposed or _runs_exposed(key, zip_shaped)
+        read_as_earlier = read_as_earlier or _runs_exposed(key)
+    runs_kept = _runs_kept(cells, values, exposed, zip_shaped) if found_filter is not None else None
+    found_runs = _filter_new(runs_kept[0]) if runs_kept is not None and runs_kept[0] > 0 else None
     spread: "dict[str, list[list[set[str]]]]" = {}
     distinct: "dict[str, int]" = {}
     for row in values:
@@ -2510,6 +2759,9 @@ def _identifier_facts(entry: "dict[str, object]", cells: "list[str]", values: "l
             readings = key_readings(cell)
             for reading in readings:
                 fresh = _filter_add(found_filter, reading) or fresh
+        if found_runs is not None:
+            for reading in run_readings(cell, zip_shaped):
+                _filter_add(found_runs, reading)
         if _holds_a_mark(cell):
             continue
         if cell and parsing.is_digit_text(cell):
@@ -2560,6 +2812,61 @@ def _identifier_facts(entry: "dict[str, object]", cells: "list[str]", values: "l
             if key in spread:
                 templates[key]["spread"] = [[_joined(sorted(spot), "") for spot in place] for place in spread[key]]
                 templates[key]["distinct"] = distinct[key]
+    if runs_kept is not None and (exposed or read_as_earlier):
+        # ...kept only where a template is exposed: a column whose templates hold no such run keeps the record's bytes
+        # it had (an earlier record reads alike, `_kept_as_described`); null where no cell held a run after all, or
+        # where only an earlier record's reading would have read one (nine-figure record numbers no ZIP question holds).
+        held = typing.cast("dict[str, object]", entry["filter"] if layout else entry["guard"])
+        if found_runs is not None:
+            written_runs = _filter_written(found_runs)
+            written_runs["widths"] = runs_kept[1]
+            if zip_shaped:
+                written_runs["zip"] = True
+            held["runs"] = written_runs
+        else:
+            held["runs"] = None if runs_kept[0] == 0 else RUNS_WITHHELD
+
+
+def _runs_kept(cells: "list[str]", values: "list[int]", exposed: bool,
+               zip_shaped: bool = False) -> "tuple[int, list[int]]":
+    """What a record-number column's filter of real runs is to hold, read off every present cell (Codex's review of
+    release 40i, items 1 and 3): how many different runs (`run_readings`) its cells hold -- 0 where no template is
+    ``exposed`` or no cell holds one, the filter then needing none -- and the widths of its runs of letters and figures
+    (`_lettered_runs`) of `OPENING_RUN` characters or more. -1 where the runs pass `RUNS_MOST` or the nine-figure runs
+    open with more than `HEADS_MOST` different ZIP codes: no filter could keep the twin off them at its rate. Linear in
+    the cells; the different runs are counted in a set no larger than `RUNS_MOST` and one more."""
+    if not exposed:
+        return 0, []
+    different: "set[str]" = set()
+    heads: "set[str]" = set()
+    widths: "set[int]" = set()
+    for row in values:
+        cell = cells[row]
+        readings = run_readings(cell, zip_shaped)
+        if not readings:
+            continue
+        for reading in readings:
+            if len(different) <= RUNS_MOST:
+                different |= {reading}
+        for run in _lettered_runs(cell):
+            if len(run) >= OPENING_RUN:
+                widths |= {len(run)}
+        at = 0
+        while at < len(cell):
+            if not _is_digit(cell[at:at + 1]):
+                at = at + 1
+                continue
+            end = at
+            while end < len(cell) and _is_digit(cell[end:end + 1]):
+                end = end + 1
+            if zip_shaped and end - at == ZIP_PLUS_FOUR_FIGURES and len(heads) <= HEADS_MOST:
+                heads |= {cell[at:at + ZIP_FIGURES]}
+            at = end
+    if not different:
+        return 0, []
+    if len(different) > RUNS_MOST or len(heads) > HEADS_MOST:
+        return -1, []
+    return len(different), sorted(widths)
 
 
 def _class_alphabet(kind: str) -> str:
@@ -3665,6 +3972,12 @@ def _fresh(writer: _Writer, text: str) -> bool:
         for written in writer.filters:
             if may_be_real(written, text):
                 return False
+    elif writer.mode == MODE_IDENTIFIER:
+        # ...AND A KEY KEPT OFF ITS LAYOUT (its mark's way) HOLDS NO REAL RUN either (lane HIPAAFIX-2): the mark keeps
+        # its first run off the real, and a second run is drawn from the real places.
+        runs = _own_runs(writer.entry)
+        if runs is not None and _holds_a_real_run(runs, text):
+            return False
     if len(text) > FRESH_CAP:
         return True
     return text not in writer.written and parsing.folded(text) not in writer.folded
@@ -3743,8 +4056,11 @@ def _value_for(writer: _Writer, original: str, key: str, bounds: "tuple[int, int
 def _drawn_in_its_form(writer: _Writer, original: str) -> str:
     """A value of the description's twin drawn again in its own form (lane CAT-C): each figure a figure, each letter a
     letter of its case, every other character kept, one more of its last character's kind after each `TRIES` draws
-    that found none fresh (`_fresh`: off every filter and every key written), at most three more; the value as it is
-    where none is found."""
+    that found none fresh (`_fresh`: off every filter and every key written), at most `WIDEN_MOST` more. Where none is
+    found the value is written EMPTY, never as it is: it reaches here only because a filter may hold it (Codex's review
+    of release 40i, item 1: a filter whose every bit was set rejected every draw, and the value a real key of another
+    column was written on 20,000 rows). Filters sized for what they hold leave a fresh value within a few characters,
+    so the empty cell is a last guard, not a path a table takes."""
     if not isinstance(original, str):
         raise TypeError("internal check: a cell is text")
     alphabets: "list[str]" = []
@@ -3761,7 +4077,7 @@ def _drawn_in_its_form(writer: _Writer, original: str) -> str:
     for alphabet in alphabets:
         if len(alphabet) > 1:
             last = alphabet
-    for wider in range(4):
+    for wider in range(WIDEN_MOST + 1):
         for _attempt in range(TRIES):
             drawn = ""
             for alphabet in alphabets + [last] * wider:
@@ -3770,7 +4086,7 @@ def _drawn_in_its_form(writer: _Writer, original: str) -> str:
                 return _take(writer, drawn)
         if not last:
             break
-    return original
+    return ""
 
 
 def _lengthened(text: str, length: int) -> str:
@@ -4508,6 +4824,13 @@ def _entry_written(entry: "dict[str, object]", filters: "list[dict[str, object]]
         return _held_filled(writer, cells, name, seed)
     if writer.style != "words" and not writer.keys:
         return None
+    if writer.mode == MODE_IDENTIFIER and _kept_as_described(entry):
+        # ...A RECORD WRITTEN BEFORE LANE HIPAAFIX-2 keeps no filter of its column's real runs, and a filter of them
+        # this release could not hold is withheld: a key drawn from such an entry could hold a real ZIP code or a real
+        # record number inside it, so the column keeps the description's own cells, off its own real keys by their
+        # construction -- each one a real key of ANY record-number column of the table may be drawn again in its own
+        # form, as release 40h wrote such a column off them (`_described_kept`; Codex's review of release 40i, item 4).
+        return _described_kept(writer, cells)
     if writer.mode == MODE_IDENTIFIER and writer.filters:
         if _already_in_layout(writer, cells):
             return None
@@ -4951,6 +5274,70 @@ def _already_written(writer: _Writer, cells: "list[str]") -> bool:
                 if 1 <= len(alphabets[spot]) <= 4 and written[spot] not in alphabets[spot]:
                     return False
     return True
+
+
+def _kept_as_described(entry: object) -> bool:
+    """Whether a record-number column's entry keeps the description's own cells (`_described_kept`): its runs withheld
+    (`RUNS_WITHHELD`), or a record an earlier release wrote, which keeps no filter of them, one of whose templates holds
+    a run another key may be read in (`_runs_exposed`)."""
+    state = _runs_state(entry)
+    if state == "withheld":
+        return True
+    if state != "unread" or not isinstance(entry, dict) or "templates" not in entry:
+        return False
+    templates = entry["templates"]
+    if not isinstance(templates, dict):
+        return False
+    for key in templates:
+        if _runs_exposed(key):
+            return True
+    return False
+
+
+def kept_as_described(zone: object, name: str) -> bool:
+    """Whether the zone keeps a column of record numbers as the description's own twin writes it (`_kept_as_described`),
+    each value a real key of any record-number column of the table may be drawn again in its own form. Raises
+    `TextError` for a zone of another version."""
+    entries = _entries(zone)
+    entry = entries[name] if name in entries else None
+    return isinstance(entry, dict) and "mode" in entry and entry["mode"] == MODE_IDENTIFIER and _kept_as_described(entry)
+
+
+def _described_kept(writer: _Writer, cells: "list[str]") -> "list[str] | None":
+    """The description's own twin's cells of a column kept as described (`_kept_as_described`), each different value a
+    real key of any record-number column of the table may be -- read every way it is one person, `may_be_real` -- drawn
+    again in its own form (`_drawn_in_its_form`), the values one merged key writes several ways kept one person
+    (`_variant_of`); None where no value is. Determinism: the writer's stream alone."""
+    if not writer.filters:
+        return None
+    counts: "dict[str, int]" = {}
+    for cell in cells:
+        text = _text(cell)
+        if text in writer.keep or not parsing.trimmed(text):
+            continue
+        counts[text] = (counts[text] if text in counts else 0) + 1
+        if len(text) <= FRESH_CAP:
+            writer.written |= {text}
+            writer.folded |= {parsing.folded(text)}
+        writer.merged |= {parsing.merged_key(text)}
+    groups: "dict[str, list[str]]" = {}
+    for text in sorted(counts):
+        merged = parsing.merged_key(text)
+        groups[merged] = (groups[merged] if merged in groups else []) + [text]
+    renamed: "dict[str, str]" = {}
+    for merged in sorted(groups):
+        group = groups[merged]
+        if not _any_may_be_real(writer, group):
+            continue
+        first = sorted((-counts[text], text) for text in group)[0][1]
+        renamed[first] = _drawn_in_its_form(writer, first)
+        for text in group:
+            if text != first:
+                variant = _variant_of(renamed[first], text) if renamed[first] else ""
+                renamed[text] = renamed[first] if variant and _any_may_be_real(writer, [variant]) else variant
+    if not renamed:
+        return None
+    return [renamed[_text(cell)] if _text(cell) in renamed else cell for cell in cells]
 
 
 def _held_filled(writer: _Writer, cells: "list[str]", name: str, seed: int) -> "list[str] | None":

@@ -189,7 +189,9 @@ def two_sizes(tmp_path_factory: pytest.TempPathFactory) -> "dict[int, dict[str, 
 
 def _filter_maps(record: "dict[str, object]") -> "list[str]":
     """The hexadecimal maps of every filter of real keys the record's text zone keeps (a record-number column's
-    `filter` or `guard`, and a keyed column's key blocks')."""
+    `filter` or `guard`, and a keyed column's key blocks'), and of the filter of real runs kept beside one (`runs`, lane
+    HIPAAFIX-2 and release 40i's outside review, item 1: sized for the different runs, as a filter of keys is for the
+    different keys)."""
     zones = record["zones"]
     assert isinstance(zones, dict)
     text = zones["text"] if "text" in zones else {}
@@ -201,6 +203,9 @@ def _filter_maps(record: "dict[str, object]") -> "list[str]":
             for held in ("filter", "guard"):
                 if isinstance(each, dict) and isinstance(each.get(held), dict):
                     found += [f"{each[held]['map']}"]
+                    runs = each[held].get("runs")
+                    if isinstance(runs, dict):
+                        found += [f"{runs['map']}"]
     return found
 
 
@@ -221,7 +226,8 @@ def test_the_whole_record_keeps_its_size_when_the_rows_double(two_sizes) -> None
     # ...save the filters of real keys its record-number columns keep (lane CAT-C, release 38: 16 bits a key, a power of
     # two of bits, at most `inside_text.KEY_FILTER_MOST` a column), which grow as the different keys do and stop at
     # their cap: here the person's column and the code column, 131,072 hexadecimal figures each at 20,000 rows and
-    # twice that at 40,000. Every other byte of the record keeps its size.
+    # twice that at 40,000, and since release 40i the filter of real runs beside a column whose template holds a run
+    # another key may be read in, grown as the different runs do. Every other byte of the record keeps its size.
     from synthtwin import inside_text
 
     filters = {rows: _filter_figures(two_sizes[rows]["record"]) for rows in (20_000, 40_000)}

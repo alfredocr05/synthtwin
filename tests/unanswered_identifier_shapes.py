@@ -820,11 +820,35 @@ def _count_real_linear(
 # name holds twelve figures of a digest of the table's name: no value of the
 # table, and never a shared byte. The screen is scanned without it.
 _PRIVATE_REPORT_LINE = "The private report, for you alone"
+# ...AND THE INSIDE RECORD'S LINE (`inside.describe`, printed by every
+# profile at the table floor since the record shipped, plan P4-D495 on;
+# `The private model of your table` on a twin's screen) names the record's
+# file in the same folder, whose name holds twelve figures of a digest, and
+# its size in bytes: no value of the table either. Read as published, it was
+# K-S3-64's whole reading of `description_values` and 25 of its 27
+# `description_fragments` on release 40h's shipped route (lane HIPAAFIX-2):
+# a size of six figures equal to one of `refrand`'s 20,000 real references
+# in every run, a run of figures of the digest equal to an age past 90 of
+# one to three age shapes (`ages999x20`, `age_126`, `ages4ph`, `age_padded07`;
+# the digest moving with the run's own folder: 2, 3 and 4 values in all in
+# three runs), and a name and a size differing from the top-coded control's
+# on every age shape at the table floor.
+_RECORD_LINES = ("The inside record (stays on this computer)",
+                 "The private model of your table (it stays on this computer)")
+# ...READ BY ITS OWN FORM ALONE (Codex's review of release 40i, item 7): a line opening with one of those words, then
+# the record's path in quotes and its size in bytes, as `inside.describe` writes them; only the path and the size are
+# left out, so the rest of the line is read, and a line holding those words anywhere else (a column named so) is read
+# whole.
+_RECORD_LINE_FORM = re.compile(
+    r"^(\s*(?:" + "|".join(re.escape(said) for said in _RECORD_LINES) + r"): )(?:'[^'\n]*'|\"[^\"\n]*\"), [0-9]+ bytes"
+)
 
 
 def _shared_screen(text: str) -> str:
-    """The screen as a shared text: every line but the private report's."""
-    return "\n".join(line for line in text.split("\n") if _PRIVATE_REPORT_LINE not in line)
+    """The screen as a shared text: every line but the private report's, and the inside record's line with its path and
+    size left out (`_RECORD_LINE_FORM`)."""
+    return "\n".join(_RECORD_LINE_FORM.sub(r"\1<the inside record> bytes", line) for line in text.split("\n")
+                     if _PRIVATE_REPORT_LINE not in line)
 
 
 def count_real(
@@ -1405,14 +1429,20 @@ def write_safe_harbor_table(
     ages above 90, to 125, written (an age of 90 is the top-code itself).
     With ``top_coded``, every age from 90 to 125 is written 90 in its own
     form -- the table the top-code reads. With ``decoy``, every ZIP is
-    written as another of the same form (`_decoy`), placeholders kept.
+    written as another of the same form (`_decoy`), placeholders kept: a
+    ZIP code alone, and a ZIP+4 or nine-figure cell opening with one.
     """
     draw = random.Random(SEED + _kind_length(kind))
     if kind in ZIP_KINDS:
         written, real = _zip_cells(kind, rows, draw)
         if decoy:
+            # ...EVERY CELL HOLDING A REAL ZIP CODE, its ZIP+4 forms too (lane HIPAAFIX-2): the decoy moved only the
+            # cells equal to a five-figure ZIP code, so the decoy of a column written ZIP+4 on every row was the real
+            # table itself, its twin the real table's twin, and every real ZIP code the inside record wrote as a
+            # ZIP+4 cell's five figures was counted as chance: `zipplus4_all` at 20,000 rows wrote 1,947 such cells
+            # on release 40h's shipped route, read as 0 real.
             named = set(real)
-            written = [_decoy(cell) if cell in named else cell for cell in written]
+            written = [_decoy(cell) if cell in named or cell[:5] in named else cell for cell in written]
     else:
         cells = _age_cells(kind, rows, draw)
         written = [_written_age(cell, top_coded) for cell in cells]
