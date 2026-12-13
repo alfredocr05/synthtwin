@@ -7092,8 +7092,26 @@ def build_document(
     keyed_named: "list[str] | None" = None,
     keyed_answered: "tuple[tuple[str, str, str], ...]" = (),
     keyed_asked: "list[asking.MeasurementAsked] | None" = None,
+    banded_only: "frozenset[str] | None" = None,
 ) -> dict[str, object]:
     """Describe a whole table: the profile document, ready to serialize.
+
+    - A NUMBER FEW PEOPLE HOLD IS BANDED, NOT THE WHOLE COLUMN HELD (lane
+      MULTIROW-1, contract NF141): under the command's rules (``top_code``),
+      a column of numbers the count in people would hold whole (plan
+      P4-D406) is described with each value too few people hold joined
+      into a band of its neighbours the floor's people hold
+      (`_values_banded_in_people`), with the evidence
+      `taxonomy.EVIDENCE_BANDED_IN_PEOPLE`, where the column so written
+      publishes nothing fewer people hold; the library's own describe
+      (``top_code`` false) holds it as before, byte for byte.
+      The bands are drawn in the person columns named or answered
+      (`settings.person_columns`) alone, and what they publish is counted
+      in every subject column. ``banded_only``, where given, is the
+      validator's hand-over of the columns its description published so:
+      each is banded by the same rule in the same person columns, and no
+      other column is, so the table a description was written from meets
+      it.
 
     - A KEY BLOCK'S OWN QUESTION (lane IN-4c, plan P4-D514):
       ``keyed_answered`` holds each answer a key block's own question was
@@ -7621,6 +7639,38 @@ def build_document(
     dates_in_people: "list[bool]" = []
     for enough in subject_enough:
         dates_in_people += [enough or table.n_rows >= parsing.TABLE_ROW_FLOOR or long_table_dates]
+    # THE PEOPLE A NUMBER'S BANDS ARE DRAWN IN (lane MULTIROW-1): the person
+    # columns named or answered (`settings.person_columns`) that repeat, each
+    # read as `subject_keys` reads it and with whether it holds the floor's
+    # values -- the same in a description and in the validator's
+    # re-description of a checked file, which is handed no subject column but
+    # the columns its description banded (``banded_only``), so the table a
+    # description was written from is banded alike. A column only offered as
+    # the person, or a key an open question holds, counts what the bands
+    # publish (`_counted_in_subjects`, below) but draws no band.
+    banding_names: "list[str]" = []
+    banding_cells: "list[list[str]]" = []
+    banding_enough: "list[bool]" = []
+    if (top_code and not declarations_are_reconstructed) or banded_only:
+        for person in settings.person_columns:
+            if person in banding_names:
+                continue
+            keyed: "list[str] | None" = None
+            for place in range(len(subject_names)):
+                if keyed is None and subject_names[place] == person:
+                    keyed = subject_cells[place]
+            for place in range(len(table.column_names)):
+                if keyed is None and table.column_names[place] == person:
+                    read_keys = subject_keys(
+                        reading.column_values(table, place), settings.declared_missing_values
+                    )
+                    if _repeats(read_keys):
+                        keyed = read_keys
+            if keyed is None:
+                continue
+            banding_names += [person]
+            banding_cells += [keyed]
+            banding_enough += [_reaches_the_floor(keyed, settings.small_cell_floor)]
     described_identifiers = forced_identifiers + [
         name for name in withheld_names if name not in forced_identifiers
     ]
@@ -8223,8 +8273,12 @@ def build_document(
             # ages): `oxygen_saturation`, `temp_f`, `pulse`, `pain_score`,
             # a key named so in a long table. Read where the name is read
             # (never a column an open question holds), and never where a
-            # unit of age is named or answered or a cell names an age.
-            measured_name = name_read and not named_mark and taxonomy.named_as_a_measurement(name)
+            # unit of age is named or answered or a cell names an age --
+            # nor a name opening with `n` whose numbers read as ages (the
+            # owner's ruling B of 2026-12-12, lane ZIPAGE-1).
+            measured_name = name_read and not named_mark and taxonomy.named_as_a_measurement_of(
+                name, cells_as_written, name in declared_commas, frozenset(described.absent_spellings)
+            )
             # ...AND A NAME THAT SAYS A YEAR, A TIME FROM AN EVENT, A CODE
             # SYSTEM OR AN AMOUNT keeps the column out of the ZIP reach (lane
             # PUBFIX-1; `taxonomy.named_as_no_zip`), read where the name is
@@ -9114,6 +9168,21 @@ def build_document(
             if ages_established is not None and name in ages_established:
                 del ages_established[name]
         cells_before_ages = []
+
+        def banded_from(written: "list[str]") -> taxonomy.ColumnProfile:
+            """This column described from its cells banded in people (lane MULTIROW-1): its top code and ends where it carries them, and the banded evidence."""
+            candidate = described_from(written, None)
+            if top_coded_here:
+                candidate = taxonomy.with_top_code(
+                    candidate, mark_here, top_pool_floor, top_pool_people,
+                    words_recorded, top_banded,
+                )
+                if ends_here is not None:
+                    candidate = taxonomy.with_top_ends(
+                        candidate, ends_here[0], ends_here[1], band_values_here
+                    )
+            return taxonomy.as_banded_in_people(candidate)
+
         if read_at_its_grain and published_grain is not None:
             if absent_read is not None:
                 absent_read[name] = described.absent_spellings
@@ -9359,12 +9428,98 @@ def build_document(
                     if name not in five_figures:
                         five_figures += [name]
                     harbor_reasons[name] = taxonomy.HELD_LEVELS_OF_FEW_PEOPLE
+            # A NUMBER FEW PEOPLE HOLD NO LONGER COSTS THE WHOLE COLUMN (lane
+            # MULTIROW-1; the owner's priority of statistical reliability, the
+            # floor of 11 standing). MEASURED on four of the five public tables
+            # of several rows a person (round 1 of the public-data trials): 25
+            # columns of numbers -- an age, a stature, a weight, an operation's
+            # times, a blood loss, severity scores, a stay's length, a person's
+            # survey weight -- were made up whole for points along their range,
+            # a mode, a tail's listed values or the edges of empty bins that one
+            # to ten people held. Such a column is described with each value
+            # too few people hold joined into a band of its neighbours the
+            # floor's people hold (`_values_banded_in_people`), its common
+            # values as they are, where the column so written publishes no
+            # value, form, remainder or bin group fewer people hold (else it is
+            # held as before). ONLY UNDER THE COMMAND'S RULES (``top_code``),
+            # where the Safe Harbor holds have run: outside them no person
+            # column draws a band (`banding_names` is empty), and the validator
+            # bands in its own branch below (``banded_only``). The roles keep
+            # dates, clock times and labels out (a declared `code` reads as
+            # labels), a level pool already drawn (`in_levels`) stands, and a
+            # top code's own value stays its rule's. The Safe Harbor readings
+            # stay as they were: counted dates whose counts do not read as
+            # dates (`declined`, NF127), a year column cut at a year
+            # (`year_here`), a column a whole-column hold names (`held_first`),
+            # values that read as dates (`dated_here`), a column only its name
+            # read as ages (`reached_by_name`, cells that are no ages), and, on
+            # the passes the questions are worked out from, a column named for
+            # its ZIP, age or other Safe Harbor question (`five_figures`,
+            # `harbor_reasons`, `ages_held`). AND WHATEVER WAS ANSWERED (Codex's
+            # review of release 40j, items 1 and 2), never a column a banding
+            # would publish a Safe Harbor element of: one named for a place or
+            # whose values read as ZIP codes by the five signs (`no` frees a
+            # ZIP question's hold, not the real codes a band would publish), and
+            # one with no top code under a name read as a count alone whose
+            # numbers read as a people's ages with some past 89 (`num_adm`).
+            banded: "taxonomy.ColumnProfile | None" = None
+            band_written: "list[str] | None" = None
+            if (
+                in_levels is None
+                and held_by_people
+                and not declined
+                and described.role in _BANDED_ROLES
+                and not year_here
+                and not held_first
+                and not dated_here
+                and not reached_by_name
+                and (five_figures is None or name not in five_figures)
+                and (harbor_reasons is None or name not in harbor_reasons)
+                and (ages_held is None or name not in ages_held)
+                and not _zip_codes_to_band(name, cells)
+                and (
+                    top_coded_here
+                    or not _ages_past_89_to_band(
+                        name, cells, name in declared_commas, frozenset(described.absent_spellings)
+                    )
+                )
+            ):
+                # ...the bands drawn in the person columns alone, and what they
+                # publish counted in every subject column, as P4-D406 counts.
+                band_written = _bands_of(
+                    cells, described, name, declared_commas, banding_names, banding_cells,
+                    banding_enough, settings.small_cell_floor, mark_here if top_coded_here else None,
+                    settings,
+                )
+                if band_written is not None:
+                    candidate = banded_from(band_written)
+                    if candidate.role in _BANDED_ROLES and not _counted_in_subjects(
+                        candidate,
+                        band_written,
+                        counting,
+                        settings.small_cell_floor,
+                        counting_enough,
+                        cell_reading,
+                    ):
+                        # ...and every bin group it publishes held by the
+                        # floor's people (P4-D486), as the column's own were.
+                        banded = _groups_in_people(
+                            candidate,
+                            band_written,
+                            counting,
+                            settings.small_cell_floor,
+                            people_enough,
+                            cell_reading,
+                        )
             if pooled is not None:
                 described = pooled
             elif in_levels is not None:
                 described = in_levels
                 if levels_pooled is not None:
                     levels_pooled += [name]
+            elif banded is not None and band_written is not None:
+                described = banded
+                cells = band_written
             else:
                 described_identifiers += [name]
                 held_in_people += [name]
@@ -9397,6 +9552,25 @@ def build_document(
                             counted_in_rows += [name]
                     elif counted_in_subjects is not None:
                         counted_in_subjects += [name]
+        elif (
+            declarations_are_reconstructed
+            and banded_only is not None
+            and name in banded_only
+            and described.role in _BANDED_ROLES
+        ):
+            # THE VALIDATOR BANDS A COLUMN ITS DESCRIPTION PUBLISHED BANDED (lane
+            # MULTIROW-1, contract NF141): the checked file's cells, drawn into
+            # bands by the same rule in the same person columns, so the table a
+            # description was written from meets it; a file none of whose
+            # values needs a band is described as its cells read.
+            band_written = _bands_of(
+                cells, described, name, declared_commas, banding_names, banding_cells,
+                banding_enough, settings.small_cell_floor, mark_here if top_coded_here else None,
+                settings,
+            )
+            if band_written is not None:
+                described = banded_from(band_written)
+                cells = band_written
         if (
             not declarations_are_reconstructed
             and name in forced_identifiers
@@ -12786,6 +12960,503 @@ def _groups_in_people(
     if details is None:
         return described
     return dataclasses.replace(described, details=details)
+
+
+# THE FLOOR'S BANDS (lane MULTIROW-1): the roles a column the count in people
+# holds may be described with its values banded instead -- a number column read
+# as a measurement or a count, or a number beside its unit (banded as the same
+# number written bare is, P4-D443), never labels, dates, clock times or record
+# numbers.
+_BANDED_ROLES = (taxonomy.ROLE_CONTINUOUS, taxonomy.ROLE_COUNT, taxonomy.ROLE_AFFIXED)
+# ...the most decimals and the most figures a cell may write and still be read
+# into a band; a column holding a longer one keeps that cell as it is.
+_BAND_DECIMALS_AT_MOST = 12
+_BAND_FIGURES_AT_MOST = 30
+# ...and the tries a band's search for a free value makes past its own values
+# and the column's spellings of nothing before it settles for the band's mean
+# (Codex's review of release 40j, item 5).
+_BAND_SEARCH_SPARE = 64
+
+
+def _plain_figures(cell: str, comma: bool) -> "tuple[int, int] | None":
+    """A cell written as a plain decimal number, as (its figures read as one whole number, its decimals); None for any other cell (lane MULTIROW-1).
+
+    PLAIN: an optional minus, figures with no leading nought but a lone
+    one, and an optional point -- a comma where the column was declared to
+    write one (``comma``) -- with a figure or more after it. No space, plus
+    sign, separator of thousands, exponent, unit or word; a minus nought
+    (`-0`, `-0.0`) is no plain number, so it keeps its spelling. `12.50` is
+    (1250, 2). Guarantees: a fixed function of the two. Raises TypeError
+    for a cell that is not text. No I/O.
+    """
+    if not isinstance(cell, str):
+        raise TypeError("internal check: a cell was not text")
+    negative = cell[:1] == "-"
+    mark = "," if comma else "."
+    whole = ""
+    fraction = ""
+    found = False
+    for character in cell[1:] if negative else cell:
+        if character == mark and not found:
+            found = True
+        elif found:
+            fraction = fraction + character
+        else:
+            whole = whole + character
+    if not whole or (len(whole) > 1 and whole[0] == "0") or (found and not fraction):
+        return None
+    if len(fraction) > _BAND_DECIMALS_AT_MOST or len(whole) + len(fraction) > _BAND_FIGURES_AT_MOST:
+        return None
+    for character in whole + fraction:
+        if not "0" <= character <= "9":
+            return None
+    figures = int(whole + fraction)
+    if negative and figures == 0:
+        return None
+    return (-figures if negative else figures), len(fraction)
+
+
+def _blank(character: str) -> bool:
+    """Whether one character is space the reader trims (`parsing.trimmed`). No I/O."""
+    return parsing.trimmed(character) == ""
+
+
+def _plain_inside(cell: str, comma: bool) -> "tuple[int, int, str, str] | None":
+    """A cell of a number beside its unit, as (its plain number's figures, its decimals, the text before the number,
+    the text after it); None for any other cell (lane MULTIROW-1).
+
+    The cell is split as the affixed reading splits it (`taxonomy.affixed_split`: the pair is the exact text either
+    side of the core, the space between them the core's), and its core trimmed must be a plain number
+    (`_plain_figures`); the text either side, the cell's own spaces included, is what a banded cell is written
+    between, so `266.5 mg` banded to 266.0 reads `266.0 mg`, the number beside its unit counted as it is bare
+    (plan P4-D443). A fixed function of the two. Raises nothing of its own. No I/O.
+    """
+    parts = taxonomy.affixed_split(cell, comma)
+    if parts is None:
+        return None
+    prefix, core, suffix = parts
+    number = parsing.trimmed(core)
+    found = _plain_figures(number, comma)
+    if found is None:
+        return None
+    outer = 0
+    while outer < len(cell) and _blank(cell[outer : outer + 1]):
+        outer = outer + 1
+    trimmed = parsing.trimmed(cell)
+    if prefix + core + suffix != trimmed:
+        return None
+    lead = 0
+    while lead < len(core) and _blank(core[lead : lead + 1]):
+        lead = lead + 1
+    before = cell[:outer] + prefix + core[:lead]
+    after = core[lead + len(number) :] + suffix + cell[outer + len(trimmed) :]
+    return found[0], found[1], before, after
+
+
+def _nearest_multiple(total: int, rows: int, step: int) -> int:
+    """The multiple of ``step`` nearest ``total`` / ``rows``, a tie going to the even multiple: Python integers alone (lane MULTIROW-1). No I/O."""
+    quotient, remainder = divmod(total, rows * step)
+    if 2 * remainder > rows * step or (2 * remainder == rows * step and quotient % 2 == 1):
+        quotient = quotient + 1
+    return quotient * step
+
+
+def _written_scaled(scaled: int, places: int, decimals: int, comma: bool) -> str:
+    """A value held as ``scaled`` / 10 ** ``places`` written with ``decimals`` figures after its mark, a multiple of 10 ** (``places`` - ``decimals``) (lane MULTIROW-1). No I/O."""
+    figures = f"{abs(scaled) // 10 ** (places - decimals)}"
+    if decimals:
+        while len(figures) < decimals + 1:
+            figures = "0" + figures
+        figures = figures[: len(figures) - decimals] + ("," if comma else ".") + figures[len(figures) - decimals :]
+    return ("-" if scaled < 0 else "") + figures
+
+
+@dataclasses.dataclass
+class _BandValue:
+    """One value of a column read into bands (lane MULTIROW-1): its rows, the most decimals they write, and its first `floor` holders under each subject column counted."""
+
+    rows: "list[int]"
+    decimals: int
+    holders: "list[dict[str, bool]]"
+
+
+def _holders_joined(into: "list[dict[str, bool]]", held: "list[dict[str, bool]]", floor: int) -> None:
+    """Each subject column's holders of ``held`` joined into ``into``'s, at most ``floor`` a column (lane MULTIROW-1). No I/O."""
+    for column in range(len(into)):
+        joined = into[column]
+        for subject in held[column]:
+            if len(joined) >= floor:
+                break
+            joined[subject] = True
+
+
+def _values_banded_in_people(
+    cells: "list[str]",
+    absent: "frozenset[str]",
+    comma: bool,
+    subject_cells: "list[list[str]]",
+    enough: "list[bool] | None",
+    floor: int,
+    mark: "int | None" = None,
+    affixed: bool = False,
+    settings: "taxonomy.Settings | None" = None,
+) -> "list[str] | None":
+    """A number column's cells with each value too few people hold written in a band of its neighbours the floor's people hold, or None (lane MULTIROW-1).
+
+    THE FLOOR'S BANDS, for a column the count in people would hold whole
+    (plan P4-D406): measured on the five public tables of several rows a
+    person (round 1 of the public-data trials), every column so held for a
+    number -- a stature, a weight, an age, an operation's start and end in
+    seconds, a blood loss, a severity score, a stay's length, a person's
+    survey weight, a year's spending -- was held for the points along its
+    range, its mode, the values its tails list or the edges of its empty
+    bins: values held by one to `floor` - 1 people of a column attached to
+    them (one value a person), or by the floor's rows or more of fewer
+    people. Such a column is described from these cells instead, its
+    common values as they are: every value is one its own people (or rows,
+    where it is no fact of a person) let the description publish, or is
+    joined to the values beside it.
+
+    WHICH VALUES ARE JOINED. Under each subject column counted as
+    `_counted_in_subjects` counts it -- one holding the floor's different
+    values, or one of fewer only where the column is attached to it and
+    tells its people apart -- a value NEEDS A BAND where one to `floor` - 1
+    of its subjects hold it and the column is attached to that subject,
+    or the subject column holds too few values, or the floor's rows or
+    more hold it; a value no subject column so reads is left as written.
+    Read in order, from the smallest, each value needing a band opens one,
+    and the band takes the values after it until every subject column
+    counted holds `floor` different subjects in it; a band still open at
+    the end takes the bands and values before it until it does. Only a
+    cell written as a plain decimal number (`_plain_figures`) is read; any
+    other cell -- a word, a unit, a sign of plus, a declared spelling of
+    nothing in ``absent`` -- and, where ``mark`` is given, a value of
+    ``mark`` or more (a top code's own value, Safe Harbor's: ages and the
+    rest past it are its rule's, never a band's) stays as written.
+
+    WHAT A BAND IS WRITTEN AS. A band holding a value the floor's people
+    hold under every subject column counted -- it closes at the first such
+    value it meets -- is written as that value, whose own cells stay as
+    written: no common value moves, the values few people hold join it
+    (the one nearest the band's mean where a band holds two). Any other
+    band is written as the value of its range at its finest decimals
+    nearest the mean of its rows (`_nearest_multiple`, Python integers)
+    that no present cell holds, else, where every such value of the range
+    is held, as the mean itself -- a value one to `floor` - 1 people hold
+    in the table as written, held in the column as described by the band's
+    people, as an age band's mean may be (plan P4-D486 (6)(e)) -- and
+    never as a spelling of nothing: no cell the band writes, bare or
+    between its row's own text, is one of ``absent`` or one the describe
+    reads as no value under ``settings`` (`taxonomy.reads_as_no_value`: the
+    declared spellings and numbers of nothing and the built-in ones, which
+    a column need not hold: Codex's review of release 40j,
+    item 3, a band written as a declared `150.0` turned 240 measurements
+    into missing cells), so the cells read as no value are the same before
+    and after. The search for a free value tries at most the band's own
+    values, ``absent``'s spellings and `_BAND_SEARCH_SPARE` more before it
+    settles for the mean (item 5: a number of thirty figures blocked one
+    float's worth of trillions of candidates), so its work does not grow
+    with the numbers' magnitude. A column of whole numbers stays one of
+    whole numbers. So no value that needed a
+    band is left as written, and every value the column as described
+    holds is held by the floor's people; a value no subject column reads
+    as needing one (a column not attached to it, fewer than the floor's
+    rows) stays, as `_counted_in_subjects` lets such a value stand on the
+    rungs.
+
+    None where no value needs a band, where no subject column is counted,
+    where the column as a whole is held by fewer than the floor's people
+    (no band can close), or where a band's mean is a spelling of nothing
+    or another cell's number and no value of its range is free. Guarantees: a fixed function of its
+    arguments, the bands drawn in the order of the values; linear in the
+    rows but for one sort of the different values (an open last band takes
+    the bands before it in one merge, Codex's review of release 40j, item
+    6). Raises nothing. No I/O.
+    """
+    counted: "list[tuple[list[str], bool, bool]]" = []
+    for place in range(len(subject_cells)):
+        people = enough is None or enough[place]
+        attached = _attached(cells, subject_cells[place])
+        if not people and not (attached and _names_its_people(cells, subject_cells[place])):
+            continue
+        counted += [(subject_cells[place], people, attached)]
+    if not counted:
+        return None
+    read: "list[tuple[int, int, int]]" = []
+    other_numbers: "dict[float, bool]" = {}
+    # ...a number beside its unit (``affixed``): the text either side of it,
+    # each row's own, the banded number is written between.
+    around: "dict[int, tuple[str, str]]" = {}
+    places = 0
+    for row in range(len(cells)):
+        cell = cells[row]
+        if cell in absent or not parsing.folded(cell):
+            continue
+        found = _plain_figures(cell, comma)
+        if found is None and affixed:
+            inside = _plain_inside(cell, comma)
+            if inside is not None:
+                found = (inside[0], inside[1])
+                around[row] = (inside[2], inside[3])
+        if found is None:
+            number = _number_of(parsing.written_with_a_decimal_comma(cell) if comma else cell)
+            if number is not None:
+                other_numbers[number] = True
+            continue
+        read += [(found[0], found[1], row)]
+        places = max(places, found[1])
+    # ...one decimal more than any cell writes, so a band no value of its own
+    # grid serves is written at a value no cell holds.
+    places = places + 1
+    values: "dict[int, _BandValue]" = {}
+    for figures, decimals, row in read:
+        scaled = figures * 10 ** (places - decimals)
+        if mark is not None and scaled >= mark * 10**places:
+            continue
+        if scaled not in values:
+            values[scaled] = _BandValue([], decimals, [{} for _counted in counted])
+        entry = values[scaled]
+        entry.rows += [row]
+        entry.decimals = max(entry.decimals, decimals)
+        for column in range(len(counted)):
+            holders = entry.holders[column]
+            if len(holders) < floor:
+                holders[counted[column][0][row]] = True
+    read = []
+
+    def needs_a_band(entry: _BandValue) -> bool:
+        for column in range(len(counted)):
+            held = len(entry.holders[column])
+            if 0 < held < floor and (
+                not counted[column][1] or counted[column][2] or len(entry.rows) >= floor
+            ):
+                return True
+        return False
+
+    def the_floors(holders: "list[dict[str, bool]]") -> bool:
+        for held in holders:
+            if len(held) < floor:
+                return False
+        return True
+
+    ordered = sorted(values)
+    if not any(needs_a_band(values[value]) for value in ordered):
+        return None
+    bands: "list[list[int]]" = []
+    band_holders: "list[list[dict[str, bool]]]" = []
+    current: "list[int]" = []
+    current_holders: "list[dict[str, bool]]" = [{} for _counted in counted]
+    for value in ordered:
+        entry = values[value]
+        if not current and not needs_a_band(entry):
+            bands += [[value]]
+            band_holders += [entry.holders]
+            continue
+        current += [value]
+        _holders_joined(current_holders, entry.holders, floor)
+        if the_floors(current_holders):
+            bands += [current]
+            band_holders += [current_holders]
+            current = []
+            current_holders = [{} for _counted in counted]
+    if current:
+        # ...an open last band takes the bands before it, the nearest first,
+        # until every subject column counted holds the floor's subjects in
+        # it: their holders joined one band at a time, their values taken in
+        # one merge (Codex's review of release 40j, item 6: copied band by
+        # band, a last value of fifteen thousand singletons before it was
+        # quadratic in the different values).
+        start = len(bands)
+        while start > 0 and not the_floors(current_holders):
+            start = start - 1
+            _holders_joined(current_holders, band_holders[start], floor)
+        if not the_floors(current_holders):
+            return None
+        joined: "list[int]" = []
+        for band in bands[start:]:
+            joined += band
+        bands = bands[:start] + [joined + current]
+        band_holders = band_holders[:start] + [current_holders]
+
+    def free_text(text: str, pairs: "dict[tuple[str, str], bool]") -> bool:
+        """Whether every cell a band writes as ``text`` reads as a value: bare, and between each row's own text."""
+        for spelling in [text] + [pair[0] + text + pair[1] for pair in pairs]:
+            if spelling in absent or (settings is not None and taxonomy.reads_as_no_value(spelling, settings, comma)):
+                return False
+        return True
+
+    def written_as(band: "list[int]") -> "tuple[int, int] | None":
+        """The value a band is written as and its decimals; None where no value of its range reads as a value."""
+        decimals = 0
+        rows = 0
+        total = 0
+        # ...the text either side of the number on the band's rows, each pair once.
+        pairs: "dict[tuple[str, str], bool]" = {}
+        for value in band:
+            entry = values[value]
+            decimals = max(decimals, entry.decimals)
+            rows = rows + len(entry.rows)
+            total = total + value * len(entry.rows)
+            for row in entry.rows:
+                if row in around:
+                    pairs[around[row]] = True
+        # ...ITS COMMON VALUE WHERE IT HOLDS ONE: a band closes at the first
+        # value that brings it the floor's people, so the values few people
+        # hold join that value, its own cells untouched: no common value
+        # moves (the one nearest the band's mean where a band holds two).
+        found: "tuple[int, int] | None" = None
+        for value in band:
+            if (
+                the_floors(values[value].holders)
+                and (found is None or abs(value * rows - total) < abs(found[0] * rows - total))
+                and free_text(_written_scaled(value, places, values[value].decimals, comma), pairs)
+            ):
+                found = (value, values[value].decimals)
+        if found is not None:
+            return found
+        # ...else the value of its range at its finest decimals nearest the
+        # mean of its rows (`_nearest_multiple`, Python integers alone) that
+        # no present cell holds, never a spelling of nothing; where every
+        # value of that grid inside the range is held, the mean itself: the
+        # value the band's people hold in the column as described, as an age
+        # band's mean is (P4-D486 (6)(e)). A present value inside the range
+        # is one of the band's own (the bands are runs of the sorted values),
+        # so after the band's values, ``absent``'s spellings and
+        # `_BAND_SEARCH_SPARE` more tries the search stops, whatever the
+        # numbers' magnitude (Codex's review of release 40j, item 5).
+        step = 10 ** (places - decimals)
+        centre = _nearest_multiple(total, rows, step)
+        offset = 0
+        tries = len(band) + len(absent) + _BAND_SEARCH_SPARE
+        while (centre - offset >= band[0] or centre + offset <= band[len(band) - 1]) and tries > 0:
+            for candidate in (centre,) if offset == 0 else (centre - offset, centre + offset):
+                tries = tries - 1
+                if (
+                    band[0] <= candidate <= band[len(band) - 1]
+                    and candidate not in values
+                    and free_text(_written_scaled(candidate, places, decimals, comma), pairs)
+                    and _number_of(_written_scaled(candidate, places, decimals, False)) not in other_numbers
+                ):
+                    return candidate, decimals
+            offset = offset + step
+        if centre in values and free_text(_written_scaled(centre, places, decimals, comma), pairs):
+            return centre, decimals
+        return None
+
+    chosen: "list[tuple[int, int] | None]" = []
+    for band in bands:
+        found = written_as(band) if len(band) > 1 else None
+        if len(band) > 1 and found is None:
+            return None
+        chosen += [found]
+    written = list(cells)
+    for place in range(len(bands)):
+        decided = chosen[place]
+        if decided is None:
+            continue
+        text = _written_scaled(decided[0], places, decided[1], comma)
+        for value in bands[place]:
+            if value == decided[0]:
+                continue
+            for row in values[value].rows:
+                written[row] = around[row][0] + text + around[row][1] if row in around else text
+    return written
+
+
+def _bands_of(
+    cells: "list[str]",
+    described: taxonomy.ColumnProfile,
+    name: str,
+    commas: "list[str]",
+    person_names: "list[str]",
+    person_cells: "list[list[str]]",
+    person_enough: "list[bool]",
+    floor: int,
+    mark: "int | None",
+    settings: "taxonomy.Settings | None" = None,
+) -> "list[str] | None":
+    """A column's cells banded in the person columns named or answered, every one but itself (lane MULTIROW-1).
+
+    `_values_banded_in_people` over ``cells`` with the column's own spellings
+    of nothing (``described``), a number beside its unit read inside its text
+    where ``described`` reads it so, its declared decimal comma (``commas``), the
+    person columns (``person_names``, their keys ``person_cells`` and
+    whether each holds the floor's values, ``person_enough``) but the column
+    itself, the floor, a top code's ``mark`` where it carries one, and the
+    describe's own reading of a cell as no value under ``settings``
+    (`taxonomy.reads_as_no_value`: the declared spellings and numbers of
+    nothing and the built-in ones, so no band is written as one; Codex's
+    review of release 40j, item 3). The same call in a description and in
+    the validator's re-description of a checked file. Guarantees: a fixed
+    function of its arguments. Raises nothing. No I/O.
+    """
+    people: "list[list[str]]" = []
+    enough: "list[bool]" = []
+    for place in range(len(person_names)):
+        if person_names[place] != name:
+            people += [person_cells[place]]
+            enough += [person_enough[place]]
+    comma = name in commas
+    return _values_banded_in_people(
+        cells, frozenset(described.absent_spellings), comma, people, enough, floor, mark,
+        described.role == taxonomy.ROLE_AFFIXED, settings,
+    )
+
+
+def _zip_codes_to_band(name: str, cells: "list[str]") -> bool:
+    """Whether a column a band would publish is one of ZIP codes, whatever was answered (Codex's review of release 40j, item 2).
+
+    A name that says a place (`taxonomy.named_as_a_place`), or values the
+    five signs of the owner's ruling A of 2026-12-12 read as ZIP codes
+    (`taxonomy.zip_codes_by_their_values` under a name that says no year,
+    date, amount, count, code or key, as `cli._zip_codes_by_their_signs`
+    reads them). Such a column answered `no` was held whole by the count in
+    people before bands existed; banded, its common real codes would be
+    published as they are and the twin would write them (12,666 twin cells
+    of real codes on a test table of 20,000 rows). Guarantees: a fixed
+    function of the two. Raises TypeError for a cell that is not text. No
+    I/O.
+    """
+    if taxonomy.named_as_a_place(name):
+        return True
+    if taxonomy.named_as_never_a_zip(name) or asking.named_as_a_key(name):
+        return False
+    return taxonomy.zip_codes_by_their_values(cells)
+
+
+def _ages_past_89_to_band(name: str, cells: "list[str]", comma: bool, absent: "frozenset[str]") -> bool:
+    """Whether a column with no top code that a band would publish holds a people's ages past 89 (Codex's review of release 40j, item 1).
+
+    Its name is a measurement's only by opening with a count word
+    (`taxonomy.named_as_a_count_alone`: `num_adm`, read as a count since
+    release 40f, the owner's question open -- the reading that keeps a column
+    of real ages out of the age reach), its bare numbers read as a people's
+    ages (`taxonomy.ages_by_their_values`, the owner's ruling B's reader), and
+    at least one of them lies past 89 and no further than the age reach's
+    ceiling (`taxonomy.TOP_CODE_REACH_CEILING`). Held whole by the count in
+    people, such a column's twin drawn from the description wrote no real
+    age past 89; banded, every age eleven people hold would be published as
+    it is (2,653 twin cells past 89 on a test table of 20,000 rows). A name
+    that says a measurement (`weight`) keeps its bands: read by its numbers
+    alone, a people's weights in kilograms, 18 to 110, read as ages and lost
+    them (the landing's measure of VitalDB). Guarantees: a fixed function of
+    the four. Raises TypeError for a cell that is not text. No I/O.
+    """
+    if not taxonomy.named_as_a_count_alone(name):
+        return False
+    past = False
+    for cell in cells:
+        if not isinstance(cell, str):
+            raise TypeError("internal check: a cell was not text")
+        if cell in absent or past:
+            continue
+        found = _plain_figures(parsing.trimmed(cell), comma)
+        if found is not None:
+            figures, decimals = found
+            past = taxonomy.TOP_CODE_LAST_AGE * 10**decimals < figures <= (
+                taxonomy.TOP_CODE_REACH_CEILING * 10**decimals
+            )
+    return past and taxonomy.ages_by_their_values(cells, comma, absent)
 
 
 def _counted_in_subjects(

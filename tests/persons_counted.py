@@ -38,12 +38,24 @@ to it that tell its subjects apart (`names_people`). For every other column and 
   group of one to ten people, and the people it does not print as they
   are number none or eleven and more (`census_few`).
 
+A column BANDED IN PEOPLE (lane MULTIROW-1, contract NF141) is counted as
+it is described, each value as the value its band is written as -- what
+each published point names, as a column described at a grain counts each
+value as its bucket's start (plan P4-D417). The bands' edges are never
+published, so they are drawn again with the product's own rule
+(`profile._values_banded_in_people`) in the description's person columns,
+as the validator draws them from a checked file (validation method V20);
+what the block publishes is still counted here, apart.
+
 `few` is the number of values, forms and groups in scope and published,
 under any subject column (the KPI's target, 0); `literal` the number of
 published values one to ten subjects hold whatever their rows and
 attachment (recorded beside it, never failed: the measurements a patient
 holds on one row each, which the floor judges in rows on a table of one row
-a person too).
+a person too; and, on a banded column, a band written as a value one to ten
+subjects hold in the cells as written, where every value of its range is
+held -- published as the value of the band's people, the owner's ruling of
+2026-11-15 that a rare real value present is no disclosure).
 """
 
 from __future__ import annotations
@@ -55,7 +67,7 @@ import pathlib
 import random
 import re
 
-from synthtwin import parsing
+from synthtwin import parsing, profile, taxonomy
 
 FLOOR = 11
 
@@ -555,6 +567,39 @@ def _prefixes(block: "dict[str, object]") -> "set[str]":
     return found
 
 
+def banded_as_described(values: "list[str]", name: str, names: "list[str]",
+                        columns: "list[list[str]]", described: "dict[str, object]") -> "list[str]":
+    """A column banded in people (contract NF141): its values as its bands write them, or as they are.
+
+    Drawn again in the description's person columns, each read as the
+    product reads a subject column (`profile.subject_keys`), with the
+    product's own rule, as the validator draws them (V20): the bands' edges
+    are never published. Its top code's own value and any cell that is no
+    plain number stay as written.
+    """
+    settings = described["settings"]
+    assert isinstance(settings, dict)
+    blocks = {block["name"]: block for block in described["columns"]}
+    block = blocks[name]
+    floor = int(settings.get("small_cell_floor") or FLOOR)
+    people: "list[list[str]]" = []
+    enough: "list[bool]" = []
+    for person in settings.get("person_columns") or []:
+        if person == name or person not in names:
+            continue
+        keyed = profile.subject_keys(columns[names.index(person)])
+        if profile._repeats(keyed):
+            people += [keyed]
+            enough += [profile._reaches_the_floor(keyed, floor)]
+    mark = block.get("top_coded")
+    banded = profile._values_banded_in_people(
+        values, frozenset(), name in set(settings.get("forced_decimal_commas") or ()), people, enough, floor,
+        mark if isinstance(mark, int) and not isinstance(mark, bool) else None,
+        block.get("role") == taxonomy.ROLE_AFFIXED,
+    )
+    return values if banded is None else banded
+
+
 def count(names: "list[str]", columns: "list[list[str]]",
           described: "dict[str, object]", subjects: "list[str]") -> "dict[str, object]":
     """Published values, forms and groups of the other columns held by one to ten people."""
@@ -591,6 +636,11 @@ def count(names: "list[str]", columns: "list[list[str]]",
         # record's ends -- what each published point names.
         raw = values
         values = at_the_grain(values, block, members.get(name, ""))
+        # A COLUMN BANDED IN PEOPLE (contract NF141): each of its values is
+        # counted as its band's (`banded_as_described`).
+        banded = block.get("detection_evidence") == taxonomy.rendered(taxonomy.EVIDENCE_BANDED_IN_PEOPLE, ())
+        if banded:
+            values = banded_as_described(values, name, names, columns, described)
         how = (members.get(name, ""), name in commas)
         prefixes = _prefixes(block)
         dated = block.get("role") in ("datetime", "time_of_day")
@@ -668,6 +718,21 @@ def count(names: "list[str]", columns: "list[list[str]]",
             if value in in_scope:
                 few += 1
                 named += [f"{name}={spelled[value]}"]
+        if banded:
+            # ...and the bands written as a value one to ten subjects hold in
+            # the cells as written, recorded beside it, never failed.
+            written: "dict[str, str]" = {}
+            for value in raw:
+                written.setdefault(parsing.folded(value), value)
+            rare: "set[str]" = set()
+            for subject in others:
+                people = [subject_of(cell) for cell in columns[names.index(subject)]]
+                holders, _rows, attached = held_by(raw, people)
+                if not counts_people(people) and not (attached and names_people(raw, people)):
+                    continue
+                rare |= {value for value, who in holders.items() if len(who) < FLOOR}
+            literal += len([value for value in rare
+                            if value not in any_few and is_published(written[value], block, seen, how)])
         few += len(groups)
         named += [f"{name}:{group}" for group in sorted(groups)]
     return {"few": few, "literal": literal, "named": named}

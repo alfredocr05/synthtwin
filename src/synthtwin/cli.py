@@ -9446,7 +9446,7 @@ def _row_sequences_of(published: "dict[str, object]") -> "tuple[str, ...]":
 def _inside_record_written(read: object, published: "dict[str, object]", written: pathlib.Path,
                            rows_described: "dict[str, object] | None" = None,
                            absent: "tuple[str, ...]" = (), counted_in_others: bool = False,
-                           zip_held: "tuple[str, ...]" = ()) -> None:
+                           zip_held: "tuple[str, ...]" = (), zip_answered: "tuple[str, ...]" = ()) -> None:
     """Write the inside record of a table just described (lane IN-2, plan P4-D496): its marginals and its relations.
 
     THE TWIN IS BUILT FROM IT. Once the description is written, the table
@@ -9474,7 +9474,11 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
     (five or nine figures, the Safe Harbor question open or answered
     `yes`), whose nine-figure runs the text zone reads as ZIP+4 codes
     written without their hyphen (`inside_text.run_readings`; Codex's
-    review of release 40i, items 2 and 3).
+    review of release 40i, items 2 and 3). ``zip_answered``: the columns
+    held for their ZIP-shaped numbers whose ZIP question was answered
+    `yes`, kept off their real layout as a column named for its ZIP codes
+    is (`_layout_allowed`; lane ZIPAGE-1, the owner's ruling A of
+    2026-12-12).
 
     Where the guard refuses the private folder, the record is not written
     and the twin is built from the description alone; the refusal is said
@@ -9712,8 +9716,8 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
                     found_text = inside_text.entry_of(text_cells, text_mode, text_keep,
                                                       persons.person if persons is not None else None, text_floor,
                                                       held_cells, text_mode != inside_text.MODE_IDENTIFIER
-                                                      or _layout_allowed(name, block, text_cells), text_held_words,
-                                                      name == person, zip_shaped=name in zip_held)
+                                                      or _layout_allowed(name, block, text_cells, name in zip_answered),
+                                                      text_held_words, name == person, zip_shaped=name in zip_held)
                     if found_text is not None:
                         text_entries[name] = found_text
                 except (ValueError, ArithmeticError, IndexError, KeyError, TypeError, MemoryError):
@@ -10502,7 +10506,9 @@ def _census_allowed(name: str, cells: "list[str]", keep: "list[str]") -> bool:
     (`inside_holds.held_spelling`: a person's details, a date, an age, a
     run of five figures or more), nor may the column read as ages: whole
     numbers from 0 to `_CENSUS_AGE_MOST`, some past 89, under a name that
-    names no measurement. At most `inside_text.CENSUS_SPELLINGS` of them.
+    names no measurement (a name opening with `n` read with its values,
+    `taxonomy.named_as_a_measurement_of`: the owner's ruling B of
+    2026-12-12). At most `inside_text.CENSUS_SPELLINGS` of them.
     """
     from synthtwin import inside_holds, inside_relations, inside_text, taxonomy
 
@@ -10521,7 +10527,7 @@ def _census_allowed(name: str, cells: "list[str]", keep: "list[str]") -> bool:
             whole_ages = False
         elif value > 89:
             past = True
-    if whole_ages and past and not taxonomy.named_as_a_measurement(name):
+    if whole_ages and past and not taxonomy.named_as_a_measurement_of(name, cells, False, frozenset(absent)):
         return False
     return bool(seen)
 
@@ -10615,6 +10621,16 @@ def _text_zone_mode(block: object, why_kept: str, held: "tuple[str, ...]",
     top_coded = block["top_coded"] if "top_coded" in block else None
     if top_coded is not None and top_coded is not False:
         return "", []
+    # ...A COLUMN BANDED IN PEOPLE (lane MULTIROW-1, contract NF141) is never read by the zone either: the rest of the
+    # record draws it, once a person where the record reads the column so. Dealt
+    # from the real census row by row, the twin wrote every real value back -- on the public surgical table every one
+    # of the 454 real statures, 185 of them values the bands had joined -- and a person's value changed from row to row
+    # (one stature an operation on 0.31 of operations, against 1.0 real).
+    from synthtwin import taxonomy as banding
+
+    evidence = block["detection_evidence"] if "detection_evidence" in block else None
+    if evidence == banding.rendered(banding.EVIDENCE_BANDED_IN_PEOPLE, ()):
+        return "", []
     # ...THE PERSON'S OWN RECORD NUMBERS (lane CAT-C): written in their real layout off every real key, renamed one for
     # one so each person keeps one key; a person column the description holds otherwise is left as it was.
     if why_kept == inside_relations.NAMES_THE_PERSON:
@@ -10672,7 +10688,30 @@ def _held_as_words(text_mode: str, cells: "list[str]") -> bool:
     return text_mode == inside_text.MODE_IDENTIFIER and inside_text.wordy(cells)
 
 
-def _layout_allowed(name: str, block: object, cells: "list[str]") -> bool:
+def _zip_codes_by_their_signs(name: str, cells: "list[str]") -> bool:
+    """Whether a column reads as ZIP codes by the five signs of the owner's ruling A of 2026-12-12 together (lane ZIPAGE-1).
+
+    The four of its values (`taxonomy.zip_codes_by_their_values`: five
+    figures or a ZIP+4 code with its leading noughts kept, the first three
+    figures an area some ZIP code opens with, a few hundred codes or more
+    repeated across the rows) and the name's: no word of it says a year, a
+    time, a date, an amount, a count, a code or a code system
+    (`taxonomy.named_as_never_a_zip`), nor a key (`asking.named_as_a_key`).
+    A name saying a place is read by its own rule (`taxonomy.named_as_a_place`).
+    Measured on the public tables of round 1 (917 columns) and the
+    repository's own test tables (682): no column that holds no ZIP code
+    reads so. Where the signs disagree the column keeps its ZIP question.
+    Guarantees: a fixed function of the two. Raises TypeError for a cell
+    that is not text. No I/O.
+    """
+    from synthtwin import taxonomy
+
+    if taxonomy.named_as_never_a_zip(name) or asking.named_as_a_key(name):
+        return False
+    return taxonomy.zip_codes_by_their_values(cells)
+
+
+def _layout_allowed(name: str, block: object, cells: "list[str]", zip_answered: bool = False) -> bool:
     """Whether a column the description holds as record numbers may be written in its real layout (lane CAT-C).
 
     Never a Safe Harbor element whose layout carries more than a number:
@@ -10687,8 +10726,15 @@ def _layout_allowed(name: str, block: object, cells: "list[str]") -> bool:
     cells (the first `_PERSON_CELLS_READ`) read as dates, telephone
     numbers, social security numbers, e-mail or network addresses. Such a
     column keeps the rules it had: the description's own cells, off the
-    real by its construction. Guarantees: a fixed function of the three.
-    Raises TypeError for a cell that is not text. No I/O.
+    real by its construction. AND A COLUMN OF ZIP CODES WHATEVER ITS NAME
+    (lane ZIPAGE-1, the owner's ruling A of 2026-12-12): one whose values
+    read as ZIP codes by every sign (`_zip_codes_by_their_signs`), or whose
+    ZIP question was answered `yes` (``zip_answered``), is kept off its
+    layout as a column named for its ZIP codes is: written in its real
+    layout, each place's figures drawn from the real ones, such a column's
+    twin had followed the real three-figure areas. Guarantees: a fixed
+    function of the four. Raises TypeError for a cell that is not text. No
+    I/O.
     """
     from synthtwin import inside_text, taxonomy
 
@@ -10700,6 +10746,8 @@ def _layout_allowed(name: str, block: object, cells: "list[str]") -> bool:
     if (taxonomy.named_as_a_place(name) or taxonomy.named_as_an_age(name) or taxonomy.named_as_a_coordinate(name)
             or taxonomy.named_as_an_address_part(name) or "ssn" in words or ("social" in words and "security" in words)
             or [word for word in words if word in _DATED_NAME_WORDS]):
+        return False
+    if zip_answered or _zip_codes_by_their_signs(name, cells):
         return False
     seen: "list[str]" = []
     known: "set[str]" = set()
@@ -18993,9 +19041,12 @@ def _run_profile_body(
         _described_carried(profile_path, chain_state is not None)
         # THE INSIDE RECORD (lane IN-2, plan P4-D496): the table, still open, read
         # into the record the twin is built from, once the description is written.
+        # ...a ZIP question answered `yes` keeping its column off its real layout (lane ZIPAGE-1).
         _inside_record_written(read, published, profile_path, rows_described, settings.declared_missing_values,
                                bool([subject for subject in final_subjects if subject not in person_columns]),
-                               tuple(name for name in five_held if name in five_figures))
+                               tuple(name for name in five_held if name in five_figures),
+                               tuple(name for name in safe_harbor_yes if name in five_figures
+                                     and name not in harbor_reasons))
         # THE TRAJECTORIES ZONE OF THE INSIDE RECORD (lane IN-3, plan P4-D498):
         # where the patient layer stands in the description written, its
         # patients' visits as a model, joining that record (Codex's review of

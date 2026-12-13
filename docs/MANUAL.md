@@ -307,6 +307,27 @@ a letter or a word beside each number that synthtwin read as labels
 again; if you made a twin from such a table with one of those releases,
 make it again too.
 
+**In release 40j**, on a table of several rows a patient, a column of
+numbers no longer loses all of its values because one value is held by
+fewer than 11 patients: such a value is joined with the values beside
+it into a band that 11 patients or more hold, and the column is
+described with its bands, its common values as they are (on four public
+tables, 24 of the 25 columns made up before are kept). A column of ZIP
+codes is now told by its values whatever its name, where five signs
+agree, and its twin keeps off your real three-figure areas as a column
+named `zip` does; answering `yes` to a column's ZIP question does the
+same. From release 38 to 40i, where a table of 20,000 rows or more held
+ZIP codes spread over several areas under a name that does not say ZIP
+code, the twin's made-up codes followed your real three-figure areas;
+if you made such a twin, make it again with this release, and do not
+use or share the earlier twin. A column of ages whose name starts with
+`n_` is now read by its values and top-coded at 90: from release 40f to
+40i it was read as a count, and the twin of a table of 20,000 rows or
+more wrote its real ages past 89; make such a twin again too. A column
+of ages whose name starts with `num_`, `number_`, `no_` or `nbr_` is
+still read as a count and not asked about: give it a name that says
+age (for example `age_at_admission`) before you describe it.
+
 **Birth dates and the other hidden dates** (release 40e, the owner's
 decisions of 2026-12-05). A column of births that synthtwin keeps
 hidden -- a birth date in any spelling, a two-figure year among them, a
@@ -1401,7 +1422,10 @@ will take it up next, in the words of what it does to an analysis:
   one of your table's own rarer values.
 - **Places and devices** the Safe Harbor rule names, held back as
   section 5 says, are made up: a five-figure ZIP code, a city, a
-  device's number. A column of three-figure ZIP areas is made up while its Safe Harbor question is
+  device's number. Made-up ZIP codes keep off your real three-figure
+  areas, so where your codes spread over the nation they may come out
+  as numbers of six or seven figures: code that reads a ZIP code's
+  first three figures runs on the twin but finds no real area there. A column of three-figure ZIP areas is made up while its Safe Harbor question is
   open or answered `yes` (the rule's own form, which keeps every area of
   more than 20,000 people, waits on a list of the restricted areas), and
   a county code is made up whole (keeping its state's two figures is

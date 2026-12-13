@@ -34,7 +34,9 @@ WHAT IT NARROWS.
   modelled as a number; capped at 90 where its name says age, where the
   description top-codes it, or where every number it holds could be an
   age (0 to 125) and its name names no measurement (lane RX-1's reading,
-  HIPAA first). A column with any cell of `FIGURE_RUN` figures in a row
+  HIPAA first; a name opening with `n` names none where its numbers read
+  as ages, `taxonomy.named_as_a_measurement_of`, the owner's ruling B of
+  2026-12-12). A column with any cell of `FIGURE_RUN` figures in a row
   (a ZIP code, a record number) or reading as a date stays held: it may
   be a Safe Harbor element whatever its identifier answer says.
 
@@ -185,7 +187,8 @@ def narrowed_spec(spec: inside_relations.ColumnSpec, block: object, settings: ob
         top = block["top_coded"]
     if taxonomy.named_as_an_age(spec.name):
         top = 90
-    if not top and not taxonomy.named_as_a_measurement(spec.name):
+    # ...a name opening with `n` read with its values (lane ZIPAGE-1, the owner's ruling B of 2026-12-12).
+    if not top and not taxonomy.named_as_a_measurement_of(spec.name, cells, False, frozenset({""})):
         wrapper = inside_relations.common_wrapper(cells)
         ages = True
         seen = False

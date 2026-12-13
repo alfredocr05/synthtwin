@@ -473,12 +473,18 @@ def test_the_person_census_is_counted_in_people(tmp_path: pathlib.Path, small: b
 def test_a_measurement_attached_to_its_people_counts_its_points(
     tmp_path: pathlib.Path, differing: float
 ) -> None:
-    """Item 7: one size a patient is held; a quarter of the later rows changed, it is not."""
+    """Item 7: one size a patient is counted at its points; a quarter of the later rows changed, it is not.
+
+    Attached to its patients, each size is held by one of them: the column
+    was held whole until lane MULTIROW-1 (contract NF141), and is now
+    described with each size joined to its neighbours in a band the floor's
+    patients hold -- still publishing no point fewer of them hold.
+    """
     table, _screen = _profiled(tmp_path, "tall", persons_counted.size_table(differing),
                                "--identifier", "patient")
     block = _block(_described(tmp_path, "tall"), "size")
     if differing == 0.0:
-        assert _held(block), block
+        assert block["detection_evidence"] == taxonomy.rendered(taxonomy.EVIDENCE_BANDED_IN_PEOPLE, ()), block
         assert persons_counted.count_files(table, tmp_path)["few"] == 0
     else:
         assert block["role"] == taxonomy.ROLE_CONTINUOUS, block["role"]
@@ -881,8 +887,16 @@ def test_a_cell_is_counted_as_the_value_its_column_reads_it_as(
         table, _screen = _profiled(tmp_path, "read", persons_counted.comma_table(),
                                    "--identifier", "patient", "--decimal-comma", "m")
         block = _block(_described(tmp_path, "read"), "m")
-        assert "percentiles" not in block, block
-    assert block["role"] == taxonomy.ROLE_IDENTIFIER or isinstance(block.get("time_grain"), dict), block["role"]
+        # Held whole until lane MULTIROW-1 (contract NF141): each value a
+        # patient holds alone is now joined to its neighbours in a band the
+        # floor's patients hold, read with its decimal comma. Every value of
+        # the range is held, so each band is written as its mean, a value one
+        # patient holds as written: counted in the band's patients, and
+        # recorded beside the count, never failed (`literal`).
+        assert block["detection_evidence"] == taxonomy.rendered(taxonomy.EVIDENCE_BANDED_IN_PEOPLE, ()), block
+        assert persons_counted.count_files(table, tmp_path)["literal"] > 0
+    assert (block["role"] == taxonomy.ROLE_IDENTIFIER or isinstance(block.get("time_grain"), dict)
+            or case == "comma"), block["role"]
     assert persons_counted.count_files(table, tmp_path)["few"] == 0
     assert _twin_validates(table, tmp_path) == 0
 

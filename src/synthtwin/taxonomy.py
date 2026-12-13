@@ -814,6 +814,12 @@ EVIDENCE_COUNTED_DATES_HELD = "evidence_counted_dates_held"
 # NF128): each value it publishes is the start of a span the smallest group
 # size of people hold, named by its `time_grain` record.
 EVIDENCE_POOLED_IN_PEOPLE = "evidence_pooled_in_people"
+# ...and the one a column of numbers takes where the table has several rows a
+# person and it is described with its values joined into bands the smallest
+# group size of people hold instead of being held (lane MULTIROW-1, contract
+# NF141): each value fewer people hold is written as one value of a band of
+# its neighbours, so a point, a mode or a tail it publishes names a band.
+EVIDENCE_BANDED_IN_PEOPLE = "evidence_banded_in_people"
 # ...and the two a column of dates or stamps takes where no subject column
 # counts it in people -- a table of one row a person, or one with no person
 # column -- and each row is counted as its own holder instead (plan P4-D433,
@@ -1248,6 +1254,7 @@ NOTE_ARITY: "dict[str, int]" = {
     EVIDENCE_COUNTED_ABSENT: 0,
     EVIDENCE_COUNTED_DATES_HELD: 0,
     EVIDENCE_POOLED_IN_PEOPLE: 0,
+    EVIDENCE_BANDED_IN_PEOPLE: 0,
     EVIDENCE_HELD_IN_ROWS: 0,
     EVIDENCE_POOLED_IN_ROWS: 0,
     EVIDENCE_MADE_UP_SPELLED_REAL: 0,
@@ -2871,6 +2878,16 @@ def rendered(form: str, arguments: "tuple[object, ...]") -> str:
             "minute or second, the values before the first such span or "
             "after the last are counted in those two, and the twin writes a "
             "value inside each span, in your column's own form"
+        )
+    if form == EVIDENCE_BANDED_IN_PEOPLE:
+        return (
+            "this table has several rows a person, and some values of this "
+            "column are held by fewer people than the smallest group size, so "
+            "each of those is published joined with the values beside it in "
+            "a band that at least the smallest group size of people hold, "
+            "written as the band's value that many people hold or, where it "
+            "has none, as one value near its mean; the other values are "
+            "published as they are"
         )
     if form == EVIDENCE_HELD_IN_ROWS:
         return (
@@ -9284,6 +9301,27 @@ def _missing_class(
     if parsing.is_missing_text(value):
         return parsing.MISSING_TEXT_CODE
     return ""
+
+
+def reads_as_no_value(text: str, settings: Settings, decimal_comma: bool = False) -> bool:
+    """Whether the describe reads one cell's text as no value under ``settings``: both steps, asked of one text.
+
+    `split_missing`'s step (a spelling of the built-in vocabulary, a blank,
+    a declared spelling of nothing, a kept one rescued) and
+    `_declared_numbers_removed`'s (the number the text denotes, read with
+    the column's decimal comma where ``decimal_comma``, equal to a declared
+    number of nothing). A band's value is never one (`profile._bands_of`;
+    Codex's review of release 40j, item 3: a band written as a declared
+    `150.0` its column never held turned 240 measurements into missing
+    cells). Guarantees: a fixed function of the three. Raises TypeError if
+    ``text`` is not text. No I/O of any kind.
+    """
+    kept = _declarations(settings.kept_values, decimal_comma)
+    declared_missing = _declarations(settings.declared_missing_values, decimal_comma)
+    if _missing_class(text, kept, declared_missing):
+        return True
+    numeric = [declaration for declaration in declared_missing if declaration.exact is not None]
+    return bool(numeric) and _declared_number(_classify(text, decimal_comma).exact, numeric)
 
 
 def missing_cells(
@@ -35403,6 +35441,24 @@ def with_time_grain(
     )
 
 
+def as_banded_in_people(column: ColumnProfile) -> ColumnProfile:
+    """A number column described with its values joined into bands the floor's people hold (lane MULTIROW-1, contract NF141).
+
+    The column was described from its cells with every value too few people
+    hold written as one value of a band of its neighbours
+    (`profile._values_banded_in_people`); it keeps that description and takes
+    the evidence that says so. A column of any other role is handed back
+    unchanged.
+
+    Guarantees: a fixed function of the argument. Raises nothing. No I/O.
+    """
+    if column.role not in (ROLE_CONTINUOUS, ROLE_COUNT, ROLE_AFFIXED):
+        return column
+    return dataclasses.replace(
+        column, detection_evidence=note(EVIDENCE_BANDED_IN_PEOPLE)
+    )
+
+
 def with_offset_rule(column: ColumnProfile, rule: str) -> ColumnProfile:
     """A column of stamps with ``rule`` as its `offset_rule`, or with none where ``rule`` is `""` (lane DST's repair 2, plan P4-D474).
 
@@ -40952,20 +41008,14 @@ def named_as_a_measurement(name: str) -> bool:
     """
     if named_as_an_age(name):
         return False
-    words = name_words(name)
-    for word in words:
+    return _a_measurement_word_in(name) or _counted_first(name)
+
+
+def _a_measurement_word_in(name: str) -> bool:
+    """Whether a word of a column's name, or a run of its letters and figures in small letters, is one of `MEASUREMENT_NAME_WORDS` (`named_as_a_measurement`). No I/O."""
+    for word in name_words(name):
         if word in MEASUREMENT_NAME_WORDS:
             return True
-    # ...AND A NAME THAT OPENS WITH "NUMBER OF" (lane ASKFIX): `num_lab_procedures`,
-    # `number_inpatient`, `n_visits`, `no_of_children` -- a count word FIRST
-    # and a word after it -- names a count of things, which no age is
-    # (MEASURED on the public diabetes table: the laboratory tests of a stay, 1
-    # to 132, were read as ages and every count from 90 up written 90), unless
-    # a word of it counts time as an age is counted (`COUNT_OF_TIME_WORDS`:
-    # `number_of_years`, `n_years_since_birth`). A count word after another word
-    # (`patient_no`, `record_number`) names a key, and is read as before.
-    if len(words) >= 2 and words[0] in COUNT_OF_FIRST_WORDS and not [one for one in words if one in COUNT_OF_TIME_WORDS]:
-        return True
     run = ""
     for character in _in_small_letters(name) + " ":
         if _a_letter(character) or "0" <= character <= "9":
@@ -40975,6 +41025,166 @@ def named_as_a_measurement(name: str) -> bool:
             return True
         run = ""
     return False
+
+
+def _counted_first(name: str) -> bool:
+    """Whether a column's name opens with "number of" (`named_as_a_measurement`). No I/O.
+
+    A NAME THAT OPENS WITH "NUMBER OF" (lane ASKFIX): `num_lab_procedures`,
+    `number_inpatient`, `n_visits`, `no_of_children` -- a count word FIRST
+    and a word after it -- names a count of things, which no age is
+    (MEASURED on the public diabetes table: the laboratory tests of a stay, 1
+    to 132, were read as ages and every count from 90 up written 90), unless
+    a word of it counts time as an age is counted (`COUNT_OF_TIME_WORDS`:
+    `number_of_years`, `n_years_since_birth`). A count word after another word
+    (`patient_no`, `record_number`) names a key, and is read as before. A
+    name opening with `n` alone is read with its values too
+    (`named_as_a_measurement_of`, the owner's ruling of 2026-12-12).
+    """
+    words = name_words(name)
+    return len(words) >= 2 and words[0] in COUNT_OF_FIRST_WORDS and not [
+        one for one in words if one in COUNT_OF_TIME_WORDS
+    ]
+
+
+# A NAME OPENING WITH `n` IS READ WITH ITS VALUES (lane ZIPAGE-1; THE OWNER'S
+# RULING B OF 2026-12-12, WHICH AMENDS THE READING OF THE OWNER'S RULING OF
+# 2026-11-15 FOR SUCH A NAME). Lane ASKFIX read a name opening with a count word
+# (`n_visits`, `num_lab_procedures`) as a count, which no age is, so a column of
+# real ages under such a name (`n_adm`, `n_dis`) was never top-coded: its
+# description published ages past 89 and its twin drawn from the inside record
+# wrote every one of them, 744 to 791 of 20,000 rows in lane HIPAAFIX-2's
+# probes, 755 of 755 in this lane's. The owner reversed it for `n` on
+# 2026-12-12: such a column is now read as ages where its numbers are a people's ages
+# (`ages_by_their_values`), and stays a count where they are a count's -- a
+# long right tail from nought (visits, cigarettes a day), or numbers running
+# past any people's ages (a visit table's count of each person's visits, past
+# 110 on about one row in a hundred). `num`, `number`, `no` and the rest keep lane
+# ASKFIX's reading (the public diabetes table's counts, bell-shaped to 132, are
+# named so). The bounds, measured by lane ZIPAGE-1 on the public tables of
+# round 1 and on invented ages and counts:
+# the middle number at least 18 (the ages of a people reaching past 89 hold
+# adults: a count's middle lies near its nought);
+AGE_VALUES_MIDDLE_LEAST = 18
+# fewer than 15 in 100 of the numbers at 2 or below (a count piles there);
+AGE_VALUES_LOW_PERCENT = 15
+AGE_VALUES_LOW_MOST = 2
+# at least 10 in 100 at 60 or above (the older people such a people holds);
+AGE_VALUES_OLD_PERCENT = 10
+AGE_VALUES_OLD_LEAST = 60
+# a lifetime's spread: the ninetieth number at least 20 past the tenth;
+AGE_VALUES_SPREAD_LEAST = 20
+# and numbers past 110, which no people's ages reach, on at most 1 in 1,000 of
+# them (a typing slip's share; a count's tail past 110 is more).
+AGE_VALUES_PAST_LIVES_PARTS = 1000
+
+
+def named_as_an_n_count(name: str) -> bool:
+    """Whether a column's name is a measurement's only by opening with the word `n` (`n_adm`, `n_visits`): the names the owner's ruling B of 2026-12-12 reads with their values (lane ZIPAGE-1).
+
+    The name opens with "number of" (`_counted_first`), its first word is
+    `n`, and no other word or run of it names a measurement
+    (`MEASUREMENT_NAME_WORDS`: `n_score`, `n_weight` stay measurements by
+    that word) or an age (`named_as_an_age`). Guarantees: a fixed function
+    of the name. Raises TypeError for a name that is not text. No I/O.
+    """
+    return named_as_a_count_alone(name) and name_words(name)[0] == "n"
+
+
+def named_as_a_count_alone(name: str) -> bool:
+    """Whether a column's name is a measurement's only by opening with a count word (`num_adm`, `n_visits`, `no_adm`), no other word or run of it naming a measurement or an age.
+
+    The names lane ASKFIX reads as counts, which no age is (P4-D427's
+    amendment of 2026-12-09), whatever their numbers: a column of real ages
+    so named is not top-coded unless its name opens with `n`
+    (`named_as_an_n_count`, the owner's ruling B of 2026-12-12). Such a
+    column is never banded where its numbers read as a people's ages past 89
+    (`profile._ages_past_89_to_band`; Codex's review of release 40j, item 1).
+    Guarantees: a fixed function of the name. Raises TypeError for a name
+    that is not text. No I/O.
+    """
+    if named_as_an_age(name) or not _counted_first(name):
+        return False
+    return not _a_measurement_word_in(name)
+
+
+def ages_by_their_values(cells: "list[str]", comma: bool, absent: "frozenset[str]") -> bool:
+    """Whether a column's bare numbers read as a people's ages (lane ZIPAGE-1; the owner's ruling B of 2026-12-12).
+
+    The numbers read are the cells that are a bare number (`_a_bare_number`:
+    figures and one decimal mark at most, no word, unit, sign of a placeholder
+    or padding nought) from 0 up, a placeholder past
+    `TOP_CODE_REACH_CEILING` set aside as the age reach sets one aside
+    (`_a_placeholder_spelling`: `999`, `777`, `9998`); ``absent`` holds
+    the spellings read as no value. They are a people's ages where the middle
+    one is at least `AGE_VALUES_MIDDLE_LEAST`, fewer than
+    `AGE_VALUES_LOW_PERCENT` in 100 lie at `AGE_VALUES_LOW_MOST` or below, at
+    least `AGE_VALUES_OLD_PERCENT` in 100 at `AGE_VALUES_OLD_LEAST` or above,
+    the ninetieth in a hundred lies at least `AGE_VALUES_SPREAD_LEAST` past
+    the tenth, and those past 110 -- past the ceiling too: Codex's review of
+    release 40j, item 4, a visit count of 20 to 100 with a twentieth of its
+    rows at 150 was read as ages and capped at 90 while its numbers past 125
+    went unread -- are at most one in
+    `AGE_VALUES_PAST_LIVES_PARTS`. Words of age in the cells
+    (`ages_named_in_cells`) and years of birth (`safe_harbor_years`) are read
+    by their own rules, before this one. Guarantees: a fixed function of the
+    three, decided by counts and comparisons of the numbers as written.
+    Raises TypeError for a cell that is not text. No I/O.
+    """
+    numbers: "list[float]" = []
+    # ...each spelling read once, up to `_SAFE_HARBOR_MEMO` of them (ages are few spellings).
+    memo: "dict[str, float]" = {}
+    for cell in cells:
+        if not isinstance(cell, str):
+            raise TypeError(_NOT_TEXT_HERE)
+        if cell in memo:
+            numbers += [memo[cell]]
+            continue
+        if cell in absent or not _a_bare_number(cell, comma):
+            continue
+        read = safe_harbor_number(cell, comma, False, False, False)
+        if (
+            read is not None
+            and read.value >= 0
+            and not (read.value > TOP_CODE_REACH_CEILING and _a_placeholder_spelling(read.value))
+        ):
+            numbers += [read.value]
+            if len(memo) < _SAFE_HARBOR_MEMO:
+                memo[cell] = read.value
+    count = len(numbers)
+    if not count:
+        return False
+    numbers = sorted(numbers)
+    low = 0
+    old = 0
+    past = 0
+    for value in numbers:
+        if value <= AGE_VALUES_LOW_MOST:
+            low += 1
+        if value >= AGE_VALUES_OLD_LEAST:
+            old += 1
+        if value > _BEYOND_LIVES:
+            past += 1
+    tenth = numbers[count // 10]
+    ninetieth = numbers[min(count - 1, (9 * count) // 10)]
+    return (
+        numbers[count // 2] >= AGE_VALUES_MIDDLE_LEAST
+        and 100 * low < AGE_VALUES_LOW_PERCENT * count
+        and 100 * old >= AGE_VALUES_OLD_PERCENT * count
+        and ninetieth - tenth >= AGE_VALUES_SPREAD_LEAST
+        and AGE_VALUES_PAST_LIVES_PARTS * past <= count
+    )
+
+
+def named_as_a_measurement_of(name: str, cells: "list[str]", comma: bool, absent: "frozenset[str]") -> bool:
+    """`named_as_a_measurement`, but a name that is one only by opening with `n` (`named_as_an_n_count`) is none where its numbers read as a people's ages (`ages_by_their_values`; lane ZIPAGE-1, the owner's ruling B of 2026-12-12, amending the reading of 2026-11-15).
+
+    Guarantees: a fixed function of the four. Raises TypeError for a name
+    or a cell that is not text. No I/O.
+    """
+    if not named_as_a_measurement(name):
+        return False
+    return not (named_as_an_n_count(name) and ages_by_their_values(cells, comma, absent))
 
 
 def _a_word_or_its_ending(name: str, words: "frozenset[str]", endings: "tuple[str, ...]") -> bool:
@@ -41089,6 +41299,205 @@ NO_ZIP_NAME_WORDS = frozenset({
 })
 # ...and the endings of a word run together that say so (`hospitaldischargeyear`, `OBDATEYR`, `labresultoffset`).
 NO_ZIP_NAME_ENDINGS = ("year", "yr", "offset")
+
+
+# THE ZIP CODES READ BY THEIR VALUES, WHATEVER THE COLUMN IS NAMED (lane
+# ZIPAGE-1; the owner's ruling A of 2026-12-12). A column named for its ZIP
+# codes (`named_as_a_place`) is written by the inside record from the
+# description's own cells, while a ZIP-shaped column under another name was
+# written in its real layout, each place's figures drawn from the real ones, so
+# its twin's first three figures followed the real three-figure areas, which
+# Safe Harbor allows only for an area of more than 20,000 people, something
+# synthtwin cannot check. The owner's concern was that any number written as a
+# ZIP code is written would be read as one though it may be a wholly unrelated
+# number: such columns are protected too only if the two can be told apart, and
+# otherwise only a column named for its ZIP codes is. Five signs together read
+# no column of the tables lane ZIPAGE-1 measured that holds no ZIP code as ZIP
+# codes, so a column is read as ZIP codes by its values where all five agree
+# (`zip_codes_by_their_values` for the four of the values, `named_as_never_a_zip`
+# for the name's), and a column where they disagree keeps its ZIP question, the
+# one question its answer settles: `yes` protects it as a named one, `no` frees
+# it.
+#
+# THE THREE-FIGURE AREAS NO ZIP CODE OPENS WITH, of the 1,000: the Census
+# Bureau's 2020 ZIP Code Tabulation Areas (the 2020 gazetteer's national file
+# of ZCTAs, `2020_Gaz_zcta_national.txt`, 33,144 areas, a work of the United
+# States government), whose first three figures are 896 different areas, the
+# 104 others written here, so nothing is read at run time. A tabulation area
+# stands for the ZIP codes people live in: the codes given only to a post-office
+# box, a firm or the forces' mail abroad (`090` to `098`, `340`, `962` to `966`)
+# open no tabulation area and are among these 104, a share of a column's rows the
+# sign allows (`ZIP_AREA_STRAYS_PARTS`).
+ZIP_AREAS_UNUSED = frozenset({
+    "000", "001", "002", "003", "004", "005", "055", "090", "091", "092", "093", "094", "095", "096", "097", "098",
+    "099", "192", "213", "269", "311", "332", "340", "343", "345", "348", "353", "375", "399", "419", "428", "429",
+    "459", "509", "517", "518", "519", "529", "533", "536", "552", "555", "568", "569", "578", "579", "589", "621",
+    "632", "642", "643", "649", "659", "663", "682", "694", "695", "696", "697", "698", "699", "702", "709", "715",
+    "732", "733", "742", "771", "817", "818", "819", "839", "842", "848", "849", "854", "858", "861", "862", "866",
+    "867", "868", "869", "872", "876", "885", "886", "887", "888", "889", "892", "896", "899", "901", "909", "929",
+    "938", "942", "962", "963", "964", "965", "966", "987",
+})
+# THE SIGNS' BOUNDS, each measured by lane ZIPAGE-1 on the public tables of
+# round 1, the repository's own test tables and invented columns of true ZIP
+# codes and of five-figure numbers that are none:
+# (1) the shape: five figures, or a ZIP+4 code (five, a hyphen or none, four),
+# on at least 95 in 100 of the cells that are neither a placeholder (one
+# figure five times: `00000`, `99999`) nor a word, and words on at most 1 in 20
+# of the present cells (`UNKNOWN`, `HOMELESS`);
+ZIP_SHAPE_PERCENT = 95
+ZIP_WORDS_PARTS = 20
+# (2) the noughts kept: a ZIP code is text and keeps its leading nought, so a
+# cell of one to four figures (a number that lost its noughts, or a quantity)
+# stands on at most 1 in 100 of the present cells;
+ZIP_SHORT_PARTS = 100
+# (3) the areas: at most 1 in 100 of the five-figure rows open with an area of
+# `ZIP_AREAS_UNUSED` (a typing slip, a code of the forces' mail abroad);
+ZIP_AREA_STRAYS_PARTS = 100
+# (4) the spread: from a few hundred different codes up to as many as there
+# are ZIP codes in use (about 41,700), each written on two rows or more on
+# average, and never filling 85 in 100 of the numbers between the smallest and
+# the largest: no 200 real tabulation areas in a row fill more than 80 in 100
+# of theirs, where a register's numbers and a calendar's day counts fill them.
+ZIP_DIFFERENT_LEAST = 200
+ZIP_DIFFERENT_MOST = 42000
+ZIP_ROWS_A_CODE = 2
+ZIP_FILL_PERCENT = 85
+# (5) the name: no word of it says a year, a time from an event, a code system
+# or an amount (`named_as_no_zip`), a date or a time (`DATE_NAME_WORDS`), a count
+# (`COUNT_OF_FIRST_WORDS` first, or `ZIP_COUNT_WORDS`), a code
+# (`ZIP_NAMED_CODE_WORDS`), or a key (the caller's: `asking.named_as_a_key`).
+ZIP_COUNT_WORDS = frozenset({
+    "count", "counts", "cnt", "total", "totals", "tot", "sum", "qty", "quantity", "freq", "frequency",
+})
+ZIP_NAMED_CODE_WORDS = frozenset({"code", "codes", "cd", "proc", "procs"})
+
+
+def named_as_never_a_zip(name: str) -> bool:
+    """Whether a column's name says something no ZIP code is: the name's sign of the ZIP codes read by their values (lane ZIPAGE-1).
+
+    A word of the name, read whole (`name_words`), says a year, a time
+    counted from an event, a code system or an amount (`named_as_no_zip`), a
+    date or a time (`DATE_NAME_WORDS`), a count (the name's first word one of
+    `COUNT_OF_FIRST_WORDS`, or a word of `ZIP_COUNT_WORDS`) or a code
+    (`ZIP_NAMED_CODE_WORDS`) -- unless the name says a place (`named_as_a_place`:
+    `zip`, `county_fips`), which keeps it a place. A name naming a key
+    is the caller's sign (`asking.named_as_a_key`). Guarantees: a fixed
+    function of the name. Raises TypeError for a name that is not text. No
+    I/O.
+    """
+    if named_as_a_place(name):
+        return False
+    if named_as_no_zip(name):
+        return True
+    words = name_words(name)
+    if words and words[0] in COUNT_OF_FIRST_WORDS:
+        return True
+    for word in words:
+        if word in DATE_NAME_WORDS or word in ZIP_COUNT_WORDS or word in ZIP_NAMED_CODE_WORDS:
+            return True
+    return False
+
+
+def zip_codes_by_their_values(cells: "list[str]") -> bool:
+    """Whether a column's cells read as ZIP codes by the four signs of their values together (lane ZIPAGE-1).
+
+    The owner's ruling A of 2026-12-12: a ZIP-shaped column is protected as
+    a column named for its ZIP codes only where every sign says ZIP codes,
+    and keeps its ZIP question where one does not. The four signs, each
+    bounded above (`ZIP_SHAPE_PERCENT` and its siblings): five figures or a
+    ZIP+4 code on nearly every cell that is no placeholder or word, and few
+    words; the leading noughts kept, so cells of one to four figures are
+    strays; the first three figures an area some ZIP code opens with
+    (`ZIP_AREAS_UNUSED`) on nearly every row; and from a few hundred
+    different codes up to as many as are in use, repeated across the rows,
+    not filling the numbers between their ends as a register or a calendar
+    does. Blank cells are set aside; every other cell counts. The name's
+    sign is `named_as_never_a_zip`'s. Linear in the cells, and a column one
+    of whose signs no later cell can bring back (a record number of seven
+    figures on more than one cell in twenty) is answered there, the rest
+    unread. Guarantees: a fixed function of the cells, read in integers
+    alone. Raises TypeError for a cell that is not text. No I/O.
+    """
+    present = 0
+    words = 0
+    short = 0
+    placeholders = 0
+    shaped = 0
+    strays = 0
+    # ...the cells holding a figure that are no five-figure code or ZIP+4 code (the short ones among them), and the
+    # most cells the column can present.
+    unshaped = 0
+    whole = len(cells)
+    rows_of: "dict[str, int]" = {}
+    for cell in cells:
+        if not isinstance(cell, str):
+            raise TypeError(_NOT_TEXT_HERE)
+        body = parsing.trimmed(cell)
+        if not body:
+            continue
+        present += 1
+        five = _zip_five_of(body)
+        if not five:
+            if parsing.is_digit_text(body) and len(body) <= 4:
+                short += 1
+                unshaped += 1
+            elif not _figures_in(body):
+                words += 1
+            else:
+                unshaped += 1
+            # ...the shape asks `ZIP_SHAPE_PERCENT` shaped cells in 100 of the shaped and unshaped together, the words
+            # and the short cells their shares of the present cells: once the unshaped cells pass 100 less
+            # `ZIP_SHAPE_PERCENT` in 100 of the whole column, or the words or the short cells their shares of it, no
+            # later cell can bring the sign back.
+            if ((100 - ZIP_SHAPE_PERCENT) * whole < 100 * unshaped or ZIP_WORDS_PARTS * words > whole
+                    or ZIP_SHORT_PARTS * short > whole):
+                return False
+            continue
+        if five == five[0] * 5:
+            placeholders += 1
+            continue
+        shaped += 1
+        if five[:3] in ZIP_AREAS_UNUSED:
+            strays += 1
+        rows_of[five] = (rows_of[five] if five in rows_of else 0) + 1
+    if not present or ZIP_WORDS_PARTS * words > present:
+        return False
+    others = present - placeholders - words
+    if shaped == 0 or 100 * shaped < ZIP_SHAPE_PERCENT * others:
+        return False
+    if ZIP_SHORT_PARTS * short > present:
+        return False
+    if ZIP_AREA_STRAYS_PARTS * strays > shaped:
+        return False
+    different = len(rows_of)
+    if different < ZIP_DIFFERENT_LEAST or different > ZIP_DIFFERENT_MOST or shaped < ZIP_ROWS_A_CODE * different:
+        return False
+    least = 99999
+    most = 0
+    for five in rows_of:
+        number = int(five)
+        least = min(least, number)
+        most = max(most, number)
+    return 100 * different < ZIP_FILL_PERCENT * (most - least + 1)
+
+
+def _zip_five_of(body: str) -> str:
+    """A trimmed cell's ZIP code -- five figures alone, or the first five of a ZIP+4 code written with its hyphen or without -- or '' (lane ZIPAGE-1). No I/O."""
+    if len(body) == 5 and parsing.is_digit_text(body):
+        return body
+    if len(body) == 9 and parsing.is_digit_text(body):
+        return body[:5]
+    if len(body) == 10 and body[5:6] == "-" and parsing.is_digit_text(body[:5]) and parsing.is_digit_text(body[6:]):
+        return body[:5]
+    return ""
+
+
+def _figures_in(text: str) -> bool:
+    """Whether a text holds an ASCII figure. No I/O."""
+    for character in text:
+        if "0" <= character <= "9":
+            return True
+    return False
 
 
 def named_as_no_coordinate(name: str) -> bool:

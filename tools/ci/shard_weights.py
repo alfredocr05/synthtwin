@@ -103,7 +103,12 @@ over the 462 files both that run and this table time. Release 40i's three new fi
 `tests/test_safe_harbor_ages_inside.py`,
 `tests/test_safe_harbor_runs_inside.py`) were timed by its landing's whole suite on the
 reference machine under Python 3.13 (115 s, 127 s, 61 s), scaled by 1.51, the median
-over the 459 files both that run and this table time.
+over the 459 files both that run and this table time. Release 40j's three new files
+(`tests/test_multirow_bands.py`,
+`tests/test_review_40j.py`,
+`tests/test_zipage1_zip_and_n_readings.py`) were timed by its landing's whole suite on the
+reference machine under Python 3.13 (2 s, 12 s, 93 s), scaled by 1.54, the median
+over the 462 files both that run and this table time.
 
 A FILE WITH NO ROW weighs `DEFAULT_SECONDS`. Only a file added since
 the last measurement has none: it is placed like an ordinary small file
@@ -321,6 +326,7 @@ SECONDS = {
     "tests/test_moment_polish_sort.py": 39.3,
     "tests/test_moment_rule_b.py": 60.8,
     "tests/test_moment_window_anchor.py": 5.6,
+    "tests/test_multirow_bands.py": 3.4,
     "tests/test_names_before_older_role_words_4t.py": 373.3,
     "tests/test_native_empty_text_and_zones.py": 1.6,
     "tests/test_native_formats.py": 23.4,
@@ -543,6 +549,7 @@ SECONDS = {
     "tests/test_review_40f.py": 618.2,
     "tests/test_review_40h.py": 22.3,
     "tests/test_review_40i.py": 174.2,
+    "tests/test_review_40j.py": 18.7,
     "tests/test_review_4u_chain.py": 65.7,
     "tests/test_review_4u_keyboard.py": 160.2,
     "tests/test_review_4u_patient.py": 110.5,
@@ -692,6 +699,7 @@ SECONDS = {
     "tests/test_workbook_round_trip.py": 196.3,
     "tests/test_workbook_stream_writer.py": 299.5,
     "tests/test_yes_no_letters_one_pair.py": 7.8,
+    "tests/test_zipage1_zip_and_n_readings.py": 143.8,
     "tests/test_zoo_codes_in_pattern.py": 131.0,
     "tests/test_zoo_dates_in_disguise.py": 221.4,
     "tests/test_zoo_few_valued_gap.py": 315.8,

@@ -359,7 +359,12 @@ def test_w1_ages_capped_at_89_beside_a_declared_person_are_described_with_their_
             assert len(by_value[number]) >= FLOOR, number
     held = _groups_people(age, values, people)
     assert not held or min(held) >= FLOOR, held
-    assert blocks["visit_code"]["role"] == taxonomy.ROLE_IDENTIFIER
+    # ...while `visit_code`, which nothing names as an age, takes no top code
+    # and no ends: since lane MULTIROW-1 it is described with its values
+    # banded in people (contract NF141), where it was held whole before.
+    visit = blocks["visit_code"]
+    assert "top_coded" not in visit and "top_coded_ends" not in visit, visit
+    assert visit["detection_evidence"] == taxonomy.rendered(taxonomy.EVIDENCE_BANDED_IN_PEOPLE, ())
     # ...and once its unit is answered (`years`) the same: an answer that
     # says it holds ages keeps the widening.
     answered = _described(path, "sid", ages_counted_in={"age": 90})["age"]
@@ -375,10 +380,14 @@ def test_w1_ages_capped_at_89_beside_a_declared_person_are_described_with_their_
     # before, with no top code and no ends.
     even = blocks["age_even"]
     assert even["role"] != taxonomy.ROLE_IDENTIFIER and "top_coded" not in even and "top_coded_ends" not in even, even
-    # ...AND A WIDENED COLUMN NO ROUND FREES IS HELD AS BEFORE, from its own
-    # cells, with no top code (item 6 (d)).
+    # ...AND A WIDENED COLUMN NO ROUND FREES IS READ FROM ITS OWN CELLS, with
+    # no top code (item 6 (d)): held whole before lane MULTIROW-1, its values
+    # are now banded in people (contract NF141), every one below 90.
     thin = blocks["age_thin"]
-    assert thin["role"] == taxonomy.ROLE_IDENTIFIER and "top_coded" not in thin, thin
+    assert "top_coded" not in thin and "top_coded_ends" not in thin, thin
+    assert thin["detection_evidence"] == taxonomy.rendered(taxonomy.EVIDENCE_BANDED_IN_PEOPLE, ())
+    rungs = [value for key in ("percentiles", "percentiles_between") for value in thin[key].values()]  # type: ignore[attr-defined]
+    assert max(value for value in rungs if value is not None) < 90
 
 
 def test_w1_never_reads_an_age_column_an_open_identifier_question_holds(tmp_path: pathlib.Path, monkeypatch: "object") -> None:

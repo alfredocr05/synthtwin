@@ -598,6 +598,14 @@ def ineligible_reason(block: "dict[str, object]", sequence: bool, held: bool, id
     name = _get(block, "name")
     if role == "identifier" or name in identifiers:
         return "identifier"
+    # A COLUMN BANDED IN PEOPLE (lane MULTIROW-1, contract NF141): its block
+    # describes its cells banded, not as the table writes them, so the chain,
+    # which reads a column's cells again (`read_as_described`), would count
+    # cells -- and the patient table describe values -- its block never
+    # published; it is left out as a column whose recount disagrees is, as it
+    # was while the count in people held it whole.
+    if _get(block, "detection_evidence") == taxonomy.rendered(taxonomy.EVIDENCE_BANDED_IN_PEOPLE, ()):
+        return "recount"
     # A VALUE COLUMN TYPED BY A KEY COLUMN (lane KV, plan P4-D487): each row's
     # value is a measurement of its key's kind, written from its key's block,
     # so the column is no one distribution to cut; its key column stays a

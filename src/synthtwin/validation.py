@@ -5805,6 +5805,9 @@ def measure(
         # ...AND THE COLUMNS READ AS FREE TEXT FOR THEIR SENTENCES (lane NOTES,
         # plan P4-D481): the file re-described with exactly those as free text.
         described_text = described_text_here(description, table)
+        # ...AND THE COLUMNS BANDED IN PEOPLE (lane MULTIROW-1, contract NF141):
+        # the file re-described with exactly those banded by the same rule.
+        banded = banded_here(description, table)
         # TWO DESCRIPTIONS, ALWAYS BOTH, AND WHAT EACH ONE DECIDES
         # (V2.1 and V2.4; review item P3-V2-A1). The first is the file's
         # OWN description -- what `synthtwin profile` would write about
@@ -5870,6 +5873,7 @@ def measure(
                 described_text=described_text,
                 keyed_described=keyed_described,
                 kept_spellings=kept,
+                banded_only=banded,
             )
 
         # THE FILE'S OWN READINGS KEPT FOR THE CHAIN'S LINES (lane SCALE; lane
@@ -5918,6 +5922,7 @@ def measure(
                     names_checked_only=names_checked,
                     described_text=described_text,
                     keyed_described=keyed_described,
+                    banded_only=banded,
                 )
 
         def described_over_the_split(one: reading.Table) -> "dict[str, object]":
@@ -5957,6 +5962,7 @@ def measure(
                 names_checked_only=names_checked,
                 described_text=described_text,
                 keyed_described=keyed_described,
+                banded_only=banded,
             )
 
         rows_table = table
@@ -6229,6 +6235,45 @@ def described_text_here(description: contract.Profile, table: reading.Table) -> 
         for column in description.columns
         if column.name in table.column_names and column.detection_evidence == said
     ]
+
+
+def banded_here(description: contract.Profile, table: reading.Table) -> "frozenset[str]":
+    """The columns the description publishes with their values banded in people that the file carries (lane MULTIROW-1, contract NF141).
+
+    A checked file is described again with exactly these columns banded by
+    the description's own rule wherever its count in people would hold
+    them (`profile.build_document`'s ``banded_only``), so the table a
+    description was written from meets it, and a description that bands
+    none validates as before. ONLY A FILE OF FINER VALUES IS BANDED
+    (landing 40j, measured by its whole suite): banding joins two values or
+    more into each band it draws, so the table a description was written
+    from always holds more different values than the description
+    publishes, and a file holding no more of them than it publishes -- a
+    twin written from the description's own cells -- is read as it is
+    written. Banded again in its own people, such a twin had a band value
+    that two of its rows put on one person held by ten and joined to its
+    neighbour, and missed its own description's count of different values
+    and its listed extremes (the health zoo's table of day numbers, drawn
+    from the inside record at 20,000 rows: 155 different values published
+    and held, five checks missed). A fixed function of the two. No I/O.
+    """
+    said = taxonomy.rendered(taxonomy.EVIDENCE_BANDED_IN_PEOPLE, ())
+    found: "list[str]" = []
+    for column in description.columns:
+        if column.name not in table.column_names or column.detection_evidence != said:
+            continue
+        absent = column.missing_by_source
+        place = 0
+        for at in range(len(table.column_names)):
+            if table.column_names[at] == column.name:
+                place = at
+        different: "dict[str, bool]" = {}
+        for cell in reading.column_values(table, place):
+            if parsing.trimmed(cell) and cell not in absent:
+                different[cell] = True
+        if len(different) > column.n_distinct:
+            found += [column.name]
+    return frozenset(found)
 
 
 def keyed_described_here(description: contract.Profile) -> "dict[str, str]":

@@ -1962,8 +1962,9 @@ def questions_and_splits_for(
                 shaped, False, frozenset([""]), settings.small_cell_floor,
                 False, True, said=taxonomy.named_as_an_age(name),
                 # ...and a name naming a measurement leaves it out, as the
-                # description reads it (lane RX-1, R3).
-                measured=taxonomy.named_as_a_measurement(name),
+                # description reads it (lane RX-1, R3; a name opening with
+                # `n` read with its values, lane ZIPAGE-1).
+                measured=taxonomy.named_as_a_measurement_of(name, shaped, False, frozenset([""])),
             ) == taxonomy.SAFE_HARBOR_AGES:
                 shaped = taxonomy.top_coded_cells(shaped)
             said = _shape_of(
@@ -2271,8 +2272,9 @@ def unit_questions(
             # reach by the units its cells write.
             said=taxonomy.named_as_an_age(name),
             # ...and a name naming a measurement leaves it out of the age
-            # reach, as the description reads it (lane RX-1, R3).
-            measured=taxonomy.named_as_a_measurement(name),
+            # reach, as the description reads it (lane RX-1, R3; a name
+            # opening with `n` read with its values, lane ZIPAGE-1).
+            measured=taxonomy.named_as_a_measurement_of(name, present, name in decimal_commas, frozenset()),
         ):
             reached += [name]
             if name not in spoken:

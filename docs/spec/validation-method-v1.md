@@ -4680,3 +4680,30 @@ and its rows exactly (`label.suppressed_levels`, `label.suppressed_rows`), and
 held-back spellings to the published names: HELD where they are the same set,
 MISSED where one is missing or another stands among them, the file's own
 spellings never printed. Every other column is read and checked as before.
+
+## V20. A column banded in people (lane MULTIROW-1, contract NF141)
+
+A column whose block carries the evidence `evidence_banded_in_people` (contract
+NF141) is read with its cells banded by the producer's own rule
+(`profile._values_banded_in_people`) in the person columns the description
+names (`settings.person_columns`), the checked file's own cells and people,
+wherever a value of the file needs a band (`validation.banded_here`, handed to
+every re-description as `banded_only`). The real table a description was
+written from is banded into the same bands and meets the published block; a
+twin, drawn from that block, is read the same way and its own rare values, if
+any, are banded in its own people. The bands' edges are never published, so
+they are drawn again on each file rather than read: a twin whose values a
+band would join differently misses what it misses. A description whose blocks
+carry no such evidence validates as before, byte for byte, and the library's
+own describe draws no band.
+
+**Amended at release 40j's landing.** Only a file holding more different
+values in such a column than the block publishes (`n_distinct`, the
+block's spellings of nothing set aside) is banded. Banding joins two
+values or more into each band it draws, so the table a description was
+written from always holds more of them; a file holding no more -- a twin
+written from the description's own cells -- is read as it is written.
+Banded again in its own people, such a twin had a band value that two of
+its rows put on one person held by ten, joined to its neighbour, and the
+twin missed its own description's count of different values and its
+listed extremes.
