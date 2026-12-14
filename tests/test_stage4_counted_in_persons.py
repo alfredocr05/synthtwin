@@ -223,6 +223,11 @@ def test_a_value_passing_under_one_candidate_and_failing_under_another_is_not_pu
     counted = persons_counted.count_files(table, tmp_path)
     assert counted["subjects"] == ["patient", "visit"]
     assert counted["few"] == 0, counted
+    # ...HELD AS BEFORE LANE FIXB1, SINCE LANDING 40k (the outside review's item 2): lane FIXB1 pooled the site with no
+    # answer, its levels the floor's people hold under both candidates named; a level of letters alone under a name
+    # that says no kind of clinical label is named only behind the person's `no` (a site's name may be a town's), so
+    # the whole column is made up, `north` never named, and the screen says so.
+    assert "pool_in_people" not in _block(described, "site"), _block(described, "site")
     assert _NOTICE in screen
     assert _twin_validates(table, tmp_path) == 0
     assert _real_misses(table, tmp_path) <= _CENSUS_ONLY
@@ -389,6 +394,8 @@ def test_the_two_candidates_in_the_other_order_publish_nothing_either(
     counted = persons_counted.count_files(table, tmp_path)
     assert counted["subjects"] == ["visit", "patient"]
     assert counted["few"] == 0, counted
+    # ...held as before lane FIXB1, since landing 40k (the case above).
+    assert "pool_in_people" not in _block(described, "site"), _block(described, "site")
     assert _NOTICE in screen
 
 

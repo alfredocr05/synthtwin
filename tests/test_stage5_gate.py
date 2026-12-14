@@ -49,6 +49,7 @@ import pytest
 import dispositions
 import stage5_battery as battery
 import stage5_goldens as goldens
+import keyboard
 from synthtwin import asking, canonical, cli, errors, generation, rendering, results, taxonomy, validation, writing
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -2446,7 +2447,7 @@ def test_a_question_put_at_a_prompt_is_said_put_and_counted(
     questions counts two, not one.
     """
     quiet = _library_profile(tmp_path / "quiet", "stamp", monkeypatch)
-    kept = _library_profile(tmp_path / "kept", "stamp", monkeypatch, ask=["", "", ""])
+    kept = _library_profile(tmp_path / "kept", "stamp", monkeypatch, ask=keyboard.Typed(["", "", ""]))
     for result, put in ((quiet, False), (kept, True)):
         assert [(one.section, one.column, one.reason, one.put) for one in result.questions] == [
             (results.SECTION_ASKED, "stamp", "fixed-width", put)
@@ -2457,20 +2458,19 @@ def test_a_question_put_at_a_prompt_is_said_put_and_counted(
     assert answered.tally == _profile_tally(0, 1, 0, 0, 2)
     # ...AND THE QUESTION THE FIRST PROMPT DID NOT PUT IS PUT AFTER THE FILES
     # ARE WRITTEN (lane EZ-a, plan P4-D479: every question at the keyboard),
-    # so it is said put and counted as well; Enter leaves it open.
-    days = _library_profile(tmp_path / "days", "day", monkeypatch, ask=["", "", ""])
-    assert [(one.column, one.reason, one.put) for one in days.questions] == [
-        ("day", "two-numbers", True),
-        ("day", "figures-that-may-be-days-of-the-year", True),
-    ]
-    assert days.tally == _profile_tally(2, 2, 0, 0, 2)
-    two = _library_profile(tmp_path / "two", "two", monkeypatch, ask=["", "", "", ""])
+    # so it is counted as put as well. Enter left it open until the owner's
+    # ruling of 2026-12-14; the reading it stands on is typed now, which
+    # answers it, so it leaves the file and stays counted as put (Codex's
+    # item 2), the first prompt's question left open by its "not sure".
+    days = _library_profile(tmp_path / "days", "day", monkeypatch, ask=keyboard.Typed(["", "", ""]))
+    assert [(one.column, one.reason, one.put) for one in days.questions] == [("day", "two-numbers", True)]
+    assert days.tally == _profile_tally(1, 2, 0, 0, 2)
+    two = _library_profile(tmp_path / "two", "two", monkeypatch, ask=keyboard.Typed(["", "", "", ""]))
     assert [(one.column, one.reason, one.put) for one in two.questions] == [
         ("day", "two-numbers", True),
         ("stamp", "fixed-width", True),
-        ("day", "figures-that-may-be-days-of-the-year", True),
     ]
-    assert two.tally == _profile_tally(3, 3, 0, 0, 3)
+    assert two.tally == _profile_tally(2, 3, 0, 0, 3)
 
 
 def test_the_held_section_s_record_and_the_tally_that_counts_it(

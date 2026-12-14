@@ -86,6 +86,7 @@ from synthtwin import asking, contract, errors, generation, parsing, taxonomy, v
 from synthtwin import date_counts
 from tests import clock_spellings as spellings
 from tests import fixtures
+from tests import keyboard
 
 ROWS = 300
 SEEDS = (0, 1, 2)
@@ -805,7 +806,8 @@ def _typed_at_the_terminal(
 
     def typing(prompt: str = "") -> str:
         for line in lines:
-            return line
+            # ...a blank line, Enter until the owner's ruling of 2026-12-14, types what Enter did (lane FIX-C1).
+            return keyboard.as_enter_did() if line == "" else line
         raise EOFError
 
     monkeypatch.setattr("builtins.input", typing)

@@ -264,8 +264,14 @@ SMALL_TREE_SECONDS = 300
 # in the nine other jobs that ran it and passed the old 300 s in the
 # tenth (Windows, Python 3.12), which failed that job; three times that
 # limit leaves room for a loaded runner without letting a hung check
-# run for hours.
-REAL_TREE_SECONDS = 900
+# run for hours. RAISED FROM 900 TO 1,800 (lane FIX-A1, 2026-12-14) with
+# the checker's limit for one generator, 120 s to 600 s: after release
+# 40j's push one runner stopped the chain oracle's generator at 120 s (17 s
+# here, the whole check 48 s, so the rest of the tree takes about twice
+# that generator's time), and this limit keeps that share of room beyond
+# one generator at its own limit
+# (`test_a_generator_and_the_whole_check_have_room_on_a_loaded_runner`).
+REAL_TREE_SECONDS = 1800
 
 
 def run_checker(root: Path, seconds: int = SMALL_TREE_SECONDS) -> subprocess.CompletedProcess:
@@ -328,6 +334,27 @@ def test_the_real_tree_check_has_room_on_a_loaded_runner(monkeypatch: pytest.Mon
     test_real_tree_is_clean()
     assert handed == [REAL_TREE_SECONDS]
     assert REAL_TREE_SECONDS >= 3 * 300 > SMALL_TREE_SECONDS
+
+
+def test_a_generator_and_the_whole_check_have_room_on_a_loaded_runner() -> None:
+    """Each fixture generator may run five times the 120 s at which a loaded CI runner stopped the chain oracle's, and
+    the real tree's whole check keeps the same share of room beyond it.
+
+    After release 40j's push (2026-12-13) one GitHub runner stopped
+    `tools/reference/make_chain_oracle_vectors.py` at the checker's old
+    120 s limit, and the job passed when it was run again: the generator
+    takes 17 s of the measuring Mac's process time and the whole check 48 s,
+    so that runner was at least seven times slower. Room for one generator
+    is room for the check around it too: at that share a generator stopped
+    at 600 s leaves the rest of the tree about 1,100 s more, so the real
+    tree's limit is 1,800 s. Neither limit is a privacy or statistics check:
+    each stops a hung generator, and a generator past it still fails the
+    check with its own message. Mutation: the generator's limit put back to
+    120 s; the real tree's left at 900 s.
+    """
+    seconds = _CHECKER_MODULE.GENERATOR_TIMEOUT_SECONDS
+    assert seconds >= 5 * 120
+    assert REAL_TREE_SECONDS >= 3 * seconds
 
 
 def test_non_allowlisted_csv_fails(tmp_path: Path) -> None:

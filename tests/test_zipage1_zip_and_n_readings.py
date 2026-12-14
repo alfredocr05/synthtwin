@@ -20,10 +20,12 @@ five-figure columns that are no ZIP code, reads so.
 RULING B. Lane ASKFIX read a name opening with a count word as a count,
 which no age is, so real ages under `n_adm` kept every age past 89 in the
 twin (755 of 755 at 20,000 rows on release 40i). A name opening with `n`
-alone is now read with its values (`taxonomy.named_as_an_n_count`,
+is now read with its values (`taxonomy.named_as_a_count_alone`,
 `taxonomy.ages_by_their_values`, `taxonomy.named_as_a_measurement_of`):
 a people's ages there are top-coded at 90, and a count -- a long right tail
-from nought, or numbers past 110 -- stays a count, uncapped.
+from nought, or numbers past 110 -- stays a count, uncapped. Since the
+owner's ruling of 2026-12-14 every other count word is read so too (lane
+FIX-A1, tests/test_fixa1_count_names_and_enter_ids.py).
 
 Each case names the mutant that turns it red. Every table is invented and
 drawn from its seed here, at the owner's table floor (20,000 rows).
@@ -386,13 +388,14 @@ def _counts(kind: str, seed: int) -> "list[str]":
 
 
 def test_names_opening_with_n_are_read_with_their_values() -> None:
-    """`n_adm`, `N_DIS`, `nVisits` open with `n` alone; a measurement's word (`n_score`, `n_weight`), a time's
-    (`n_years`), another count word (`num_visits`, `number_inpatient`, `no_of_children`) or one word alone (`n2`)
-    keep their readings. Red where the first word is not read."""
-    for name in ("n_adm", "N_DIS", "nVisits", "n_visits", "n_labs"):
-        assert taxonomy.named_as_an_n_count(name), name
-    for name in ("n_score", "n_weight", "n_years", "num_visits", "number_inpatient", "no_of_children", "n2", "age_n"):
-        assert not taxonomy.named_as_an_n_count(name), name
+    """`n_adm`, `N_DIS`, `nVisits` open with `n`, and since the owner's ruling of 2026-12-14 `num_visits`,
+    `number_inpatient` and `no_of_children` open with a count word read so too; a measurement's word (`n_score`,
+    `n_weight`), a time's (`n_years`) or one word alone (`n2`) keep their readings. Red where the first word is not
+    read."""
+    for name in ("n_adm", "N_DIS", "nVisits", "n_visits", "n_labs", "num_visits", "number_inpatient", "no_of_children"):
+        assert taxonomy.named_as_a_count_alone(name), name
+    for name in ("n_score", "n_weight", "n_years", "n2", "age_n"):
+        assert not taxonomy.named_as_a_count_alone(name), name
 
 
 @pytest.mark.parametrize("kind", ["probe", "adults", "people", "elderly", "tenths", "newborns"])
@@ -419,13 +422,14 @@ def test_a_count_under_an_n_name_stays_a_count(kind: str) -> None:
     assert taxonomy.named_as_a_measurement_of("n_visits", cells, False, frozenset({""})), kind
 
 
-def test_other_count_names_keep_their_reading() -> None:
-    """A people's ages under `num_visits` or `number_inpatient` stay a count's, as lane ASKFIX reads them (the public
-    diabetes table names its counts so); under `n_score` a measurement's. Red where every count word is read with its
-    values."""
+def test_other_count_names_are_read_with_their_values_too() -> None:
+    """THE OWNER'S RULING OF 2026-12-14 reverses this case's first reading (release 40j: a people's ages under
+    `num_visits` or `number_inpatient` stayed a count's, as lane ASKFIX read them): they are ages now, as under
+    `n_adm`; under `n_score` a measurement's still. Red where a count word but `n` is read by its name alone."""
     cells = _ages("adults", 101)
-    for name in ("num_visits", "number_inpatient", "n_score"):
-        assert taxonomy.named_as_a_measurement_of(name, cells, False, frozenset({""})), name
+    for name in ("num_visits", "number_inpatient"):
+        assert not taxonomy.named_as_a_measurement_of(name, cells, False, frozenset({""})), name
+    assert taxonomy.named_as_a_measurement_of("n_score", cells, False, frozenset({""}))
 
 
 def test_the_shipped_route_top_codes_ages_under_an_n_name_and_keeps_a_count(tmp_path: pathlib.Path) -> None:

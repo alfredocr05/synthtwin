@@ -36,6 +36,7 @@ import pathlib
 import random
 import re
 
+import keyboard
 from synthtwin import cli, parsing
 
 import unanswered_identifier_shapes as shapes
@@ -851,13 +852,13 @@ def test_the_repeat_block_hands_back_the_questions_file_for_clock_figures(tmp_pa
     path = _write(folder, header, rows)
     screen: "list[tuple[str, str]]" = []
     cli.run(["profile", f"{path}", "--out-dir", f"{folder}", "--replace"], screen=screen,
-            ask=[""] * 40, small_tables_refused=False)
+            ask=keyboard.Typed([""] * 40), small_tables_refused=False)
     said = "".join(text for _stream, text in screen)
     order = re.findall(r"Column \d+ of \d+: '([^']+)'", said)
     assert "chart_time" in order, said[-2000:]
     keys: "list[str | None]" = [_figures_key(said) if name == "chart_time" else "" for name in order] + [""] * 20
     screen = []
-    cli.run(["profile", f"{path}", "--out-dir", f"{folder}", "--replace"], screen=screen, ask=keys,
+    cli.run(["profile", f"{path}", "--out-dir", f"{folder}", "--replace"], screen=screen, ask=keyboard.Typed(keys),
             small_tables_refused=False)
     said = "".join(text for _stream, text in screen)
     at = said.find("TO REPEAT THIS RUN")
@@ -1059,7 +1060,7 @@ def _keyboard_screen(path: pathlib.Path, folder: pathlib.Path) -> str:
     """Everything one run left unanswered at the keyboard printed."""
     screen: "list[tuple[str, str]]" = []
     cli.run(["profile", f"{path}", "--out-dir", f"{folder}", "--replace"], screen=screen,
-            ask=[""] * 40, small_tables_refused=False)
+            ask=keyboard.Typed([""] * 40), small_tables_refused=False)
     return "".join(text for _stream, text in screen)
 
 

@@ -110,3 +110,121 @@ def keyed_answered_as_read(monkeypatch: pytest.MonkeyPatch) -> None:
     `tests/test_answers_across_rounds.py`.
     """
     monkeypatch.setattr(asking, "keyed_questions", lambda *_given, **_named: [])
+
+
+def as_enter_did() -> str:
+    """The answer a stand-in for the person TYPES where it pressed Enter before the owner's ruling of 2026-12-14.
+
+    THE OWNER'S RULING OF 2026-12-14 (lane FIX-C1): "Let's simply not allow
+    the Enter." No prompt takes a line that holds no answer, and a line
+    handed in that holds none stops the run (`cli._an_answer_is_needed`). A
+    test that pressed Enter to keep synthtwin's reading of a prompt types,
+    through this helper, the answer that does what Enter did there, read
+    off the prompt on screen (`cli._Session.heading_now`, `offered_now`,
+    `options_now`) -- never off a default the product keeps, since it keeps
+    none:
+
+    - the last screen: `go`;
+    - a list (`QUESTION n OF m: ...`, the ID numbers' list): its [1], the
+      key its answers open with;
+    - a column's question: the patient's answer where the column's name says
+      the patient (said beside it), the typed "not sure" where the column is
+      held or may be the patient, the one way of counting dates where said
+      beside it, else the reading the question stands on (`question.taken`);
+    - a question several columns raised: the reading they stand on;
+    - an entry (`(k of n in this round)`): its typed "not sure" where it
+      takes one, else the reading it stands on (`read_as_now`);
+    - WHO ARE THE ROWS ABOUT? and the subject question: the answer that names
+      none ("not sure"), or the column whose name says the patient;
+    - a second asking: the answer that keeps the column hidden or capped, or
+      takes the patient where its name says so.
+
+    '' where no prompt is on screen. Raises nothing.
+    """
+    import re
+
+    session = cli._current()
+    if session is None:
+        return ""
+    heading = session.heading_now
+    offered = dict(session.offered_now)
+    options = session.options_now
+    open_key = next((key for key, answer in session.offered_now if answer == cli._LEFT_OPEN), "")
+    whole = re.search(r"\[([^\]]+)\]", options)
+    if heading == "BEFORE ANYTHING IS WRITTEN":
+        return cli._GO_ON
+    if heading.endswith("asked once more"):
+        took = re.search(r"or type (.+) to take it\.", " ".join(options.split()))
+        if took:
+            return took.group(1)
+        if "hide to keep it hidden" in options:
+            named = re.search(r"type (.+) hide to keep it hidden", " ".join(options.split()))
+            return f"{named.group(1)} hide" if named else ""
+        kept = re.search(r"type (\S+) to keep (?:it|them) read as an age", " ".join(options.split()))
+        if kept:
+            return kept.group(1)
+        if "if it is the patient after all" in options and session.people_by_name:
+            return next((key for key, answer in session.offered_now if answer == asking.ANSWER_IDENTIFIER), open_key)
+        return open_key
+    if "WHO IS EACH ROW ABOUT?" in heading:
+        by_name = cli._subject_by_its_name()
+        return by_name if by_name else open_key
+    if heading == "WHO ARE THE ROWS ABOUT?":
+        return open_key
+    if heading.startswith("QUESTION") or heading.endswith("LOOK LIKE ID NUMBERS OR SHORT CODE LISTS"):
+        return whole.group(1) if whole else "1"
+    column = re.match(r"Column \d+ of \d+: '(.*)'$", heading)
+    if column is not None:
+        name = column.group(1)
+        question = next((one for one in session.first_questions if cli._shown(one.name) == name), None)
+        shown = "".join(text for _stream, text in session.screen) if isinstance(session.screen, list) else ""
+        here = " ".join(shown[shown.rfind("Column ") :].split())
+        if open_key and question is not None and name in [cli._shown(one) for one in session.people_by_name]:
+            if "Its name says it is the patient number" in here:
+                return next((key for key, answer in session.offered_now if answer == asking.ANSWER_IDENTIFIER), open_key)
+        # ...decision 4's one way of counting dates, said beside the question, is what Enter took -- before the
+        # "not sure" a held column's question offers.
+        note = re.search(r"of the last \d+ years: (.+?)\.(?: |$)", here) if question is not None else None
+        if note is not None and question is not None:
+            for key, answer in offered.items():
+                for choice in question.choices:
+                    if choice.answer == answer and note.group(1) in " ".join(choice.means.split()):
+                        return key
+        if open_key:
+            return open_key
+        if question is not None:
+            return cli._key_shown(question.taken, question)
+        return "1"
+    if heading.startswith("Columns "):
+        first = next((one for one in session.first_questions if one.name in session.group_now), None)
+        return cli._key_shown(first.taken, first) if first is not None else "1"
+    if open_key:
+        return open_key
+    about = re.search(r"in this round\)(?:: (.*))?$", heading)
+    if about is not None:
+        subject = (about.group(1) or "").strip("'")
+        for record in session.questions:
+            if cli._shown(record.subject) == subject and record.read_as_now in offered.values():
+                return next(key for key, answer in session.offered_now if answer == record.read_as_now)
+        group = [record for record in session.questions if record.subject in session.group_now]
+        for record in group:
+            if record.read_as_now in offered.values():
+                return next(key for key, answer in session.offered_now if answer == record.read_as_now)
+    return "1"
+
+
+class Typed(list):  # type: ignore[type-arg]
+    """Lines handed in to `cli.run`, where each "" types what Enter did at the prompt on screen when it is read.
+
+    THE OWNER'S RULING OF 2026-12-14 (lane FIX-C1): a line handed in that
+    holds no answer stops the run. A test that handed in "" to press Enter
+    wraps its lines in this list: an "" is read as `as_enter_did()` at the
+    moment the prompt reads it; every other line (an answer, None for the
+    end of input) is handed in as written.
+    """
+
+    def __getitem__(self, place):  # type: ignore[no-untyped-def]
+        got = super().__getitem__(place)
+        if isinstance(place, int) and got == "":
+            return as_enter_did()
+        return got

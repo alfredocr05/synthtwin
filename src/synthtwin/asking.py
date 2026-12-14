@@ -138,7 +138,7 @@ ANSWER_CLOCK_FIGURES = "clock-figures"
 # holding few enough different values for a set of labels -- the shift
 # starts `07:00`, `15:00` and `23:00` -- is read as clock times since that
 # landing, and a list of labels is written exactly alike, so the run asks.
-# Enter keeps the times; `code` is `--code`, which reads it as labels.
+# a question left open keeps the times; `code` is `--code`, which reads it as labels.
 BECAUSE_FEW_CLOCK_TIMES = "few-times-of-day-each-shared-by-many-rows"
 # ...and the question of a column of sentences (lane NOTES, plan P4-D481;
 # the orchestrator's LANE NOTES RULINGS 1 (6), N2): its answer `text` says
@@ -232,7 +232,7 @@ ANSWER_DAY_FIRST = "day-first"
 # and its twin then holds strings no date reader takes. The answer
 # `missing` is `--missing-value` naming each code; `real-value` is
 # `--keep-value` naming each, which keeps the reading and stops the
-# question; Enter keeps the reading the column has.
+# question; a question left open keeps the reading the column has.
 BECAUSE_DATE_CODES = "dates-or-times-beside-a-few-repeated-codes"
 ANSWER_NO_DATE = "missing"
 ANSWER_REAL_VALUE = "real-value"
@@ -241,7 +241,7 @@ ANSWER_REAL_VALUE = "real-value"
 # each says what was SEEN and not what it was taken to mean.
 # QUESTION Q5, THE CENTURY OF A TWO-FIGURE YEAR (landing R2a, plan
 # P4-D383). Each answer is named by the years it reads, never by a product
-# that may or may not use the window: the first, Enter's, is the POSIX
+# that may or may not use the window: the first, the one a question left open keeps, is the POSIX
 # window every two-figure member reads, and the others are the three a
 # description may declare (`parsing.CENTURY_WINDOW_YEARS`).
 BECAUSE_TWO_FIGURE_YEARS = "years-written-with-two-figures"
@@ -257,7 +257,7 @@ CENTURY_ANSWERS = {
 # THE LAYOUTS NOTHING IN THE CELLS CAN TELL FROM A CODE (landing R2a; the R2
 # design skeptic, m4): three numbers joined by a mark no named member reads
 # with a two-figure year, and a run of 12 or 14 figures. Read as dates, and
-# asked; Enter keeps the dates.
+# asked; a question left open keeps the dates.
 BECAUSE_DATES_LIKE_CODES = "dates-written-like-codes"
 # QUESTION Q6, A COLUMN MOSTLY OF DATES (landing R2c, plan P4-D383). Where
 # the best reading of a column reads half its cells or more but not the
@@ -265,7 +265,7 @@ BECAUSE_DATES_LIKE_CODES = "dates-written-like-codes"
 # (`2023076`, which an accession number writes alike), its cells cannot
 # settle whether it holds dates. The answer `dates` is `--date-column`:
 # the column is read at half its cells and the rest are left unread,
-# written as made-up stand-ins; Enter keeps the reading the column has.
+# written as made-up stand-ins; a question left open keeps the reading the column has.
 BECAUSE_MOSTLY_DATES = "mostly-dates-beside-other-values"
 BECAUSE_DAYS_OF_THE_YEAR = "figures-that-may-be-days-of-the-year"
 ANSWER_DATES = "dates"
@@ -328,7 +328,7 @@ BECAUSE_EACH_ON_ONE_ROW = "whole-numbers-each-on-one-row-or-in-sequence"
 # serials, SAS's and Stata's days and seconds, Unix seconds -- read as
 # numbers, and asked whether they are dates. Its answers are the
 # members that read the column inside 1900 to 2050, each named by the word
-# `--date-count` takes; Enter keeps the numbers. Where the column is also
+# `--date-count` takes; a question left open keeps the numbers. Where the column is also
 # asked as figures all one width, the two are one question.
 BECAUSE_DATE_COUNTS = "inside-a-date-counting-band"
 # SEVERAL VALUES IN A CELL, WRITTEN AS RECORD NUMBERS ARE (plan P4-D424,
@@ -343,7 +343,7 @@ BECAUSE_LISTED_RECORD_NUMBERS = "several-values-written-as-record-numbers"
 # rule 7 kept as labels whose every cell the answer `measurement` would
 # read as a number beside a unit -- every level clears the floor, so the
 # exact list stands, or a word stands in front (`Stage 2`, amendment
-# A-P4-58). Its answers are the labels kept (Enter), `measurement` and
+# A-P4-58). Its answers are the labels kept (left open), `measurement` and
 # `code`; it offers no `identifier` and holds nothing. Where another
 # question is already put to the column, that question offers these
 # answers too, and no second question is put (`with_unit_answers`).
@@ -355,13 +355,13 @@ BECAUSE_UNIT = "a-number-beside-the-same-word-or-mark"
 # one figure either side (`2,5`), or two whole numbers picked from one
 # list (`3,11` sorted, or `11,3` beside `3,11` and `11`)
 # (`parsing.decimal_comma_inferred`). Its answers are the values kept as
-# written (Enter) and `decimal_comma`; it holds nothing.
+# written (left open) and `decimal_comma`; it holds nothing.
 BECAUSE_COMMA = "a-comma-between-figures"
 # ...and ITS MIRROR, the question a point with three figures after it
 # raises asked of a comma: every comma has exactly three figures after
 # it and every value without one is below a thousand, which a comma
 # between thousands writes too. Read with the comma between thousands
-# until answered; answers `measurement` (Enter), `decimal_comma`, `code`.
+# until answered; answers `measurement` (left open), `decimal_comma`, `code`.
 BECAUSE_COMMA_THOUSANDS = "three-figures-after-the-comma"
 
 # QUESTION Q-KEYED (lane KV, plan P4-D487): a value column whose kind and
@@ -369,7 +369,7 @@ BECAUSE_COMMA_THOUSANDS = "three-figures-after-the-comma"
 # column that says which measurement each row is -- is described key by key
 # (`profile.keyed_pairs_read`); one question a keyed pair, on the value
 # column, its words naming no value: the number of keys and the readings
-# seen. `keyed` (Enter: unanswered means keyed) or `keep` (one measurement,
+# seen. `keyed` (left open: unanswered means keyed) or `keep` (one measurement,
 # described as one column). It holds nothing: every key block meets every
 # floor and Safe Harbor rule a column of its name would.
 BECAUSE_KEYED = "a-value-column-typed-by-a-key-column"
@@ -974,7 +974,7 @@ def _numeric_choices(
 def _point_choices(role: str, floor: int) -> "list[Choice]":
     """The answers a column of `12.345`-shaped figures may take (landing 2b.2).
 
-    The reading taken first, because Enter gives it: the point is a
+    The reading taken first, because a question left open keeps it: the point is a
     decimal point. The second is the declaration that reads it the other
     way, and the last two are the ones every column of figures is
     offered.
@@ -1018,14 +1018,14 @@ def _joined_choices(role: str, floor: int) -> "list[Choice]":
     when doing nothing leaves them undescribed.
 
     A column already read as joined numbers from its values (plan
-    P4-D40) keeps that reading on Enter, and is not offered `joined`
+    P4-D40) keeps that reading while its question is open, and is not offered `joined`
     again: the answer would change nothing.
     """
     if role == taxonomy.ROLE_CLOCK:
         # A CLOCK READ FROM ITS VALUES (landing T1). `8:34` is a time of
         # day and also two numbers joined by a colon -- a duration in
         # minutes and seconds is written so -- and the reader takes the
-        # clock, so Enter keeps it and the other readings are offered.
+        # clock, so a question left open keeps it and the other readings are offered.
         return [
             Choice(
                 ANSWER_KEEP,
@@ -1178,7 +1178,7 @@ def _date_count_choices(
 ) -> "list[Choice]":
     """Question Q3's answers: the numbers first, then each member, then code and identifier.
 
-    Enter keeps the numbers, which is the reading the run took. Each
+    A question left open keeps the numbers, which is the reading the run took. Each
     member's answer is the word `--date-count` takes, and what it means
     names the system and the years the column then runs over; what it
     publishes is the column's dates, written back as the same counts.
@@ -1365,7 +1365,7 @@ def _clock_question(
     T1 design skeptic, item 3). And where every hour lies in 1 to 12 and
     no cell writes AM or PM, a 24-hour clock and a 12-hour clock are
     written alike (item 1); the answer `twelve-hour` is `--twelve-hour`,
-    and Enter keeps the 24-hour reading. A column declared a 12-hour
+    and a question left open keeps the 24-hour reading. A column declared a 12-hour
     clock, a column writing a marker, and a column of two-figure hours
     some of which pass twelve raise nothing. Since landing R2b a column
     read under a layout whose clock writes a mark after its hour is asked
@@ -1511,7 +1511,7 @@ def _clock_or_labels_question(
     their counts and the rest as counts of ten-minute stretches, and the
     twin writes times of day; as labels every value at least the floor's
     rows share is published with its count and the rest counted together.
-    Enter keeps the times; `code` is `--code` on this column.
+    A question left open keeps the times; `code` is `--code` on this column.
 
     ASKED WHERE THE DATA DOES NOT SETTLE IT: where the column holds few
     enough different values for a set of labels and EVERY TIME inside its
@@ -1903,7 +1903,7 @@ def questions_and_splits_for(
         # -- 3b.R4 (P4-D384): QUESTION Q3, where the description's own
         # remarks say the column's numbers lie where a counting system
         # writes dates (NF113) -- one question with the fixed-width one
-        # where both are asked, and Enter keeps the numbers either way.
+        # where both are asked, and a question left open keeps the numbers either way.
         counted_asked = _date_counts_said(block)
         if counted_asked is not None and role in NUMERIC_ROLES:
             asked += [
@@ -1963,7 +1963,7 @@ def questions_and_splits_for(
                 False, True, said=taxonomy.named_as_an_age(name),
                 # ...and a name naming a measurement leaves it out, as the
                 # description reads it (lane RX-1, R3; a name opening with
-                # `n` read with its values, lane ZIPAGE-1).
+                # a count word read with its values, lanes ZIPAGE-1, FIX-A1).
                 measured=taxonomy.named_as_a_measurement_of(name, shaped, False, frozenset([""])),
             ) == taxonomy.SAFE_HARBOR_AGES:
                 shaped = taxonomy.top_coded_cells(shaped)
@@ -2077,12 +2077,12 @@ def comma_questions(
     - Q-COMMA, of a column read as labels or text whose every comma cell
       is one figure either side of the comma, or two whole numbers picked
       from one list -- a decimal written with a comma, or two choices.
-      Enter keeps the values as written;
+      a question left open keeps the values as written;
     - its MIRROR, of a column read as numbers with a comma between
       thousands, bare or beside a unit (`1,250 mg`; repair 1, Codex item
       6), whose every comma has three figures after it and whose every
       other number is below a thousand -- `1,250` is one thousand two
-      hundred and fifty, or one and a quarter. Enter keeps the
+      hundred and fifty, or one and a quarter. A question left open keeps the
       thousands.
 
     ONE QUESTION A COLUMN: a column some question already reaches -- the
@@ -2273,7 +2273,7 @@ def unit_questions(
             said=taxonomy.named_as_an_age(name),
             # ...and a name naming a measurement leaves it out of the age
             # reach, as the description reads it (lane RX-1, R3; a name
-            # opening with `n` read with its values, lane ZIPAGE-1).
+            # opening with a count word read with its values, lanes ZIPAGE-1, FIX-A1).
             measured=taxonomy.named_as_a_measurement_of(name, present, name in decimal_commas, frozenset()),
         ):
             reached += [name]
@@ -2299,7 +2299,7 @@ def with_unit_answers(
 
     P4-D419's ZR.2: where two questions fit one column they are ONE
     question offering the answers of both. `measurement` and `code` are
-    added after the answers the question already offers, so Enter, the
+    added after the answers the question already offers, so what a question left open keeps, the
     reading taken and the order a person reads stay as they were; a
     question that already offers one keeps its own words for it. A
     question that holds its column until answered (P4-D401) still
@@ -4082,7 +4082,7 @@ def keyed_questions(
 # `code` would describe it, and the twin checks would not read its cells as
 # an identifier column (`twin_checks.reads_as_an_identifier`; where they
 # would, the block stays held and nothing is asked). Its answers:
-# `identifier` (Enter: unanswered, the block stays held), and `measurement`
+# `identifier` (left open: unanswered, the block stays held), and `measurement`
 # and `code` where each would describe the block. ONE QUESTION A KEY BLOCK,
 # never asked again once answered: an answered entry is written back with
 # its answer. The section holds nothing beyond its own blocks: no other
@@ -4131,7 +4131,7 @@ class MeasurementAsked:
 def _measurement_choices(
     releases: "tuple[tuple[str, str], ...]", floor: int
 ) -> "list[Choice]":
-    """A key block's offers: `identifier` first (Enter keeps it), then each answer that would describe it, with what that description publishes."""
+    """A key block's offers: `identifier` first (a question left open keeps it), then each answer that would describe it, with what that description publishes."""
     found = [
         Choice(
             ANSWER_IDENTIFIER,
@@ -4551,7 +4551,8 @@ def _day_first_questions(
 
     The reading that stands where nobody answers is month first, the
     ratified default, and it is the first choice because it is what
-    Enter gives.
+    a question left open keeps (no answer is taken by Enter since the
+    owner's ruling of 2026-12-14; the order stays).
     """
     if not found:
         return []
@@ -5255,7 +5256,7 @@ def century_questions(
     column alike, and a birth date of 1925 written `25` is read as 2025 by
     the default. Asked of a column read under a two-figure member or a
     layout with a two-figure year, unless its century was declared or
-    answered (``answered``). Enter keeps 1969 to 2068.
+    answered (``answered``). A question left open keeps 1969 to 2068.
 
     AND OF A COLUMN THE CODES QUESTION WOULD READ SO (the Codex review of
     landing R2a, item 5): ``also`` names the columns of dates beside a few
@@ -5398,7 +5399,7 @@ def _read_by_one_of(
 def _date_column_choices(role: str, floor: int, example: str) -> "list[Choice]":
     """Question Q6's two answers (landing R2c): the questions file's alone, never the terminal's.
 
-    Enter keeps the reading the column has; `dates` is `--date-column`,
+    A question left open keeps the reading the column has; `dates` is `--date-column`,
     and says what it costs in its own words (the R2 design skeptic's open
     call): the values written another way are left unread and the twin
     writes them as made-up text.
@@ -5485,7 +5486,7 @@ def date_columns_seen(
     question Q2, not this one: R1's own trigger (`date_codes_of`) is
     asked first, and where it fires Q6 is not put.
 
-    The answers: Enter keeps the reading the column has; `dates` is
+    The answers: a question left open keeps the reading the column has; `dates` is
     `--date-column`, and says what it costs -- the cells the reading does
     not read are written in the twin as made-up text, so code that reads
     their own spelling would not run on it.
@@ -5658,7 +5659,7 @@ def _layout_question(
     an identifier with a date inside writes alike
     (`parsing.layout_low_evidence`). Such a column is
     READ AS DATES, which is what its cells say, and the question offers the
-    two other readings; Enter keeps the dates. For a run this is the
+    two other readings; a question left open keeps the dates. For a run this is the
     fixed-width question a column of figures is asked, with the dates
     answer standing first because it is the reading taken.
 
@@ -10341,7 +10342,7 @@ def _date_code_choices(
 ) -> "list[Choice]":
     """The three answers a column of dates beside a few codes may take.
 
-    `keep` first, because Enter gives it: nobody said what the codes
+    `keep` first, because a question left open keeps it: nobody said what the codes
     mean, so the column keeps the reading it has. `missing` is the one
     that repairs it, and says that `--missing-value` reaches every
     column of the table, which is how that option works -- naming each

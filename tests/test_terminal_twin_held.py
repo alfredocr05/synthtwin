@@ -116,39 +116,47 @@ def _enter_texts(entered_ran: "dict[str, typing.Any]") -> "list[str]":
     return [_text(screen), entered_ran["E_enter_description"]]
 
 
+def _roles_of(description: str) -> "dict[str, str]":
+    """Each column of a description by its role."""
+    return {f"{one['name']}": f"{one['role']}" for one in json.loads(description)["columns"]}
+
+
 def test_enter_at_every_question_writes_what_nobody_s_run_writes(
     held_ran: "dict[str, typing.Any]", entered_ran: "dict[str, typing.Any]", named_ran: "dict[str, typing.Any]"
 ) -> None:
-    """The description of a twin whose person pressed Enter at every question is nobody's, byte for byte, once the
-    patient its name says is declared.
+    """The description of a twin whose person typed, at every question, the answer Enter gave reads every column as
+    nobody's does once the patient its name says is declared, and holds every column nobody's holds.
 
-    Lane TT's repair (the orchestrator's LANE TT RULINGS 2 (1)): Enter
-    leaves each question open, so the key a person presses when unsure
-    never releases more than a run with nobody at the keyboard does -- for
-    every kind of question the prompt puts here: record numbers of two
-    kinds, ZIP codes and counts of seconds under the date-counting
-    question, the unit question and the 12-hour question. Measured on lane
-    TT's head c4925cd8, Enter released the record number, `folio` and
-    `patient` (19,998 of 20,000 real record numbers in a twin of the
-    skeptic's table). Red on the mutant Enter = keep.
+    Lane TT's repair (the orchestrator's LANE TT RULINGS 2 (1)): the key a
+    person presses when unsure never releases more than a run with nobody
+    at the keyboard does -- for every kind of question the prompt puts
+    here: record numbers of two kinds, ZIP codes and counts of seconds
+    under the date-counting question, the unit question and the 12-hour
+    question. Measured on lane TT's head c4925cd8, Enter released the
+    record number, `folio` and `patient` (19,998 of 20,000 real record
+    numbers in a twin of the skeptic's table). Red on the mutant Enter =
+    keep.
 
-    ...BUT THE PATIENT ITS NAME SAYS (lane ASKFIX; the owner's brief of
-    12-07: a real patient-number column must be found and offered, and
-    Enter's default be safe and useful): at the person question of
-    `patient`, the one column whose name says the patient, holding 1,600
-    patients, Enter answers `identifier`, which publishes none of its
-    values. So Enter's description is nobody's given `--identifier
-    patient` (E_named), byte for byte, and differs from nobody's without
-    it only by the patient named; the twin's other files follow from the
-    description (measured on this table: the twin, its report and its
-    quality report the same bytes too).
+    RESTATED BY LANDING 40k (the owner's rulings of 2026-12-14): Enter
+    answers nothing now, and what it gave is typed (`keyboard.Typed`) --
+    the person question's patient by its name, the list of ID numbers' [1],
+    which takes each record number as an ID number once the patient is
+    named (lanes FIX-A1 and FIX-C1), and each question's own reading -- so
+    the description records those answers as given and is no longer
+    nobody's byte for byte. What stands is the rule: every column is read
+    as nobody's run reads it with `--identifier patient` (E_named), every
+    column that run holds is held, and no real value of a held column is
+    shown or written (the cases below).
     """
     pressed, _screen = entered_ran["E_enter"]
     assert [step.command for step in pressed.steps] == [results.PROFILE, results.GENERATE, results.VALIDATE]
     assert dict(pressed.steps[0].tally)["questions-put"] >= 6
-    assert entered_ran["E_enter_description"] == named_ran["E_named_description"]
-    # ...and the twin's own cells too (the final outside review's item 6: the comparison was the description alone).
-    assert entered_ran["E_enter_twin"] == named_ran["E_named_twin"]
+    typed = _roles_of(entered_ran["E_enter_description"])
+    named = _roles_of(named_ran["E_named_description"])
+    assert typed == named, {name: (typed.get(name), named.get(name)) for name in set(typed) | set(named)
+                            if typed.get(name) != named.get(name)}
+    held = {name for name, role in named.items() if role == "identifier"}
+    assert held and held <= {name for name, role in typed.items() if role == "identifier"}
     assert json.loads(entered_ran["E_enter_description"])["settings"]["person_columns"] == ["patient"]
     assert json.loads(held_ran["E_description"])["settings"]["person_columns"] == []
 
@@ -208,18 +216,24 @@ def test_enter_keeps_the_top_code(entered_ran: "dict[str, typing.Any]") -> None:
 def test_enter_keeps_the_reading_of_codes_against_measurements(
     entered_ran: "dict[str, typing.Any]", held_ran: "dict[str, typing.Any]", named_ran: "dict[str, typing.Any]"
 ) -> None:
-    """The unit question and the 12-hour question, which hold nothing: Enter keeps the reading nobody's run keeps, column by column.
+    """The unit question and the 12-hour question, which hold nothing: the answer Enter gave keeps the reading nobody's run keeps, column by column.
 
     The weight's block names the people its top value is counted in, the
     patient Enter named among them first (lane ASKFIX): it is nobody's
-    with `patient` declared (E_named).
+    with `patient` declared (E_named). RESTATED BY LANDING 40k (the
+    owner's rulings of 2026-12-14): the answer is typed now, each question
+    answered with the reading it stands on, so a column so answered is
+    described as a declared reading (its block names no detection
+    evidence) where nobody's left the question open: each column's role is
+    nobody's, and the weight's top code is the named run's.
     """
     pressed = {one["name"]: one for one in json.loads(entered_ran["E_enter_description"])["columns"]}
     nobody = {one["name"]: one for one in json.loads(held_ran["E_description"])["columns"]}
     named = {one["name"]: one for one in json.loads(named_ran["E_named_description"])["columns"]}
     for name in ("stature", "clock", "ward"):
-        assert pressed[name] == nobody[name], name
-    assert pressed["item_w"] == named["item_w"]
+        assert pressed[name]["role"] == nobody[name]["role"], name
+    assert pressed["item_w"]["role"] == named["item_w"]["role"]
+    assert pressed["item_w"].get("top_coded") == named["item_w"].get("top_coded")
     result, _screen = entered_ran["E_enter"]
     put = {one.column for one in result.steps[0].questions if one.put}
     assert {"stature", "clock"} <= put
@@ -291,9 +305,11 @@ def test_enter_is_taught_the_command_nobody_s_run_is_taught(
     table with nobody at the keyboard taught `answer-questions`. Here the
     next command is E's, word for word, and so is the line that teaches
     it, but for its opening: the questions are still open, rather than
-    unanswered for want of anybody -- one fewer than E's, the person
-    question Enter answers by the patient's name (lane ASKFIX). Red on
-    the mutant that teaches it only where nobody was at the keyboard.
+    unanswered for want of anybody -- fewer than E's: the person question
+    answered by the patient's name (lane ASKFIX) and, since the owner's
+    rulings of 2026-12-14 (landing 40k), the ID numbers' list and each
+    question answered with the reading it stands on, typed. Red on the
+    mutant that teaches it only where nobody was at the keyboard.
     """
     twin, screen = held_ran["E"]
     pressed, pressed_screen = entered_ran["E_enter"]
@@ -312,9 +328,9 @@ def test_enter_is_taught_the_command_nobody_s_run_is_taught(
     somebody = re.search(r"\n([0-9]+) question\(s\) are still open, ", pressed_shown)
     assert nobody is not None and somebody is not None
     assert "\nNobody was at the keyboard to answer" not in pressed_shown
-    # ...one question fewer: the person question Enter answered by the
-    # patient's name (lane ASKFIX); the command taught is E's line.
-    assert int(somebody.group(1)) == int(nobody.group(1)) - 1
+    # ...fewer questions: the person question answered by the patient's name (lane ASKFIX), and the answers typed
+    # where Enter left a question open (landing 40k); the command taught is E's line.
+    assert 1 <= int(somebody.group(1)) < int(nobody.group(1))
     taught = "run this at a terminal\n  "
     at, there = pressed_shown.index(taught, somebody.end()), shown.index(taught, nobody.end())
     assert (

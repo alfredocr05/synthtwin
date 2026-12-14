@@ -1190,6 +1190,22 @@ class _Session:
     # (`_read_one_answer`, `_EACH_ITS_OWN`; the owner's first trial of 12-10).
     group_now: "tuple[str, ...]" = ()
     pairs_now: "list[tuple[str, str]]" = dataclasses.field(default_factory=list)
+    # NO ANSWER BY ENTER (the owner's ruling of 2026-12-14, lane FIX-C1): the
+    # answers of the prompt on screen, in the words it lists them with, said
+    # again where a line holds no answer (`_an_answer_is_needed`); the
+    # prompt's heading; whether a line handed in held none, which stops the
+    # run (`_blank_refused_said`); and the first prompt's questions and the
+    # round's entries as they are put, for the list said then.
+    options_now: str = ""
+    heading_now: str = ""
+    blank_refused: bool = False
+    blank_heading: str = ""
+    # ...and, in a round after the files, the entries it puts not yet answered, the one on screen among them, for the
+    # list said where a line handed in held none there (`_put_the_entries`; landing 40k, the outside review's item 7).
+    entries_pending: "list[results.Asked]" = dataclasses.field(default_factory=list)
+    first_questions: "list[asking.Question]" = dataclasses.field(default_factory=list)
+    first_listed: "list[str]" = dataclasses.field(default_factory=list)
+    first_held: "tuple[str, ...]" = ()
     questions_beside: "tuple[str, str | None] | None" = None
     floor_refuses: bool = True
     rounds_follow: bool = False
@@ -1249,6 +1265,12 @@ class _Session:
     #     (ruling Q5), never at the list: the last block gives them their own
     #     way back (lane FIX-C, the physician review of 40f, item 11).
     records_at_their_question: "list[str]" = dataclasses.field(default_factory=list)
+    #     ...and the ID-number questions answered at the list so that the column
+    #     is hidden as an ID number before any column was named as the patient,
+    #     by column, role and reason: taken as `identifier` once the round names
+    #     the patient (the owner's rulings of 2026-12-14, `_ids_taken_once_named`),
+    #     else left open, which keeps the column hidden.
+    ids_waiting: "list[tuple[str, str, str]]" = dataclasses.field(default_factory=list)
     #     ...whether a notice sent the person to the twin made again from the
     #     start, whose line the twin's end then prints (`_from_the_start`), and
     #     the typed person a notice said another column may stand for, with
@@ -1318,6 +1340,13 @@ class _Session:
     screen_held: bool = False
     real_screen: "list[tuple[str, str]] | str | None" = None
     answers_in_memory: "tuple[str, str] | None" = None
+    # THE ONE ROUND'S ARGUMENTS (lane FIXB1, `_RoundContext`): what its last screen's description and the description
+    # that writes the files read; None outside the one round.
+    round_context: "_RoundContext | None" = None
+    # ...and whether the last screen reads the table described with the round's answers, the ID numbers answered
+    # before the patient was named taken in it (`_round_refreshed`; landing 40k), rather than the held description
+    # made before the round.
+    read_with_answers: bool = False
     auto_said: "list[tuple[str, str, str]]" = dataclasses.field(default_factory=list)
     dated_counts: "dict[str, str]" = dataclasses.field(default_factory=dict)
     dated_by_rule: "dict[str, str]" = dataclasses.field(default_factory=dict)
@@ -2201,6 +2230,25 @@ def _read_as_labels_in(document: "dict[str, object]") -> "frozenset[str]":
         for block in _described_columns(document)
         if "name" in block and "role" in block and block["role"] in roles
     )
+
+
+def _read_as_dates_in(document: "dict[str, object]", name: str) -> bool:
+    """Whether a description reads a column as dates: a date, stamp or clock role, or a calendar grain beside its block (lane FIXB1).
+
+    A column of dates names days, never a person, so it is no subject the
+    other columns are counted in, whatever question is open on it
+    (`profile.build_document(subjects=...)`). A column a grain holds as
+    record numbers (`time_grain`, plans P4-D417 and P4-D433) is read as
+    dates too: its twin writes dates. Guarantees: a function of the two.
+    Raises nothing. No I/O.
+    """
+    from synthtwin import taxonomy
+
+    for block in _described_columns(document):
+        if "name" in block and f"{block['name']}" == name:
+            role = block["role"] if "role" in block else ""
+            return role in (taxonomy.ROLE_DATETIME, taxonomy.ROLE_CLOCK) or "time_grain" in block
+    return False
 
 
 def _warn(
@@ -3630,11 +3678,14 @@ def _a_person_at_the_terminal() -> bool:
       a function of the arguments. WHAT IT DECIDES CAN REACH THE
       DESCRIPTION: where nobody is at the keyboard a question that is not
       asked becomes a printed assumption and stays open; where somebody
-      is, Enter gives its own answers, and since the owner's rulings Q1
-      and Q2 (12-07, 12-08) two of them differ from an open question --
-      the patient taken by its name, and a short list of codes named like
-      an ID number read as codes -- so the description of one table can
-      differ with and without a person at the keyboard
+      is, every question is answered by a typed answer (no answer by
+      Enter since the owner's ruling of 2026-12-14), and the typed answers
+      that keep synthtwin's reading -- the patient whose name says so
+      typed as the patient, a short list of codes named like an ID number
+      read as codes by the list's [1] -- differ from an open question
+      (the owner's rulings Q1 and Q2 of 12-07 and 12-08), so the
+      description of one table can differ with and without a person at
+      the keyboard
       (`_nobody_at_the_keyboard`, `_there_is_somebody_to_ask`; lane FIX-C,
       the physician review of 40f, second review, item 21).
     - Errors raised: none. A handle that cannot answer `isatty` is
@@ -3738,16 +3789,23 @@ def _keys_of(question: asking.Question) -> "tuple[tuple[str, str], ...]":
     return tuple((f"{place + 1}", question.choices[place].answer) for place in range(len(question.choices)))
 
 
-def _column_answer(question: asking.Question) -> "str | None":
+def _column_answer(question: asking.Question, held: bool = False) -> "str | None":
     """One answer typed at a column's question: the number shown beside an answer, or the answer's own word.
 
     The question's numbered answers stand on the session while it is read
     (`_Session.offered_now`), so `_read_one_answer` takes the number shown
     or the answer's word, whatever its capitals, and asks again for
-    anything else; Enter gives `_LEFT_OPEN`, and the end of input None.
+    anything else; the end of input gives None. ENTER GIVES NOTHING (the
+    owner's ruling of 2026-12-14): the number after the question's own,
+    where the question keeps its column hidden on purpose (``held``, or the
+    person question: `_not_sure_said`), gives `_LEFT_OPEN`.
     """
     session = _current()
-    keys = _keys_of(question)
+    # ...grown as a list and frozen once (`tests/test_no_quadratic_list_growth.py`).
+    listed = list(_keys_of(question))
+    if _not_sure_said(question, held) is not None:
+        listed += [(f"{len(question.choices) + 1}", _LEFT_OPEN)]
+    keys = tuple(listed)
     if session is None:
         return _read_one_answer(_LEFT_OPEN, False, keys)
     session.offered_now = keys
@@ -3828,33 +3886,91 @@ def _where_in(text: str, part: str, last: bool = False) -> int:
     return found
 
 
-# THE ANSWER ENTER GIVES, MARKED ON ITS OWN LINE (the owner's first trial of
-# 12-10: "it's not obvious that this is the option 2... it would be better to
-# see the option that I'm selecting easily"). Every answer of a question stands
-# behind as many spaces, so the numbers line up.
-_ENTER_MARK = "    Enter -> "
-_NO_MARK = " " * len(_ENTER_MARK)
+# EVERY ANSWER OF A QUESTION STANDS BEHIND THE SAME SPACES, SO THE NUMBERS LINE
+# UP, AND NONE IS MARKED (the owner's ruling of 2026-12-14): the answer Enter
+# gave was marked `Enter ->` on its own line since his first trial of 12-10;
+# Enter gives none now, and no answer is set apart as the one to take.
+_NO_MARK = "    "
 
 
-def _answers_listed(offered: "list[tuple[str, str, str]]", enter_key: str) -> str:
+def _answers_listed(
+    offered: "list[tuple[str, str, str]]", enter_key: str = "", hipaa: "list[str] | None" = None
+) -> str:
     """The answers of a question as the screen lists them, a line feed before each.
 
     ``offered`` holds each answer's number, what it means and what it does to
     the twin, in order; each answer is its number in square brackets and its
-    meaning, then what it does to the twin after `--`, each cut into short
-    lines (`_short_lines`); the answer whose number is ``enter_key`` opens with
-    `_ENTER_MARK` ('' marks none). A fixed function of the two; raises
-    TypeError for words that are not text.
+    meaning, then what it does to the twin after `--`, then, where ``hipaa``
+    holds it, what it shows of your values under HIPAA after `-- HIPAA:`
+    (`_hipaa_said`), each cut into short lines (`_short_lines`). NO ANSWER IS
+    MARKED (the owner's ruling of 2026-12-14): ``enter_key`` is read no more
+    and stays for the callers that hand it. A fixed function of its
+    arguments; raises TypeError for words that are not text.
     """
     lines = ""
-    for key, means, twin in offered:
-        opening = (_ENTER_MARK if key and key == enter_key else _NO_MARK) + f"[{key}] "
+    for at in range(len(offered)):
+        key, means, twin = offered[at]
+        opening = _NO_MARK + f"[{key}] "
         under = " " * len(opening)
         # ...a blank line between two answers, so each stands apart.
         lines = lines + ("\n" if lines else "") + "\n" + _short_lines(means, opening, under) + "\n" + _short_lines(
             f"-- {twin}", under, under + "   "
         )
+        said = hipaa[at] if hipaa is not None and at < len(hipaa) else ""
+        if said:
+            lines = lines + "\n" + _short_lines(f"-- HIPAA: {said}", under, under + "   ")
     return lines
+
+
+# WHAT EACH ANSWER SHOWS OF THE PERSON'S VALUES, UNDER HIPAA (the owner's ruling
+# of 2026-12-14: every answer explained, its consequence for HIPAA named beside
+# what it does to the twin and to an analysis).
+_SHOWS_NOTHING = "none of its values is shown in the summary of your table or written in the twin"
+
+
+def _hipaa_said(answer: str, role: str, person: bool = False) -> str:
+    """What one answer shows of the column's real values, for HIPAA, in a physician's words; '' where it changes only how the values are read.
+
+    Hidden answers (an ID number, a record of the patient, the patient, `yes`
+    to a Safe Harbor question, not sure) show none. An answer that keeps the
+    values shows those enough people (or rows) share, at the smallest group
+    in force, counted in the patients where a column names them
+    (`asking.shared_by`), so the person is told to give it only where no value
+    can point to a patient. A fixed function of its arguments and the run's
+    floor; raises nothing.
+    """
+    shared = asking.shared_by(_floor_in_force(), bool(_persons_named_now()))
+    if answer in (asking.ANSWER_IDENTIFIER, asking.ANSWER_RECORD, asking.ANSWER_SAFE_HARBOR_YES, _LEFT_OPEN):
+        return _SHOWS_NOTHING
+    if answer == asking.ANSWER_SAFE_HARBOR_NO:
+        return (
+            f"its values that {shared} share are shown as they are: give this answer only if none of them is a name, "
+            "a place smaller than a state, a date of a person or a number given to one person"
+        )
+    numbers = answer in (asking.ANSWER_MEASUREMENT, asking.ANSWER_JOINED, asking.ANSWER_DECIMAL_COMMA) or (
+        answer == asking.ANSWER_KEEP and role in asking.NUMERIC_ROLES
+    )
+    if numbers:
+        return (
+            "real numbers of it -- its average, its spread and the values at its ends that "
+            f"{shared} share -- are shown in the summary of your table: give this answer only if its numbers point "
+            "to no one"
+        )
+    if answer == asking.ANSWER_KEEP and not asking.publishes_its_values(role):
+        return _SHOWS_NOTHING + ", as now"
+    if answer in (asking.ANSWER_CODE, asking.ANSWER_KEEP):
+        return (
+            f"each of its values that {shared} share is shown as it is: give this answer only if no value names a "
+            "person, a place, a date or a number given to one person"
+        )
+    if answer == asking.ANSWER_TEXT:
+        return f"a word of it is written only where {shared} write it; no sentence is shown"
+    return ""
+
+
+def _hipaa_of_choices(question: asking.Question, person: bool) -> "list[str]":
+    """`_hipaa_said` for each answer of a column's question, in its order."""
+    return [_hipaa_said(choice.answer, question.role, person) for choice in question.choices]
 
 
 def _other_keys_said(keys: "list[str]", enter_key: str) -> str:
@@ -3874,21 +3990,24 @@ def _the_question(
     """One column's question, as the person sees it.
 
     ``held`` is whether the column is held back while the question is
-    open (`asking.unanswered_identities`): Enter leaves the question
-    open, as a run with nobody at the keyboard leaves it, so the last
-    line says the column stays held rather than that the first reading
-    above is kept (lane TT's repair, the orchestrator's LANE TT RULINGS
-    2 (1)). ``enter_said`` is what Enter does where the one round's rule
-    chose it, and ``enter_answer`` the answer that is, where it is one of
-    the question's ('' where Enter gives none of them).
+    open (`asking.unanswered_identities`). ``enter_said`` is what synthtwin
+    saw that bears on the answer where the one round's rule read it -- the
+    column's name says the patient and how many it holds, the one way of
+    counting that gives dates of the last fifty years, the patient already
+    named -- said as a fact, never as an answer taken; ``enter_answer`` is
+    read no more (both keep their names for the suite's stand-ins, which
+    wrap this function with four arguments).
 
-    THE ANSWERS NUMBERED 1 TO N, ENTER'S MARKED ON ITS OWN LINE, AND SHORT
-    LINES (the owner's first trial of 12-10): each answer's number is its
-    place (`_key_shown`); the answer Enter gives -- the standing reading,
-    or the one the round's rule chose -- opens with `_ENTER_MARK`; none is
-    marked where Enter keeps the column hidden until it is answered, which
-    no answer is; and the last line says the numbers to type for another
-    answer.
+    NO ANSWER BY ENTER, NONE MARKED, EVERY ONE EXPLAINED (the owner's ruling
+    of 2026-12-14, lane FIX-C1): the answers are numbered 1 to n (each its
+    place, `_key_shown`; the owner's first trial of 12-10), in short lines,
+    each with what it does to the twin and, where it changes what is shown,
+    what it shows of the person's values under HIPAA (`_hipaa_said`); no
+    line says what Enter does, and the last line says the numbers to type.
+    WHERE THE COLUMN IS HIDDEN WHILE ITS QUESTION IS OPEN, OR IT MAY BE THE
+    PATIENT, ONE MORE ANSWER KEEPS IT HIDDEN on purpose (`_not_sure_said`,
+    typed as the number after the question's own): what Enter did there
+    until then, now chosen, never taken.
 
     IT RENDERS THE QUESTION'S OWN DATA AND WRITES NONE OF ITS OWN
     (amendment A-P4-58). The choices, what each publishes, and the
@@ -3908,48 +4027,79 @@ def _the_question(
     # ASKFIX; the owner's rule of 12-08): what the summary of the table then
     # carries is the questions file's to say (`then_the_description_publishes`).
     person = question.reason == asking.BECAUSE_REPEATS_AND_MANY
-    marked = enter_answer if enter_said else ("" if held else question.taken)
-    offered: "list[tuple[str, str, str]]" = []
-    enter_key = ""
-    for choice in question.choices:
-        key = _key_shown(choice.answer, question)
-        if marked and choice.answer == marked:
-            enter_key = key
-        offered += [(key, choice.means, _answer_twin_said(choice, question, person))]
-    keys = [key for key, _means, _twin in offered]
-    enter = (
-        "Enter (the default) = keep it hidden until you answer: the twin writes made-up values in it and shows "
-        "none of yours."
-        if held
-        else f"Enter (the default) = answer [{enter_key}], marked above."
-        if enter_key
-        else "Enter (the default) = the first answer above."
-    )
-    # ...or what Enter takes where the one round's rule chose it (decision 4).
-    if enter_said:
-        enter = enter_said
-    others = _other_keys_said(keys, enter_key)
-    choose = (
-        ""
-        if not others
-        else f"If it is not the patient, type {others} and press Enter."
-        if person and enter_key and marked == asking.ANSWER_IDENTIFIER
-        else f"To choose another answer, type its number ({others}) and press Enter."
-        if enter_key or enter_said
-        else f"To answer, type the number of the answer that fits ({others}) and press Enter."
-    )
+    options = _question_options(question, held)
     asked = (
         "Is this the patient (or participant) number -- do rows with the same value belong to the same person?"
         if person
         else "What does this column hold?"
     )
-    return (
+    screen = (
         f"\n  Column {place} of {total}: '{_shown(question.name)}'\n"
-        f"{_short_lines(_one_stop(_plain_shape(question.shape)), '    what synthtwin saw: ', '    ')}\n\n"
-        f"{_short_lines(asked, '    ')}\n"
-        f"{_answers_listed(offered, enter_key)}\n\n"
-        f"{_short_lines(enter, '    ')}"
-        + (f"\n{_short_lines(choose, '    ')}" if choose else "")
+        f"{_short_lines(_one_stop(_plain_shape(question.shape)), '    what synthtwin saw: ', '    ')}\n"
+        + (f"{_short_lines(_one_stop(enter_said), '    ')}\n" if enter_said else "")
+        + f"\n{_short_lines(asked, '    ')}\n"
+        + options
+    )
+    _options_put(options, f"Column {place} of {total}: '{_shown(question.name)}'")
+    return screen
+
+
+def _not_sure_said(question: asking.Question, held: bool) -> "tuple[str, str] | None":
+    """The one more answer a column's question takes where it keeps the column hidden on purpose: its meaning and what the twin then does; None where the question takes none.
+
+    THE OWNER'S RULING OF 2026-12-14: Enter kept such a column hidden until
+    it was answered -- the person question of a column that may be the
+    patient (and, once the patient is named, an ID number of one stay, order
+    or test of the patient's), or a column held as ID numbers while its
+    question is open. Enter answers nothing now; this answer is the same
+    hiding, typed on purpose, after the question's own answers (`_LEFT_OPEN`,
+    `_column_answer`). Names no value. Raises nothing.
+    """
+    person = question.reason == asking.BECAUSE_REPEATS_AND_MANY
+    if person:
+        named = [one for one in _persons_said_now() + _persons_typed_now() if one != question.name]
+        if named:
+            return (
+                "another ID number of the patient's -- of one stay, order or test -- or you are not sure",
+                f"the twin writes made-up numbers here, as a number of one stay, order or test of the patient's "
+                f"('{_shown(named[0])}' is the patient): your analysis programs still run on it, but no count or model "
+                "by this column follows your table",
+            )
+        return (
+            "neither, or you are not sure -- another ID number (of a visit, an order, a test), never shown",
+            "the twin writes made-up numbers in it and keeps no patient's rows together by it: your analysis programs "
+            "still run on it, but no count, test or model by this column follows your table",
+        )
+    if held:
+        return (
+            "you are not sure: keep it hidden until you answer",
+            "the twin writes made-up values of the same length and shape: your analysis programs still run on it, but "
+            "no count, test or model by this column follows your table",
+        )
+    return None
+
+
+def _question_options(question: asking.Question, held: bool) -> str:
+    """A column's question's answers as the screen lists them, each with what it does to the twin and what it shows under HIPAA, then the line that says the numbers to type (the owner's ruling of 2026-12-14).
+
+    The question's own answers, numbered 1 to n (`_key_shown`), and, where
+    it keeps the column hidden on purpose, one more (`_not_sure_said`). No
+    answer marked. A fixed function of the question, ``held`` and the run's
+    names and floor; raises nothing.
+    """
+    person = question.reason == asking.BECAUSE_REPEATS_AND_MANY
+    offered: "list[tuple[str, str, str]]" = []
+    for choice in question.choices:
+        offered += [(_key_shown(choice.answer, question), choice.means, _answer_twin_said(choice, question, person))]
+    hipaa = _hipaa_of_choices(question, person)
+    extra = _not_sure_said(question, held)
+    if extra is not None:
+        offered += [(f"{len(question.choices) + 1}", extra[0], extra[1])]
+        hipaa += [_SHOWS_NOTHING]
+    keys = [key for key, _means, _twin in offered]
+    return (
+        f"{_answers_listed(offered, '', hipaa)}\n\n"
+        + _short_lines(f"To answer, type the number of the answer that fits: {_other_keys_said(keys, '')}.", "    ")
     )
 
 
@@ -3996,6 +4146,12 @@ _PLAIN_SHAPE_WORDS = (
     ("record numbers", "ID numbers"),
     ("record number", "ID number"),
     ("cell(s)", "row(s)"),
+    # ...and the Safe Harbor ZIP question's "placeholders" (lane FIX-C1): a ZIP+4 column answered `1` (leave it as it
+    # is) at its own question is listed among the columns that may name a place, what synthtwin saw said in the
+    # coder's word -- measured on lane FIX-A1's head with `1` typed; Enter there kept it off that list, and Enter
+    # answers nothing since the owner's ruling of 2026-12-14. The ID numbers' list says "fill-in values".
+    ("placeholders", "fill-in values"),
+    ("placeholder", "fill-in value"),
 )
 
 
@@ -5418,20 +5574,26 @@ def _without_key_codes(line: str) -> str:
     return out
 
 
-# WHAT ENTER GIVES AT A PROMPT: NO ANSWER (lane TT's repair; the
-# orchestrator's LANE TT RULINGS 2 (1)). The question is left open, as a
-# run with nobody at the keyboard leaves it, so the key a person presses
-# when they do not know never releases more than nobody's run does:
-# measured on lane TT's head c4925cd8 at 20,000 rows, Enter at the record
-# number's question took it as answered `keep`, and 19,998 of 20,000 real
-# record numbers reached the twin, where the same run with nobody at the
-# keyboard held the column and wrote none. No key reaches this word and no
-# question offers it, so it is never recorded as an answer.
+# THE ANSWER THAT LEAVES A QUESTION OPEN (lane TT's repair; the
+# orchestrator's LANE TT RULINGS 2 (1)): the question is left open, as a
+# run with nobody at the keyboard leaves it, so the answer of a person who
+# does not know never releases more than nobody's run does: measured on
+# lane TT's head c4925cd8 at 20,000 rows, Enter at the record number's
+# question took it as answered `keep`, and 19,998 of 20,000 real record
+# numbers reached the twin, where the same run with nobody at the keyboard
+# held the column and wrote none. ENTER NO LONGER GIVES IT (the owner's
+# ruling of 2026-12-14, lane FIX-C1): Enter alone is no answer anywhere
+# (`_an_answer_is_needed`), and this word is reached only by an answer
+# typed on purpose where a prompt offers to keep a column hidden while the
+# person is not sure (`_NOT_SURE_KEY`, `_put_the_record_numbers`). No
+# question of the questions file offers it, so it is never recorded there.
 _LEFT_OPEN = "(left open)"
 # ...AND WHAT A LINE NAMING COLUMNS GIVES AT A QUESTION SEVERAL COLUMNS RAISED
 # (the owner's first trial of 12-10): each column named takes its own answer,
-# kept on the session (`_Session.pairs_now`), and every other one Enter's. No key
-# reaches this word and no question offers it.
+# kept on the session (`_Session.pairs_now`) -- every column of the question
+# named, or the others given the answer typed first on the line (the owner's
+# ruling of 2026-12-14: no column takes Enter's). No key reaches this word and
+# no question offers it.
 _EACH_ITS_OWN = "(each its own answer)"
 
 # WHAT CTRL+D AND CTRL+Z ARRIVE AS IN A WINDOWS CONSOLE (lane EZ-a, plan
@@ -5446,6 +5608,72 @@ _STOP_KEYS_SAID = (
     "To stop, press Ctrl+C; to end your answers, press Ctrl+D (on Windows: "
     "Ctrl+Z, then Enter)"
 )
+
+
+def _answer_for_the_others(line: str, group: "tuple[str, ...]", by_word: "dict[str, str]") -> "tuple[str, str]":
+    """The answer a line typed at a question several columns raised opens with, for the columns it does not name, and the rest of the line; ('', ``line``) where it opens with none.
+
+    THE OWNER'S RULING OF 2026-12-14: a column the line did not name kept
+    Enter's answer until then. A line may now open with one of the
+    question's answers (its number or its word, ``by_word``), then name
+    columns with their own: `1, dose_time 2` answers dose_time 2 and every
+    other column 1. A first word that is a column of the question is that
+    column's name, never an answer. A fixed function of its arguments.
+    Raises TypeError for a line that is not text (the offline audit's
+    type gate, as `_cleaned`).
+    """
+    if not isinstance(line, str):
+        raise TypeError("a typed line must be text")
+    text = line.strip()
+    at = 0
+    while at < len(text) and text[at] not in _LIST_MARKS:
+        at = at + 1
+    first = _cleaned(text[:at])
+    if not first or first not in by_word or [name for name in group if _same_name(text[:at], name)]:
+        return "", line
+    remaining = text[at:]
+    while remaining[:1] and remaining[:1] in _LIST_MARKS:
+        remaining = remaining[1:]
+    if not remaining:
+        return "", line
+    return by_word[first], remaining
+
+
+# NO ANSWER BY ENTER (the owner's ruling of 2026-12-14): "Nobody should be
+# able to just press Enter without looking at the answers. We are not
+# responsible for someone else's choice; we are responsible for providing
+# the options and explaining them in clear language. Let's simply not allow
+# the Enter." A line that holds no answer -- Enter alone, spaces, an arrow
+# key's codes alone -- is never an answer at any prompt, and no prompt
+# names an answer Enter would give.
+_AN_ANSWER_IS_NEEDED = (
+    "An answer is needed here. Pressing Enter alone answers nothing, and synthtwin does not choose an answer for "
+    "you. Read the answers again below, and type the one that fits:"
+)
+
+
+def _an_answer_is_needed() -> bool:
+    """At a line that holds no answer: True where the prompt is put again, False where the run stops there.
+
+    AT THE KEYBOARD (the terminal, `run`'s ``ask`` `TERMINAL`, or no run
+    open): the answers of the prompt on screen are said again, each with
+    what it does (`_Session.options_now`, set by the prompt), and it is
+    asked again. WHERE THE LINES ARE HANDED IN -- a library run's list of
+    lines, as a script or a pipe hands them, with nobody to ask again --
+    the run stops at once and says why (`_Session.blank_refused`, then
+    `_blank_refused_said`): reading on would hand the next line, written for
+    the next question, to this one. Raises nothing.
+    """
+    session = _current()
+    if session is not None and session.ask != TERMINAL:
+        session.blank_refused = True
+        session.blank_heading = session.heading_now
+        return False
+    options = session.options_now if session is not None else ""
+    # ...a blank line between the sentence and the answers said again.
+    gap = "\n" if options[:1] == "\n" else "\n\n"
+    _say(_short_lines(_AN_ANSWER_IS_NEEDED, "    ") + ((gap + options) if options else ""))
+    return True
 
 
 def _ends_input(line: str) -> bool:
@@ -5471,10 +5699,13 @@ def _read_one_answer(
 ) -> "str | None":
     """One typed answer, or None where the person ended the run.
 
-    Enter alone gives ``standing``: the question put at the keyboard
-    hands `_LEFT_OPEN`, so Enter leaves it unanswered and a person who
-    does not know can press through and lose nothing they had, nor
-    release anything a run with nobody at the keyboard holds.
+    ENTER ALONE IS NO ANSWER (the owner's ruling of 2026-12-14, lane
+    FIX-C1): a line that holds no answer is never taken -- ``standing``,
+    the reading the question stands on, is no longer handed back for it
+    (the parameter stays for the stand-ins that call this reader with it).
+    At the keyboard the prompt's answers are said again and it is asked
+    again; where the lines are handed in, the run stops there and None is
+    returned, as at the end of input (`_an_answer_is_needed`).
     Anything unrecognized is asked again rather than assumed: this is
     the one place a wrong guess would be recorded in the profile as a
     fact the person had stated.
@@ -5499,12 +5730,11 @@ def _read_one_answer(
             return None
         typed = _cleaned(line)
         if not typed:
-            # ...and what it keeps is THIS question's standing reading,
-            # not a fixed one (review round 1 of landing L17a, item 3).
-            # A joined-looking column's standing reading is the text or
-            # label reading it already has; returning `measurement`
-            # there named a reading Enter does not give.
-            return standing
+            # ...NEVER AN ANSWER (the owner's ruling of 2026-12-14): it gave
+            # this question's standing reading, or left it open, until then.
+            if _an_answer_is_needed():
+                continue
+            return None
         # ...ENTER GIVES WHAT ITS OWN LINE SAYS (lane FIX-C, the physician review
         # of 40f, second review, item 8): "press Enter to leave the question
         # open" or "unanswered" was printed where Enter names the patient, hides
@@ -5536,9 +5766,28 @@ def _read_one_answer(
                 for key, word in offered:
                     by_word[_cleaned(key)] = word
                     by_word[_cleaned(word)] = word
-                pairs = _names_typed(line, group, tuple(by_word))
+                # ...EVERY COLUMN OF THE QUESTION GIVEN AN ANSWER ON THE LINE (the owner's ruling of 2026-12-14):
+                # the columns a line did not name kept Enter's answer until then; now the line names each of them,
+                # or opens with the answer for the others (`_answer_for_the_others`).
+                for_others, rest = _answer_for_the_others(line, group, by_word)
+                pairs = _names_typed(rest, group, tuple(by_word))
                 if pairs and not [name for name, said in pairs if not said]:
-                    session.pairs_now = [(name, by_word[said]) for name, said in pairs]
+                    named = [name for name, _said in pairs]
+                    missing = [name for name in group if name not in named]
+                    if missing and not for_others:
+                        _say(
+                            _short_lines(
+                                f"Each column of the question needs its answer, and {_joined_or_none(missing)} "
+                                f"{'has' if len(missing) == 1 else 'have'} none on that line: type the number for "
+                                "all the others first, then each column's name and its own number, a comma between "
+                                "them.",
+                                "    ",
+                            )
+                        )
+                        continue
+                    session.pairs_now = [(name, by_word[said]) for name, said in pairs] + [
+                        (name, for_others) for name in missing
+                    ]
                     return _EACH_ITS_OWN
             names_too = session is not None and any(
                 word in session.subject_columns for _key, word in offered
@@ -5546,16 +5795,17 @@ def _read_one_answer(
             # ...AND AT A COLUMN'S QUESTION, ITS ANSWERS NUMBERED 1 TO N (the owner's first trial of 12-10),
             # in the words a column's question was always answered with here.
             numbered = not [key for key, _word in offered if not parsing.is_digit_text(key)]
+            # ...NO ANSWER BY ENTER IN THESE WORDS EITHER (the owner's ruling of 2026-12-14): "or press Enter for the
+            # answer its Enter (the default) line gives" closed both sentences until then.
             _say(
                 _short_lines(
-                    "Please type one of the numbers offered, or press Enter for the answer its Enter (the default) "
-                    "line gives."
+                    "Please type one of the numbers offered."
                     + (" Or type a column's name and the number of its own answer." if group else "")
                     if numbered and not names_too
                     else "Please type one of the answers offered, or what stands in "
                     "square brackets beside it"
                     + (", or a column's name as your table's first row writes it" if names_too else "")
-                    + ", or press Enter for the answer its Enter (the default) line gives.",
+                    + ".",
                     "    ",
                 )
             )
@@ -5566,13 +5816,7 @@ def _read_one_answer(
             return asking.ANSWER_KEEP
         if typed in _ANSWER_KEYS:
             return _ANSWER_KEYS[typed]
-        _say(
-            _short_lines(
-                "Please type one of the numbers offered, or press Enter for the answer its Enter (the default) line "
-                "gives.",
-                "    ",
-            )
-        )
+        _say(_short_lines("Please type one of the numbers offered.", "    "))
 
 
 def _style_held_back(column: "dict[str, object]") -> bool:
@@ -5647,9 +5891,9 @@ def _offered_here(answer: str, question: asking.Question) -> bool:
     """Whether one typed answer is one this question offers.
 
     Guarantees: a fixed function of the two; raises nothing; opens
-    nothing. The reading Enter keeps (`question.taken`) is always taken,
-    and so is anything that is no column answer at all, which no key
-    reaches. `measurement` stands for `keep` where the question offers
+    nothing. The reading the question stands on (`question.taken`) is
+    always taken, and so is anything that is no column answer at all,
+    which no key reaches (`_LEFT_OPEN`, the typed "not sure"). `measurement` stands for `keep` where the question offers
     `keep`, because the two share key 1 (see `_KEY_OF`).
     """
     if answer == question.taken:
@@ -5730,7 +5974,7 @@ def _units_not_asked_again(
 
 
 def _answer_stands(answer: str, put: "tuple[str, str, str]") -> None:
-    """Record that a question put at a prompt was answered other than with Enter, so no closing line counts it open.
+    """Record that a question put at a prompt was answered (not left open: `_LEFT_OPEN`, "not sure"), so no closing line counts it open.
 
     Lane EZ-a's repair (the orchestrator's LANE EZ RULINGS 4 (4)): the
     questions file puts such a question again under the reading its answer
@@ -5899,59 +6143,48 @@ def _the_group_question(
     ONE COLUMN ANSWERED ON ITS OWN, AND SAID HOW (the owner's first trial of
     12-10: "if I disagree about just one column, what should I do?"): a
     number typed alone is every column's answer, as before; a column's name
-    and a number is that column's alone, the others keeping Enter's
+    and a number is that column's alone -- AND EVERY OTHER COLUMN IS GIVEN
+    ONE TOO (the owner's ruling of 2026-12-14): named on the line, or the
+    number typed first on it (`_answer_for_the_others`); none keeps Enter's
     (`_read_one_answer` with `_Session.group_now`). The answers are
-    numbered 1 to n and Enter's is marked on its line, as one column's
-    question marks it (`_the_question`).
+    numbered 1 to n, none marked, each with what it does to the twin and
+    what it shows under HIPAA, as one column's question lists them
+    (`_the_question`).
     """
     first = group[0]
     person = first.reason == asking.BECAUSE_REPEATS_AND_MANY
-    marked = "" if held else first.taken
     offered: "list[tuple[str, str, str]]" = []
-    enter_key = ""
     for choice in first.choices:
-        key = _key_shown(choice.answer, first)
-        if marked and choice.answer == marked:
-            enter_key = key
-        offered += [(key, choice.means, _answer_twin_said(choice, first, person))]
+        offered += [(_key_shown(choice.answer, first), choice.means, _answer_twin_said(choice, first, person))]
     keys = [key for key, _means, _twin in offered]
     seen = ""
     for question in group:
         seen = seen + "\n" + _short_lines(
             _one_stop(_plain_shape(question.shape)), f"      '{_shown(question.name)}': ", "          "
         )
-    enter = (
-        "Enter (the default) = keep all of them hidden until you answer: the twin writes made-up values in them and "
-        "shows none of yours."
-        if held
-        else f"Enter (the default) = answer [{enter_key}], marked above, for each of them."
-        if enter_key
-        else "Enter (the default) = the first answer above, for each of them."
-    )
-    others = _other_keys_said(keys, enter_key)
-    example_key = ([key for key in keys if key != enter_key] or keys)[0]
-    every = (
-        f"To give all of them another answer, type its number ({others}) and press Enter."
-        if enter_key
-        else f"To give all of them one answer, type its number ({others}) and press Enter."
-    )
-    return (
-        f"\n  Columns {place} to {place + len(group) - 1} of {total}: "
-        f"{len(group)} columns raised the same question\n"
-        f"    what synthtwin saw in each:{seen}\n\n"
-        f"    What do these columns hold?\n"
-        f"{_answers_listed(offered, enter_key)}\n\n"
-        f"{_short_lines(enter, '    ')}\n"
+    others = _other_keys_said(keys, "")
+    example_key = keys[len(keys) - 1] if keys else "1"
+    every = f"To give all of them one answer, type its number: {others}."
+    options = (
+        f"{_answers_listed(offered, '', _hipaa_of_choices(first, person))}\n\n"
         # ...AND NO FILE TO OPEN AND EDIT (lane FIX-C, the physician review of
         # 40f, item 21): no line at the end and no file to edit; one column's
         # own answer is typed here, by its name (the owner's first trial of 12-10).
         + _short_lines(every, "    ")
         + "\n"
-        + _one_column_alone_said(group[1].name, example_key)
+        + _one_column_alone_said(group[1].name, example_key, keys[0] if keys else "1")
+    )
+    _options_put(options, f"Columns {place} to {place + len(group) - 1} of {total}")
+    return (
+        f"\n  Columns {place} to {place + len(group) - 1} of {total}: "
+        f"{len(group)} columns raised the same question\n"
+        f"    what synthtwin saw in each:{seen}\n\n"
+        f"    What do these columns hold?\n"
+        + options
     )
 
 
-def _one_column_alone_said(name: str, key: str) -> str:
+def _one_column_alone_said(name: str, key: str, others: str = "1") -> str:
     """How to answer one column of a question several columns raised on its own, its example typed as printed.
 
     CODEX'S REVIEW OF RELEASE 40g, ITEM 3: the example was cut into short
@@ -5960,26 +6193,34 @@ def _one_column_alone_said(name: str, key: str) -> str:
     `dose time 2`, and typed as printed it answered the other column. Where
     cutting would change the name -- a run of spaces in it, a space at
     either end -- the example stands on a line of its own, as written.
-    Guarantees: a fixed function of the two. Raises nothing. No I/O.
+    AND THE OTHER COLUMNS GIVEN THEIR ANSWER ON THE SAME LINE (the owner's
+    ruling of 2026-12-14): they kept Enter's until then; the example opens
+    with ``others``, the number every column not named takes
+    (`_answer_for_the_others`). Guarantees: a fixed function of the three.
+    Raises nothing. No I/O.
     """
     shown = _shown(name)
-    example = f"{shown} {key}"
+    example = f"{others}, {shown} {key}"
+    after = (
+        f"(several: put a comma between them). Every column of the question needs an answer: the number typed "
+        f"first ({others} here) is the answer of every column the line does not name."
+    )
     if _short_lines(shown, "", "", len(shown) + 1) == shown:
         return _short_lines(
-            "To answer one column on its own, type its name and the number of its answer, for example: "
-            f"{example}   (several: put a comma between them). The columns you do not name keep Enter's answer.",
+            "To answer one column on its own, type the number for all the others, then its name and the number of "
+            f"its answer, for example: {example}   {after}",
             "    ",
         )
     return (
         _short_lines(
-            "To answer one column on its own, type its name and the number of its answer, exactly as on the next "
-            "line, for example:",
+            "To answer one column on its own, type the number for all the others, then its name and the number of "
+            "its answer, exactly as on the next line, for example:",
             "    ",
         )
         + "\n      "
         + example
         + "\n"
-        + _short_lines("(several: put a comma between them). The columns you do not name keep Enter's answer.", "    ")
+        + _short_lines(after, "    ")
     )
 
 
@@ -5994,14 +6235,16 @@ def _put_the_questions(
     None where the person ended the run at a prompt: Ctrl-C and Ctrl-D
     mean stop, and stopping must not write a profile built on half an
     interview. ``held`` names the columns held back while their
-    question is open; the last item returned names each question Enter
-    left unanswered (`_LEFT_OPEN`) by its column, role and reason
-    (`asking.question_put`), which the run then reads as nobody's run
-    reads an unanswered question (lane TT's repair; the orchestrator's
-    LANE TT RULINGS 2 (1)). Past `_QUESTIONS_ONE_BY_ONE_MOST` questions
-    the columns that raised the same question are put as one
-    (`_question_groups`, lane W5-302): the answer typed, Enter included,
-    is each one's answer, as if typed at each.
+    question is open; the last item returned names each question left
+    unanswered -- "not sure" typed, `_LEFT_OPEN`; Enter until the owner's
+    ruling of 2026-12-14, which takes no blank line (`_an_answer_is_needed`)
+    -- by its column, role and reason (`asking.question_put`), which the run
+    then reads as nobody's run reads an unanswered question (lane TT's
+    repair; the orchestrator's LANE TT RULINGS 2 (1)). Past
+    `_QUESTIONS_ONE_BY_ONE_MOST` questions the columns that raised the same
+    question are put as one (`_question_groups`, lane W5-302): the answer
+    typed is each one's answer, as if typed at each, or each column's own
+    after the answer for the others (`_answer_for_the_others`).
 
     IN THE ONE ROUND (lane Q-FLOW, step 2) its screen is the real one while
     the held description holds its own back, a repeating column of fewer
@@ -6091,31 +6334,57 @@ def _what_its_name_says(name: str) -> str:
     return _joined(said, ", ")
 
 
+# THE ID NUMBERS' LIST ANSWERED AS A WHOLE, TYPED ON PURPOSE (the owner's ruling
+# of 2026-12-14): Enter answered every column of it as its line read it until
+# then. `_AS_READ` is no answer of the questions file: it stands, in the list's
+# answers, for each column as its line reads it (`_put_the_questions_on_screen`).
+_AS_READ = "(as its line reads it)"
+
+
 def _put_the_record_numbers(
-    listed: "list[asking.Question]", coded_at_enter: "list[str] | None" = None
+    listed: "list[asking.Question]", coded_at_enter: "list[str] | None" = None, patient_named: bool = False
 ) -> "dict[str, str] | None":
     """The one round's list of the columns held as record numbers while their question is open: each column named with its answer, None where input ended.
 
-    Enter keeps every one held, as Enter kept each when it was put alone,
-    but the short lists of codes named as keys in ``coded_at_enter``, which
-    Enter reads as codes (the owner's ruling Q2, lane ASKFIX), each named on
-    the screen; a name and `measurement` or `code` typed is that column's
-    answer, where its question offers it. What was seen of each is its
-    question's own words (no value of the table).
+    EVERY COLUMN ANSWERED, NONE BY ENTER (the owner's ruling of 2026-12-14,
+    lane FIX-C1): each column of the list is named in the returned answers.
+    Under each column, what synthtwin reads it as -- an ID number kept
+    hidden; a short list of codes named like one read as codes
+    (``coded_at_enter``, the owner's ruling Q2, the patient being named,
+    `patient_named`); a key put the person question kept hidden -- and what
+    to type to answer it otherwise. The answers: [1] each column as its line
+    reads it (`_AS_READ` in the answers); [2] every column hidden as an ID
+    number (`identifier`); or a column's name and a word (hide, code,
+    measurement) for each column -- every column named, or the line opened
+    with 1 or 2 for the columns it does not name. Each word said with what
+    it does to the twin and what it shows under HIPAA. What was seen of
+    each is its question's own words (no value of the table). An answer
+    that hides an ID-number column before the patient is named waits for
+    the patient (`_put_the_questions_on_screen`, `_ids_taken_once_named`).
+    A NAME HOLDING A WORD OF WHAT CAN POINT TO A PATIENT IS ASKED ONCE MORE
+    before `code` or `measurement` typed for it shows its values (lane
+    ASKFIX), its two answers typed (`_asked_once_more_said`).
     """
     names = tuple(question.name for question in listed)
     # ...AND A COLUMN NAMED AS A KEY OF A FEW VALUES IS LISTED HERE TOO (lane
     # ASKFIX, `_a_key_that_names_no_person`): the words say codes as well.
     coded = [name for name in names if name in (coded_at_enter or [])]
     hidden = [name for name in names if name not in coded]
-    # EACH COLUMN ON ITS OWN, WITH WHAT ENTER DOES TO IT AND WHAT TO TYPE TO
-    # CHANGE THAT ONE ALONE (the owner's first trial of 12-10: "if I disagree
-    # about just one column, what should I do?"). What was seen of it, what its
-    # name is read as where Enter reads it as codes, then one line: Enter's
-    # answer, and the line that changes it -- for a column Enter keeps hidden,
-    # only if it holds codes or a measurement, so a list of serials is never
-    # told to type `code` (the physician's second reading of 12-08); a name that
-    # says a device, an account or a record is asked once more anyway.
+    # ...each ID-number question's line reads it as an ID number; a person question's keeps it hidden.
+    as_ids = [
+        question.name for question in listed
+        if question.name in hidden and question.reason != asking.BECAUSE_REPEATS_AND_MANY
+    ]
+    as_read_key = _free_key(names, "1")
+    all_hidden_key = _free_key(names + (as_read_key,), f"{int(as_read_key) + 1}")
+    # EACH COLUMN ON ITS OWN, WITH WHAT SYNTHTWIN READS IT AS AND WHAT TO TYPE TO
+    # ANSWER IT OTHERWISE (the owner's first trial of 12-10: "if I disagree about
+    # just one column, what should I do?"). What was seen of it, what its name
+    # is read as where it is read as codes, then its reading and the line that
+    # changes it -- for a column kept hidden, only if it holds codes or a
+    # measurement, so a list of serials is never told to type `code` (the
+    # physician's second reading of 12-08); a name that says a device, an
+    # account or a record is asked once more anyway.
     lines = ""
     for question in listed:
         name = _shown(question.name)
@@ -6126,7 +6395,7 @@ def _put_the_record_numbers(
         )
         if question.name in coded:
             lines = lines + "\n" + _short_lines(f"its name is read as: {_what_its_name_says(question.name)}", "      ")
-            lines = lines + f"\n      Enter: read it as codes.\n      To keep it hidden instead, type:  {name} hide"
+            lines = lines + f"\n      synthtwin reads it as: codes.\n      To keep it hidden instead, type:  {name} hide"
             continue
         # ...the words to type said, never the column's name and `code` as one line to copy (the physician's
         # second reading of 12-08: `device_key code`, copied, wrote all 26 serials).
@@ -6139,67 +6408,141 @@ def _put_the_record_numbers(
             if measured
             else ""
         )
-        lines = lines + "\n      Enter: keep it hidden." + (
-            "\n" + _short_lines(f"To change it, only if it holds {change}.", "      ") if change else ""
+        lines = lines + (
+            "\n      synthtwin reads it as: an ID number, kept hidden." if question.name in as_ids
+            else "\n      synthtwin reads it as: an ID number of something other than the patient, kept hidden."
+        ) + (
+            "\n" + _short_lines(f"If it holds {change}.", "      ") if change else ""
         )
     # WHAT EACH WORD TYPED DOES, SAID ONCE BELOW THE COLUMNS (the owner's first
     # trial of 12-10), at the smallest group in force, counted in the patients
     # where a column names them (lane FIX-A, the outside review I40F's item 9:
-    # never a fixed eleven, and no code promised kept that fewer share).
+    # never a fixed eleven, and no code promised kept that fewer share) -- AND
+    # WHAT EACH SHOWS UNDER HIPAA (the owner's ruling of 2026-12-14).
     floor_here = _floor_in_force()
     role_of = listed[0].role
     every_offered: "list[str]" = []
     for question in listed:
         every_offered += [choice.answer for choice in question.choices]
-    legend: "list[tuple[str, str]]" = [
+    legend: "list[tuple[str, str, str]]" = [
         (
             "hide",
-            "the twin writes made-up values of the same length and shape and shows none of yours: your analysis "
-            "programs still run on the twin, but a count or a model by this column will not follow your table",
+            "an ID number: the twin writes made-up values of the same length and shape: your analysis programs still "
+            "run on the twin, but a count or a model by this column will not follow your table",
+            _SHOWS_NOTHING,
         )
     ]
     if asking.ANSWER_CODE in every_offered:
-        legend += [("code", asking.twin_under(asking.ANSWER_CODE, role_of, floor_here, bool(_persons_named_now())))]
+        legend += [
+            (
+                "code",
+                asking.twin_under(asking.ANSWER_CODE, role_of, floor_here, bool(_persons_named_now())),
+                _hipaa_said(asking.ANSWER_CODE, role_of),
+            )
+        ]
     if asking.ANSWER_MEASUREMENT in every_offered or asking.ANSWER_KEEP in every_offered:
-        legend += [("measurement", asking.twin_under(asking.ANSWER_MEASUREMENT, role_of, floor_here))]
-    words_said = "\n\nWhat each word does:"
-    for word, does in legend:
-        words_said = words_said + "\n" + _short_lines(_one_stop(does), f"  {word}{' ' * (14 - len(word))}", " " * 16)
-    # ...NO COLUMN OF THE LIST GIVEN AS AN EXAMPLE OF `code` (lane ASKFIX, the
-    # physician's second reading of 12-08): the list holds what Enter keeps
-    # hidden, a device's serials among them, and the screen's own example
-    # typed, `device_key code`, wrote every serial many patients share; each
-    # line above says `code` only for a column that holds codes.
-    enter_does = "keep them all hidden"
-    typed = "measurement or code"
-    enter = "Enter (the default) = keep every one of them hidden."
-    names_read = ""
-    # ...BUT ENTER READS A SHORT LIST OF CODES NAMED AS A KEY AS CODES (the
-    # owner's ruling Q2): the screen says so, names what Enter keeps hidden,
-    # and says how to keep a list of codes hidden too.
+        legend += [
+            (
+                "measurement",
+                asking.twin_under(asking.ANSWER_MEASUREMENT, role_of, floor_here),
+                _hipaa_said(asking.ANSWER_MEASUREMENT, role_of),
+            )
+        ]
+    words_listed = "What each word does:"
+    for word, does, shows in legend:
+        words_listed = words_listed + "\n" + _short_lines(_one_stop(does), f"  {word}{' ' * (14 - len(word))}", " " * 16)
+        words_listed = words_listed + "\n" + _short_lines(_one_stop(f"HIPAA: {shows}"), " " * 16, " " * 16)
+    words_said = "\n\n" + words_listed
+    # ...THE LIST'S TWO ANSWERS AS A WHOLE, each with what it does, none taken by
+    # Enter (the owner's ruling of 2026-12-14): Enter answered [1] until then.
+    # Once the patient is named an ID number hides no other column; until one is,
+    # an answer that hides an ID-number column waits for the patient
+    # (`_ids_taken_once_named`), so the table is never refused for it.
+    ids_named = _joined([_shown(name) for name in as_ids], ", ")
+    kept_named = _joined([_shown(name) for name in hidden if name not in as_ids], ", ")
+    coded_named = _joined([_shown(name) for name in coded], ", ")
+    ids_after = (
+        ""
+        if not as_ids
+        else " The patient being named, no other column is hidden because of an ID number."
+        if patient_named
+        else " Once a column is named as the patient (WHO IS EACH ROW ABOUT? asks it), no other column is hidden "
+        "because of an ID number; until one is, each whose numbers repeat is also read as a possible patient "
+        "number, unless you answer there that every row is a different person or that no column says whose and "
+        "its name does not say the patient."
+    )
+    as_read: "list[str]" = []
     if coded:
-        named = _joined([_shown(name) for name in coded], " and ")
-        enter_does = f"read {named} as codes" + (
-            f" and keep {_joined([_shown(name) for name in hidden], ' and ')} hidden" if hidden else ""
+        as_read += [
+            f"{coded_named} read as codes: {'its values are' if len(coded) == 1 else 'their values are'} a short "
+            f"list of codes and the patient is known, so the twin writes a code as it is only where {floor_here} or "
+            "more of your patients have it, and replaces the rarer codes with made-up ones (they are never shown)"
+        ]
+    if as_ids:
+        as_read += [f"{ids_named} taken as {'an ID number' if len(as_ids) == 1 else 'ID numbers'}, kept hidden"]
+    if kept_named:
+        as_read += [f"{kept_named} kept hidden"]
+    # ...each answer on its line, what it does to the twin on the line under it and what it shows under HIPAA on the
+    # next, as every list of the round says them (`_list_answers`).
+    unshown = [_shown(name) for name in hidden]
+    shown_by_read: "list[str]" = []
+    if coded:
+        shown_by_read += [
+            f"in {'' if len(coded) == 1 else 'each of '}{coded_named}, {_hipaa_said(asking.ANSWER_CODE, role_of)}"
+        ]
+    if unshown:
+        shown_by_read += [
+            f"{_joined(unshown, ', ')}: none of {'its' if len(unshown) == 1 else 'their'} values is shown in the "
+            "summary of your table or written in the twin"
+        ]
+    read_opening = _NO_MARK + f"[{as_read_key}] "
+    read_under = " " * len(read_opening)
+    hidden_opening = _NO_MARK + f"[{all_hidden_key}] "
+    hidden_under = " " * len(hidden_opening)
+    answers_said = (
+        "\n\nThe answers:"
+        + "\n" + _short_lines("each column as synthtwin reads it, as its lines above say", read_opening, read_under)
+        + "\n" + _short_lines(
+            f"-- the twin takes each one as read: {_joined(as_read, '; ')}.{ids_after}", read_under, read_under + "   "
         )
-        typed = "measurement, code or hide"
-        # ...AT THE SMALLEST GROUP IN FORCE, NEVER A FIXED ELEVEN (lane FIX-A, the
-        # outside review I40F's item 9: `--smallest-group 20` pooled a code 15
-        # patients hold that these words promised kept), and promising no code
-        # kept: a code is written only where that many patients have it.
-        enter = (
-            f"Enter (the default) = {enter_does} -- {'its values are' if len(coded) == 1 else 'their values are'} "
-            f"a short list of codes and the patient is known, so the twin writes a code as it is only where "
-            f"{floor_here} or more of your patients have it, and replaces the rarer codes with made-up ones (they are "
-            "never shown)."
+        + "\n" + _short_lines(f"-- HIPAA: {_joined(shown_by_read, '; ')}", read_under, read_under + "   ")
+        + "\n" + _short_lines("hide every one of them, as ID numbers", hidden_opening, hidden_under)
+        + "\n" + _short_lines(
+            f"-- the twin writes made-up values in each and shows none of yours.{ids_after}",
+            hidden_under,
+            hidden_under + "   ",
         )
-        # ...AND WHAT THE NAME'S WORD IS TAKEN TO MEAN, IN A PHYSICIAN'S WORDS (lane
-        # FIX-A, the seventh outside review's item 2, CARRIED as a stated limit):
-        # the owner's words are read off the name, never off the values -- a
-        # `ward_id` holding a city's wards, or a `source_id` holding equipment
-        # numbers, is read as codes too, so the screen says what each word is
-        # taken to mean (on each column's lines) and how to keep such a column
-        # hidden.
+        + "\n" + _short_lines(
+            "-- HIPAA: none of their values is shown in the summary of your table or written in the twin",
+            hidden_under,
+            hidden_under + "   ",
+        )
+        + "\n" + _short_lines(
+            "type a column's name and a word (hide, code or measurement) for each column you answer otherwise, a "
+            f"comma between them. Every column needs an answer: type {as_read_key} or {all_hidden_key} first for the "
+            "columns you do not name"
+            # ...NO COLUMN OF THE LIST GIVEN AS AN EXAMPLE OF `code` (lane ASKFIX, the physician's second reading of
+            # 12-08: `device_key code`, copied, wrote all 26 serials): a list of codes kept hidden is the example.
+            + (f", for example: {as_read_key}, {_shown(coded[len(coded) - 1])} hide" if coded else "")
+            + ".",
+            _NO_MARK + "or ",
+            _NO_MARK + "   ",
+        )
+        + "\n" + _short_lines(
+            f"To answer, type {as_read_key} or {all_hidden_key}, or the names and words as the line above says: an "
+            "answer is needed.",
+            "",
+        )
+    )
+    names_read = ""
+    # ...WHAT THE NAME'S WORD IS TAKEN TO MEAN, IN A PHYSICIAN'S WORDS (lane
+    # FIX-A, the seventh outside review's item 2, CARRIED as a stated limit):
+    # the owner's words are read off the name, never off the values -- a
+    # `ward_id` holding a city's wards, or a `source_id` holding equipment
+    # numbers, is read as codes too, so the screen says what each word is
+    # taken to mean (on each column's lines) and how to keep such a column
+    # hidden.
+    if coded:
         names_read = (
             "\n\n"
             + _short_lines(
@@ -6208,36 +6551,46 @@ def _put_the_record_numbers(
                 "device numbers -- type its name and hide."
             )
         )
-    several = (
-        "To change several, type each name and its word with a comma between them, for example: "
-        f"{_shown(coded[0])} hide, {_shown(coded[len(coded) - 1])} hide"
-        if len(coded) > 1
-        else "To change several, type each name and its word with a comma between them."
-    )
+    heading = f"{len(listed)} COLUMN(S) LOOK LIKE ID NUMBERS OR SHORT CODE LISTS"
     _say(
-        f"\n{'=' * 66}\n{len(listed)} COLUMN(S) LOOK LIKE ID NUMBERS OR SHORT CODE LISTS\n{'=' * 66}\n"
+        f"\n{'=' * 66}\n{heading}\n{'=' * 66}\n"
         + _short_lines(
             "These columns look like ID numbers (a number given to one visit, sample or patient, as an encounter or "
             "chart number is) or like the codes of a short list (an admission type, a ward, a discharge code).\n"
-            "Under each one: what Enter (the default) does with it, and what to type to change that one alone."
+            "Under each one: what synthtwin reads it as, and what to type to answer it otherwise."
         )
-        + f"{lines}{words_said}{names_read}\n\n"
-        + _short_lines(enter)
-        + "\n"
-        + _short_lines(several)
+        + f"{lines}{words_said}{names_read}{answers_said}"
     )
+    _options_put("\n" + words_listed + answers_said, heading)
+    typed = "hide, code or measurement" if coded else "hide, measurement or code"
+    keys = (as_read_key, all_hidden_key)
     while True:
+        # ...the list's two keys read as a column's name is (`_names_typed`), no column being named so (`_free_key`).
         read = _read_a_list_line(
-            names, tuple(_RECORD_NUMBER_WORDS),
-            f"Please type a column's name listed above and {typed}, or press Enter to {enter_does}.",
+            names + keys, tuple(_RECORD_NUMBER_WORDS),
+            f"Please type {as_read_key}, or {all_hidden_key}, or a column's name listed above and {typed}.",
         )
         if read is None:
             return None
+        if len(read) == 1 and read[0] == (as_read_key, ""):
+            # ...[1] typed alone: each column as its line reads it.
+            return {name: _AS_READ for name in names}
+        if len(read) == 1 and read[0] == (all_hidden_key, ""):
+            return {name: asking.ANSWER_IDENTIFIER for name in names}
         found: "dict[str, str]" = {}
         refused = ""
-        for name, word in read:
+        others = ""
+        for at in range(len(read)):
+            name, word = read[at]
+            # ...the line's first word may be 1 or 2, for every column it does not name.
+            if at == 0 and not word and name in keys:
+                others = _AS_READ if name == as_read_key else asking.ANSWER_IDENTIFIER
+                continue
+            if name not in names:
+                refused = name
+                break
             question = [one for one in listed if one.name == name][0]
-            answer = _RECORD_NUMBER_WORDS[word] if word else ""
+            answer = _RECORD_NUMBER_WORDS[word] if word in _RECORD_NUMBER_WORDS else ""
             offered = [choice.answer for choice in question.choices]
             # ...`measurement` is the reading a person question's `keep` stands on
             # where the question offers no `measurement` of its own (the outside
@@ -6250,6 +6603,17 @@ def _put_the_record_numbers(
                 break
             found[name] = answer
         if not refused:
+            missing = [name for name in names if name not in found]
+            if missing and not others:
+                _say(
+                    _short_lines(
+                        f"Each column of the list needs an answer, and {_joined([_shown(one) for one in missing], ', ')} "
+                        f"{'has' if len(missing) == 1 else 'have'} none on that line: type {as_read_key} or "
+                        f"{all_hidden_key} first for the columns you do not name, or name each of them.",
+                        "    ",
+                    )
+                )
+                continue
             # ...AND A NAME HOLDING A WORD OF WHAT CAN POINT TO A PATIENT IS ASKED
             # ONCE MORE BEFORE ITS VALUES ARE SHOWN (lane ASKFIX, the
             # coordinator's item 2 of 12-09; any word `_identifying_word` reads,
@@ -6257,8 +6621,7 @@ def _put_the_record_numbers(
             # place's among them): `code` or `measurement` typed for such a
             # column writes into the twin each value 11 or more patients share
             # -- the first outside review's 26 device serials, every one. The
-            # same line typed again stands; anything else, Enter among it,
-            # keeps the column hidden, which is Enter's answer here.
+            # same line typed again stands; `hide` keeps the column hidden.
             for name in list(found):
                 word = _identifying_word(name)
                 if not word or found[name] == asking.ANSWER_IDENTIFIER:
@@ -6266,9 +6629,10 @@ def _put_the_record_numbers(
                 # ...at the smallest group in force, counted in the patients where they
                 # are named and in rows where not (lane FIX-A, the review I40F's item 9).
                 _say(_asked_once_more_said(name, word))
+                _options_put(_asked_once_more_options(name), f"'{_shown(name)}', asked once more")
                 again = _read_a_list_line(
                     (name,), tuple(_RECORD_NUMBER_WORDS),
-                    f"Please type {_shown(name)} and the same word again, or press Enter to keep it hidden.",
+                    f"Please type {_shown(name)} and the same word again, or {_shown(name)} hide.",
                 )
                 if again is None:
                     return None
@@ -6281,9 +6645,27 @@ def _put_the_record_numbers(
                         answer = asking.ANSWER_KEEP
                     same = answer == found[name]
                 if not same:
-                    del found[name]
+                    found[name] = asking.ANSWER_IDENTIFIER
+            for name in missing:
+                found[name] = others
             return found
-        _say(f"    Please type {typed} after {_shown(refused)}, or press Enter to {enter_does}.")
+        _say(
+            _short_lines(
+                f"Please type {as_read_key}, or {all_hidden_key}, or {typed} after {_shown(refused)}.", "    "
+            )
+        )
+
+
+def _asked_once_more_options(name: str) -> str:
+    """The two answers of the second asking at the ID numbers' list, as `_asked_once_more_said` says them (the owner's ruling of 2026-12-14)."""
+    shown = _shown(name)
+    return (
+        _short_lines(f"- type {shown} and the same word again only if its values are codes or a measurement that point "
+                     "to no one: the twin then writes them as said above", "      ", "        ")
+        + "\n"
+        + _short_lines(f"- type {shown} hide to keep it hidden: the twin writes made-up values and shows none of yours",
+                       "      ", "        ")
+    )
 
 
 def _asked_once_more_said(name: str, word: str) -> str:
@@ -6302,7 +6684,7 @@ def _asked_once_more_said(name: str, word: str) -> str:
         "smaller than a state, a device's serial number, an account, a record number and the like -- can point to "
         "a patient under HIPAA's Safe Harbor rule. With this answer the twin would write each of its values that "
         f"{_floor_in_force()} or more {_counted_in()} share as it is. Type the same again only if its values are "
-        "codes or a measurement that point to no one; press Enter (the default) to keep it hidden."
+        f"codes or a measurement that point to no one; type {_shown(name)} hide to keep it hidden."
     )
 
 
@@ -6332,9 +6714,13 @@ def _put_the_questions_on_screen(
 
     session = _current()
     decided: "list[asking.Question]" = []
+    # ...the questions the round's rule reads -- the one way of counting that
+    # gives dates of the last fifty years (decision 4), the person question of
+    # the column whose name says the patient (lane ASKFIX) -- each with its
+    # answer and words: said beside the question as a fact, and put on its own.
+    # Enter answered them so until the owner's ruling of 2026-12-14; nothing
+    # does now but the answer typed.
     enter_gives: "dict[str, tuple[str, str]]" = {}
-    # ...the person question Enter answers `identifier` (lane ASKFIX), and the
-    # words its Enter line says.
     patient_by_name = ""
     if session is not None and session.one_round:
         kept: "list[asking.Question]" = []
@@ -6361,11 +6747,11 @@ def _put_the_questions_on_screen(
             kept += [question]
         questions = kept
     # ...THE COLUMNS HELD AS RECORD NUMBERS WHILE THEIR QUESTION IS OPEN, in
-    # one list in the one round (the review's prompt 2): Enter keeps every
-    # one held, as it kept each before; a name and `measurement` or `code`
-    # typed is that column's answer. The person question is not among them,
-    # but for a column named as a key that cannot name the patients (lane
-    # ASKFIX, `_a_key_that_names_no_person`).
+    # one list in the one round (the review's prompt 2): each column's answer
+    # typed, or the list's [1] for each as its line reads it (the owner's
+    # ruling of 2026-12-14: Enter kept every one held until then). The person
+    # question is not among them, but for a column named as a key that cannot
+    # name the patients (lane ASKFIX, `_a_key_that_names_no_person`).
     listed: "list[asking.Question]" = []
     if session is not None and session.one_round:
         listed = [
@@ -6375,6 +6761,12 @@ def _put_the_questions_on_screen(
             and question.name not in enter_gives and asking.offers_identifier(question)
         ]
         questions = [question for question in questions if question not in listed]
+    # ...and what this prompt puts, for the list a line handed in with no answer says (the owner's ruling of
+    # 2026-12-14, `_unanswered_listed`).
+    if session is not None:
+        session.first_questions = list(questions) + list(listed)
+        session.first_listed = [question.name for question in listed]
+        session.first_held = tuple(held)
     total = len(questions)
     groups = _question_groups(
         questions, held, tuple(enter_gives), 2 if session is not None and session.one_round else 0
@@ -6404,7 +6796,9 @@ def _put_the_questions_on_screen(
             f"{'=' * 66}\n"
             + _short_lines(
                 "These columns can be read in more than one way, and only you know which is right."
-                f"{where}\nEach question says what each answer does to the twin, and which answer Enter gives."
+                f"{where}\nEach question says what each answer does to the twin and what it shows of your values "
+                "under HIPAA. Type the answer that fits at each: an answer is needed, and pressing Enter alone "
+                "answers nothing."
                 "\nYour answers are saved, and the end of the run shows how to repeat it without typing them "
                 f"again.{together}"
             )
@@ -6439,16 +6833,15 @@ def _put_the_questions_on_screen(
     def put(group: "list[asking.Question]") -> bool:
         place = placed[0]
         first = group[0]
-        # ...whether Enter was pressed at the person question's second asking (lane FIX-C).
-        asked_again = [False]
-        # ...ONCE THE PATIENT IS NAMED, ENTER AT ANOTHER PERSON QUESTION KEEPS ITS
-        # COLUMN HIDDEN AS A RECORD NUMBER (lane ASKFIX; the coordinator's ruling Q5
-        # of 12-07): left open, a question about who the people are keeps every
-        # relation between columns and each patient's rows off (lane CHON's F2) --
-        # measured on an invented encounters table, a diagnosis code column of
-        # 1,885 codes put the person question kept the twin at two or three rows a
-        # patient with the patient named. Declared a record number it is held,
-        # never published, and joins nobody.
+        # ...ONCE THE PATIENT IS NAMED, ANOTHER PERSON QUESTION'S ANSWER THAT KEEPS
+        # ITS COLUMN HIDDEN MAKES IT A RECORD NUMBER (lane ASKFIX; the coordinator's
+        # ruling Q5 of 12-07): left open, a question about who the people are keeps
+        # every relation between columns and each patient's rows off (lane CHON's
+        # F2) -- measured on an invented encounters table, a diagnosis code column
+        # of 1,885 codes put the person question kept the twin at two or three rows
+        # a patient with the patient named. Declared a record number it is held,
+        # never published, and joins nobody. ENTER GAVE THAT ANSWER UNTIL THE
+        # OWNER'S RULING OF 2026-12-14; it is typed now (`_not_sure_said`).
         named_now = (
             [one for one in _persons_said_now() + _persons_typed_now() if one != first.name]
             if session is not None and session.one_round and first.reason == asking.BECAUSE_REPEATS_AND_MANY
@@ -6457,27 +6850,23 @@ def _put_the_questions_on_screen(
         )
         if len(group) == 1:
             place = place + 1
-            enter_said = ""
-            # ...and the answer Enter gives where it is one of the question's, marked on its line (the owner's
-            # first trial of 12-10); none where Enter keeps the column hidden as an ID number of a stay.
-            enter_answer = ""
+            # ...WHAT SYNTHTWIN SAW THAT BEARS ON THE ANSWER, SAID AS A FACT AND NEVER
+            # AS AN ANSWER TAKEN (the owner's ruling of 2026-12-14): Enter took the
+            # patient by its name, and decision 4's way of counting, until then.
+            seen_said = ""
             if first.name == patient_by_name and people is not None:
-                enter_said = _patient_enter_said(first.name, people[first.name])
-                enter_answer = asking.ANSWER_IDENTIFIER
+                seen_said = _patient_enter_said(first.name, people[first.name])
             elif named_now:
-                enter_said = _record_enter_said(named_now[0], first)
+                seen_said = _record_enter_said(named_now[0], first)
             elif first.name in enter_gives:
-                # ...marked as every other Enter line is (lane FIX-C, the physician
-                # review of 40f, items 23 and 28: the default was not marked).
-                enter_said = (
-                    f"Enter (the default) = read them as {enter_gives[first.name][1]}: its name says dates, and no "
-                    f"other way of counting gives dates of the last {_PLAUSIBLE_YEARS} years."
+                seen_said = (
+                    f"Its name says dates, and only one way of counting reads every value as a date of the last "
+                    f"{_PLAUSIBLE_YEARS} years: {enter_gives[first.name][1]}."
                 )
-                enter_answer = enter_gives[first.name][0]
-            # (called with four arguments where no rule chose Enter, as the
+            # (called with four arguments where nothing is said beside it, as the
             # suite's stand-ins for the person wrap it)
-            if enter_said:
-                _say(_the_question(first, place, total, first.name in held, enter_said, enter_answer))
+            if seen_said:
+                _say(_the_question(first, place, total, first.name in held, seen_said))
             else:
                 _say(_the_question(first, place, total, first.name in held))
         else:
@@ -6498,7 +6887,7 @@ def _put_the_questions_on_screen(
                 answer = _duration_or_offered(first)
             else:
                 # ...the number shown beside an answer, 1 to n (the owner's first trial of 12-10).
-                answer = _column_answer(first)
+                answer = _column_answer(first, first.name in held)
             # ONLY AN ANSWER THIS QUESTION OFFERS IS TAKEN (landing T1, its
             # second skeptic's item 2). `_read_one_answer` knows every key,
             # so `6` typed at a column of codes recorded a 12-hour clock on
@@ -6508,17 +6897,8 @@ def _put_the_questions_on_screen(
             # as the questions file refuses an answer its entry did not
             # offer (`answers_answer_is_not_offered`).
             while answer is not None and not _offered_here(answer, first):
-                # ...Enter gives what its own line says (lane FIX-C, the physician
-                # review of 40f, item 9): at the patient's question it names the
-                # patient, and "leave the question unanswered" said otherwise.
-                _say(
-                    _short_lines(
-                        "Please type one of the numbers offered, or press Enter for the answer its Enter (the "
-                        "default) line gives.",
-                        "    ",
-                    )
-                )
-                answer = _duration_or_offered(first) if timed else _column_answer(first)
+                _say(_short_lines("Please type one of the numbers offered.", "    "))
+                answer = _duration_or_offered(first) if timed else _column_answer(first, first.name in held)
         finally:
             each_own = dict(session.pairs_now) if session is not None and answer == _EACH_ITS_OWN else {}
             if session is not None:
@@ -6528,7 +6908,9 @@ def _put_the_questions_on_screen(
             return False
         # ...AN ANSWER THAT WOULD PUBLISH THE VALUES OF A COLUMN WHOSE NAME SAYS
         # THE PERSON IS ASKED ONCE MORE (lane ASKFIX): `1` read as "not a person"
-        # released the patient numbers as points along a count's range.
+        # released the patient numbers as points along a count's range. ITS OTHER
+        # ANSWERS NAMED THERE, NONE TAKEN BY ENTER (the owner's ruling of
+        # 2026-12-14): the patient, or the column kept hidden, typed.
         if (
             session is not None
             and session.one_round
@@ -6537,30 +6919,15 @@ def _put_the_questions_on_screen(
             and answer in (asking.ANSWER_KEEP, asking.ANSWER_CODE, asking.ANSWER_MEASUREMENT)
             and asking.names_a_person(first.name)
         ):
-            # ...ITS ENTER SAYS WHAT ENTER DOES THERE (lane FIX-C, the physician
-            # review of 40f, item 9): the question's own Enter -- the patient,
-            # where its name took it; an ID number of the patient's stays, the
-            # patient being named; else hidden until answered.
-            again_enter = (
-                "press Enter (the default) to take it as the patient after all, as Enter at its question does: "
-                "its numbers stay hidden"
-                if first.name == patient_by_name
-                else "press Enter (the default) to keep it hidden as a number of one stay, order or test of the "
-                "patient: its numbers stay hidden"
-                if named_now
-                else "press Enter (the default) to keep its numbers hidden until you answer"
-            )
-            again = _a_person_released_again(first, answer, again_enter)
+            again = _a_person_released_again(first, answer, first.name in held)
             # ...the end of input there ends the round, as at any prompt (the
             # final review's item 9).
             if again is None:
                 return False
-            if not again:
-                answer = _LEFT_OPEN
-                asked_again[0] = True
-        # ...ENTER TAKES DECISION 4'S SYSTEM, and the system taken is said on
-        # the last screen (lane Q-FLOW).
-        # ...AND THE PATIENT BY ITS NAME (lane ASKFIX), said there too.
+            answer = again
+        # ...THE ANSWER THAT KEEPS ANOTHER PERSON QUESTION'S COLUMN HIDDEN, THE
+        # PATIENT BEING NAMED, MAKES IT A RECORD NUMBER (ruling Q5), said on the
+        # last screen.
         if named_now and answer == _LEFT_OPEN:
             # (the list `_put_the_questions` returns, grown in place)
             identifiers[len(identifiers):] = [first.name]
@@ -6571,37 +6938,25 @@ def _put_the_questions_on_screen(
                 session.auto_said += [
                     (
                         first.name,
-                        f"kept hidden as an ID number: Enter was pressed at its question, the patient being "
-                        f"'{_shown(named_now[0])}'",
+                        f"kept hidden as an ID number of one stay, order or test, as you answered at its question, "
+                        f"the patient being '{_shown(named_now[0])}'",
                         "",
                     )
                 ]
             placed[0] = place
             return True
-        if first.name == patient_by_name:
-            if answer == _LEFT_OPEN:
-                answer = asking.ANSWER_IDENTIFIER
-                if session is not None and people is not None:
-                    session.auto_said += [
-                        (
-                            first.name,
-                            # ...and where Enter was pressed when it was asked once
-                            # more, said so (lane FIX-C, the physician review of
-                            # 40f, item 9: an answer was typed at its question).
-                            "taken as the patient: its name says so, and Enter was pressed when it was asked once more"
-                            if asked_again[0]
-                            else "taken as the patient: its name says so, and Enter was pressed at its question",
-                            f"{people[first.name]:,} patients",
-                        )
-                    ]
-        elif first.name in enter_gives:
-            if answer == _LEFT_OPEN:
-                answer = enter_gives[first.name][0]
-            if answer == enter_gives[first.name][0] and session is not None:
-                session.dated_by_rule[first.name] = f"read as {enter_gives[first.name][1]}"
+        if (
+            first.name != patient_by_name
+            and first.name in enter_gives
+            and answer == enter_gives[first.name][0]
+            and session is not None
+        ):
+            # ...DECISION 4'S WAY OF COUNTING, typed, said on the last screen (lane Q-FLOW).
+            session.dated_by_rule[first.name] = f"read as {enter_gives[first.name][1]}"
         # ...THE ANSWER IS EACH COLUMN'S OF ITS GROUP, as if typed at each -- or,
-        # where the line named columns, each named one's own and Enter's for the
-        # others (the owner's first trial of 12-10).
+        # where the line named columns, each named one's own and every other the
+        # answer the line opened with (the owner's first trial of 12-10; his
+        # ruling of 2026-12-14).
         for question in group:
             both = _keep_beside_measurement(question)
             own = (
@@ -6628,23 +6983,24 @@ def _put_the_questions_on_screen(
     for group in asked_first:
         if not put(group):
             return None
-    # ...ONCE THE PATIENT IS NAMED, A KEY THAT NAMES NO PERSON STAYS HELD ON ENTER
+    # ...ONCE THE PATIENT IS NAMED, A KEY THAT NAMES NO PERSON IS NO OPEN QUESTION
     # (the outside review's item 2): the description that follows asks such a
     # column nothing, the person being named (plan P4-D401's route three), so
     # an open question would hold nothing there -- 26 reused device serials
     # in a column named as a key, answered `keep` by a rule, were written in
-    # every twin cell. Enter at the list declares it a record number (as `--identifier`
-    # does: held, joining nobody, the patient counting the people); `code`
-    # or `measurement` typed reads it so.
+    # every twin cell. The list's answer that keeps it hidden declares it a
+    # record number (as `--identifier` does: held, joining nobody, the patient
+    # counting the people); `code` or `measurement` typed reads it so.
     named_patient = bool(listed and session is not None and session.one_round and _persons_said_now())
-    # ...BUT A SHORT LIST OF CODES NAMED AS A KEY IS READ AS CODES ON ENTER (the
-    # owner's ruling Q2 of 12-08): with the patient named, each code 11 or more
-    # patients hold is kept as written and the rarer ones are pooled, never
-    # named -- the description's pool counted in people, as `code` typed reads
-    # it, and a column none of whose codes 11 patients hold stays held whole.
-    # Only where its name says nothing but a key and every value is a code by
-    # its shape (`taxonomy.key_named_codes`): the outside review's 26 device
-    # serials, each shared by hundreds of patients, stay record numbers.
+    # ...AND A SHORT LIST OF CODES NAMED AS A KEY IS READ AS CODES BY THE LIST'S
+    # [1] (the owner's ruling Q2 of 12-08; Enter until his ruling of 2026-12-14):
+    # with the patient named, each code 11 or more patients hold is kept as
+    # written and the rarer ones are pooled, never named -- the description's
+    # pool counted in people, as `code` typed reads it, and a column none of
+    # whose codes 11 patients hold stays held whole. Only where its name says
+    # nothing but a key and every value is a code by its shape
+    # (`taxonomy.key_named_codes`): the outside review's 26 device serials,
+    # each shared by hundreds of patients, stay record numbers.
     coded_at_enter = [
         question.name
         for question in listed
@@ -6654,41 +7010,67 @@ def _put_the_questions_on_screen(
         and _a_key_that_names_no_person(question, distinct)
     ]
     if listed:
-        read = _put_the_record_numbers(listed, coded_at_enter)
+        read = _put_the_record_numbers(listed, coded_at_enter, named_patient)
         if read is None:
             return None
         for question in listed:
-            listed_answer = read[question.name] if question.name in read else _LEFT_OPEN
-            if listed_answer == _LEFT_OPEN and question.name in coded_at_enter:
+            listed_answer = read[question.name] if question.name in read else _AS_READ
+            put_now = asking.question_put(question)
+            if listed_answer == _AS_READ and question.name in coded_at_enter:
                 codes += [question.name]
-                _answer_stands(asking.ANSWER_CODE, asking.question_put(question))
+                _answer_stands(asking.ANSWER_CODE, put_now)
                 if session is not None:
                     session.codes_at_enter += [question.name]
                 continue
-            if listed_answer == _LEFT_OPEN and named_patient and _a_key_that_names_no_person(question, distinct):
-                identifiers += [question.name]
-                _answer_stands(asking.ANSWER_IDENTIFIER, asking.question_put(question))
-                if session is not None:
-                    session.records_at_enter += [question.name]
-                continue
-            # ...AND `hide` OR `record number` TYPED THERE KEEPS THE COLUMN HIDDEN AS
-            # ENTER DOES, NEVER AS THE PERSON (lane FIX-A, the outside review I40F's
-            # item 6): through `_answer_taken`, the person question's `identifier`
-            # said the column named the people -- `ward_id hide` typed beside a
-            # patient nobody named counted six people and the table was refused,
-            # and beside a named one the questions file kept the ward as a person
-            # for the next run. With the patient named it is an ID number, held and
-            # joining nobody, as Enter's record numbers above; else its question
-            # stays open, which holds it, as Enter leaves it there (a repeating
+            hides = listed_answer in (_AS_READ, asking.ANSWER_IDENTIFIER)
+            # ...A KEY PUT THE PERSON QUESTION, KEPT HIDDEN, NEVER AS THE PERSON
+            # (lane FIX-A, the outside review I40F's item 6): through
+            # `_answer_taken`, the person question's `identifier` said the column
+            # named the people -- `ward_id hide` typed beside a patient nobody
+            # named counted six people and the table was refused, and beside a
+            # named one the questions file kept the ward as a person for the next
+            # run. With the patient named it is an ID number, held and joining
+            # nobody; else its question stays open, which holds it (a repeating
             # record number declared with no patient named counts the people).
-            if listed_answer == asking.ANSWER_IDENTIFIER and question.reason == asking.BECAUSE_REPEATS_AND_MANY:
+            if hides and question.reason == asking.BECAUSE_REPEATS_AND_MANY:
                 if named_patient:
                     identifiers += [question.name]
-                    _answer_stands(asking.ANSWER_IDENTIFIER, asking.question_put(question))
+                    _answer_stands(asking.ANSWER_IDENTIFIER, put_now)
+                    if session is not None:
+                        session.records_at_enter += [question.name]
                 else:
-                    left_open += [asking.question_put(question)]
+                    left_open += [put_now]
                     if session is not None:
                         session.hidden_as_typed += [question.name]
+                continue
+            # ...AN ID-NUMBER QUESTION ANSWERED SO -- [1] or [2] or `hide` typed --
+            # IS `identifier` (the owner's rulings of 2026-12-14): left open, the
+            # column was held AND counted as a possible patient, so a value of
+            # another column few of its numbers hold made that column up too --
+            # CMS SynPUF's claims kept 26 columns made up beside five such
+            # questions, the beneficiary named. Declared an ID number with the
+            # patient named it is held and joins nobody. BEFORE ANY COLUMN IS NAMED
+            # THE PATIENT THE ANSWER WAITS FOR THE END OF THE ROUND
+            # (`_ids_taken_once_named`): declared at once, a repeating ID number
+            # was counted as the patients, and three such columns `hide` typed
+            # before WHO IS EACH ROW ABOUT? got the table refused ("reads as 1
+            # person") on release 40j and on lane FIX-A1's head. Taken there where
+            # the round names the patient, or where each of its numbers is on one
+            # row only; else its question stays open, which keeps it hidden, and
+            # the last screen says so.
+            if hides:
+                if named_patient:
+                    identifiers += [question.name]
+                    _answer_stands(asking.ANSWER_IDENTIFIER, put_now)
+                    if session is not None:
+                        session.records_at_enter += [question.name]
+                    continue
+                if session is not None:
+                    session.ids_waiting += [put_now]
+                _answer_taken(
+                    _LEFT_OPEN, question, _keep_beside_measurement(question), codes, identifiers,
+                    measurements, commas, twelve, counted, left_open, figures,
+                )
                 continue
             _answer_taken(
                 listed_answer, question, _keep_beside_measurement(question), codes, identifiers,
@@ -7389,7 +7771,7 @@ _COUNTED_IN_ROWS_SAID = (
 
 
 def _counted_in_rows_at_a_keyboard(small_tables_refused: bool = False) -> str:
-    """What the screen says after the questions where Enter at every person question left the count in rows (lane FIX-A).
+    """What the screen says after the questions where every person question was left open (not sure) and the count stays in rows (lane FIX-A).
 
     The coordinator's decision (b) of 12-09: the first sentence of
     `_counted_in_rows_notice` in a physician's words and, where the table
@@ -8033,6 +8415,21 @@ def _population_settled(
         chain_state.rows_per_person = chain.ROWS_PERSON if governing else chain.ROWS_ONE
         return counted
     persons = _persons_settled(chain_state, found[0])
+    # THE PERSON'S OWN ANSWER THAT NO COLUMN NAMES THE PEOPLE (lane FIXB1; round 2 of the public-data trials, the
+    # trial of 20,207 patients): "every row a different person", or "several rows a person, no column says whose",
+    # and no column said to name the person -- a declared record number that repeats (a box of trial packs, a
+    # facility) is then no person the table is counted in, and the people are the rows. Its dates had been
+    # described "as several rows a person" at a month's grain, counted in the boxes, every day of the twin's
+    # month made up. A repeating key whose name says the person still counts (HIPAA first: the answer may be
+    # wrong about it).
+    if (
+        found[0]
+        and chain_state.rows_answer in (asking.ANSWER_ONE_ROW_EACH, asking.ANSWER_NO_PERSON_COLUMN)
+        and not [name for name in persons if name in chain_state.persons_said or name == chain_state.person_named]
+    ):
+        named = [name for name in found[0] if asking.names_a_person(name)]
+        if named != list(found[0]):
+            return _population_of(table, settings, declared, codes, measurements, decimal_commas, stored_as, named)
     if persons == found[0] and len(found[0]) >= 2 and chain_state.rows_per_person == chain.ROWS_OPEN:
         # NOTHING SAYS WHICH OF SEVERAL REPEATING KEYS NAMES THE PERSON, AND NO
         # NAME DOES EITHER (lane GRa's rule left the hold open): lane EZ-a's
@@ -8311,7 +8708,8 @@ def _people_said_settled(
     held, joining nobody. Where nothing says and two or more repeat:
 
     - somebody is at the keyboard: the subject question is put
-      (`_subject_question`), Enter keeping the union as before; and from
+      (`_subject_question`), its answer that names none keeping the union
+      as before (Enter until the owner's ruling of 2026-12-14); and from
       inside a later round's description (`_Session.subject_reader`) it is
       put at the keyboard as in the first round (LANE EZ RULINGS 4 (3));
     - nobody is, and the union reads the table as fewer people than the
@@ -8354,7 +8752,7 @@ def _people_said_settled(
                 _at(results.STEP_QUESTIONS)
                 if session is not None and reader is not None:
                     session.ended_at_subject = True
-                raise errors.ProfileError(errors.the_questions_were_not_finished())
+                raise errors.ProfileError(_not_finished_said(one_paragraph=True))
             if chosen:
                 _person_said(chosen)
                 said = [chosen]
@@ -8406,8 +8804,10 @@ def _subject_question(repeating: "tuple[str, ...]") -> "str | None":
     """Ask at the keyboard which repeating column names the people the rows are about (lane EZ-a, plan P4-D479).
 
     The columns numbered from 1; a number or a column's name is the answer,
-    Enter keeps counting them together as before (the empty text, as
-    `tests/keyboard.py`'s reader gives, too), and the end of input is None.
+    and the number after them keeps counting them together as before -- an
+    answer typed since the owner's ruling of 2026-12-14, which Enter gave
+    until then (the empty text `tests/keyboard.py`'s reader hands back still
+    does) -- and the end of input is None.
     Every read goes through `_read_one_answer`. No value of the table is
     shown: the columns' names, which the person typed. Under the one
     round's held description it is put on the real screen (lane Q-FLOW).
@@ -8428,6 +8828,21 @@ def _subject_question_on_screen(repeating: "tuple[str, ...]") -> "str | None":
         place = place + 1
         keys += [(f"{place}", name)]
         lines = lines + f"\n      [{place}] {_shown(name)}"
+    # ...THE ANSWER THAT NAMES NONE OF THEM, TYPED (the owner's ruling of 2026-12-14): Enter gave it until then.
+    together = f"{place + 1}"
+    keys += [(together, _LEFT_OPEN)]
+    options = (
+        f"{lines}\n"
+        + _short_lines(
+            f"[{together}] none of them is the patient number, or you are not sure -- rows sharing a value of any of "
+            "them are counted as one person, as before: none of their values is shown, and a number several people "
+            "share, such as a clinician's, joins all of them into one",
+            "      ",
+            "          ",
+        )
+        + "\n"
+        + _short_lines(f"Type the number of your answer: {_other_keys_said([key for key, _word in keys], '')}.", "    ")
+    )
     # ...in short lines (the owner's first trial of 12-10).
     _say(
         f"\n{'=' * 66}\nWHO ARE THE ROWS ABOUT?\n{'=' * 66}\n"
@@ -8436,9 +8851,9 @@ def _subject_question_on_screen(repeating: "tuple[str, ...]") -> "str | None":
             "patient number? Type its number: the twin then keeps each patient's rows together, and keeps the "
             "other columns hidden, as numbers of nobody."
         )
-        + f"{lines}\n"
-        + _short_lines("Enter (the default) = rows sharing a value of any of them are counted as one person, as before.", "    ")
+        + options
     )
+    _options_put(options, "WHO ARE THE ROWS ABOUT?")
     session = _current()
     if session is not None:
         session.offered_now = tuple(keys)
@@ -9631,10 +10046,15 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
                     # ...a held column of dates the dates zone writes (lane DATES) is no group's key: the groups zone
                     # would deal its dates again, sorted, one a group in the order the groups stand (a birth a person
                     # dealt to the persons in their rows' order, its last value written again where values ran short).
+                    # ...and a count running from each person's own start is read only on a column of plain counts
+                    # or measurements (`_offsets_read_on`; landing 40k, the outside review's item 3: a day count
+                    # declared as dates, read so, had every twin date written again from the real first days).
                     inside_groups.see(groups_finder, name, cells, sample,
                                       specs[place].why_kept in inside_relations.RECORD_NUMBERS
                                       and not (name in held_readings and inside_dates.writes_held_dates()),
-                                      inside_groups.hole_spellings(blocks[place] if place < len(blocks) else None))
+                                      inside_groups.hole_spellings(blocks[place] if place < len(blocks) else None),
+                                      name not in held_readings
+                                      and _offsets_read_on(blocks[place] if place < len(blocks) else None))
                 except (ValueError, ArithmeticError, IndexError, KeyError, TypeError, MemoryError):
                     groups_finder = None
             if link_key and name == link_key:
@@ -10506,9 +10926,9 @@ def _census_allowed(name: str, cells: "list[str]", keep: "list[str]") -> bool:
     (`inside_holds.held_spelling`: a person's details, a date, an age, a
     run of five figures or more), nor may the column read as ages: whole
     numbers from 0 to `_CENSUS_AGE_MOST`, some past 89, under a name that
-    names no measurement (a name opening with `n` read with its values,
-    `taxonomy.named_as_a_measurement_of`: the owner's ruling B of
-    2026-12-12). At most `inside_text.CENSUS_SPELLINGS` of them.
+    names no measurement (a name opening with a count word read with its
+    values, `taxonomy.named_as_a_measurement_of`: the owner's rulings of
+    2026-12-12 and 2026-12-14). At most `inside_text.CENSUS_SPELLINGS` of them.
     """
     from synthtwin import inside_holds, inside_relations, inside_text, taxonomy
 
@@ -10579,6 +10999,35 @@ def _text_cells_as_described(block: object, cells: "list[str]", settings_block: 
             if isinstance(spelling, str):
                 absent += [spelling]
     return taxonomy.year_top_coded_cells(cells, comma, frozenset(absent), cut)
+
+
+def _offsets_read_on(block: object) -> bool:
+    """Whether the groups zone may read on a column a count running one by one from each person's own start (landing 40k).
+
+    THE OUTSIDE REVIEW OF RELEASE 40k, ITEM 3: lane FIXB1's offset sequence
+    (`inside_groups._offset_sequence`) keeps the census of each person's
+    first value, and the twin's rows are then written from it: on a day
+    count declared as dates (days from 1970), consecutive for each of 1,000
+    patients, every one of the 20,000 twin dates was written again from the
+    40 real first days. So it is read only where the description block
+    says plain counts or measurements the twin writes as numbers: role
+    `count` or `continuous`, no top code, not banded in people (NF141) --
+    never dates, clocks, ages, identifiers, a column a Safe Harbor rule
+    holds (each of another role, or top-coded) or one the description joins
+    into bands. A fixed function of the block; raises nothing.
+    """
+    from synthtwin import contract
+    from synthtwin import taxonomy as banding
+
+    if not isinstance(block, dict) or "role" not in block:
+        return False
+    if block["role"] not in (contract.ROLE_COUNT, contract.ROLE_CONTINUOUS):
+        return False
+    top_coded = block["top_coded"] if "top_coded" in block else None
+    if top_coded is not None and top_coded is not False:
+        return False
+    evidence = block["detection_evidence"] if "detection_evidence" in block else None
+    return evidence != banding.rendered(banding.EVIDENCE_BANDED_IN_PEOPLE, ())
 
 
 def _text_zone_mode(block: object, why_kept: str, held: "tuple[str, ...]",
@@ -12446,42 +12895,64 @@ def _entry_keys(record: "results.Asked") -> "tuple[tuple[str, str], ...]":
     nothing a file says changes.
     """
     offered = [offer.answer for offer in record.offers]
-    return tuple((f"{place + 1}", offered[place]) for place in range(len(offered)))
+    listed = [(f"{place + 1}", offered[place]) for place in range(len(offered))]
+    # ...AND THE ANSWER THAT KEEPS IT AS IT STANDS WHILE THE PERSON IS NOT SURE, TYPED (the owner's ruling of
+    # 2026-12-14): Enter gave it until then (`_entry_not_sure`); grown as a list and frozen once.
+    if _entry_not_sure(record) is not None:
+        listed += [(f"{len(offered) + 1}", _LEFT_OPEN)]
+    return tuple(listed)
 
 
-def _enter_said(record: "results.Asked") -> str:
-    """What Enter does at one entry, from the reading it stands on unanswered (its `read_as_now`).
+def _entry_not_sure(record: "results.Asked") -> "tuple[str, str] | None":
+    """The one more answer an entry takes where it keeps its column hidden, capped or its rows unlinked while the person is not sure: its meaning and what the twin then does; None where it takes none.
 
-    In a physician's words, marked as every question's Enter is (lane FIX-C,
-    the physician review of 40f, items 12 and 13: "Press Enter to leave it
-    open: the column stays held as record numbers" at the rounds after the
-    files and at the one round's 'HOW SOME COLUMNS ARE READ').
+    THE OWNER'S RULING OF 2026-12-14: Enter left such an entry open -- a
+    column held as ID numbers until it is answered, a column kept under the
+    Safe Harbor cap, the subject question's "not sure" -- and answers
+    nothing now. This answer is the same, typed on purpose, after the
+    entry's own (`_LEFT_OPEN`, `_entry_keys`). An entry whose reading stands
+    as one of its own answers takes none: that answer is typed. Raises
+    nothing.
     """
     now = record.read_as_now
     if record.section == asking.BETWEEN_COLUMNS:
-        # The subject question (Codex's review of batch 4u, item 6): what
-        # stands is its own sentence; a column is named in the file or typed.
-        # ...and a column's name typed is taken, as the questions file takes
-        # it (lane Q-FLOW, step 1; the review's defect 9).
         return (
-            "Or type the name of the column that says who the person is, as it is "
-            "written in your table's first row.\n    Enter (the default) = not sure: the twin keeps no person's rows "
-            "together, and the summary of your table shows nothing of how the columns go together."
+            "not sure",
+            "the twin keeps each column but keeps no person's rows together, and the summary of your table shows "
+            "nothing of how the columns go together",
         )
     if now == asking.ANSWER_IDENTIFIER:
         return (
-            "Enter (the default) = keep it hidden until you answer: the twin "
-            "writes made-up values in it and shows none of yours."
+            "you are not sure: keep it hidden until you answer",
+            "the twin writes made-up values in it and shows none of yours: your analysis programs still run on it, "
+            "but no count, test or model by this column follows your table",
         )
     if now == asking.SAFE_HARBOR_TOP_CODED:
         return (
-            "Enter (the default) = keep the Safe Harbor cap: no value past it "
-            "is shown in the summary or written to the twin."
+            "you are not sure: keep the Safe Harbor cap until you answer",
+            "the twin writes no value past the cap, and the summary shows none: a value above it is written as the "
+            "cap, so statistics on this column are wrong if it holds no ages",
         )
-    for offer in record.offers:
-        if offer.answer == now:
-            return f"Enter (the default) = {_one_stop(_plain_notice(offer.means))}"
-    return "Enter (the default) = leave it as it is read now."
+    return None
+
+
+def _enter_said(record: "results.Asked") -> str:
+    """What an entry says under its answers beside them: for the subject question, that a column's name is an answer too; '' for every other.
+
+    NO LINE SAYS WHAT ENTER DOES (the owner's ruling of 2026-12-14): this
+    said "Enter (the default) = ..." from the reading the entry stands on
+    unanswered (lane FIX-C, the physician review of 40f, items 12 and 13);
+    Enter answers nothing now, and the answer that keeps an entry as it
+    stands is typed (`_entry_not_sure`).
+    """
+    if record.section == asking.BETWEEN_COLUMNS:
+        # The subject question (Codex's review of batch 4u, item 6): a column
+        # is named in the file or typed; a column's name typed is taken, as the
+        # questions file takes it (lane Q-FLOW, step 1; the review's defect 9).
+        return (
+            "Or type the name of the column that says who the person is, as it is written in your table's first row."
+        )
+    return ""
 
 
 def _entry_twin_said(record: "results.Asked", offer: "results.Offer") -> str:
@@ -12556,57 +13027,52 @@ def _the_entry(record: "results.Asked", number: int, place: int, total: int) -> 
     # summary then carries is the questions file's to say. NUMBERED 1 TO N,
     # ENTER'S ANSWER MARKED ON ITS LINE, IN SHORT LINES (the owner's first trial
     # of 12-10), as a column's question puts its own (`_the_question`).
-    offered, enter_key = _entry_answers(record)
+    offered, hipaa = _entry_answers(record)
     named = f"Question {number} ({place} of {total} in this round)" if number else f"({place} of {total} in this round)"
+    said = _enter_said(record)
+    options = (
+        f"{_answers_listed(offered, '', hipaa)}\n"
+        + (f"\n{_short_lines(said, '    ')}" if said else "")
+        + _entry_choose(offered, "", "")
+    )
+    _options_put(options, f"{named}: {about}")
     return (
         f"\n  {named}: {about}\n"
         f"{_entry_seen(record.saw, '    what synthtwin saw: ')}\n\n"
         f"    Which of these fits it?\n"
-        f"{_answers_listed(offered, enter_key)}\n\n"
-        f"{_short_lines(_enter_said(record), '    ')}"
-        + _entry_choose(offered, enter_key, "")
+        + options
     )
 
 
-def _entry_answers(record: "results.Asked") -> "tuple[list[tuple[str, str, str]], str]":
-    """An entry's answers as the screen lists them -- each one's number (`_entry_keys`), its meaning in plain words and what the twin then does (`_entry_twin_said`) -- and the number of the answer Enter gives, '' where Enter gives none of them (`_entry_enter_answer`)."""
+def _entry_answers(record: "results.Asked") -> "tuple[list[tuple[str, str, str]], list[str]]":
+    """An entry's answers as the screen lists them -- each one's number (`_entry_keys`), its meaning in plain words and what the twin then does (`_entry_twin_said`) -- and what each shows under HIPAA (`_hipaa_said`), in order.
+
+    The answer that keeps the entry as it stands while the person is not
+    sure, where it takes one (`_entry_not_sure`), comes last; none is marked
+    (the owner's ruling of 2026-12-14). A fixed function of the entry and
+    the run's floor; raises nothing.
+    """
     keys = _entry_keys(record)
-    marked = _entry_enter_answer(record)
     offered: "list[tuple[str, str, str]]" = []
-    enter_key = ""
+    hipaa: "list[str]" = []
     for place_offered in range(len(record.offers)):
         offer = record.offers[place_offered]
         key = keys[place_offered][0]
-        if marked and offer.answer == marked:
-            enter_key = key
         offered += [(_shown(key), _plain_notice(offer.means), _entry_twin_said(record, offer))]
-    return offered, enter_key
-
-
-def _entry_enter_answer(record: "results.Asked") -> str:
-    """The answer of an entry Enter gives, where it is one of the entry's (the owner's first trial of 12-10): the reading it stands on unanswered, `read_as_now`, as `_enter_said` says it.
-
-    None ('') where Enter leaves the column hidden until answered, keeps the
-    Safe Harbor cap, or is the subject question's "not sure": no answer is
-    what Enter does there, and marking one would say it was. Raises nothing.
-    """
-    now = record.read_as_now
-    if record.section == asking.BETWEEN_COLUMNS or now in (asking.ANSWER_IDENTIFIER, asking.SAFE_HARBOR_TOP_CODED):
-        return ""
-    for offer in record.offers:
-        if offer.answer == now:
-            return now
-    return ""
+        hipaa += [_hipaa_said(offer.answer, record.role)]
+    extra = _entry_not_sure(record)
+    if extra is not None:
+        offered += [(f"{len(record.offers) + 1}", extra[0], extra[1])]
+        hipaa += ["" if record.section == asking.BETWEEN_COLUMNS else _SHOWS_NOTHING]
+    return offered, hipaa
 
 
 def _entry_choose(offered: "list[tuple[str, str, str]]", enter_key: str, each: str) -> str:
-    """The line under an entry's Enter line that says the numbers to type for another answer, a line feed before it; '' where there is no other (``each``: words said after it, for a group)."""
-    others = _other_keys_said([key for key, _means, _twin in offered], enter_key)
-    if not others:
+    """The line under an entry's answers that says the numbers to type, a line feed before it (``each``: words said after it, for a group); ``enter_key`` is read no more (the owner's ruling of 2026-12-14)."""
+    keys = _other_keys_said([key for key, _means, _twin in offered], "")
+    if not keys:
         return ""
-    if enter_key:
-        return "\n" + _short_lines(f"To choose another answer{each}, type its number ({others}) and press Enter.", "    ")
-    return "\n" + _short_lines(f"To answer{each}, type the number of the answer that fits ({others}) and press Enter.", "    ")
+    return "\n" + _short_lines(f"To answer{each}, type the number of the answer that fits: {keys}.", "    ")
 
 
 def _entry_seen(saw: str, opening: str) -> str:
@@ -12654,10 +13120,12 @@ def _put_the_entries(
     """Put each entry at the keyboard; return each one read with its answer, and whether the person ended input.
 
     Every read goes through `_read_one_answer`, the entry's answers on the
-    session while it is on screen. Enter (the reader's own word, or the
-    empty text `tests/keyboard.py`'s reader gives) leaves the entry open,
-    and so does a word the entry does not offer that a stand-in for the
-    person hands back. Each entry read is recorded as put at a prompt.
+    session while it is on screen. The answer that keeps an entry as it
+    stands while the person is not sure (`_entry_not_sure`, typed since the
+    owner's ruling of 2026-12-14; Enter gave it until then) leaves the entry
+    open, and so does the empty text `tests/keyboard.py`'s reader gives or a
+    word the entry does not offer that a stand-in for the person hands back.
+    Each entry read is recorded as put at a prompt.
     """
     session = _current()
     total = len(entries)
@@ -12671,13 +13139,18 @@ def _put_the_entries(
         f"{'=' * 66}\n"
         + _short_lines(
             "The files above are written, and the summary of your table raised these questions too: answer them "
-            "here, and synthtwin makes the summary again with your answers. Each question says what Enter (the "
-            f"default) keeps.\n{_STOP_KEYS_SAID}: the files above stay as they are."
+            "here, and synthtwin makes the summary again with your answers. Each question says what each answer "
+            "does; type the one that fits at each (pressing Enter alone answers nothing)."
+            f"\n{_STOP_KEYS_SAID}: the files above stay as they are."
         )
     )
     given: "list[tuple[results.Asked, str]]" = []
     numbers = _numbers_in_the_file(entries)
     groups = _entry_groups(entries)
+    # ...the entries not yet answered, for the list said where a line handed in holds none (landing 40k, the outside
+    # review's item 7: a checklist entry and the subject question were left out of it).
+    if session is not None:
+        session.entries_pending = list(entries)
     if len(groups) < total:
         _say(
             f"The columns that raised the same question are put together: "
@@ -12700,6 +13173,8 @@ def _put_the_entries(
         answer, each_own = _entry_answer_read(record, group, names)
         if answer is None:
             return given, True
+        if session is not None:
+            session.entries_pending = [one for one in session.entries_pending if one not in group]
         if answer not in [offer.answer for offer in record.offers] and answer not in names and answer != _EACH_ITS_OWN:
             answer = _LEFT_OPEN
         # ...THE ANSWER IS EACH ENTRY'S OF ITS GROUP, as if typed at each (lane W5-302) -- or, where the line named
@@ -12798,14 +13273,16 @@ def _the_entry_group(group: "list[results.Asked]", numbers: "list[int]", place: 
     the questions file where the file could be read (the number a
     plain-text answers file names it by); the answers once, in the first
     entry's words, which every entry of the group shares, each with what
-    the twin then does (`_entry_twin_said`); and what Enter leaves
-    standing, for each of them -- one answer for all of them, no file to
-    edit and no option to type (lane FIX-C). No cell of the table.
+    the twin then does (`_entry_twin_said`) and what it shows under HIPAA,
+    none marked (the owner's ruling of 2026-12-14) -- one answer for all of
+    them, no file to edit and no option to type (lane FIX-C), or each
+    column's own after the answer for the others (`_one_column_alone_said`).
+    No cell of the table.
     """
     first = group[0]
-    # ...each answer with what it does to the twin (lane FIX-C, `_the_entry`), numbered 1 to n and Enter's marked
-    # on its line (the owner's first trial of 12-10).
-    offered, enter_key = _entry_answers(first)
+    # ...each answer with what it does to the twin (lane FIX-C, `_the_entry`), numbered 1 to n (the owner's first
+    # trial of 12-10), none marked (his ruling of 2026-12-14).
+    offered, hipaa = _entry_answers(first)
     seen = ""
     for at in range(len(group)):
         number = f"question {numbers[at]}, " if numbers[at] else ""
@@ -12817,17 +13294,22 @@ def _the_entry_group(group: "list[results.Asked]", numbers: "list[int]", place: 
     # since the owner's first trial of 12-10, one column's own answer typed after
     # its name (`_read_one_answer`, `_Session.group_now`).
     keys = [key for key, _means, _twin in offered]
-    example_key = ([key for key in keys if key != enter_key] or keys)[0]
+    example_key = keys[len(keys) - 1] if keys else "1"
+    said = _enter_said(first)
+    options = (
+        f"{_answers_listed(offered, '', hipaa)}\n"
+        + (f"\n{_short_lines(said, '    ')}" if said else "")
+        + _entry_choose(offered, "", " for all of them")
+        + "\n"
+        + _one_column_alone_said(group[1].subject, example_key, keys[0] if keys else "1")
+    )
+    heading = f"{len(group)} columns raised the same question ({place} to {place + len(group) - 1} of {total} in this round)"
+    _options_put(options, heading)
     return (
-        f"\n  {len(group)} columns raised the same question ({place} to {place + len(group) - 1} of {total} "
-        f"in this round)\n"
+        f"\n  {heading}\n"
         f"    what synthtwin saw in each:{seen}\n\n"
         f"    Which of these fits each of them?\n"
-        f"{_answers_listed(offered, enter_key)}\n\n"
-        + _short_lines(f"{_enter_said(first)} That is so for each of them.", "    ")
-        + _entry_choose(offered, enter_key, " for all of them")
-        + "\n"
-        + _one_column_alone_said(group[1].subject, example_key)
+        + options
     )
 
 
@@ -12942,6 +13424,213 @@ def _questions_written_back(
     from synthtwin import writing
 
     writing.write_one_file(questions, text, sources=guards, state=writing.DiskState())
+
+
+def _list_whole_key(kind: str, names: "tuple[str, ...]", others: "tuple[str, ...]" = ()) -> str:
+    """The key that answers one list of the one round as a whole, as its prompt allots it (landing 40k).
+
+    ``names`` the list's columns; ``others`` the checklist's columns listed
+    beside them (decision 3's). THE ONE PLACE THE KEY IS WORKED OUT, read by
+    each list's prompt and by the words said where a line handed in held
+    no answer (`_list_answered_said`): the outside review of release 40k,
+    item 4, found those words saying `1` where a column of the list was
+    named `1` and its prompt allotted [2], so the line they taught answered
+    that column `no` and released its ages. `_free_key` over the list's
+    names (and, at the list of rare values, the word naming every column,
+    `_every_word`). Guarantees: a fixed function of its arguments; raises
+    nothing.
+    """
+    if kind == _KIND_MORE:
+        every = _every_word(names)
+        return _free_key(names + ((every,) if every else ()))
+    if kind == _KIND_CHECKLIST:
+        return _free_key(names + others)
+    return _free_key(names)
+
+
+def _list_answered_said(kind: str, names: "tuple[str, ...]" = (), others: "tuple[str, ...]" = ()) -> str:
+    """How one list of the one round is answered, said where a line handed in held no answer (the owner's ruling of 2026-12-14, `_blank_refused_said`); '' for a kind that is no list.
+
+    The key that answers the list as a whole is the one its prompt allots
+    (`_list_whole_key` over the list's columns ``names`` and ``others``),
+    never a fixed `1` (landing 40k, the outside review's item 4).
+    """
+    whole = _list_whole_key(kind, names, others)
+    if kind == _KIND_HARBOR:
+        return (
+            f"at the list COLUMNS THAT MAY NAME A PERSON, A PLACE OR A DATE: {whole} keeps every column of the list "
+            "hidden; a column's name typed shows its values"
+        )
+    if kind == _KIND_AGES:
+        return (
+            f"at the list AGES OVER 89: {whole} reads every column of the list as an age, capped at 90; a column's "
+            "name typed keeps its values above 89 (it is no age)"
+        )
+    if kind == _KIND_DATED:
+        return (
+            f"at the list NUMBERS THAT MAY BE DATES OF PEOPLE: {whole} leaves the values that read as dates blank; a "
+            "column's name typed keeps them as written"
+        )
+    if kind == _KIND_MORE:
+        return (
+            f"at the list COLUMNS WITH RARE VALUES: {whole} keeps the rare values hidden; a column's name typed shows "
+            "them"
+        )
+    if kind == _KIND_CHECKLIST:
+        return (
+            f"at the list NUMBER COLUMNS: MEASUREMENTS OR CODES?: {whole} keeps every reading; a column's name and "
+            "code, or its name and hide, changes it"
+        )
+    return ""
+
+
+def _answers_in_words(pairs: "list[tuple[str, str]]") -> str:
+    """Each answer as `key = what it means`, joined with semicolons, in plain words (`_plain_notice`)."""
+    said: "list[str]" = []
+    for key, means in pairs:
+        plain = parsing.trimmed(_plain_notice(means))
+        while plain[len(plain) - 1 :] in (".", ";", ":") and plain:
+            plain = plain[: len(plain) - 1]
+        said += [f"{key} = {plain}"]
+    return _joined(said, "; ")
+
+
+def _unanswered_listed(after_files: bool) -> "list[str]":
+    """Each question this run still holds unanswered, in plain words, with how it is answered at the keyboard (the owner's ruling of 2026-12-14).
+
+    Before anything is written (``after_files`` False) every question the
+    run put or was about to put stays unanswered -- nothing of the round is
+    kept -- so the first prompt's questions (`_Session.first_questions`;
+    the list of ID numbers among them, `_Session.first_listed`) and the
+    round's entries (`_Session.questions`) are each said; after the files,
+    the questions still open there (`_open_records`). Names columns and the
+    answers' own words, never a value. Raises nothing.
+    """
+    session = _current()
+    if session is None:
+        return []
+    said: "list[str]" = []
+    listed = [one for one in session.first_questions if one.name in session.first_listed]
+    if not after_files:
+        for question in session.first_questions:
+            if question.name in session.first_listed:
+                continue
+            pairs = [(_key_shown(choice.answer, question), choice.means) for choice in question.choices]
+            extra = _not_sure_said(question, question.name in session.first_held)
+            if extra is not None:
+                pairs += [(f"{len(question.choices) + 1}", extra[0])]
+            said += [f"'{_shown(question.name)}' (what it holds): {_answers_in_words(pairs)}"]
+        if listed:
+            # ...each key as the list's prompt allots it (`_put_the_record_numbers`; landing 40k, the outside review's
+            # item 4): a column of the list named `1` moves both.
+            listed_names = tuple(one.name for one in listed)
+            as_read_key = _free_key(listed_names, "1")
+            all_hidden_key = _free_key(listed_names + (as_read_key,), f"{int(as_read_key) + 1}")
+            said += [
+                "the list COLUMN(S) LOOK LIKE ID NUMBERS OR SHORT CODE LISTS ("
+                + _joined([_shown(one.name) for one in listed], ", ")
+                + f"): {as_read_key} takes each column as its line reads it; {all_hidden_key} hides every one as an "
+                "ID number; or each column's name and hide, code or measurement, a comma between them"
+            ]
+    # ...AFTER THE FILES, THE ENTRIES THE ROUND ON SCREEN STILL PUTS (`_Session.entries_pending`; landing 40k, the
+    # outside review's item 7): the questions still open in the file left out a checklist entry and the subject
+    # question, so a blank at one of them listed nothing.
+    pending = session.entries_pending if after_files else []
+    records = (list(pending) if pending else _open_records()) if after_files else [
+        one for one in session.questions if one.offers and one.section != results.SECTION_HELD
+    ]
+    # ...and the subject question, where a later round's description put it again and the line handed in there held
+    # no answer (`_Session.ended_at_subject`).
+    if after_files and session.ended_at_subject:
+        records += [
+            one for one in session.questions
+            if one.offers and one.section == asking.BETWEEN_COLUMNS and one not in records
+        ]
+    # ...the checklist's columns decision 3 lists beside its own (`_the_one_round_described`'s `by_rule`).
+    categories = tuple(
+        one.subject for one in session.questions
+        if one.column in session.decided_first and one.reason == asking.BECAUSE_REPEATS_AND_MANY
+    )
+    kinds_said: "list[str]" = []
+    for record in records:
+        kind = _round_kind(record)
+        if _list_answered_said(kind) and not after_files:
+            if kind not in kinds_said:
+                kinds_said += [kind]
+                of_kind = tuple(one.subject for one in records if _round_kind(one) == kind)
+                names = _joined([_shown(one) for one in of_kind], ", ")
+                said += [
+                    f"{_list_answered_said(kind, of_kind, categories if kind == _KIND_CHECKLIST else ())} ({names})"
+                ]
+            continue
+        keys = _entry_keys(record)
+        pairs = [(keys[at][0], record.offers[at].means) for at in range(len(record.offers))]
+        extra = _entry_not_sure(record)
+        if extra is not None:
+            pairs += [(f"{len(record.offers) + 1}", extra[0])]
+        about = f"'{_shown(record.subject)}'" if record.column else _shown(record.subject)
+        said += [
+            f"{about}: {_answers_in_words(pairs)}"
+            + ("; or the name of the column that says who the person is" if record.section == asking.BETWEEN_COLUMNS else "")
+        ]
+    if not after_files and session.first_questions and not records:
+        said += [
+            "questions about how other columns are read may follow these, once they are answered, each with its "
+            "answers on the screen"
+        ]
+    if not after_files and (records or session.first_questions):
+        said += [f"then, at BEFORE ANYTHING IS WRITTEN, {_GO_ON} makes the files"]
+    return said
+
+
+def _blank_refused_said(after_files: bool = False, one_paragraph: bool = False) -> str:
+    """Why a run stopped where a line handed in held no answer, and the questions still unanswered with how to answer each (the owner's ruling of 2026-12-14, lane FIX-C1).
+
+    THE OWNER'S RULING: "Nobody should be able to just press Enter without
+    looking at the answers ... Let's simply not allow the Enter." Where the
+    answers are handed in with nobody to ask again -- a script, a pipe, a
+    library run's list of lines -- a line that holds no answer stops the
+    run (`_an_answer_is_needed`): no answer is chosen for it, and reading
+    on would hand the next line, meant for the next question, to this one.
+    Before anything is written, nothing is (``after_files`` False); after
+    the files, those written stand and nothing more is made. Each question
+    on a line of its own, its answers in words -- or, ``one_paragraph``, in
+    one paragraph, as a refusal raised from below is shown (`_shown` shows
+    a line feed as text). Names columns, never a value. Raises nothing.
+    """
+    session = _current()
+    heading = session.blank_heading if session is not None and session.blank_heading else ""
+    where = f" at '{heading}'" if heading else ""
+    listed = _unanswered_listed(after_files)
+    head = (
+        f"A line handed in held no answer{where}: a blank line, like Enter pressed alone, answers nothing, and "
+        "synthtwin does not choose an answer for you. Nobody is at the keyboard to ask again, so the run stops "
+        "here: "
+        + (
+            "the files written above stand as they are, and nothing more was made."
+            if after_files
+            else "nothing was written and your table was not changed."
+        )
+    )
+    lines = head
+    cut = " " if one_paragraph else "\n"
+    if listed:
+        lines = lines + cut + "Each question still unanswered, and how to answer it (the number, or the words after it):"
+        for at in range(len(listed)):
+            lines = lines + cut + ("" if one_paragraph else "  ") + f"({at + 1}) {listed[at]}" + (";" if one_paragraph else "")
+    return lines + cut + (
+        "To answer them, run the same command at a keyboard, where each question is put with its answers "
+        "explained; or hand in one line for each question, in the order the questions come, each holding one of "
+        "its answers."
+    )
+
+
+def _not_finished_said(one_paragraph: bool = False) -> str:
+    """The words of a run that stopped before the files were written: where a line handed in held no answer, why and what is left to answer (`_blank_refused_said`); else the end of input's (`errors.the_questions_were_not_finished`)."""
+    session = _current()
+    if session is not None and session.blank_refused:
+        return _blank_refused_said(False, one_paragraph)
+    return errors.the_questions_were_not_finished()
 
 
 def _ended_said() -> None:
@@ -13506,8 +14195,8 @@ def _a_key_that_names_no_person(question: asking.Question, distinct: "dict[str, 
     owner's floor of people, cannot name the patients of a table the floor
     lets through: answered `identifier`, the table would be refused for
     holding fewer people than that floor. It is listed with the record
-    numbers (`_put_the_record_numbers`), where Enter keeps it hidden as
-    before and its name and `code` typed reads it as codes; it is asked
+    numbers (`_put_the_record_numbers`), where the list's answers keep it
+    hidden as before and its name and `code` typed reads it as codes; it is asked
     nothing about the patient. A column whose name says the person
     (`asking.names_a_person`), or one offering no `code`, is put the person
     question as before. MEASURED on the public diabetes table: three
@@ -13544,16 +14233,20 @@ def _made_up_columns_said(
     question offering `identifier`, a Safe Harbor question); held because
     some of its values belong to too few people (or rows) to publish
     (`EVIDENCE_HELD_IN_PEOPLE`, `EVIDENCE_HELD_IN_ROWS`); record numbers a
-    person named (`EVIDENCE_DECLARED_IDENTIFIER`), apart from those Enter
-    declared so at the record numbers' list (``at_enter``: named as keys,
-    of few values, which codes of a short list look like), each with the
+    person named (`EVIDENCE_DECLARED_IDENTIFIER`), apart from those the
+    record numbers' list declared so by the person's answer there
+    (``at_enter``: Enter's until the owner's ruling of 2026-12-14, an answer
+    typed now; named as keys, of few values, which codes of a short list
+    look like), each with the
     way back -- `code` written beside 'your_answer' in ``questions_file``;
     free text; and the rest (numbers too large to hold, labels every one of
     which is too rare). ``answer_line`` is the command that puts the open
     questions at the keyboard ('' where none is open). ``typed_hidden`` are
     the columns a person typed `hide` for at the ID numbers' list while no
     patient was named, their question left open (lane FIX-A): said kept
-    hidden as typed, never "when Enter was pressed". '' where no column a
+    hidden as typed. NO LINE SAYS ENTER WAS PRESSED (the owner's ruling of
+    2026-12-14): Enter answers nothing, so a column whose question this run
+    put and left open was left so by the answer typed. '' where no column a
     person can get back is made up, or the description cannot be read.
     Names columns and counts only, no value. Raises nothing.
     """
@@ -13591,10 +14284,11 @@ def _made_up_columns_said(
             other += [name]
     if not waiting and not few and not entered:
         return ""
-    # ...A COLUMN WHOSE QUESTION THIS RUN PUT AT A PROMPT IS SAID KEPT HIDDEN AT
-    # ENTER, never "until you answer" (lane ASKFIX, the coordinator's item 1 of
-    # 12-09: the second physician reading found "Enter was pressed at the
-    # question" beside "Hidden until you answer their question").
+    # ...A COLUMN WHOSE QUESTION THIS RUN PUT AT A PROMPT IS SAID KEPT HIDDEN AS
+    # ANSWERED THERE, never "until you answer" (lane ASKFIX, the coordinator's
+    # item 1 of 12-09: the second physician reading found "Enter was pressed at
+    # the question" beside "Hidden until you answer their question"; the owner's
+    # ruling of 2026-12-14: the answer that keeps it hidden is typed).
     kept_as_typed = [name for name in waiting if name in [_shown(one) for one in typed_hidden]]
     kept_at_enter = [
         name for name in waiting if name in [_shown(one) for one in asked] and name not in kept_as_typed
@@ -13618,9 +14312,15 @@ def _made_up_columns_said(
         "group, a test or a model built on them will not follow your table."
     )
     if kept_as_typed:
-        lines = lines + f"\n  Kept hidden as you typed (hide) at their question: {listed(kept_as_typed)}."
+        lines = lines + (
+            "\n  Kept hidden as you answered at the list of ID numbers (hide, or its 1 or 2), no column being named "
+            f"as the patient: {listed(kept_as_typed)}."
+        )
     if kept_at_enter:
-        lines = lines + f"\n  Kept hidden when Enter was pressed at their question: {listed(kept_at_enter)}."
+        lines = lines + (
+            "\n  Kept hidden as you answered at their question (you were not sure, or it is an ID number of "
+            f"something else): {listed(kept_at_enter)}."
+        )
     if waiting:
         lines = lines + (
             f"\n  Hidden until you answer their question (codes, a measurement or an ID number? could a value name "
@@ -13658,7 +14358,7 @@ def _made_up_columns_said(
             )
         )
     # ...EACH WITH THE WAY BACK ITS OWN QUESTION TAKES (lane FIX-C, the physician
-    # review of 40f, item 11): a column Enter so declared at its own question
+    # review of 40f, item 11): a column so declared at its own question
     # (ruling Q5) is never on the list of ID numbers, and the list refused its
     # name typed there -- the way back printed again on the next run.
     session_now = _current()
@@ -13666,27 +14366,31 @@ def _made_up_columns_said(
     by_question = [name for name in entered if name in alone]
     entered = [name for name in entered if name not in alone]
     if entered:
-        # ...THE KEYS ENTER KEPT HIDDEN, apart from the record numbers (lane
-        # ASKFIX): at the record numbers' list Enter declared them record
-        # numbers, and a short list's codes are written as they are.
+        # ...THE KEYS THE LIST'S ANSWER KEPT HIDDEN, apart from the record numbers
+        # (lane ASKFIX): at the record numbers' list the answer declared them
+        # record numbers, and a short list's codes are written as they are.
         # ...and the way back with no file to open and no option to type (lane
-        # ASKFIX, the coordinator's item 1 of 12-09): Enter answered their
+        # ASKFIX, the coordinator's item 1 of 12-09): the list answered their
         # question, so only a run that asks again from the start reaches them.
         # ...the way back the twin's last line that starts again gives, which this
         # computer's record does not refuse partway (lane FIX-C, the physician
         # review of 40f, second review, item 13).
+        # ...AND EVERY ID-NUMBER QUESTION ANSWERED SO THERE (the owner's rulings
+        # of 2026-12-14, `_ids_taken_once_named`): `identifier`, the column hiding
+        # no other, so the words name no kind of column and say both ways back.
         lines = lines + (
-            "\n  Kept hidden as ID numbers when Enter was pressed at the list of ID numbers, the patient being known "
-            "(a column named like an ID number with few values is read as a number of the patient's stays): "
-            f"{listed(entered)}. If one of them holds codes -- an admission type, a ward, a discharge code -- "
-            f"{_from_the_start(_STARTS_AGAIN_SAID)}: at the list of ID numbers type its name and code."
+            "\n  Kept hidden as ID numbers by your answer at the list of ID numbers, the patient being known "
+            "(no other column is hidden because of them): "
+            f"{listed(entered)}. If one of them holds codes or a measurement -- an admission type, a ward, a "
+            f"discharge code, an amount -- {_from_the_start(_STARTS_AGAIN_SAID)}: at the list of ID numbers type its "
+            "name and code, or its name and measurement."
         )
     if by_question:
         # ...and the list that may ask once more where a code few patients share
         # could point to a person (lane FIX-C, the physician review of 40f, second
         # review, item 6: 1 typed alone left a diagnosis column hidden).
         lines = lines + (
-            "\n  Kept hidden as ID numbers when Enter was pressed at their own question, the patient being known (one "
+            "\n  Kept hidden as ID numbers by your answer at their own question, the patient being known (one "
             "more column that repeats is read as a number of the patient's stays): "
             f"{listed(by_question)}. If one of them holds codes -- a diagnosis, a procedure, a ward -- "
             f"{_from_the_start(_STARTS_AGAIN_SAID)}: at that column's own question type 1 (no, not the patient), or "
@@ -13702,47 +14406,54 @@ def _made_up_columns_said(
     return lines
 
 
-def _a_person_released_again(
-    question: asking.Question, answer: str,
-    enter_said: str = "press Enter (the default) to keep its numbers hidden until you answer",
-) -> "bool | None":
-    """Whether the person gives again an answer that would publish the values of a column whose name says the person (lane ASKFIX).
+def _a_person_released_again(question: asking.Question, answer: str, held: bool = False) -> "str | None":
+    """The answer the person gives when asked once more about an answer that would publish the values of a column whose name says the person (lane ASKFIX); None where input ended.
 
     Asked once, after `keep` or `code` to the person question of such a
-    column: the same answer again stands; anything else -- Enter among it --
-    gives the question back to its Enter (the patient, where
-    `_the_patient_by_its_name` reads so, else left open and held, as nobody's
-    run holds it). A clinician reading "[1] not a person" as "it is a number,
-    not a person" would otherwise publish the patients' own numbers.
-    ``enter_said`` is what Enter does there, in the words the screen says it
-    (lane FIX-C, the physician review of 40f, item 9: "press Enter to keep
-    them hidden" was printed where Enter took the column as the patient).
+    column. A clinician reading "[1] not a person" as "it is a number, not a
+    person" would otherwise publish the patients' own numbers. EVERY ANSWER
+    SAID, NONE TAKEN BY ENTER (the owner's ruling of 2026-12-14): the same
+    number again keeps the answer that shows the numbers; the patient's
+    number takes it as the patient; the number that keeps it hidden
+    (`_not_sure_said`) keeps it hidden -- what Enter gave until then, typed
+    now. The answer typed is handed back, whichever of the question's it is.
     Raises nothing.
     """
-    _say(
-        _short_lines(
-            f"'{_shown(question.name)}': its name says it is the patient number, and this answer would show your "
-            "real patient numbers in the summary and write them into the twin. Type the same answer again only if "
-            f"these numbers were never given to patients; {enter_said}.",
-            "    ",
-        )
+    shown_key = _key_shown(asking.ANSWER_KEEP if answer == asking.ANSWER_MEASUREMENT else answer, question)
+    patient_key = _key_shown(asking.ANSWER_IDENTIFIER, question)
+    choices = [f"type {shown_key} again only if these numbers were never given to patients: your answer stands"]
+    if patient_key != asking.ANSWER_IDENTIFIER:
+        choices += [f"type {patient_key} if it is the patient after all: its numbers stay hidden"]
+    if _not_sure_said(question, held) is not None:
+        choices += [
+            f"type {len(question.choices) + 1} if it is another ID number, or you are not sure: its numbers stay hidden"
+        ]
+    said = _short_lines(
+        f"'{_shown(question.name)}': its name says it is the patient number, and this answer would show your real "
+        "patient numbers in the summary and write them into the twin.",
+        "    ",
     )
+    options = ""
+    for one in choices:
+        options = options + "\n" + _short_lines(one, "      - ", "        ")
+    _say(said + options)
+    _options_put(options, f"'{_shown(question.name)}', asked once more")
     # ...THE SAME NUMBER AS AT ITS QUESTION (the owner's first trial of 12-10: the answers are numbered there).
-    again = _column_answer(question)
-    if again is None:
-        return None
-    return again == answer
+    return _column_answer(question, held)
 
 
 def _record_enter_said(patient: str, question: "asking.Question | None" = None) -> str:
-    """What Enter does at another person question once the patient is named (lane ASKFIX, the coordinator's ruling Q5).
+    """What synthtwin knows at another person question once the patient is named (lane ASKFIX, the coordinator's ruling Q5), said beside it as a fact.
 
     ...AND THE ANSWER THAT KEEPS ITS CODES, BY ITS NUMBER (lane FIX-C, the
     physician review of 40f, item 10): "type the number of the answer that
     says so" sent a diagnosis column to an answer no question of its kind
     offers. `code` where the question offers it; else 1, which keeps the
     reading synthtwin has, where that reading writes its values (labels);
-    and nothing where neither keeps a code (numbers). Raises nothing.
+    and nothing where neither keeps a code (numbers). NO ANSWER TAKEN BY
+    ENTER (the owner's ruling of 2026-12-14): "Enter (the default) = keep it
+    hidden" opened it until then; the answer that keeps it hidden is typed
+    now (`_not_sure_said`). Raises nothing.
     """
     tail = ""
     if question is not None:
@@ -13763,14 +14474,15 @@ def _record_enter_said(patient: str, question: "asking.Question | None" = None) 
         if key:
             tail = (
                 f"\nIf it holds codes, such as diagnoses, type {key}; if the list that follows then asks about it once "
-                f"more (a code few patients share could point to a person), type its name there too, as Enter there "
-                f"keeps the whole column hidden: the summary of your table then shows each code that {_floor_now()} "
-                "or more of your patients have, and the twin writes codes there, not made-up ID numbers."
+                f"more (a code few patients share could point to a person), type its name there too, as the answer "
+                f"that keeps the whole column hidden is typed there otherwise: the summary of your table then shows "
+                f"each code that {_floor_now()} or more of your patients have, and the twin writes codes there, not "
+                "made-up ID numbers."
             )
     return (
-        f"Enter (the default) = keep it hidden: '{_shown(patient)}' is the patient, so this column is read as a "
-        f"number of one stay, order or test of the patient -- the twin writes made-up values in it and shows none of "
-        f"yours.{tail}"
+        f"'{_shown(patient)}' is already named as the patient, so this column is not the patient: if it is a number "
+        f"of one stay, order or test of the patient's, or you are not sure, the answer that keeps it hidden says "
+        f"so.{tail}"
     )
 
 
@@ -13787,14 +14499,13 @@ def _persons_typed_now() -> "list[str]":
 
 
 def _patient_enter_said(name: str, people: int) -> str:
-    """What Enter does at the person question `_the_patient_by_its_name` reads (lane ASKFIX): a count of people, no value.
+    """What synthtwin saw at the person question `_the_patient_by_its_name` reads (lane ASKFIX): a count of people, no value, said beside it as a fact.
 
-    ONE SENTENCE (the owner's first trial of 12-10): what the twin then does
-    stands under the answer Enter gives, marked on its own line, and the
-    number to type where the column is not the patient on the line after
-    (`_the_question`); this line said both again, five lines long.
+    ONE SENTENCE (the owner's first trial of 12-10). NEVER AN ANSWER TAKEN
+    (the owner's ruling of 2026-12-14): "Enter (the default) = this is the
+    patient" until then; the patient is typed now, as every answer is.
     """
-    return f"Enter (the default) = this is the patient: its name says so, and it holds {people:,} patients."
+    return f"Its name says it is the patient number, and it holds {people:,} different values (patients if it is)."
 
 
 # WHAT EACH ANSWER OF THE PERSON QUESTION DOES TO THE TWIN, in words a person
@@ -13892,8 +14603,8 @@ def _short_code_keys(questions: "list[asking.Question]", table: object, settings
     question offering `code` whose name `taxonomy.key_named_codes` reads
     with its present values' folded spellings (a short list: at most
     `taxonomy.LEVELS_READ_AS_CODES_AT_MOST` of them). Kept on the session
-    (`_Session.short_code_keys`), where Enter at the record numbers' list
-    reads it. Empty outside the one round. One walk of each such column.
+    (`_Session.short_code_keys`), where the record numbers' list's [1]
+    reads it (Enter until the owner's ruling of 2026-12-14). Empty outside the one round. One walk of each such column.
     Raises nothing.
     """
     from synthtwin import reading, taxonomy
@@ -13937,12 +14648,13 @@ def _distinct_and_present(block: "dict[str, object]") -> "tuple[int, int] | None
 
 
 def _replacement_subject(subject: str, counts: "dict[str, tuple[int, int]]") -> str:
-    """The column Enter takes in place of ``subject`` typed at the subject prompt; '' where Enter offers none (lane FIX-A).
+    """The column offered in place of ``subject`` typed at the subject prompt, typed to be taken; '' where none is offered (lane FIX-A).
 
     Asked once more only where ``subject`` is different on every present row
     beside a column whose name says the patient and repeats
-    (`_stays_unlinked_by`), and Enter's column is the one the subject
-    prompt's own Enter names (`_subject_by_its_name`): THE SAME FLOOR AND THE
+    (`_stays_unlinked_by`), and the column offered is the one the subject
+    prompt says beside it (`_subject_by_its_name`; Enter took it until the
+    owner's ruling of 2026-12-14, typed now): THE SAME FLOOR AND THE
     SAME AMBIGUITY RULE (the outside review I40F's item 7) -- the one column
     whose name says the person, of the owner's floor of people or more --
     and one that repeats. MEASURED before this: beside `subject_id` of the
@@ -13992,8 +14704,9 @@ def _the_patient_unasked(
 ) -> "tuple[str, int]":
     """The column a run with nobody at the keyboard takes as the patient by its name, and its people; ('', 0) where none (lane ASKFIX, the coordinator's ruling Q1).
 
-    As Enter takes it at the keyboard (`_the_patient_by_its_name`, and at
-    the subject prompt `_subject_by_its_name`): exactly one column put a
+    As the keyboard says it beside its question (`_the_patient_by_its_name`,
+    and at the subject prompt `_subject_by_its_name`), typed there since the
+    owner's ruling of 2026-12-14: exactly one column put a
     question offering `identifier` whose name says the person
     (`asking.names_a_person`), whose people -- its spellings merged, as the
     table floor counts them (`profile.people_of_each_key`) -- reach the
@@ -14056,8 +14769,8 @@ def _the_patient_taken_unasked(
     """`_put_the_questions`' answers where nobody is at the keyboard and ``patient`` is taken by its name (lane ASKFIX, Q1).
 
     The patient's question answered `identifier` and its column said to
-    name the person, as the keyboard's Enter answers it; every other
-    question left open, as nobody's run leaves it. Raises nothing.
+    name the person, as the keyboard's typed answer [2] answers it; every
+    other question left open, as nobody's run leaves it. Raises nothing.
     """
     codes: "list[str]" = []
     identifiers: "list[str]" = []
@@ -14112,7 +14825,7 @@ def _patients_by_their_name(questions: "list[asking.Question]") -> "list[str]":
 def _the_patient_by_its_name(
     question: asking.Question, people: "dict[str, int] | None", questions: "list[asking.Question]"
 ) -> bool:
-    """Whether Enter at a person question takes its column as the one that identifies the patient (lane ASKFIX).
+    """Whether a person question's column is the one whose name says the patient, said beside its question as a fact (lane ASKFIX; Enter took it until the owner's ruling of 2026-12-14, typed now).
 
     THE SAFE AND USEFUL ANSWER, WHERE NOTHING ELSE COMPETES: the only person
     question of the round whose column's NAME says the person
@@ -14141,7 +14854,7 @@ def _the_patient_by_its_name(
 
 
 def _plausible_date_count(question: asking.Question, this_year: int) -> "tuple[str, str]":
-    """The one counting system Enter takes for a question about numbers that may be dates (decision 4), and its words; ('', '') where none.
+    """The one counting system said beside a question about numbers that may be dates (decision 4), and its words; ('', '') where none (Enter took it until the owner's ruling of 2026-12-14, typed now).
 
     Only where the column's name says a date and exactly one system the
     question offers reads every value as a date of the last fifty years
@@ -14223,14 +14936,23 @@ def _names_typed(
 
 
 def _read_a_list_line(
-    names: "tuple[str, ...]", words: "tuple[str, ...]", again: str, every: str = ""
+    names: "tuple[str, ...]", words: "tuple[str, ...]", again: str, every: str = "", whole: str = ""
 ) -> "list[tuple[str, str]] | None":
-    """One typed line read as names (and words) of a grouped prompt's columns; [] for Enter, None where the person ended input.
+    """One typed line read as names (and words) of a grouped prompt's columns; [] for ``whole`` typed alone, None where the person ended input.
 
     Anything that is not a name or a word offered is asked again with
     ``again``, never guessed (the reader's rule, `_read_one_answer`). A
     line made only of what Ctrl+D or Ctrl+Z arrive as in a Windows
     console ends the answers (`_ends_input`).
+
+    ENTER ALONE IS NO ANSWER (the owner's ruling of 2026-12-14, lane
+    FIX-C1): it gave [] until then -- every column of the list as the list
+    reads it. A line that holds no answer (nothing, spaces, list marks
+    alone) is put again at the keyboard, the list's answers said again, and
+    stops the run where the lines are handed in (`_an_answer_is_needed`,
+    None). ``whole`` is the key that answers the list as a whole, typed on
+    purpose ('' where the list takes none): the list's [1], said on screen
+    with what it does (`_free_key`).
 
     ``every`` is a word that names every column of the list at once, typed
     alone, whatever its capitals ('' where the list takes none): the owner's
@@ -14247,14 +14969,34 @@ def _read_a_list_line(
         line = _asked("    > ")
         if line is None or _ends_input(line):
             return None
+        if whole and _cleaned(line) == whole:
+            return []
         if every and _cleaned(line) == every:
             return [(name, "") for name in names]
         read = _names_typed(line, names, words)
+        if read == []:
+            # ...a line of nothing, spaces or list marks alone: no answer.
+            if _an_answer_is_needed():
+                continue
+            return None
         if read is not None:
             return read
         for said in _not_on_the_list_said(line, names, words):
             _say(_short_lines(said, "    "))
         _say(_short_lines(again, "    "))
+
+
+def _free_key(names: "tuple[str, ...]", wanted: str = "1") -> str:
+    """The key that answers a list of columns as a whole: ``wanted``, or the next figure where a listed column is named so.
+
+    A column's name typed at a list is that column's answer, so the key may
+    be no column's name, whatever its capitals (`_same_name`). Guarantees: a
+    fixed function of the two; a figure from ``wanted`` up; raises nothing.
+    """
+    key = wanted
+    while [name for name in names if _same_name(key, name)]:
+        key = f"{int(key) + 1}" if parsing.is_digit_text(key) else key + "1"
+    return key
 
 
 # THE WORD THAT NAMES EVERY COLUMN OF A LIST (the owner's first trial of 12-10).
@@ -14358,18 +15100,21 @@ def _listed_to_change(
     seen_head: str = "what synthtwin saw",
     seen: bool = True,
     enter_of: "dict[str, str] | None" = None,
+    whole: str = "1",
 ) -> str:
-    """The columns of one of the round's lists as a table, a line feed before each line: each column's name, what Enter (the default) does with it, and what to type to change that one alone -- its name.
+    """The columns of one of the round's lists as a table, a line feed before each line: each column's name, what the list's [1] does with it, and what to type to change that one alone -- its name.
 
     THE OWNER'S FIRST TRIAL OF 12-10: a list said once, in a sentence among
     others, that a column's name typed changes it; for each column he could
-    not tell what else he could do. ``enter_does`` is what Enter does to each
-    column, ``change_head`` what typing its name does, both short. What
+    not tell what else he could do. ``enter_does`` is what the list's [1]
+    does to each column -- Enter's until the owner's ruling of 2026-12-14,
+    typed now (the head says `with 1`, ``whole`` the key) --, ``change_head``
+    what typing its name does, both short. What
     synthtwin saw is said once above the table where every column saw the
     same, else under each column (``counts``: the counts measured on this
     screen instead, `_put_the_dated_prompt`); ``seen`` False says nothing
     of it (the ages' list, which named its columns alone). ``enter_of``
-    holds what Enter does to a column where it is not ``enter_does`` (the
+    holds what [1] does to a column where it is not ``enter_does`` (the
     ages' list: age groups kept as written, or joined from 90). Names and
     counts only, no value. A fixed function of its arguments and the run's
     screen words; raises nothing.
@@ -14385,7 +15130,7 @@ def _listed_to_change(
     widest = len("column")
     for name in names:
         widest = max(widest, len(_shown(name)))
-    enter_head = "Enter (the default)"
+    enter_head = f"with {whole}"
     does_of: "dict[str, str]" = {}
     for name in names:
         does_of[name] = enter_of[name] if enter_of is not None and name in enter_of else enter_does
@@ -14467,7 +15212,7 @@ def _each_named(records: "list[results.Asked]", read: "list[tuple[str, str]]") -
 
 
 def _subject_by_its_name() -> str:
-    """The column Enter names at the subject prompt (lane ASKFIX): the one held column whose name says the person, of the owner's floor of people or more (`_Session.people_by_name`); '' where there is none."""
+    """The column the subject prompt names beside its question (lane ASKFIX): the one held column whose name says the person, of the owner's floor of people or more (`_Session.people_by_name`); '' where there is none. Typed to be taken since the owner's ruling of 2026-12-14."""
     session = _current()
     if session is None:
         return ""
@@ -14476,40 +15221,37 @@ def _subject_by_its_name() -> str:
 
 
 def _put_the_subject_prompt(record: "results.Asked", number: int, total: int) -> "list[tuple[results.Asked, str]] | None":
-    """The subject question as the one round's first prompt: two numbered answers, or a column of the table typed; Enter leaves it open.
+    """The subject question as the one round's first prompt: three numbered answers, or a column of the table typed; Enter answers nothing.
 
-    AND ENTER NAMES THE PATIENT COLUMN BY ITS NAME where one held column's
-    name says the person and it holds the owner's floor of people
-    (`_subject_by_its_name`, lane ASKFIX): its values stay held either way,
-    the table is counted in its people, which the floor then admits, and
-    the twin keeps each person's rows together. Said in the prompt and on
-    the last screen.
+    NO ANSWER BY ENTER (the owner's ruling of 2026-12-14): Enter named the
+    patient column by its name where one held column's name says the person
+    and it holds the owner's floor of people (`_subject_by_its_name`, lane
+    ASKFIX), and was "not sure" elsewhere, until then. Each is typed now:
+    the column's name, or [3] not sure (`_LEFT_OPEN`, the question left
+    open); the column whose name says the patient is said beside the
+    question as a fact, with its people. Every answer says what it does to
+    the twin.
     """
     session = _current()
     words = [offer.answer for offer in record.offers]
     one = asking.ANSWER_ONE_ROW_EACH if asking.ANSWER_ONE_ROW_EACH in words else ""
     none = asking.ANSWER_NO_PERSON_COLUMN if asking.ANSWER_NO_PERSON_COLUMN in words else ""
     by_name = _subject_by_its_name()
-    enter = (
-        f"Enter (the default) = '{_shown(by_name)}' is the person: its name says so, and it holds "
-        f"{session.people_by_name[by_name]:,} people. The twin keeps each person's rows together, so counts per "
-        "person and a first visit follow your table (how alike one person's repeated values are is kept only in "
-        "part)."
+    title = "WHO IS EACH ROW ABOUT?"
+    # ...WHAT SYNTHTWIN SAW, A FACT AND NO ANSWER TAKEN (the owner's ruling of 2026-12-14).
+    seen = (
+        f"'{_shown(by_name)}': its name says it is the patient, and it holds "
+        f"{session.people_by_name[by_name]:,} different values -- type its name if it is the patient number."
         if by_name and session is not None
-        # ...WHAT ENTER LEAVES OUT, AND NO MORE (lane FIX-C, the physician review
-        # of 40f, item 7): "but not how the columns go together" was false -- a
-        # twin drawn from the inside record keeps the relations (r 0.864 against
-        # 0.865, measured); what the open question leaves out is the summary's
-        # tables between columns and each person's rows kept together.
-        else "Enter (the default) = not sure: the twin keeps each column but keeps no person's rows together, and "
-        "the summary of your table shows nothing of how the columns go together."
+        else ""
     )
-    # ...in short lines (the owner's first trial of 12-10).
-    _say(
-        _round_header(number, total, "WHO IS EACH ROW ABOUT?")
-        + "\n"
-        + _short_lines("Can one person (a patient or a participant) have more than one row in this table?")
-        + (
+    # ...WHAT [3] LEAVES OUT, AND NO MORE (lane FIX-C, the physician review of
+    # 40f, item 7): "but not how the columns go together" was false -- a twin
+    # drawn from the inside record keeps the relations (r 0.864 against 0.865,
+    # measured); what the open question leaves out is the summary's tables
+    # between columns and each person's rows kept together.
+    options = (
+        (
             "\n"
             + _short_lines(
                 "[1] no, every row is a different person -- the twin makes every row a different person", "  ", "      "
@@ -14527,19 +15269,41 @@ def _put_the_subject_prompt(record: "results.Asked", number: int, total: int) ->
         )
         + "\n"
         + _short_lines(
+            f"[{_SUBJECT_NOT_SURE}] not sure -- the twin keeps each column but keeps no person's rows together, and the "
+            "summary of your table shows nothing of how the columns go together",
+            "  ",
+            "      ",
+        )
+        + "\n"
+        + _short_lines(
             "or type the name of the column that says who the person is (the patient number), as your table's "
-            "first row writes it -- the twin then keeps each person's rows together.",
+            "first row writes it -- the twin then keeps each person's rows together; none of its numbers is shown.",
             "  ",
         )
-        + "\n\n"
-        + _short_lines(enter)
+        + "\n"
+        + _short_lines(
+            "To answer, type "
+            + _other_keys_said((["1"] if one else []) + (["2"] if none else []) + [_SUBJECT_NOT_SURE], "")
+            + ", or a column's name.",
+            "",
+        )
     )
+    # ...in short lines (the owner's first trial of 12-10).
+    _say(
+        _round_header(number, total, title)
+        + "\n"
+        + _short_lines("Can one person (a patient or a participant) have more than one row in this table?")
+        + (("\n" + _short_lines(seen)) if seen else "")
+        + options
+    )
+    _options_put(options, f"QUESTION {number} OF {total}: {title}")
     names = session.subject_columns if session is not None else ()
     keys: "list[tuple[str, str]]" = []
     if one:
         keys += [("1", one)]
     if none:
         keys += [("2", none)]
+    keys += [(_SUBJECT_NOT_SURE, _LEFT_OPEN)]
     if session is not None:
         session.offered_now = tuple(keys) + tuple((name, name) for name in names)
     try:
@@ -14550,28 +15314,26 @@ def _put_the_subject_prompt(record: "results.Asked", number: int, total: int) ->
     if answer is None:
         return None
     if answer == _LEFT_OPEN:
-        if by_name and session is not None:
-            # ...Enter's column, said on the last screen as the answer it is.
-            return [(record, by_name)]
         return []
     # ...A COLUMN DIFFERENT ON EVERY ROW, BESIDE ONE WHOSE NAME SAYS THE PATIENT
     # AND REPEATS, IS ASKED ONCE MORE (lane ASKFIX; lane PUBDATA's user (c) typed
     # `encounter_id` here, and every row became a person of its own: the 71,518
-    # patients' repeated stays were no longer tied) -- where the column Enter
-    # would take in its place is the one this prompt's own Enter names, of the
-    # owner's floor of people and the only one (lane FIX-A, `_replacement_subject`).
+    # patients' repeated stays were no longer tied) -- where the column offered
+    # in its place is the one whose name says the patient, of the owner's floor
+    # of people and the only one (lane FIX-A, `_replacement_subject`). BOTH
+    # TYPED, NEITHER TAKEN BY ENTER (the owner's ruling of 2026-12-14).
     instead = _replacement_subject(answer, session.held_counts if session is not None else {})
     if instead:
-        _say(
-            _short_lines(
-                f"'{_shown(answer)}' is different on every row: taken as the person, every row would be a person of "
-                f"its own, and a patient's repeated stays would not be linked (visits per patient, readmissions of "
-                f"one patient and analyses by patient would not follow your table). '{_shown(instead)}' repeats and "
-                f"its name says the patient. Type {_shown(answer)} again to keep it; press Enter (the default) to "
-                f"take {_shown(instead)}.",
-                "    ",
-            )
+        again_said = _short_lines(
+            f"'{_shown(answer)}' is different on every row: taken as the person, every row would be a person of "
+            f"its own, and a patient's repeated stays would not be linked (visits per patient, readmissions of "
+            f"one patient and analyses by patient would not follow your table). '{_shown(instead)}' repeats and "
+            f"its name says the patient. Type {_shown(answer)} again to keep it, or type {_shown(instead)} to take "
+            "it.",
+            "    ",
         )
+        _say(again_said)
+        _options_put(again_said, f"QUESTION {number} OF {total}: {title}, asked once more")
         if session is not None:
             session.offered_now = tuple(keys) + tuple((name, name) for name in names)
         try:
@@ -14581,24 +15343,62 @@ def _put_the_subject_prompt(record: "results.Asked", number: int, total: int) ->
                 session.offered_now = ()
         if again is None:
             return None
-        # ...Enter takes the patient column; the same name typed again keeps
-        # it, and another column typed is taken as typed (the final review's
-        # item 7).
         if again == _LEFT_OPEN:
-            return [(record, instead)]
+            return []
         return [(record, again)]
     return [(record, answer)]
 
 
-def _put_the_harbor_prompt(records: "list[results.Asked]", number: int, total: int) -> "list[tuple[results.Asked, str]] | None":
-    """Every column a Safe Harbor question holds whole, in one list: Enter keeps each hidden, a column's name typed is its `no` (decision 2).
+# THE SUBJECT QUESTION'S "NOT SURE", TYPED (the owner's ruling of 2026-12-14): Enter gave it until then.
+_SUBJECT_NOT_SURE = "3"
 
-    In short lines, each column with what Enter does and what to type to
-    change that one alone (`_listed_to_change`; the owner's first trial of
-    12-10).
+
+def _list_answers(whole: str, means: str, twin: str, hipaa: str, names_said: str, more: "list[str] | None" = None) -> str:
+    """The answers of one of the round's lists, as the screen lists them (the owner's ruling of 2026-12-14): its [1] (``whole``), what it means, what it does to the twin and what it shows under HIPAA; what typing names does (``names_said``) and any other word the list takes (``more``); then the line that says what to type.
+
+    No answer marked, none given by Enter: Enter answered the list as its
+    [1] does until then. A fixed function of its arguments; raises
+    TypeError for words that are not text.
     """
+    opening = _NO_MARK + f"[{whole}] "
+    under = " " * len(opening)
+    lines = (
+        "\nThe answers:"
+        + "\n" + _short_lines(means, opening, under)
+        + "\n" + _short_lines(f"-- {twin}", under, under + "   ")
+        + "\n" + _short_lines(f"-- HIPAA: {hipaa}", under, under + "   ")
+        + "\n" + _short_lines(names_said, _NO_MARK + "or ", _NO_MARK + "   ")
+    )
+    for one in more or []:
+        lines = lines + "\n" + _short_lines(one, _NO_MARK + "or ", _NO_MARK + "   ")
+    return lines + "\n" + _short_lines(f"To answer, type {whole} or what the lines above say: an answer is needed.", "")
+
+
+def _put_the_harbor_prompt(records: "list[results.Asked]", number: int, total: int) -> "list[tuple[results.Asked, str]] | None":
+    """Every column a Safe Harbor question holds whole, in one list: [1] keeps each hidden, a column's name typed is its `no` (decision 2).
+
+    In short lines, each column with what [1] does and what to type to
+    change that one alone (`_listed_to_change`; the owner's first trial of
+    12-10). NO ANSWER BY ENTER (the owner's ruling of 2026-12-14): Enter
+    kept every one hidden until then; [1] is typed now, and each answer
+    says what it does to the twin and what it shows under HIPAA.
+    """
+    names = _names_of(records)
+    whole = _list_whole_key(_KIND_HARBOR, names)
+    title = "COLUMNS THAT MAY NAME A PERSON, A PLACE OR A DATE"
+    answers = _list_answers(
+        whole,
+        "keep every one of them hidden",
+        "the twin writes made-up values of the same shape in them: your analysis programs still run on them, but no "
+        "count, test or model by these columns follows your table",
+        "none of their values is shown in the summary of your table or written in the twin",
+        "type the names of the columns that hold none of these, a space or a comma between them, only if you are "
+        "sure: the twin then keeps their values, the rarer ones still replaced with made-up values (HIPAA: their "
+        f"values that {asking.shared_by(_floor_in_force(), bool(_persons_named_now()))} share are shown as they are); "
+        "every column you do not name stays hidden",
+    )
     _say(
-        _round_header(number, total, "COLUMNS THAT MAY NAME A PERSON, A PLACE OR A DATE")
+        _round_header(number, total, title)
         + "\n"
         + _short_lines(
             "HIPAA's Safe Harbor rule (45 CFR 164.514(b)(2)) lists what can point to a patient: a name, a place "
@@ -14606,23 +15406,17 @@ def _put_the_harbor_prompt(records: "list[results.Asked]", number: int, total: i
             "given to one person. These columns look like one of them:"
         )
         + "\n"
-        + _listed_to_change(records, "keep it hidden", "if it holds none of these, type")
+        + _listed_to_change(records, "keep it hidden", "if it holds none of these, type", whole=whole)
         + "\n\n"
         + _harbor_classes_said()
-        + "\n\n"
-        + _short_lines(
-            "Enter (the default) = keep every one of them hidden: the twin writes made-up values of the same "
-            "shape in them, and shows none of yours."
-        )
         + "\n"
-        + _short_lines(
-            "Type a column's name only if you are sure it holds none of these: the twin then keeps its values. "
-            "Several names: a space or a comma between them."
-        )
+        + answers
     )
+    _options_put(answers, f"QUESTION {number} OF {total}: {title}")
     read = _read_a_list_line(
-        _names_of(records), (),
-        "Please type the names of columns listed above, or press Enter to keep them all hidden.",
+        names, (),
+        f"Please type {whole} to keep them all hidden, or the names of columns listed above.",
+        "", whole,
     )
     if read is None:
         return None
@@ -14640,22 +15434,25 @@ def _unit_words(records: "list[results.Asked]") -> "tuple[str, ...]":
 
 
 def _put_the_ages_prompt(records: "list[results.Asked]", number: int, total: int) -> "list[tuple[results.Asked, str]] | None":
-    """Every column the age top-code reaches, in one list: Enter reads each as an age (capped at 90), a name typed is its `no`, a name and a unit its unit (decisions 2 and 6).
+    """Every column the age top-code reaches, in one list: [1] reads each as an age (capped at 90), a name typed is its `no`, a name and a unit its unit (decisions 2 and 6).
 
-    In short lines, each column with what Enter does and what to type to
+    In short lines, each column with what [1] does and what to type to
     change that one alone (`_listed_to_change`; the owner's first trial of
-    12-10), and what Enter writes in the owner's words of 12-11: an age of
+    12-10), and what [1] writes in the owner's words of 12-11: an age of
     90 or more written as a number is written 90, which means "90 or
     older"; groups of ages are kept as the table writes them, but two or
-    more groups holding ages of 90 or more, joined into one.
+    more groups holding ages of 90 or more, joined into one. NO ANSWER BY
+    ENTER (the owner's ruling of 2026-12-14): Enter read them all as ages
+    until then; [1] is typed now.
     """
     units = _unit_words(records)
-    # ...EACH COLUMN AS ENTER READS IT (the owner's rulings of 12-11): a number capped at 90, "90 or older"; groups of
+    # ...EACH COLUMN AS [1] READS IT (the owner's rulings of 12-11): a number capped at 90, "90 or older"; groups of
     # ages kept as the table writes them where one group alone holds the ages of 90 or more, else joined from 90.
     session = _current()
     kept = session.held_ages_kept if session is not None else ()
     joined = session.held_ages_joined if session is not None else ()
     names = _names_of(records)
+    whole = _list_whole_key(_KIND_AGES, names)
     enter_of: "dict[str, str]" = {}
     for name in names:
         if name in kept:
@@ -14665,17 +15462,33 @@ def _put_the_ages_prompt(records: "list[results.Asked]", number: int, total: int
     numbers = [name for name in names if name not in enter_of]
     said: "list[str]" = []
     if numbers or not session:
-        said += ["an age of 90 or more written as a number is written 90, which means \"90 or older\";"]
+        said += ["an age of 90 or more written as a number is written 90, which means \"90 or older\""]
     if [name for name in names if name in kept] or not session:
-        said += ["groups of ages are kept as your table writes them where only one group holds the ages of 90 or more;"]
+        said += ["groups of ages are kept as your table writes them where only one group holds the ages of 90 or more"]
     if [name for name in names if name in joined] or not session:
-        said += ["where two or more groups hold ages of 90 or more, they are joined into one group;"]
-    bullets = ""
-    for at in range(len(said)):
-        line = said[at] if at + 1 < len(said) else said[at][: len(said[at]) - 1] + "."
-        bullets = bullets + "\n" + _short_lines(line, "  - ", "    ")
+        said += ["where two or more groups hold ages of 90 or more, they are joined into one group"]
+    title = "AGES OVER 89"
+    more = (
+        [
+            "for an age counted in months, weeks or days, type its name and the unit, for example: "
+            f"{_shown(records[0].subject)} months -- the cap is then 90 years in that unit"
+        ]
+        if units
+        else []
+    )
+    answers = _list_answers(
+        whole,
+        "every one of them is an age: " + _joined(said, "; "),
+        "the twin writes every age from 90 up as 90, which means \"90 or older\": averages and models of age "
+        "follow your table but above 89",
+        "no age over 89 is shown in the summary of your table or written in the twin",
+        "type the names of any that are NOT ages (a lab value, a score, a percentage): the twin then keeps their "
+        "values above 89 as they are (HIPAA: give this answer only for a column that holds no ages); every column you "
+        "do not name is read as an age",
+        more,
+    )
     _say(
-        _round_header(number, total, "AGES OVER 89")
+        _round_header(number, total, title)
         + "\n"
         + _short_lines(
             "HIPAA's Safe Harbor rule (45 CFR 164.514(b)(2)) counts an age over 89 as something that can point to a "
@@ -14683,32 +15496,21 @@ def _put_the_ages_prompt(records: "list[results.Asked]", number: int, total: int
             "written, some past 89:"
         )
         + "\n"
-        + _listed_to_change(records, "read it as an age", "if it is NOT an age, type", seen=False, enter_of=enter_of)
+        + _listed_to_change(
+            records, "read it as an age", "if it is NOT an age, type", seen=False, enter_of=enter_of, whole=whole
+        )
         + "\n\n"
         + _harbor_classes_said()
-        + "\n\n"
-        + "Enter (the default) = read every one of them as an age:"
-        + bullets
         + "\n"
-        + _short_lines(
-            "Type the names of any that are NOT ages (a lab value, a score, a percentage): the twin then keeps "
-            "their values above 89 as they are."
-        )
-        + (
-            "\n"
-            + _short_lines(
-                "If an age is counted in months, weeks or days, type its name and the unit, for example: "
-                f"{_shown(records[0].subject)} months"
-            )
-            if units
-            else ""
-        )
+        + answers
     )
+    _options_put(answers, f"QUESTION {number} OF {total}: {title}")
     while True:
         read = _read_a_list_line(
-            _names_of(records), units,
-            "Please type the names of columns listed above (an age's name may be followed by its unit), or press "
-            "Enter to read them all as ages.",
+            names, units,
+            f"Please type {whole} if every one of them is an age, or the names of columns listed above (an age's name "
+            "may be followed by its unit).",
+            "", whole,
         )
         if read is None:
             return None
@@ -14720,7 +15522,7 @@ def _put_the_ages_prompt(records: "list[results.Asked]", number: int, total: int
             # ...A COLUMN WHOSE NAME SAYS AGE, TYPED ALONE, IS ASKED ONCE MORE (lane
             # ASKFIX; lane PUBDATA's third person typed `Age` here, reading "type the
             # names" as "name the ages", and every age past 89 would have been
-            # released): its name typed again releases it, Enter keeps it capped.
+            # released): its name typed again releases it, its [1] keeps it capped.
             from synthtwin import taxonomy
 
             aged = [name for name, word in read if not word and taxonomy.named_as_an_age(name)]
@@ -14742,39 +15544,80 @@ def _an_age_released_again(aged: "list[str]") -> "bool | None":
     """Whether the person types again the names of columns named as ages that they typed as NOT ages (lane ASKFIX).
 
     Asked once, of every such column at once: the same names typed again
-    release them as typed; anything else -- Enter among it -- keeps every one
-    of them read as an age, capped at 90, which is what nobody's run does.
-    Raises nothing.
+    release them as typed; [1] keeps every one of them read as an age,
+    capped at 90, which is what nobody's run does -- typed since the owner's
+    ruling of 2026-12-14 (Enter did it until then; a line that holds no
+    answer is asked again, `_read_a_list_line`). Anything else is asked
+    again. Raises nothing.
     """
     names = _joined_or_none([_shown(name) for name in aged])
     one = len(aged) == 1
-    # ...in short lines, and "read as an age" for a column of groups of ages too, which Enter keeps as the
+    whole = _free_key(tuple(aged))
+    # ...in short lines, and "read as an age" for a column of groups of ages too, which [1] keeps as the
     # table writes them (the owner's first trial and his rule of 12-11).
+    options = (
+        _short_lines(
+            f"- type {'its name' if one else 'their names'} again only if {'it is' if one else 'they are'} NOT an "
+            "age: every value past 89 is then shown in the summary and written to the twin",
+            "      ",
+            "        ",
+        )
+        + "\n"
+        + _short_lines(
+            f"- type {whole} to keep {'it' if one else 'them'} read as an age: no age over 89 is shown or written",
+            "      ",
+            "        ",
+        )
+    )
     _say(
         _short_lines(
             f"{names}: the name says age, and every value past 89 would then be shown in the summary and written to "
-            f"the twin. Type {'it' if one else 'them'} again only if {'it is' if one else 'they are'} NOT an age; "
-            f"press Enter (the default) to keep {'it' if one else 'them'} read as an age.",
+            "the twin.",
             "    ",
         )
+        + "\n"
+        + options
     )
-    again = _read_a_list_line(tuple(aged), (), "Please type those names again, or press Enter to keep them read as ages.")
-    if again is None:
-        return None
-    return sorted({name for name, _word in again}) == sorted(set(aged))
+    _options_put(options, f"{names}, asked once more")
+    while True:
+        again = _read_a_list_line(
+            tuple(aged), (),
+            f"Please type those names again, or {whole} to keep {'it' if one else 'them'} read as an age.", "", whole,
+        )
+        if again is None:
+            return None
+        if again == []:
+            return False
+        if sorted({name for name, _word in again}) == sorted(set(aged)):
+            return True
+        _say(_short_lines(f"Please type every one of those names again, or {whole}.", "    "))
 
 
 def _put_the_dated_prompt(
     records: "list[results.Asked]", number: int, total: int, counts: "dict[str, str]"
 ) -> "list[tuple[results.Asked, str]] | None":
-    """Every column whose values beside its others read as dates, in one list with what blanking them costs (decision 5): Enter keeps them blank, a name typed is its `no`.
+    """Every column whose values beside its others read as dates, in one list with what blanking them costs (decision 5): [1] keeps them blank, a name typed is its `no`.
 
-    In short lines, each column with what Enter does and what to type to
+    In short lines, each column with what [1] does and what to type to
     change that one alone (`_listed_to_change`; the owner's first trial of
-    12-10), and how many of its values read as dates under it.
+    12-10), and how many of its values read as dates under it. NO ANSWER BY
+    ENTER (the owner's ruling of 2026-12-14): Enter kept them blank until
+    then; [1] is typed now.
     """
+    names = _names_of(records)
+    whole = _list_whole_key(_KIND_DATED, names)
+    title = "NUMBERS THAT MAY BE DATES OF PEOPLE"
+    answers = _list_answers(
+        whole,
+        "leave those values blank in the twin, as possible dates of a person",
+        "the twin's average and spread of each column move, as those values are missing from it",
+        "no value that reads as a date is shown in the summary of your table or written in the twin",
+        "type the names of the columns that are an amount, a count or a lab value, a space or a comma between "
+        "them: the twin then keeps their values as they are written (HIPAA: give this answer only where no value is "
+        "a date of a person); every column you do not name keeps those values blank",
+    )
     _say(
-        _round_header(number, total, "NUMBERS THAT MAY BE DATES OF PEOPLE")
+        _round_header(number, total, title)
         + "\n"
         + _short_lines(
             "Some values of these columns are written the way a spreadsheet or a database writes a date (a number "
@@ -14784,24 +15627,18 @@ def _put_the_dated_prompt(
         + "\n"
         + _listed_to_change(
             records, "leave those values blank", "if it is an amount, a count or a lab value, type", counts,
-            "values that read as dates",
+            "values that read as dates", whole=whole,
         )
         + "\n\n"
         + _harbor_classes_said()
-        + "\n\n"
-        + _short_lines(
-            "Enter (the default) = leave those values blank in the twin, as possible dates of a person: the twin's "
-            "average and spread of the column move."
-        )
         + "\n"
-        + _short_lines(
-            "If a column is an amount, a count or a lab value, type its name: the twin then keeps its values as "
-            "they are written. Several names: a space or a comma between them."
-        )
+        + answers
     )
+    _options_put(answers, f"QUESTION {number} OF {total}: {title}")
     read = _read_a_list_line(
-        _names_of(records), (),
-        "Please type the names of columns listed above, or press Enter to keep those values blank.",
+        names, (),
+        f"Please type {whole} to keep those values blank, or the names of columns listed above.",
+        "", whole,
     )
     if read is None:
         return None
@@ -14809,49 +15646,56 @@ def _put_the_dated_prompt(
 
 
 def _put_the_more_prompt(records: "list[results.Asked]", number: int, total: int) -> "list[tuple[results.Asked, str]] | None":
-    """The columns whose `no` would publish more of what is described now (values too few rows hold, numbers one cell holds): Enter keeps them as they are.
+    """The columns whose `no` would publish more of what is described now (values too few rows hold, numbers one cell holds): [1] keeps them as they are.
 
-    In short lines, each column with what Enter does and what to type to
+    In short lines, each column with what [1] does and what to type to
     change that one alone (`_listed_to_change`), and ONE WORD FOR EVERY
     COLUMN LISTED (the owner's first trial of 12-10: fourteen names typed
     one by one): `all` typed alone answers each of them `no`, as its name
-    typed does. It is a word typed on purpose -- Enter still keeps every
-    rare value hidden -- and a list holding a column named `all` takes no
-    such word (`_every_word`).
+    typed does. It is a word typed on purpose, and a list holding a column
+    named `all` takes no such word (`_every_word`). NO ANSWER BY ENTER (the
+    owner's ruling of 2026-12-14): Enter kept every rare value hidden until
+    then; [1] is typed now.
     """
     names = _names_of(records)
     every = _every_word(names)
+    whole = _list_whole_key(_KIND_MORE, names)
+    title = "COLUMNS WITH RARE VALUES"
+    shared = asking.shared_by(_floor_in_force(), bool(_persons_named_now()))
+    answers = _list_answers(
+        whole,
+        "keep the rare values hidden",
+        "the twin replaces the rare values with made-up ones: counts of the common values follow your table, and a "
+        "rare value's own count does not",
+        f"no value that fewer than {shared} share is shown or written",
+        "type a column's name only if you are sure its rare values name no person, place or date: the twin then "
+        "writes them too, and the summary names them without counting their rows (HIPAA: those rare values are "
+        "shown). Several names: a space or a comma between them; every column you do not name keeps its rare values "
+        "hidden",
+        [f"type the word {every} to show the rare values of every column listed above"] if every and len(names) > 1 else [],
+    )
     _say(
-        _round_header(number, total, "COLUMNS WITH RARE VALUES")
+        _round_header(number, total, title)
         + "\n"
         + _short_lines(
             "These columns have values that too few rows share to show; the twin replaces those rare values with "
             "made-up ones:"
         )
         + "\n"
-        + _listed_to_change(records, "keep its rare values hidden", "to show its rare values, type")
+        + _listed_to_change(records, "keep its rare values hidden", "to show its rare values, type", whole=whole)
         + "\n\n"
         + _harbor_classes_said()
-        + "\n\n"
-        + _short_lines("Enter (the default) = keep the rare values hidden.")
         + "\n"
-        + _short_lines(
-            "Type a column's name only if you are sure its rare values name no person, place or date: the twin "
-            "then writes them too, and the summary names them without counting their rows. Several names: a space "
-            "or a comma between them."
-        )
-        + (
-            "\n" + _short_lines(f"For every column listed above, type the word {every} and press Enter.")
-            if every and len(names) > 1
-            else ""
-        )
+        + answers
     )
+    _options_put(answers, f"QUESTION {number} OF {total}: {title}")
     read = _read_a_list_line(
         names, (),
-        "Please type the names of columns listed above"
+        f"Please type {whole} to keep the rare values hidden, or the names of columns listed above"
         + (f", or the word {every} for every one of them" if every and len(names) > 1 else "")
-        + ", or press Enter to keep the rare values hidden.",
+        + ".",
         every if len(names) > 1 else "",
+        whole,
     )
     if read is None:
         return None
@@ -14874,7 +15718,11 @@ _CHECKLIST_WORDS = {
 def _put_the_checklist_prompt(
     records: "list[results.Asked]", number: int, total: int, categories: "list[results.Asked] | None" = None
 ) -> "list[tuple[results.Asked, str]] | None":
-    """The number columns read as measurements, and decision 3's columns read as categories, in one list: Enter keeps every reading, a measurement's name and `code` or `record number` changes it.
+    """The number columns read as measurements, and decision 3's columns read as categories, in one list: [1] keeps every reading, a measurement's name and `code` or `record number` changes it.
+
+    NO ANSWER BY ENTER (the owner's ruling of 2026-12-14): Enter kept every
+    reading until then; [1] is typed now, and the list's answers say what
+    each does to the twin and what it shows under HIPAA.
 
     A column read as categories without its question (decision 3) is
     listed so the person sees its reading before anything is written, and
@@ -14921,30 +15769,67 @@ def _put_the_checklist_prompt(
             )
             + "\n    synthtwin twin <your table> --identifier <that column> --person <the patient column>)"
         )
+    title = "NUMBER COLUMNS: MEASUREMENTS OR CODES?"
+    names = _names_of(records) + _names_of(kept)
+    whole = _list_whole_key(_KIND_CHECKLIST, _names_of(records), _names_of(kept))
     if not records:
-        # Only categories to show: nothing to answer here.
-        _say(_round_header(number, total, "NUMBER COLUMNS: MEASUREMENTS OR CODES?") + lines + "\nPress Enter (the default) to go on.")
-        read = _read_a_list_line((), (), "Please press Enter to go on.")
-        return None if read is None else []
+        # Only categories to show: nothing to answer but that they were seen -- [1] typed, as every answer is (the
+        # owner's ruling of 2026-12-14: Enter went on until then).
+        options = "\n" + _short_lines(
+            f"[{whole}] go on: the twin reads them as listed above. To stop here, press Ctrl+C.", _NO_MARK, _NO_MARK + "    "
+        )
+        _say(_round_header(number, total, title) + lines + options)
+        _options_put(options, f"QUESTION {number} OF {total}: {title}")
+        while True:
+            read = _read_a_list_line(names, (), f"Please type {whole} to go on.", "", whole)
+            if read is None:
+                return None
+            if read == []:
+                return []
+            _say(_short_lines(f"Please type {whole} to go on: these columns are read as listed.", "    "))
     example = f"{_shown(records[0].subject)} code"
+    shared = asking.shared_by(_floor_in_force(), bool(_persons_named_now()))
+    # ...THE SCREEN THE OWNER CALLED AMAZING KEEPS EVERY SENTENCE BUT ENTER'S (the owner's ruling of 2026-12-14):
+    # "Enter (the default) = keep these readings." is its [1] now, typed, with what it does to the twin and what it
+    # shows under HIPAA; "To change one, ..." stands as it was.
+    opening = _NO_MARK + f"[{whole}] "
+    under = " " * len(opening)
+    answers = (
+        "\n" + _short_lines("keep these readings", opening, under)
+        + "\n" + _short_lines(
+            "-- the twin keeps each measurement's average, spread and how it moves with the other columns, and each "
+            "column read as codes keeps its codes as said above",
+            under,
+            under + "   ",
+        )
+        + "\n" + _short_lines(
+            "-- HIPAA: real numbers of the measurements -- their averages, spreads and the values at their ends that "
+            f"{shared} share -- are shown in the summary of your table",
+            under,
+            under + "   ",
+        )
+        + "\n"
+        + _short_lines(
+            f"To change one, type its name and code (a coding system: the twin writes a value as it is only where "
+            f"{shared} share it) or hide (an ID number: the twin shows none of its values), for example: {example}"
+        )
+        + "\n"
+        + _short_lines(f"To answer, type {whole} or a change as the line above says: an answer is needed.")
+    )
     _say(
-        _round_header(number, total, "NUMBER COLUMNS: MEASUREMENTS OR CODES?")
+        _round_header(number, total, title)
         + lines
         + "\n"
         + _short_lines("A coding system and a column of counts are written alike, so only you know which these are.")
-        + "\nEnter (the default) = keep these readings.\n"
-        + _short_lines(
-            "To change one, type its name and code (a coding system: the twin writes a value as it is only where "
-            f"{asking.shared_by(_floor_in_force(), bool(_persons_named_now()))} share it) or hide (an ID number: the "
-            f"twin shows none of its values), for example: {example}"
-        )
+        + answers
     )
-    names = _names_of(records) + _names_of(kept)
+    _options_put(answers, f"QUESTION {number} OF {total}: {title}")
     category_names = _names_of(kept)
     while True:
         read = _read_a_list_line(
             names, tuple(_CHECKLIST_WORDS),
-            "Please type a column's name listed above and code or hide, or press Enter to keep them all.",
+            f"Please type {whole} to keep these readings, or a column's name listed above and code or hide.",
+            "", whole,
         )
         if read is None:
             return None
@@ -14959,10 +15844,10 @@ def _put_the_checklist_prompt(
                 f"    {_shown(wrong[0])} stays read as categories here: to hide it, stop with Ctrl+C and start again "
                 "with this line, your table and the patient column filled in:"
                 f"\n    synthtwin twin <your table> {_typed_option('--identifier', wrong[0])} --person <the patient column>"
-                "\n    Or press Enter to keep the readings listed."
+                f"\n    Or type {whole} to keep the readings listed."
             )
         else:
-            _say(f"    Please type code or hide after {_shown(bare[0])}, or press Enter to keep them all.")
+            _say(f"    Please type code or hide after {_shown(bare[0])}, or {whole} to keep these readings.")
     given = [(record, _CHECKLIST_WORDS[word]) for record, word in _each_named(records, read)]
     return [(record, answer) for record, answer in given if answer in [offer.answer for offer in record.offers]]
 
@@ -14988,13 +15873,13 @@ def _put_the_other_prompt(
     records: "list[results.Asked]", number: int, total: int
 ) -> "list[tuple[results.Asked, str]] | None":
     """Every other entry (about the file, how values are written, a column held under another question) as the rounds after the files put them, the same ones together from the first (no Safe Harbor entry is among them)."""
-    # ...marked as every question's Enter is (lane FIX-C, the physician review of 40f, item 13).
+    # ...NO ANSWER BY ENTER (the owner's ruling of 2026-12-14): Enter left a column as it was read until then.
     _say(
         _round_header(number, total, "HOW SOME COLUMNS ARE READ")
         + "\n"
         + _short_lines(
-            "Each question below says what each answer does to the twin. Enter (the default) leaves a column as it "
-            "is read now, which is said on its last line."
+            "Each question below says what each answer does to the twin. Type the answer that fits at each: an "
+            "answer is needed, and pressing Enter alone answers nothing."
         )
     )
     given: "list[tuple[results.Asked, str]]" = []
@@ -15206,6 +16091,76 @@ def _the_last_screen(
             lines = lines + "\n" + _short_lines(
                 f"not asked, because no answer about it can change this: {unasked[shown]}.", "        "
             )
+    # ...AND THE ID NUMBERS ANSWERED BEFORE THE PATIENT WAS NAMED (the owner's
+    # rulings of 2026-12-14, `_ids_taken_once_named`): where this screen reads
+    # the description made before the patient was named, each was still a
+    # possible patient there, so a column it hid for their sake alone may be
+    # kept; where it reads the table described with the round's answers (lane
+    # FIXB1's last screen, `_Session.read_with_answers`; landing 40k), they
+    # are taken as ID numbers in that reading already. Where no column is
+    # named the patient, one whose numbers are each on one row is still taken
+    # as an ID number, and one whose numbers repeat stays hidden with its
+    # question open, and that is said too.
+    waiting_ids = [
+        column
+        for column, _role, _reason in (session.ids_waiting if session is not None else [])
+        if column != subject and column not in _persons_said_now()
+    ]
+    if waiting_ids and (
+        _persons_said_now() or (subject and subject not in (asking.ANSWER_ONE_ROW_EACH, asking.ANSWER_NO_PERSON_COLUMN))
+    ):
+        lines = lines + "\n" + _short_lines(
+            "ID numbers by your answer at their list, the patient being named: "
+            f"{_joined_or_none([_shown(one) for one in waiting_ids])} -- "
+            + (
+                "taken as ID numbers in the lists above, so no column is hidden there only because few of their "
+                "numbers share its values"
+                if session is not None and session.read_with_answers
+                else "a column hidden above only because few of their numbers share its values is counted again in "
+                "the patients alone, and may be kept"
+            ),
+            "  ",
+            "      ",
+        )
+    elif waiting_ids:
+        once = [one for one in waiting_ids if _on_one_row_each(one)]
+        # ...AND WHERE THE ANSWER AT WHO IS EACH ROW ABOUT? SAYS NO COLUMN NAMES THE PEOPLE ("every row a different
+        # person", "several rows a person, no column says whose"), a repeating one whose name does not say the
+        # patient counts nobody in the description the twin is made from (lane FIXB1, `final_subjects`; landing
+        # 40k): it was said read as a possible patient number, holding back a value of another column, while the
+        # description published that value with its count.
+        rows_said = subject in (asking.ANSWER_ONE_ROW_EACH, asking.ANSWER_NO_PERSON_COLUMN)
+        counted_by_none = [
+            one for one in waiting_ids if one not in once and rows_said and not asking.names_a_person(one)
+        ]
+        repeating = [one for one in waiting_ids if one not in once and one not in counted_by_none]
+        if once:
+            lines = lines + "\n" + _short_lines(
+                "ID numbers by your answer at their list, no column named as the patient: "
+                f"{_joined_or_none([_shown(one) for one in once])} -- kept hidden as ID numbers: each of their "
+                "numbers is on one row only, so it joins no rows and is never counted as a patient",
+                "  ",
+                "      ",
+            )
+        if counted_by_none:
+            lines = lines + "\n" + _short_lines(
+                "ID numbers by your answer at their list, no column named as the patient, their numbers repeating: "
+                f"{_joined_or_none([_shown(one) for one in counted_by_none])} -- each stays hidden, its question "
+                "open; by your answer at WHO IS EACH ROW ABOUT? no patient is counted in their numbers, so they "
+                "hide no value of another column",
+                "  ",
+                "      ",
+            )
+        if repeating:
+            lines = lines + "\n" + _short_lines(
+                "ID numbers by your answer at their list, no column named as the patient, their numbers repeating: "
+                f"{_joined_or_none([_shown(one) for one in repeating])} -- each stays hidden, its question open, and "
+                "is also read as a possible patient number, so a value of another column few of its numbers share "
+                "stays hidden too; to change that, answer a question again and name the patient at WHO IS EACH ROW "
+                "ABOUT?",
+                "  ",
+                "      ",
+            )
     # ...AND WHAT 90 MEANS THERE (the owner's rule of 12-11: an age of 90 or more is written 90, "90 or older"), and
     # the columns of age groups apart: kept as the table writes them where only one group holds the ages of 90 or
     # more, else their groups from 90 joined into one (his rulings of 12-11).
@@ -15263,7 +16218,8 @@ def _the_last_screen(
         coded_now = [_shown(name) for name in session.codes_at_enter if _shown(name) not in hidden]
         if coded_now:
             lines = lines + "\n" + _short_lines(
-                "read as codes at Enter, short code lists named like ID numbers (the twin writes a code as it is "
+                "read as codes by your answer at the list of ID numbers, short code lists named like ID numbers (the "
+                "twin writes a code as it is "
                 f"only where {session.question_floor} or more of your patients have it, and replaces the rarer "
                 f"ones): {_joined_or_none(coded_now)}",
                 "  ",
@@ -15281,22 +16237,57 @@ def _the_last_screen(
             if said == words
         ]
         lines = lines + "\n" + _short_lines(f"decided for you, {words}: {_joined_or_none(named)}", "  ", "      ")
-    built = "make the summary of your table and the twin" if twin else "make the summary of your table"
-    # ...in short lines, the numbers to type said (the owner's first trial of 12-10).
+    # ...in short lines, the numbers to type said (the owner's first trial of 12-10) -- AND THE WORD THAT STARTS THE
+    # WRITING TYPED ON PURPOSE (the owner's ruling of 2026-12-14): "Press Enter (the default) to make ..." until then.
     asked = sorted({numbers[name] for name in numbers})
+    return lines + "\n\n" + _last_screen_options(len(asked), twin, [f"{one}" for one in asked])
+
+
+# THE WORD THAT STARTS THE WRITING AT THE ONE ROUND'S LAST SCREEN (the owner's
+# ruling of 2026-12-14): Enter started it until then; a number there puts that
+# question again, so the word is no number.
+_GO_ON = "go"
+
+
+def _last_screen_options(total: int, twin: bool, asked: "list[str] | None" = None) -> str:
+    """What may be typed at the one round's last screen, each with what it does: `_GO_ON`, a question's number, or the keys that stop.
+
+    ``asked`` the numbers of the questions put (1 to ``total`` where None).
+    A fixed function of its arguments; raises nothing.
+    """
+    built = "make the summary of your table and the twin" if twin else "make the summary of your table"
+    numbers = asked if asked is not None else [f"{one}" for one in range(1, total + 1)]
     again = (
-        f"\nTo answer a question again, type its number ({_other_keys_said([f'{one}' for one in asked], '')})."
+        "\n" + _short_lines(
+            f"or type a question's number ({_other_keys_said(numbers, '')}) to answer it again: its earlier answers "
+            "are given up, and this screen comes back.",
+            "  ",
+            "      ",
+        )
         if numbers
         else ""
     )
     return (
-        lines
-        + f"\n\nPress Enter (the default) to {built}.{again}\n"
+        _short_lines(
+            f"Type {_GO_ON} to {built} with the answers above: synthtwin writes the files only then.", "  ", "      "
+        )
+        + again
+        + "\n"
         + _short_lines(
-            "To stop here, press Ctrl+C or Ctrl+D (on Windows: Ctrl+Z, then Enter): nothing is written until you "
-            "press Enter."
+            "or stop here: press Ctrl+C or Ctrl+D (on Windows: Ctrl+Z, then Enter): nothing is written, and the same "
+            "command asks every question again.",
+            "  ",
+            "      ",
         )
     )
+
+
+def _options_put(options: str, heading: str) -> None:
+    """Keep the answers of the prompt on screen, and its heading, for a line that holds no answer (`_an_answer_is_needed`)."""
+    session = _current()
+    if session is not None:
+        session.options_now = options
+        session.heading_now = heading
 
 
 def _on_the_real_screen() -> "tuple[bool, object]":
@@ -15398,14 +16389,22 @@ def _decided_in_the_round(entries: "list[results.Asked]") -> "tuple[list[results
 
 
 def _the_one_round(
-    entries: "list[results.Asked]", categories: "list[results.Asked] | None" = None
+    entries: "list[results.Asked]",
+    categories: "list[results.Asked] | None" = None,
+    refresh: bool = False,
 ) -> "dict[tuple[str, str, str, str], tuple[results.Asked, str]] | None":
     """Put every entry left, grouped by kind, then the last screen; return each entry answered with its answer, None where the person ended input.
 
     One prompt a kind (`_round_kind`, in `_KINDS_IN_ORDER`), each entry of
-    it recorded as put at a prompt. At the last screen Enter goes on, a
-    prompt's number puts that prompt again (its earlier answers given up),
-    and the end of input stops the run with nothing written.
+    it recorded as put at a prompt. At the last screen `_GO_ON` typed goes
+    on (Enter until the owner's ruling of 2026-12-14; a line that holds no
+    answer is asked again or, handed in, stops the run), a prompt's number
+    puts that prompt again (its earlier answers given up), and the end of
+    input stops the run with nothing written. With ``refresh``, the table
+    is described again, held, with the answers given so far before the
+    last screen is shown, each time they change (`_round_refreshed`, lane
+    FIXB1): the last screen reads that description. A line that holds no
+    answer changes no answer, so it describes nothing again.
     """
     session = _current()
     grouped: "dict[str, list[results.Asked]]" = {}
@@ -15448,20 +16447,45 @@ def _the_one_round(
     for at in range(1, total + 1):
         if not put(at):
             return None
+    twin = bool(session is not None and session.twin_step)
+    refreshed_for: "list[tuple[tuple[str, str, str, str], str]] | None" = None
     while True:
         dated = grouped[_KIND_DATED] if _KIND_DATED in grouped else []
-        _say(_the_last_screen(given, numbers, bool(session is not None and session.twin_step), dated))
-        line = _asked("    > ")
-        if line is None or _ends_input(line):
-            return None
-        typed = _cleaned(line)
-        if not typed:
+        # ...READ OFF THE TABLE DESCRIBED WITH THESE ANSWERS (lane FIXB1; round 2 of
+        # the public-data trials, a discharge table at Enter: the last screen called 24 of 33
+        # columns hidden, nine of them "no answer about it can change this", read
+        # off the description made before the round's answers, and the twin kept
+        # seven of the nine and both code columns the round's Enter kept as codes).
+        now = sorted((key, given[key][1]) for key in given)
+        if refresh and now != refreshed_for:
+            _round_refreshed(given)
+            refreshed_for = now
+        _say(_the_last_screen(given, numbers, twin, dated))
+        _options_put(
+            _last_screen_options(total, twin, [f"{one}" for one in sorted({numbers[name] for name in numbers})]),
+            "BEFORE ANYTHING IS WRITTEN",
+        )
+        while True:
+            line = _asked("    > ")
+            if line is None or _ends_input(line):
+                return None
+            typed = _cleaned(line)
+            if typed:
+                break
+            # ...ENTER ALONE STARTS NO WRITING (the owner's ruling of 2026-12-14): it did until then.
+            if not _an_answer_is_needed():
+                return None
+        if typed == _GO_ON:
             return given
         if parsing.is_digit_text(typed) and 1 <= int(typed) <= total:
             if not put(int(typed)):
                 return None
             continue
-        _say("    Please press Enter to go on, or type the number of a question above to answer it again.")
+        _say(
+            _short_lines(
+                f"Please type {_GO_ON} to go on, or the number of a question above to answer it again.", "    "
+            )
+        )
 
 
 def _the_one_round_on() -> bool:
@@ -15580,8 +16604,21 @@ def _the_one_round_described(
     description (the subject question, should it come again, on the real
     screen: `_Session.subject_reader`). The end of input at a prompt or at
     the last screen writes nothing, in the first prompt's words.
+
+    THE LAST SCREEN READS THE TABLE DESCRIBED WITH THE ROUND'S ANSWERS (lane
+    FIXB1; round 2 of the public-data trials): before it is shown, and again
+    each time an answer changes, the table is described once more with the
+    answers given so far, held (nothing written, nothing asked), and the
+    screen's reading of each column is taken from that description, so a
+    column it calls hidden is the column the twin makes up. Measured at
+    Enter on a discharge table of 282,569 rows: the reading made before the
+    round's answers called 24 of 33 columns hidden, nine of them "no answer
+    about it can change this", and the twin kept seven of the nine and both
+    code columns the round's Enter kept as codes. The description costs one
+    more pass of the table at the keyboard; where it does not finish, the
+    screen keeps the reading it had.
     """
-    from synthtwin import canonical, contract, profile
+    from synthtwin import canonical, profile
 
     session = _current()
     assert session is not None and session.held_document is not None
@@ -15614,65 +16651,26 @@ def _the_one_round_described(
             one = (record.column, record.role, record.reason)
             if record.column and one not in session.put:
                 session.put += [one]
+        session.round_context = _RoundContext(
+            table, out_dir, smallest_group, floor_chosen, forced_identifiers, forced_codes, forced_measurements,
+            forced_decimal_commas, kept_values, missing_values, first_row, day_first, sheet, metadata_rows_given,
+            delimiter_given, date_counts_given, forced_twelve_hours, centuries_given, date_columns_given,
+            first_row_typed, small_tables_refused, replace, chain, questions, session.answers_in_memory[1], decided,
+        )
+        session.read_with_answers = False
         given: "dict[tuple[str, str, str, str], tuple[results.Asked, str]] | None" = {}
         if entries or decided or session.put or session.auto_said:
-            given = _the_one_round(entries, by_rule)
+            given = _the_one_round(entries, by_rule, bool(entries or decided))
         if given is None:
-            _warn(errors.the_questions_were_not_finished(), step=results.STEP_QUESTIONS)
+            _warn(_not_finished_said(), step=results.STEP_QUESTIONS)
             _folder_for_the_round_taken_back()
             return results.REFUSED
         answered = [given[key] for key in given] + decided
-        document = contract.answers_from_text(session.answers_in_memory[1], questions)
-        for record, answer in answered:
-            entry = _entry_of(document, record)
-            if entry is not None:
-                entry["your_answer"] = answer
-        session.answers_in_memory = (questions, canonical.serialize(document))
-        typed = _typed_said(
-            forced_identifiers, forced_codes, forced_measurements, forced_decimal_commas, forced_twelve_hours,
-            date_counts_given, centuries_given, date_columns_given, day_first, delimiter_given, first_row,
-            first_row_typed,
-        )
-        replaced = _typed_replaced_in(pathlib.Path(questions), typed)
-        session.typed_replaced = replaced
-        first_row_word = (
-            asking.ANSWER_FIRST_ROW_NAMES if first_row == _FIRST_ROW_NAMES
-            else asking.ANSWER_FIRST_ROW_DATA if first_row == _FIRST_ROW_DATA
-            else asking.TYPED_FIRST_ROW_AUTOMATIC
-        )
-        first_row_left = (asking.FIRST_ROW_SUBJECT, first_row_word) not in replaced
-        delimiter_word = asking.delimiter_answer(
-            _DELIMITER_SPELLINGS[delimiter_given] if delimiter_given in _DELIMITER_SPELLINGS else ""
-        )
-        screen, asking_now = session.screen, session.ask
-        session.ask = None
-        session.subject_reader = (screen, asking_now)
-        try:
-            verdict = _described_once(
-                table=table, out_dir=out_dir, smallest_group=smallest_group, floor_chosen=floor_chosen,
-                forced_identifiers=_typed_left(forced_identifiers, asking.ANSWER_IDENTIFIER, replaced),
-                forced_codes=_typed_left(forced_codes, asking.ANSWER_CODE, replaced),
-                forced_measurements=_typed_left(forced_measurements, asking.ANSWER_MEASUREMENT, replaced),
-                forced_decimal_commas=_typed_left(forced_decimal_commas, asking.ANSWER_DECIMAL_COMMA, replaced),
-                answers_path=questions, kept_values=kept_values, missing_values=missing_values,
-                first_row=first_row if first_row_left else _FIRST_ROW_AUTOMATIC,
-                day_first=day_first and (asking.DAY_FIRST_SUBJECT, asking.ANSWER_DAY_FIRST) not in replaced,
-                sheet=sheet, metadata_rows_given=metadata_rows_given,
-                delimiter_given=delimiter_given if (asking.DELIMITER_SUBJECT, delimiter_word) not in replaced else "",
-                date_counts_given=[
-                    pair for pair in date_counts_given or []
-                    if len(pair) != 2 or (f"{pair[0]}", f"{pair[1]}") not in replaced
-                ],
-                forced_twelve_hours=_typed_left(forced_twelve_hours, asking.ANSWER_TWELVE_HOUR, replaced),
-                centuries_given=[one for one in centuries_given or [] if _century_left(one, replaced)],
-                date_columns_given=_typed_left(date_columns_given, asking.ANSWER_DATES, replaced),
-                first_row_typed=first_row_typed and first_row_left,
-                small_tables_refused=small_tables_refused, replace=replace,
-                chain=_switch_of_a_later_round(chain),
-            )
-        finally:
-            session.ask = asking_now
-            session.subject_reader = None
+        # ...and the ID numbers answered before the patient was named, taken where the round named one (the owner's
+        # rulings of 2026-12-14): `_round_described` writes them into the answers it describes the table with, as
+        # it does for the last screen's description, and each stands with the round's own answers.
+        verdict, taken = _round_described(session.round_context, answered, False)
+        answered = answered + taken
         if verdict == results.NO_MISS:
             for record, answer in answered:
                 _answer_stands(answer, (record.column, record.role, record.reason))
@@ -15680,6 +16678,272 @@ def _the_one_round_described(
         return verdict
     finally:
         session.answers_in_memory = None
+        session.round_context = None
+
+
+@dataclasses.dataclass
+class _RoundContext:
+    """What the one round's table is described with once its answers are given (`_the_one_round_described`; lane FIXB1).
+
+    The command's own arguments, the questions file's path and its text
+    before the round (``base_text``), and the entries a rule answered
+    (``decided``), so the last screen's description (`_round_refreshed`)
+    and the description that writes the files (`_round_described`) read
+    the same arguments.
+    """
+
+    table: str
+    out_dir: "str | None"
+    smallest_group: int
+    floor_chosen: bool
+    forced_identifiers: "list[str]"
+    forced_codes: "list[str]"
+    forced_measurements: "list[str]"
+    forced_decimal_commas: "list[str]"
+    kept_values: "list[str]"
+    missing_values: "list[str]"
+    first_row: str
+    day_first: bool
+    sheet: str
+    metadata_rows_given: str
+    delimiter_given: str
+    date_counts_given: "list[list[str]] | None"
+    forced_twelve_hours: "list[str] | None"
+    centuries_given: "list[str] | None"
+    date_columns_given: "list[str] | None"
+    first_row_typed: bool
+    small_tables_refused: bool
+    replace: bool
+    chain: "ChainRun | None"
+    questions: str
+    base_text: str
+    decided: "list[tuple[results.Asked, str]]"
+
+
+def _round_described(
+    context: "_RoundContext | None", answered_now: "list[tuple[results.Asked, str]]", held: bool
+) -> "tuple[str, list[tuple[results.Asked, str]]]":
+    """The table described with the round's answers ``answered_now`` (`_the_one_round_described`), and the ID numbers it took.
+
+    ``held``: the last screen's description (`_round_refreshed`), which
+    writes nothing and asks nothing, the subject question included. The
+    questions file's text before the round, with each answer written
+    beside 'your_answer', is handed over from memory. THE ID NUMBERS
+    ANSWERED BEFORE THE PATIENT WAS NAMED (the owner's rulings of
+    2026-12-14, `_ids_taken_once_named`) are written into those answers
+    here, for the last screen's description as for the one that writes the
+    files, so the screen reads the table the twin is made from (landing
+    40k: lane FIXB1's last screen beside lanes FIX-A1 and FIX-C1's waiting
+    answers). Returns the description's verdict and each entry so taken,
+    with its answer. Raises what `_described_once` raises.
+    """
+    from synthtwin import canonical, contract
+
+    session = _current()
+    if session is None or context is None:
+        return results.REFUSED, []
+    document = contract.answers_from_text(context.base_text, context.questions)
+    for record, answer in answered_now:
+        entry = _entry_of(document, record)
+        if entry is not None:
+            entry["your_answer"] = answer
+    taken = _ids_taken_once_named(document)
+    session.answers_in_memory = (context.questions, canonical.serialize(document))
+    typed = _typed_said(
+        context.forced_identifiers, context.forced_codes, context.forced_measurements,
+        context.forced_decimal_commas, context.forced_twelve_hours, context.date_counts_given,
+        context.centuries_given, context.date_columns_given, context.day_first, context.delimiter_given,
+        context.first_row, context.first_row_typed,
+    )
+    replaced = _typed_replaced_in(pathlib.Path(context.questions), typed)
+    session.typed_replaced = replaced
+    first_row_word = (
+        asking.ANSWER_FIRST_ROW_NAMES if context.first_row == _FIRST_ROW_NAMES
+        else asking.ANSWER_FIRST_ROW_DATA if context.first_row == _FIRST_ROW_DATA
+        else asking.TYPED_FIRST_ROW_AUTOMATIC
+    )
+    first_row_left = (asking.FIRST_ROW_SUBJECT, first_row_word) not in replaced
+    delimiter_word = asking.delimiter_answer(
+        _DELIMITER_SPELLINGS[context.delimiter_given] if context.delimiter_given in _DELIMITER_SPELLINGS else ""
+    )
+    screen, asking_now = session.screen, session.ask
+    session.ask = None
+    session.subject_reader = None if held else (screen, asking_now)
+    try:
+        verdict = _described_once(
+            table=context.table, out_dir=context.out_dir, smallest_group=context.smallest_group,
+            floor_chosen=context.floor_chosen,
+            forced_identifiers=_typed_left(context.forced_identifiers, asking.ANSWER_IDENTIFIER, replaced),
+            forced_codes=_typed_left(context.forced_codes, asking.ANSWER_CODE, replaced),
+            forced_measurements=_typed_left(context.forced_measurements, asking.ANSWER_MEASUREMENT, replaced),
+            forced_decimal_commas=_typed_left(context.forced_decimal_commas, asking.ANSWER_DECIMAL_COMMA, replaced),
+            answers_path=context.questions, kept_values=context.kept_values, missing_values=context.missing_values,
+            first_row=context.first_row if first_row_left else _FIRST_ROW_AUTOMATIC,
+            day_first=context.day_first and (asking.DAY_FIRST_SUBJECT, asking.ANSWER_DAY_FIRST) not in replaced,
+            sheet=context.sheet, metadata_rows_given=context.metadata_rows_given,
+            delimiter_given=(
+                context.delimiter_given if (asking.DELIMITER_SUBJECT, delimiter_word) not in replaced else ""
+            ),
+            date_counts_given=[
+                pair for pair in context.date_counts_given or []
+                if len(pair) != 2 or (f"{pair[0]}", f"{pair[1]}") not in replaced
+            ],
+            forced_twelve_hours=_typed_left(context.forced_twelve_hours, asking.ANSWER_TWELVE_HOUR, replaced),
+            centuries_given=[one for one in context.centuries_given or [] if _century_left(one, replaced)],
+            date_columns_given=_typed_left(context.date_columns_given, asking.ANSWER_DATES, replaced),
+            first_row_typed=context.first_row_typed and first_row_left,
+            small_tables_refused=context.small_tables_refused, replace=context.replace,
+            chain=_switch_of_a_later_round(context.chain),
+        )
+    finally:
+        session.ask = asking_now
+        session.subject_reader = None
+    return verdict, taken
+
+
+def _round_refreshed(given_now: "dict[tuple[str, str, str, str], tuple[results.Asked, str]]") -> None:
+    """The last screen's reading made again with the answers given so far (lane FIXB1): one more held description.
+
+    It writes nothing and asks nothing (`_hold_the_screen`), and leaves the
+    session's answers, questions and the readings decided before the round
+    as they were, but the reading the last screen draws
+    (`_Session.held_reading` and what `_held_for_the_round` keeps beside
+    it); where it does not finish, the screen keeps the reading it had.
+    The ID numbers answered before the patient was named are taken in it
+    as in the description that writes the files (`_round_described`), and
+    what taking them notes for the run's last block
+    (`_Session.records_at_enter`, `_Session.hidden_as_typed`) is left as it
+    was: only the description that writes the files notes it. Whether the
+    screen now reads this description is kept in
+    `_Session.read_with_answers`. Raises nothing a description refuses
+    with.
+    """
+    session = _current()
+    if session is None or session.round_context is None:
+        return
+    context = session.round_context
+    kept = (session.auto_said, session.dated_by_rule, session.questions, session.held_document,
+            session.typed_replaced, session.answers_in_memory)
+    noted = (list(session.records_at_enter), list(session.hidden_as_typed))
+    _hold_the_screen()
+    read = False
+    try:
+        _round_described(context, [given_now[key] for key in given_now] + context.decided, True)
+        # ...`_held_for_the_round` keeps the reading only where the description finished.
+        read = session.held_document is not None
+    except (errors.ProfileError, PathValidationError):
+        pass
+    finally:
+        _screen_given_back(shown=False)
+        (session.auto_said, session.dated_by_rule, session.questions, session.held_document,
+         session.typed_replaced, session.answers_in_memory) = kept
+        session.records_at_enter, session.hidden_as_typed = noted
+        session.read_with_answers = session.read_with_answers or read
+
+
+def _patients_named_in_the_round(document: "dict[str, object]") -> "list[str]":
+    """The columns the one round names as the patient by the end of its prompts, none where it names none (the owner's ruling of 2026-12-14).
+
+    A column said to name the person in this run (`--person`, the person
+    question's `identifier`), the subject
+    question answered with a column of the table (WHO IS EACH ROW ABOUT?),
+    and a person the questions file's answers name (`_persons_in_the_answers`).
+    `one row each` and `no column says whose` name none. Reads the document;
+    raises nothing.
+    """
+    session = _current()
+    named = list(_persons_said_now())
+    probe = results.Asked(asking.BETWEEN_COLUMNS, 1, "", "", asking.ROWS_PER_PERSON, "", "")
+    entry = _entry_of(document, probe)
+    subject = entry["your_answer"] if entry is not None and "your_answer" in entry else ""
+    if (
+        isinstance(subject, str)
+        and session is not None
+        and parsing.trimmed(subject) in session.subject_columns
+        and parsing.trimmed(subject) not in named
+    ):
+        named += [parsing.trimmed(subject)]
+    for one in _persons_in_the_answers(document):
+        if one not in named:
+            named += [one]
+    return named
+
+
+def _ids_taken_once_named(document: "dict[str, object]") -> "list[tuple[results.Asked, str]]":
+    """Each ID-number question of the list answered so before the patient was named, `identifier`, written where the round names the patient (the owner's rulings of 2026-12-14, lane FIX-C1).
+
+    THE OWNER'S RULINGS OF 2026-12-14: an ID-number answer at the list -- the
+    list's [1] for a column its line reads as an ID number, its [2], or
+    `hide` typed; Enter until his second ruling of that day, nothing now --
+    counts as `identifier`. Given before the round's subject question names
+    the patient, it waits (`_Session.ids_waiting`): declared at once, a
+    repeating ID number was counted as the patients themselves, and a table
+    of fewer such numbers than the people floor was refused (three columns
+    `hide` typed before WHO IS EACH ROW ABOUT?: "reads as 1 person", on
+    release 40j and on lane FIX-A1's head); left open, the column was held
+    AND counted as a possible patient, so a value of any other column that
+    few of its numbers hold made that column up too (CMS SynPUF's claims: 26
+    columns made up beside five such questions, the beneficiary named).
+    Declared `identifier` with the patient named, it is held and joins
+    nobody (`_said_counted`, (b)). So each waiting question is answered
+    `identifier` in the round's answers (``document``, changed in place)
+    where a column is named as the patient by the end of the round
+    (`_patients_named_in_the_round`) and the entry still stands open and
+    offers that answer -- never the person question, never a column named
+    as the patient; each column so taken is noted for the run's last block
+    (`_Session.records_at_enter`). WHERE NO COLUMN IS NAMED, a column each
+    of whose numbers is on one row only (`_on_one_row_each`) is answered
+    `identifier` all the same, as the answer typed was taken at once until
+    then: such a number joins no rows, so it is counted as no patients (the
+    stage-5 battery's `record_no`, answered `record number` at the list, is
+    an ID number and leaves no question open); a column whose numbers repeat
+    keeps its question open, which keeps it hidden, said so on the last
+    screen and in the run's last block (`_Session.hidden_as_typed`).
+    Returns each entry answered, with its answer. Raises nothing.
+    """
+    session = _current()
+    if session is None or not session.ids_waiting:
+        return []
+    patients = _patients_named_in_the_round(document)
+    taken: "list[tuple[results.Asked, str]]" = []
+    for column, role, reason in session.ids_waiting:
+        if column in patients:
+            continue
+        if not patients and not _on_one_row_each(column):
+            if column not in session.hidden_as_typed:
+                session.hidden_as_typed += [column]
+            continue
+        for record in session.questions:
+            if (record.column, record.role, record.reason) != (column, role, reason):
+                continue
+            if record.section != results.SECTION_ASKED or record.reason == asking.BECAUSE_REPEATS_AND_MANY:
+                continue
+            if asking.ANSWER_IDENTIFIER not in [offer.answer for offer in record.offers]:
+                continue
+            entry = _entry_of(document, record)
+            written = entry["your_answer"] if entry is not None and "your_answer" in entry else None
+            if entry is None or not isinstance(written, str) or parsing.trimmed(written):
+                continue
+            entry["your_answer"] = asking.ANSWER_IDENTIFIER
+            taken += [(record, asking.ANSWER_IDENTIFIER)]
+            if patients and column not in session.records_at_enter:
+                session.records_at_enter += [column]
+    return taken
+
+
+def _on_one_row_each(column: str) -> bool:
+    """Whether every present value of ``column`` is on one row only, by the held description's counts (`_Session.held_counts`); False where it has none.
+
+    Such an ID number, declared with no column named as the patient, joins
+    no rows, so it is never counted as the patients; a declared one whose
+    numbers repeat is (the census `_said_counted` reads). Counts only.
+    Raises nothing.
+    """
+    session = _current()
+    if session is None or column not in session.held_counts:
+        return False
+    distinct, present = session.held_counts[column]
+    return 0 < present <= distinct
 
 
 def _folder_for_the_round() -> None:
@@ -15815,7 +17079,9 @@ def _profile_rounds(
     in this process, nobody asked meanwhile and its screen held back but
     for its closing lines (`_described_again`). The rounds stop where
     nothing is left that no prompt put, where every question put was left
-    open with Enter, or at `_ANSWER_ROUNDS_AT_MOST` descriptions. ENDING
+    open ("not sure" typed; Enter until the owner's ruling of 2026-12-14),
+    or at `_ANSWER_ROUNDS_AT_MOST` descriptions; a line handed in that holds
+    no answer stops the run refused, the files written standing. ENDING
     INPUT IN A LATER ROUND (Ctrl-D, Ctrl-C, or the end of a library run's
     list of lines) keeps the files the rounds before it wrote and says how
     many questions stay open (the orchestrator's LANE EZ RULINGS 1 (6));
@@ -15910,6 +17176,11 @@ def _profile_rounds(
         given, ended = _put_the_entries(entries)
         put = put | {_entry_key(record) for record, _answer in given}
         answered = [(record, answer) for record, answer in given if answer not in ("", _LEFT_OPEN)]
+        if ended and session.blank_refused:
+            # ...A LINE HANDED IN THAT HELD NO ANSWER STOPS THE RUN (the owner's ruling of 2026-12-14): the files
+            # written stand, nothing more is made, and the run ends refused, the questions left said.
+            _warn(_blank_refused_said(True), step=results.STEP_QUESTIONS)
+            return results.REFUSED
         if ended:
             _ended_said()
             break
@@ -16010,6 +17281,10 @@ def _profile_rounds(
             session.files, session.warnings, session.left_behind = before
             session.refusal_words = session.refusal_words[:said_before]
             session.step, session.phase, session.key = where_before
+            if session.blank_refused:
+                # ...but a line handed in there that held no answer stops the run (the owner's ruling of 2026-12-14).
+                _warn(_blank_refused_said(True), step=results.STEP_QUESTIONS)
+                return results.REFUSED
             verdict = results.NO_MISS
             _ended_said()
             break
@@ -17765,7 +19040,7 @@ def _run_profile_body(
                 _put_at_a_prompt(_put_not_decided(asked_about))
             if given is None:
                 _warn(
-                    errors.the_questions_were_not_finished(),
+                    _not_finished_said(),
                     step=results.STEP_QUESTIONS,
                 )
                 return results.REFUSED
@@ -18476,7 +19751,23 @@ def _run_profile_body(
     # LANE ID-ROOM4 RULINGS 4, item 2): the person columns, the keys an open
     # question holds and the open person question's candidates. A column
     # named above stays named (the rule errs toward holding).
-    final_subjects = list(person_columns) + list(withheld) + candidates
+    # ...BUT NEVER A COLUMN OF DATES (lane FIXB1; round 2 of the public-data
+    # trials, problem Q1): a date names a day, never a person, so a column the
+    # first description read as dates, its question open, counts nobody -- the
+    # event date of a table of case reports, Enter at its "is this the
+    # patient?" question, had every label counted in its days.
+    # ...AND NONE WHERE THE PERSON ANSWERED THAT NO COLUMN NAMES THE PEOPLE ("every row a different person",
+    # "several rows a person, no column says whose") and no column was named: the rows are the people, or events
+    # with no patient link (`_population_settled`), but a column whose name says the person.
+    rows_said = (
+        chain_state is not None
+        and not person_columns
+        and chain_state.rows_answer in (asking.ANSWER_ONE_ROW_EACH, asking.ANSWER_NO_PERSON_COLUMN)
+    )
+    final_subjects = list(person_columns) + [
+        name for name in list(withheld) + candidates
+        if not _read_as_dates_in(document, name) and not (rows_said and not asking.names_a_person(name))
+    ]
     final_held, final_unmade = _made_up_spellings_held(read, document, settings, final_subjects)
     spelled_held = spelled_held + tuple(name for name in final_held if name not in spelled_held)
     spelled_unmade = spelled_unmade + tuple(
@@ -20145,6 +21436,16 @@ def _groups_held(twin: "typing.Any", loaded: "typing.Any", record: "dict[str, ob
         zone = dict(zone)
         zone["sequences"] = [rule for rule in inside_groups.typing_list(zone["sequences"])
                              if f"{rule['column']}" not in capped]
+    # ...and a count running from each person's own start written only into a column of plain counts or measurements
+    # (landing 40k, the outside review's item 3; `_offsets_read_on` keeps a record from reading one on any other): a
+    # date, a clock or a column held is never rewritten from a census of real first values.
+    plain = {f"{column.name}" for column in loaded.columns
+             if column.role in (contract.ROLE_COUNT, contract.ROLE_CONTINUOUS)}
+    offsets_kept = [rule for rule in inside_groups.typing_list(zone["sequences"])
+                    if "starts" not in rule or f"{rule['column']}" in plain]
+    if len(offsets_kept) != len(inside_groups.typing_list(zone["sequences"])):
+        zone = dict(zone)
+        zone["sequences"] = offsets_kept
     place_of: "dict[str, int]" = {}
     for at in range(len(names)):
         place_of[names[at]] = at
@@ -23113,8 +24414,8 @@ def _twin_ended(
     the person's own command line (`_twin_again`). Where the questions
     file holds questions still open, the next command is the one that
     puts them on screen at a terminal (`answer-questions`), whoever was at
-    the keyboard: Enter leaves a question open, as nobody does (lane TT's
-    repair 2; the orchestrator's LANE TT RULINGS 3 (1)). ``asked`` is
+    the keyboard: "not sure" typed leaves a question open, as nobody does
+    (lane TT's repair 2; the orchestrator's LANE TT RULINGS 3 (1)). ``asked`` is
     whether somebody was at the keyboard, and chooses only the words the
     line opens with.
     """

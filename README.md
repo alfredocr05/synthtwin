@@ -176,20 +176,27 @@ is about; the columns that look like record numbers or short code
 lists; the columns that may name a person, a place or a date (the
 identifiers of the Safe Harbor rule of 45 CFR 164.514(b)(2)); ages over
 89; numbers that may be dates of people; columns with rare values; the
-number columns read as measurements. Each question says, in everyday
-words, what each answer does to the twin and what Enter does ("Enter
-(the default) = ..."). Enter keeps
-synthtwin's cautious reading of every column that may point to a
-patient, and three readings more (release 40f): a column whose name
-says it is the patient and that holds at least 1,000 patients is taken
-as the patient, its numbers hidden; once the patient is known, a short
-list of codes named like a record number whose name is made of known
-words, one at least an admission, a discharge, a source, a type or a
-ward (`admission_kind_id`), is read as codes, each code 11 or more
-patients have written as it is (a name with any other word keeps it
-hidden at Enter; the screen says what each name is taken to mean,
-`ward_id` a hospital ward, and to type a name and `hide` where the
-column holds anything else, a city's wards or equipment numbers); and a
+number columns read as measurements. Each question numbers its
+answers and says, in everyday words, what each one does to the twin
+and what it shows of your values under HIPAA. **No answer is taken by
+Enter** (the owner's ruling of 2026-12-14: "Nobody should be able to
+just press Enter without looking at the answers ... Let's simply not
+allow the Enter"): a line with no answer brings the question's answers
+back to the screen, and every answer is typed -- among them a "not
+sure" that keeps a column that may point to a patient hidden, and at
+each list a [1] that keeps synthtwin's reading of the list. That
+reading is synthtwin's cautious one for every column that may point to
+a patient, with three readings more (release 40f): a column whose name
+says it is the patient and that holds at least 1,000 patients is said
+so beside its question, to be typed as the patient; once the patient is
+known, a short list of codes named like a record number whose name is
+made of known words, one at least an admission, a discharge, a source,
+a type or a ward (`admission_kind_id`), is read as codes by the list's
+[1], each code 11 or more patients have written as it is (a name with
+any other word is read as an ID number; the screen says what each name
+is taken to mean, `ward_id` a hospital ward, and to type a name and
+`hide` where the column holds anything else, a city's wards or
+equipment numbers); and a
 column of labels whose name says a diagnosis (`diag_1`, `admit_dx`,
 `principaldx`, `icd9`, a condition, a problem, a disease) and whose
 other words are all known ones (a stay's or an operation's, a code's, a
@@ -200,13 +207,20 @@ V or E code (`V57`, `V45.81`, `E888`) -- one at least with a point or a
 V or E code, is read as codes without a question, on every route (a
 column under any other name, of plain numbers such as `250.0`, of codes
 written without their point such as `4280` or `25001`, or named like
-`diagnosis_id` keeps its own reading). So Enter is no longer exactly what
-a run with nobody at the keyboard gives: that run takes the patient by
-its name only where no other column could be a record number, and
-keeps the short code lists hidden. A column's reading is otherwise
-changed only by its name typed. A last screen says what the twin will
-hide, cap, blank and release before anything is written, and where a
-column is made up because a question is open, Enter kept it hidden or
+`diagnosis_id` keeps its own reading). And at the list of ID numbers
+an answer that keeps an ID-number column hidden takes it as an ID number
+once a column is named as the patient -- given before the patient is
+named, it waits for the patient's question -- so such a column, still
+made up, hides no other column (the owner's rulings of 2026-12-14). A
+run with nobody at the keyboard asks nothing: it takes the patient by
+its name only where no other column could be a record number, and keeps
+the short code lists hidden; where the answers are handed in by a
+program, a blank line among them stops the run, nothing written, with
+each question still unanswered listed and how to answer it. A column's
+reading is otherwise changed only by its name typed. A last screen says
+what the twin will hide, cap, blank and release before anything is
+written (type `go` there to write), and where a column is made up
+because a question is open, your answer kept it hidden or
 some of its values belong to too few patients, the run's last block,
 "MADE-UP COLUMNS", names every column the twin made up and, where an
 answer can bring one back, how. It keeps the
@@ -230,10 +244,11 @@ twin exists to reproduce. So no rule anywhere in synthtwin can reach
 that reading from the values in a column -- it comes from you, through
 `--identifier` and `--code` or your answer to a column's question, and
 both options are described below with the rest. One reading is taken
-from a column's name: a column whose name says it is the patient, and
-that holds at least 1,000 patients, is taken as the patient (its
-numbers hidden) when Enter is pressed at its question, or when nobody
-is at the keyboard and no other column could be a record number. Where
+from a column's name, and only where nobody is at the keyboard: a
+column whose name says it is the patient, and that holds at least 1,000
+patients, is taken as the patient (its numbers hidden) where no other
+column could be a record number; at a keyboard the screen says so and
+the answer is typed. Where
 synthtwin meets a column it cannot read on its own, it asks you rather
 than guessing.
 
@@ -985,7 +1000,7 @@ These are design limits, stated up front so nobody discovers them late:
 | Only what the description publishes is reproduced | A pattern the profiler does not publish is not in the twin, whether or not the profiler could in principle have seen it. |
 | Free text is made up | Narrative or note columns are described by their length and word counts only, and their values are never published. A twin drawn from the inside record writes them in the layouts at least the floor of people write, keeping only words that many people write and drawing every number anew; built from the description alone, their cells are filler of the right length. A column of CODES that reaches this role -- short cells, no spaces, marks from a small list -- also publishes the SHAPE its values were written in, so its twin's cells split and measure the way the real ones do. A shape carries no letter and no figure of any value: `4548-4` says `9999-9`. |
 | The files it reads | Delimited text files -- comma, semicolon, tab or vertical bar -- saved as UTF-8, as UTF-16 with its byte-order mark, or as Western European text; Excel workbooks (`.xlsx`, `.xlsm`, the older `.xls`, the binary `.xlsb`, Excel 2003 XML, and the web page holding a table that many systems save as `.xls`) and OpenDocument spreadsheets (`.ods`), a workbook of several sheets at the sheet holding the most cells or the one named; and Parquet, SAS transport, SAS dataset, Stata and SPSS files. The twin is written as the same kind of file, a SAS dataset's as SAS transport, every workbook's -- `.xlsm`, `.xls`, `.xlsb`, `.ods`, Excel 2003 XML or web page -- as `.xlsx`. FHIR and HL7 files, database files, and Arrow (Feather), ORC and SPSS portable files are not read. |
-| The table has to fit in memory | A table is read into memory whole; reading very large files in pieces is not built. Measured on an invented table of 2,000,000 rows by 50 columns, end to end -- describe, one answered round, build, check and the five twin checks: 13.15 hours (9.9 without the answered round), and 3.8 GB of memory at its heaviest step, under half of an 8 GB computer (release 40's code, 2026-12-02); the nearest-record check now reads three splits of the table, which adds about 2.2 minutes to the five checks at that size, and no memory, and the five checks run again on that table and twin with release 40c's code all pass. A real table can need more for its size: a public table of 101,766 hospital stays by 50 columns, three of them diagnosis columns of several hundred codes each, took about 3.3 GB and 3 hours with its questions answered (2.7 GB and about 2.5 hours with Enter at every question), nearly all of it in the inside record's fit -- the many different codes, more than the rows, set that cost. A Parquet, SAS, Stata or SPSS file is held whole as text, which takes more memory than its size on disk suggests. A table too large for the computer's memory is told to you in words rather than by a crash. |
+| The table has to fit in memory | A table is read into memory whole; reading very large files in pieces is not built. Measured on an invented table of 2,000,000 rows by 50 columns, end to end -- describe, one answered round, build, check and the five twin checks: 13.15 hours (9.9 without the answered round), and 3.8 GB of memory at its heaviest step, under half of an 8 GB computer (release 40's code, 2026-12-02); the nearest-record check now reads three splits of the table, which adds about 2.2 minutes to the five checks at that size, and no memory, and the five checks run again on that table and twin with release 40c's code all pass. A real table can need more for its size: a public table of 101,766 hospital stays by 50 columns, three of them diagnosis columns of several hundred codes each, took about 3.3 GB and 3 hours with its questions answered (2.7 GB and about 2.5 hours with synthtwin's own reading kept at every question), nearly all of it in the inside record's fit -- the many different codes, more than the rows, set that cost. A Parquet, SAS, Stata or SPSS file is held whole as text, which takes more memory than its size on disk suggests. A table too large for the computer's memory is told to you in words rather than by a crash. |
 | The file is read twice | Once to check its shape and once to read its values, by two different readers whose results must agree. That costs a second pass over the file and buys the guarantee that a malformed row is refused rather than quietly turned into missing values. |
 | Small tables are refused | A table under 20,000 rows that hold a value, or under 1,000 people where one person has several rows, is refused and nothing is written. Near that size more counts fall under the floor and are pooled or withheld, and two files say where: the generation report names each approximate fact with the value the twin reached beside the published one, and `synthtwin validate` writes the quality report, where it shows as missed obligations rather than as a feeling. |
 | The quality report protects the report, not the file | `synthtwin validate` may say about the file it checked only what `synthtwin profile` run on that file would publish, and prints WITHHELD where it may not say a number. That protects the **report**, which travels to people who may not hold the file. It is not a defence against somebody who has the checked file and runs the check again and again with descriptions they wrote themselves, watching which lines change: that person can narrow a number one report withholds, and synthtwin does not try to stop them, because they can read the file. The control that matters is who may hold the file. See `SECURITY.md`. |

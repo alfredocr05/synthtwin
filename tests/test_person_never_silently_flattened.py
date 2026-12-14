@@ -37,6 +37,7 @@ import pathlib
 import random
 import typing
 
+import keyboard
 from synthtwin import cli, contract, rendering, results
 
 ROWS = 2400
@@ -128,7 +129,7 @@ def test_a_question_left_open_at_the_keyboard_is_said_on_the_screen_and_in_the_r
     screen under its own key and high in the report (mutants: the screen's caution removed; the report's section
     removed)."""
     (tmp_path / "v.csv").write_text(_visits(ROWS, 3), encoding="utf-8", newline="\n")
-    found, _screen = _run(["twin", "v.csv", "--out-dir", "."], tmp_path, ask=[""] * 40)
+    found, _screen = _run(["twin", "v.csv", "--out-dir", "."], tmp_path, ask=keyboard.Typed([""] * 40))
     assert (tmp_path / "v-twin.csv").is_file()
     cautions = [one for one in found.warnings if one.key == results.CAUTION_PERSON_NOT_NAMED]
     assert len(cautions) == 1 and "'med_rec_no' repeats" in cautions[0].words

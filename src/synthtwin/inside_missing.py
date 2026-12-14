@@ -39,10 +39,18 @@ in its order. A column whose cells a rule binds to another column
 (values typed by a key, a computed column) is not moved, nor one whose
 cells are held once a person (a person's rows would then differ).
 
+COLUMNS NEVER FILLED TOGETHER (lane FIXB1): where no fit row fills both
+of two kept columns dealt by their latent -- the two dates a trial ends
+a patient's record with, one or the other -- the later carries the earlier's name (`apart_of`) and
+the twin deals its cells off the rows the earlier fills (`draw`): round
+2's trial twin had written both dates on 234 patients and neither on 333
+(real 0 and 99).
+
 WHAT IT HOLDS AND NEVER HOLDS. Each carried column's emptiness model:
-its terms, its coefficients, its count of empty cells, its level; no
-row, no cell, no person, no value: its size follows the columns and
-their terms, never the rows.
+its terms, its coefficients, its count of empty cells, its level, and
+the names of the columns it is kept apart from; no row, no cell, no
+person, no value: its size follows the columns and their terms, never
+the rows.
 
 ZONES. The fit runs at describe time, the draw at generate time: the
 generator imports this module, so it is zone G, and like the relations
@@ -220,7 +228,7 @@ def fit_zone(kept: "list[Kept]", frames: "dict[str, inside_relations.Frame]", on
     main_of: "dict[str, inside_relations.Block | None]" = {}
     for parent in frames:
         main_of[parent] = inside_relations.main_block(parent, frames[parent])
-    for column in kept:
+    for at, column in enumerate(kept):
         held_once = column.level == PATIENT and first is not None
         candidates: "list[inside_relations.Block]" = []
         for parent in frames:
@@ -232,17 +240,93 @@ def fit_zone(kept: "list[Kept]", frames: "dict[str, inside_relations.Frame]", on
         fitted = [row for row in range(sample) if first is None or not held_once or first[row]]
         target = inside_relations.Target(inside_relations.LABEL, [], fitted, column.codes, 2)
         model = inside_relations.fit_label(target, candidates, frames, sample)
-        columns += [{
+        entry: "dict[str, object]" = {
             "name": column.name, "place": column.place, "role": column.role, "rows": column.rows,
             "empty": column.empty, "level": column.level if held_once else ROW,
             "once": column.once, "moved": column.moved, "presence": model,
-        }]
+        }
+        # ...AND THE KEPT COLUMNS BEFORE IT THAT ARE NEVER FILLED ON ITS ROWS (lane FIXB1, `apart_of`): written only
+        # where there is one, so a record with none keeps its bytes.
+        apart = [] if held_once else apart_of(column, kept[:at], first is not None)
+        if apart:
+            entry["apart_from"] = apart
+        columns += [entry]
         name = frame_name(column.name)
         frames[name] = inside_relations.Frame(inside_relations.LABEL, [], [], column.codes)
         main_of[name] = inside_relations.main_block(name, frames[name])
         if held_once:
             person_level = person_level | set([name])
     return {"version": ZONE_VERSION, "rows": rows, "sample_rows": sample, "columns": columns}
+
+
+def _dealt_by_its_latent(column: Kept) -> bool:
+    """Whether the twin deals a kept column's cells by its latent emptiness: a date column the dates zone writes, or a
+    column whose cells move (`moves`, read off the same facts the zone writes)."""
+    return column.role in DATE_ROLES or (column.moved and not column.once)
+
+
+def apart_of(column: Kept, earlier: "list[Kept]", persons_repeat: bool) -> "list[str]":
+    """The kept columns before ``column`` never filled on a fit row where it is filled (lane FIXB1), by name, in order.
+
+    RECORDS THAT HOLD TOGETHER (round 2 of the public-data trials): a trial
+    ends each patient's record with one of two dates, never both, and
+    the twin's emptiness, drawn by two fitted models, wrote both on 234 of
+    20,207 patients and neither on 333 (real 0 and 99). Such a pair -- each
+    column filled on `MIN_ROWS` fit rows or more, no fit row filling both,
+    both dealt by their latent emptiness (`_dealt_by_its_latent`) and read a
+    row at a time (not once a person where a person column repeats) -- is
+    kept apart in the twin (`draw`). A rule, never a value or a row.
+    Guarantees: a fixed function of the fit rows' emptiness. Raises nothing.
+    """
+    if not _dealt_by_its_latent(column) or (persons_repeat and column.level == PATIENT):
+        return []
+    filled = [row for row in range(len(column.codes)) if column.codes[row] == FILLED]
+    if len(filled) < MIN_ROWS:
+        return []
+    found: "list[str]" = []
+    for other in earlier:
+        if not _dealt_by_its_latent(other) or (persons_repeat and other.level == PATIENT):
+            continue
+        if len(other.codes) != len(column.codes):
+            continue
+        if len([row for row in range(len(other.codes)) if other.codes[row] == FILLED]) < MIN_ROWS:
+            continue
+        if not [row for row in filled if other.codes[row] == FILLED]:
+            found += [other.name]
+    return found
+
+
+# A latent emptiness kept off the rows another column fills (lane FIXB1, `draw`): past every latent a fit can draw (the
+# log odds capped at `ETA_CAP`, the logistic draw within about 38 of nought), so those rows rank after every other.
+BLOCKED = 1000.0
+
+
+def _filled_by_rank(latent: "list[float]", filled: int, kept: "list[bool] | None" = None) -> "list[bool]":
+    """The rows a dealt column fills: its ``filled`` rows of lowest latent emptiness among the rows `dealt` deals,
+    ties by place (as `dealt` ranks): the rows ``kept`` marks (the description's twin's all-empty records) take no
+    part, as they take none in `dealt` (landing 40k, the outside review's item 6)."""
+    ranked = sorted((latent[row], row) for row in range(len(latent)) if kept is None or not kept[row])
+    chosen = [False for _row in range(len(latent))]
+    for place in range(min(max(0, filled), len(ranked))):
+        chosen[ranked[place][1]] = True
+    return chosen
+
+
+def apart_names(zone: "dict[str, object] | None") -> "list[str]":
+    """The carried columns some other column is kept apart from (``apart_from``, `apart_of`), by name, in the zone's
+    order: the columns whose filled cells `draw` must count as the twin holds them (landing 40k)."""
+    names: "list[str]" = []
+    for entry in _list(_get(zone, "columns")) if zone is not None else []:
+        for other in _list(_get(entry, "apart_from")) if "apart_from" in _dict(entry) else []:
+            if _text(other) not in names:
+                names += [_text(other)]
+    return names
+
+
+def filled_count(cells: "list[str]", kept: "list[bool] | None" = None) -> int:
+    """How many of a column's cells hold a value on the rows `dealt` deals (``kept`` rows aside): the filled cells
+    `dealt` places, counted as it counts them (landing 40k). Raises nothing for text cells."""
+    return sum(1 for row in range(len(cells)) if (kept is None or not kept[row]) and not is_empty(cells[row]))
 
 
 # -- the zone read back --------------------------------------------------------------------------------
@@ -350,7 +434,8 @@ def _predictor(model: "dict[str, object]", frames: "dict[str, inside_relations.F
 
 
 def draw(zone: "dict[str, object]", frames: "dict[str, inside_relations.Frame]", rows: int, seed: int,
-         persons: "inside_relations.Persons | None" = None) -> "dict[str, list[float]]":
+         persons: "inside_relations.Persons | None" = None, kept: "list[bool] | None" = None,
+         filled: "dict[str, int] | None" = None) -> "dict[str, list[float]]":
     """Each carried column's latent emptiness on every twin row: empty where it is above nought.
 
     `frames` holds the drawn frames of every modelled column the zone's
@@ -358,8 +443,20 @@ def draw(zone: "dict[str, object]", frames: "dict[str, inside_relations.Frame]",
     `frame_name` as it is drawn, so the columns after it read it.
     `persons` names the twin's persons where a person column repeats: a
     column whose emptiness is one a person draws it at each person's
-    first row and gives it to every row of the person. Same zone, frames
-    and seed, same latents. Raises MissingError where the zone does not
+    first row and gives it to every row of the person. A column the zone
+    keeps apart from columns before it (``apart_from``, `apart_of`; lane
+    FIXB1) has `BLOCKED` added to its latent on the rows those columns fill
+    as the twin deals them (their real filled count's rows of lowest
+    latent, `_filled_by_rank`), so its cells are dealt there last and the
+    two are never filled together while it has rows enough. THOSE ROWS ARE
+    THE ONES `dealt` FILLS (landing 40k, the outside review's item 6): the
+    rows ``kept`` marks (the description's twin's all-empty records, which
+    take no part in the dealing) are not ranked, and ``filled`` gives each
+    earlier column's filled cells as the twin holds them (`filled_count`;
+    the record's real count where none is given) -- ranked over every row
+    with the real count, 1,000 all-empty records among 21,000 left 261
+    records holding both dates. Same zone, frames, seed, ``kept`` and
+    ``filled``, same latents. Raises MissingError where the zone does not
     fit the twin (another number of rows, a parent not drawn).
     """
     if _int(_get(zone, "rows")) != rows:
@@ -385,6 +482,21 @@ def draw(zone: "dict[str, object]", frames: "dict[str, inside_relations.Frame]",
         else:
             for row in range(rows):
                 latent += [eta[row] + _log_odds_of(_uniform(state))]
+            # ...KEPT APART FROM THE COLUMNS BEFORE IT NEVER FILLED ON ITS ROWS (lane FIXB1, `apart_of`): their filled
+            # rows, as the twin deals their cells, are the last this column's cells are dealt to.
+            apart = _dict(entry)
+            if "apart_from" in apart:
+                blocked = [False for _row in range(rows)]
+                for other in _list(apart["apart_from"]):
+                    other_name = _text(other)
+                    if other_name not in out:
+                        continue
+                    other_entry = entry_of(zone, other_name)
+                    count = (filled[other_name] if filled is not None and other_name in filled
+                             else _int(_get(other_entry, "rows")) - _int(_get(other_entry, "empty")))
+                    taken = _filled_by_rank(out[other_name], count, kept)
+                    blocked = [one or two for one, two in zip(blocked, taken)]
+                latent = [value + BLOCKED if blocked[row] else value for row, value in enumerate(latent)]
         out[name] = latent
         frames[frame_name(name)] = inside_relations.Frame(
             inside_relations.LABEL, [], [], [EMPTY if value > 0.0 else FILLED for value in latent])

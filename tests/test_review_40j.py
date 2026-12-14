@@ -6,7 +6,9 @@ collectors given), or on the function it names:
 
 1. A column of ages under a name the age reach reads as a count (`num_adm`, read so since release 40f) was held whole
    by the count in people; banded, it published every age eleven people hold, past 89 too (2,653 twin cells past 89
-   at seed 0). `profile._ages_past_89_to_band` keeps such a column out of the bands where it carries no top code.
+   at seed 0). `profile._ages_past_89_to_band` keeps such a column out of the bands where it carries no top code --
+   since the owner's ruling of 2026-12-14, which reads such a name with its values, where its age question is
+   answered `no`; unanswered, its ages are top-coded at 90 and its bands publish none past 90.
 2. A column the five signs read as ZIP codes, its ZIP question answered `no`, was held whole by the count in people;
    banded, its common real codes were published (12,666 twin cells of real codes). `profile._zip_codes_to_band` keeps a
    column named for a place, or read as ZIP codes by its values, out of the bands whatever was answered.
@@ -84,17 +86,24 @@ def _published(block: "dict[str, object]") -> "list[float]":
 
 
 def test_item_1_ages_under_a_count_name_are_never_banded_past_89() -> None:
-    """`num_adm`: five people `10.5`, the others `20 + p % 81` (ages 20 to 100, twelve people a value). No number past 89
-    is published and the column is not banded; the bands' own test for such a column reads it.
+    """`num_adm`: five people `10.5`, the others `20 + p % 81` (ages 20 to 100, twelve people a value). Answered `no`
+    to its age question it carries no top code, is not banded and publishes no number past 89; the bands' own test for
+    such a column reads it. Unanswered, since the owner's ruling of 2026-12-14 reads `num_` with its values, its ages
+    are top-coded at 90 (release 40j read it as a count and held it whole), and its bands publish no number past 90,
+    90 itself meaning 90 or older.
 
-    MUTANT: `_ages_past_89_to_band` read as False: the column is banded with no top code, 13 numbers from 90 to 100
-    published, each age eleven people hold as it is."""
+    MUTANTS: `_ages_past_89_to_band` read as False: answered `no`, the column is banded with no top code, 13 numbers
+    from 90 to 100 published, each age eleven people hold as it is; `num_` read by its name alone (release 40j): no top
+    code unanswered."""
     columns = _a_value_a_person({who: "10.5" if who < 5 else f"{20 + who % 81}" for who in range(_PEOPLE)})
     columns = {"patient_key": columns["patient_key"], "num_adm": columns["v"]}
-    block = pl._block_of(_described(columns), "num_adm")
+    block = pl._block_of(_described(columns, safe_harbor_no=["num_adm"]), "num_adm")
     assert block.get("detection_evidence") != _BANDED, block.get("detection_evidence")
     assert [number for number in _published(block) if number > 89] == []
     assert profile._ages_past_89_to_band("num_adm", columns["num_adm"], False, frozenset())
+    unanswered = pl._block_of(_described(columns), "num_adm")
+    assert unanswered.get("top_coded") == taxonomy.TOP_CODE, unanswered.get("top_coded")
+    assert [number for number in _published(unanswered) if 90 < number <= taxonomy.TOP_CODE_REACH_CEILING] == []
     # ...the other direction: statures of 140 to 200 centimetres hold numbers past 89 that are no ages, and a people's
     # weights of 20 to 100 kilograms, whose numbers alone read as ages, keep their bands under a name that says weight
     # (the landing's own measure: VitalDB's weights lost them while the rule read the numbers alone).

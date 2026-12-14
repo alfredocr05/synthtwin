@@ -1150,7 +1150,8 @@ def test_the_line_to_hide_a_column_read_as_categories_quotes_its_name(
         return results.Asked(results.SECTION_ASKED, 1, name, "measurement", "a-number", "", "", offers, True, name)
 
     said: "list[str]" = []
-    typed = iter(["Visit & time hide", ""])
+    # ...then the list's [1], keep these readings (Enter until the owner's ruling of 2026-12-14).
+    typed = iter(["Visit & time hide", "1"])
     monkeypatch.setattr(cli, "_say", lambda text, end="\n": said.append(text))
     monkeypatch.setattr(builtins, "input", lambda _prompt: next(typed))
     assert cli._put_the_checklist_prompt([entry("glucose")], 1, 1, [entry("Visit & time")]) == []

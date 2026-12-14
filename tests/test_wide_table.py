@@ -370,12 +370,12 @@ def test_a_fit_holding_more_than_its_intercept_is_screened_as_before() -> None:
     design = relations._design(target, chosen, frames, rows)
     fits = relations._fits(target, design)
     block = relations.main_block("parent", frames["parent"])
-    assert block is not None and len(design[0]) == 2
+    assert block is not None and len(relations._level_design(design, 0)) == 2
     statistic, freedom = relations._block_statistic(target, fits, design, block, frames, rows)
     values = relations._evaluated(block, frames, rows, None)
     fit = fits[0]
     assert fit is not None
-    assert _bits(statistic) == _bits(relations.score_statistic(fit, design[0], values)) and freedom == len(values)
+    assert _bits(statistic) == _bits(relations.score_statistic(fit, relations._level_design(design, 0), values)) and freedom == len(values)
 
 
 # -- the questions of a wide table, put in groups (lane W5-302) -------------------------------------------------
@@ -401,6 +401,22 @@ def _typing(monkeypatch: pytest.MonkeyPatch, typed: "list[str]") -> "list[str]":
     return said
 
 
+def _not_sure_key(question: asking.Question) -> str:
+    """The key of a person question's "not sure" answer, the one after its own (Enter's until the owner's ruling of
+    2026-12-14, which takes no blank line: lane FIX-C1)."""
+    return f"{len(question.choices) + 1}"
+
+
+def _key_of(question: asking.Question, answer: str) -> str:
+    """The key shown beside ``answer`` at a column's question: its place among the question's answers, from 1."""
+    return f"{[choice.answer for choice in question.choices].index(answer) + 1}"
+
+
+def _entry_key_of(record: results.Asked, answer: str) -> str:
+    """The key shown beside ``answer`` at an entry of the round after the files."""
+    return next(key for key, offered in cli._entry_keys(record) if offered == answer)
+
+
 def test_a_wide_table_puts_the_same_question_once_for_its_columns(monkeypatch: pytest.MonkeyPatch) -> None:
     """Past twelve questions, the columns of one question are put as one; the answer is each one's, Enter each one's.
 
@@ -409,8 +425,10 @@ def test_a_wide_table_puts_the_same_question_once_for_its_columns(monkeypatch: p
     questions = [_figures(f"col_{k:03d}") for k in range(16)] + [_person_question("col_100"), _person_question("col_101")]
     groups = cli._question_groups(questions)
     assert [len(group) for group in groups] == [16, 1, 1]
-    # ...the person questions put first, each on its own (lane ASKFIX), then the group.
-    said = _typing(monkeypatch, ["", "", "3"])
+    # ...the person questions put first, each on its own (lane ASKFIX), then the group. Each person question answered
+    # "not sure", typed (Enter's answer until the owner's ruling of 2026-12-14, lane FIX-C1).
+    unsure = _not_sure_key(questions[16])
+    said = _typing(monkeypatch, [unsure, unsure, "3"])
     put = cli._put_the_questions(questions)
     assert put is not None
     assert put[1] == [f"col_{k:03d}" for k in range(16)]
@@ -418,18 +436,21 @@ def test_a_wide_table_puts_the_same_question_once_for_its_columns(monkeypatch: p
     assert "3 questions for these 18 columns" in " ".join(said[0].split())
     assert "'col_100'" in said[1] and "'col_101'" in said[2]
     assert "Columns 3 to 18 of 18: 16 columns raised the same question" in said[3]
-    said = _typing(monkeypatch, ["", "", ""])
+    # ...and the group's reading typed (Enter left its 16 questions open before): each answered, none left open.
+    said = _typing(monkeypatch, [unsure, unsure, _key_of(questions[0], asking.ANSWER_MEASUREMENT)])
     put = cli._put_the_questions(questions)
-    assert put is not None and put[1] == [] and len(put[6]) == 18
+    assert put is not None and put[1] == []
+    assert sorted(one[0] for one in put[6]) == ["col_100", "col_101"], put[6]
 
 
 def test_twelve_questions_or_fewer_are_put_each_on_its_own_as_before(monkeypatch: pytest.MonkeyPatch) -> None:
     """A table of twelve questions is asked as it always was: a prompt a column, the same screen word for word."""
     questions = [_figures(f"col_{k:03d}") for k in range(12)]
     assert [len(group) for group in cli._question_groups(questions)] == [1] * 12
-    said = _typing(monkeypatch, [""] * 12)
+    # ...each question's reading typed (Enter left each open before the owner's ruling of 2026-12-14): none left open.
+    said = _typing(monkeypatch, [_key_of(question, asking.ANSWER_MEASUREMENT) for question in questions])
     put = cli._put_the_questions(questions)
-    assert put is not None and len(put[6]) == 12
+    assert put is not None and put[6] == []
     assert said[1:] == [cli._the_question(question, k + 1, 12) for k, question in enumerate(questions)]
     # ...its sentences cut into short lines since the owner's first trial of 12-10, so read as words.
     assert " ".join(said[0].split()).endswith("without typing them again.")
@@ -473,14 +494,15 @@ def test_the_questions_files_round_at_the_keyboard_puts_the_same_entries_once(mo
     """
     entries = [_listed(f"col_{k:03d}", k + 1) for k in range(20)] + [_person_entry("col_200", 1), _person_entry("col_201", 2)]
     assert [len(group) for group in cli._entry_groups(entries)] == [20, 1, 1]
-    said = _typing(monkeypatch, ["2", "", ""])
+    # ...each person entry's reading typed (Enter's until the owner's ruling of 2026-12-14, lane FIX-C1).
+    said = _typing(monkeypatch, ["2"] + [_entry_key_of(record, record.read_as_now) for record in entries[20:]])
     given, ended = cli._put_the_entries(entries)
     assert not ended and len(given) == 22
     assert [answer for record, answer in given if record.section == results.SECTION_CHECKLIST] == ["code"] * 20
     assert "3 questions for these 22 entries" in "".join(said)
     assert "20 columns raised the same question (1 to 20 of 22 in this round)" in "".join(said)
     twelve = entries[:12]
-    said = _typing(monkeypatch, [""] * 12)
+    said = _typing(monkeypatch, [_entry_key_of(record, record.read_as_now) for record in twelve])
     given, ended = cli._put_the_entries(twelve)
     assert not ended and len(given) == 12
     assert [text for text in said if "Question" in text or "of 12 in this round" in text] == [

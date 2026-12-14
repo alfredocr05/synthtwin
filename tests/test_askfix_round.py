@@ -1,4 +1,5 @@
-"""Lane ASKFIX: `synthtwin twin` at the keyboard, Enter at every prompt, gives a twin a clinician can use.
+"""Lane ASKFIX: `synthtwin twin` at the keyboard, Enter at every prompt, gives a twin a clinician can use (since the owner's
+ruling of 2026-12-14 Enter answers nothing: the cases below named "Enter" type what Enter did, `keyboard.as_enter_did`).
 
 MEASURED ON A PUBLIC TABLE (the public diabetes table, lane PUBDATA,
 2026-12-07), a person pressing Enter at every prompt got a twin whose
@@ -146,8 +147,9 @@ def test_enter_takes_the_patient_column_by_its_name_and_reads_the_key_named_code
     table, patients = _encounters(tmp_path / "enc")
     result, said, keyboard = flow._twin(table, {})
     assert result.verdict in (results.NO_MISS, results.MISSED), said[-3000:]
-    # ...the screen's sentences cut into short lines since the owner's first trial of 12-10, so read as words.
-    assert "Enter (the default) = this is the patient: its name says so, and it holds 1,714 patients" in " ".join(
+    # ...the screen's sentences cut into short lines since the owner's first trial of 12-10, so read as words; said
+    # beside the question as a fact since the owner's ruling of 2026-12-14, the patient typed (Enter's before).
+    assert "Its name says it is the patient number, and it holds 1,714 different values (patients if it is)." in " ".join(
         said.split()
     )
     # ...promising no more of a patient's own level than the twin keeps (the final review's item 12): said under the
@@ -159,18 +161,23 @@ def test_enter_takes_the_patient_column_by_its_name_and_reads_the_key_named_code
     assert not [head for head in keyboard.heads if "admission_kind_id" in head or "discharge_disposition" in head]
     listed = " ".join(flow._section(said, "COLUMN(S) LOOK LIKE ID NUMBERS").split())
     assert "admission_kind_id" in listed
+    # ...and, since the owner's rulings of 2026-12-14, the encounter number taken as an ID number by the list's [1],
+    # typed, the patient being named (it was kept hidden with its question left open).
     assert (
-        "Enter (the default) = read admission_kind_id and discharge_disposition_id and admission_source_id as "
-        "codes" in listed
-        and "and keep encounter_id hidden" in listed
+        "[1] each column as synthtwin reads it, as its lines above say -- the twin takes each one as read: "
+        "admission_kind_id, discharge_disposition_id, admission_source_id read as codes" in listed
+        and "encounter_id taken as an ID number, kept hidden" in listed
     ), listed
     last = flow._section(said, "BEFORE ANYTHING IS WRITTEN")
-    assert "read as codes at Enter" in " ".join(last.split()) and "admission_kind_id" in last
-    assert "taken as the patient: its name says so" in last
-    assert "patient_nbr (the patient: its made-up numbers keep each patient's rows together, said below)" in last
+    assert "read as codes by your answer at the list of ID numbers" in " ".join(last.split()) and "admission_kind_id" in last
+    assert "patient_nbr (the patient: its made-up numbers keep each patient's rows together)" in last
     # ...and the record number Enter kept hidden at its list is said so, in the run's last block, not "nobody has
-    # answered" (lane PUBDATA); no notice after the questions asks it again (the coordinator's item 1 of 12-09).
-    assert "Kept hidden when Enter was pressed at their question: encounter_id" in said
+    # answered" (lane PUBDATA); no notice after the questions asks it again (the coordinator's item 1 of 12-09). Since
+    # the owner's ruling of 2026-12-14 Enter answers it `identifier` there, the patient being named.
+    assert (
+        "Kept hidden as ID numbers by your answer at the list of ID numbers, the patient being known (no other "
+        "column is hidden because of them): encounter_id."
+    ) in " ".join(said.split())
     # ...and counted among the columns the twin made up (4366192a counted it out: "1 OF THE TWIN'S 7").
     assert "MADE-UP COLUMNS: 2 OF THE TWIN'S 7 COLUMNS HOLD NO VALUE OF YOURS" in said
     assert "Nobody has answered the question about encounter_id" not in said
@@ -227,7 +234,7 @@ def test_enter_names_a_held_patient_key_at_the_subject_prompt_and_keeps_the_tota
         patch.setattr(inside, "default_places", places)
         result, said, _keyboard = flow._twin(table, {})
     assert result.verdict in (results.NO_MISS, results.MISSED), said[-3000:]
-    assert "Enter (the default) = 'patient_key' is the person" in said
+    assert "'patient_key': its name says it is the patient" in " ".join(said.split())
     report = (table.parent / "visits-synthtwin" / "visits-twin-report.txt").read_text(encoding="utf-8")
     assert report.startswith(cli._INSIDE_REPORT_HEAD)
     document = _described(table)
@@ -307,7 +314,7 @@ def test_a_patient_key_held_at_the_first_prompt_is_put_no_question_about_dates(t
                              draw.choice(("Caucasian", "AfricanAmerican", "Other")), f"{draw.randint(1, 14)}"])
     result, said, _keyboard = flow._twin(table, {})
     assert result.verdict in (results.NO_MISS, results.MISSED), said[-3000:]
-    assert "Enter (the default) = this is the patient" not in said
+    assert "Its name says it is the patient number" not in said
     if "NUMBERS THAT MAY BE DATES OF PEOPLE" in said:
         assert "patient_nbr" not in flow._section(said, "NUMBERS THAT MAY BE DATES OF PEOPLE")
     assert "values that read as dates, left blank: none" in flow._section(said, "BEFORE ANYTHING IS WRITTEN")
@@ -353,8 +360,9 @@ class _TypedTwice(flow._Planned):
         if isinstance(place, int) and session is not None and isinstance(session.screen, list) and not self.typed_again:
             shown = "".join(text for _stream, text in session.screen)
             # ...the second asking's last words, its sentence cut into short lines since the owner's first trial of
-            # 12-10 (and "read as an age" for groups of ages too, which Enter keeps as the table writes them).
-            if " ".join(shown.split()).endswith("press Enter (the default) to keep it read as an age."):
+            # 12-10 (and "read as an age" for groups of ages too, which [1] keeps as the table writes them); its [1]
+            # typed since the owner's ruling of 2026-12-14 (Enter's before).
+            if " ".join(shown.split()).endswith("to keep it read as an age: no age over 89 is shown or written"):
                 self.typed_again = True
                 return self.again
         return super().__getitem__(place)
@@ -368,7 +376,8 @@ def _oldest(table: pathlib.Path) -> int:
 
 def test_a_column_named_as_an_age_typed_as_no_age_is_asked_once_more(tmp_path: pathlib.Path) -> None:
     """`Age` typed at the ages prompt (lane PUBDATA's third person read "type the names" as "name the ages"): the
-    prompt asks once more, Enter keeps it capped -- no twin age past 90 -- and the name typed again releases it.
+    prompt asks once more, its [1] typed keeps it capped -- no twin age past 90 (Enter did until the owner's ruling of
+    2026-12-14) -- and the name typed again releases it.
 
     MUTANT: the second asking taken out of `_put_the_ages_prompt` -- `Age`
     typed once releases every age past 89 to the description and the twin.
@@ -392,8 +401,8 @@ def test_a_column_named_as_an_age_typed_as_no_age_is_asked_once_more(tmp_path: p
 
 def test_not_a_person_typed_at_the_patient_column_is_asked_once_more(tmp_path: pathlib.Path) -> None:
     """`1` ("not a person") typed at `patient_nbr`'s question, the plausible mistake of reading it as "a number, not a
-    person": the prompt asks once more, Enter gives the question back to its Enter -- the patient -- and no real
-    patient number reaches any file or the screen.
+    person": the prompt asks once more, the patient's answer typed there (Enter's before the owner's ruling of
+    2026-12-14) takes it as the patient, and no real patient number reaches any file or the screen.
 
     MUTANT: the second asking taken out -- `1` typed once reads the patient
     numbers as a count, its mode and points along its range real numbers.
@@ -473,17 +482,17 @@ def test_a_sum_whose_parts_are_no_scores_is_no_questionnaire_total(tmp_path: pat
 
 def test_a_subject_prompt_names_no_patient_column_answered_as_a_code(tmp_path: pathlib.Path) -> None:
     """The outside review's item 5: the questionnaire visits' six-figure `patient_key`, answered `patient_key code` at
-    the record numbers, is not then named the patient by Enter at the subject prompt, and the run is not refused for
-    two answers that contradict each other.
+    the record numbers, is not then said at the subject prompt to be the patient by its name (Enter named it until
+    the owner's ruling of 2026-12-14), and the run is not refused for two answers that contradict each other.
 
     MUTANT: the guess kept after another answer (`_Session.people_by_name`
-    not cleared) -- Enter names the code column the patient, and the run
-    is refused.
+    not cleared) -- the code column is said the patient and, typed so, the
+    run is refused.
     """
     table = _questionnaires(tmp_path / "coded")
-    result, said, _keyboard = flow._twin(table, {"LOOK LIKE ID NUMBERS": "patient_key code"})
+    result, said, _keyboard = flow._twin(table, {"LOOK LIKE ID NUMBERS": "1, patient_key code"})
     assert result.verdict in (results.NO_MISS, results.MISSED), said[-3000:]
-    assert "Enter (the default) = 'patient_key' is the person" not in said
+    assert "'patient_key': its name says it is the patient" not in " ".join(said.split())
 
 
 def test_measurement_typed_at_the_record_numbers_is_taken_for_a_key_named_code_column(tmp_path: pathlib.Path) -> None:
@@ -491,24 +500,26 @@ def test_measurement_typed_at_the_record_numbers_is_taken_for_a_key_named_code_c
     key, listed there through its person question (which offers `keep`, no `measurement`), takes it as `keep`.
 
     MUTANT: the reading of `measurement` as `keep` taken out -- the answer
-    the screen invites is refused (and Enter, put again, reads the column as
+    the screen invites is refused (and [1], put again, reads the column as
     codes under the owner's ruling Q2, not as the person typed).
     """
     table, _patients = _encounters(tmp_path / "measured")
-    result, said, _keyboard = flow._twin(table, {"LOOK LIKE ID NUMBERS": "admission_kind_id measurement"})
+    result, said, _keyboard = flow._twin(table, {"LOOK LIKE ID NUMBERS": "1, admission_kind_id measurement"})
     assert result.verdict in (results.NO_MISS, results.MISSED), said[-3000:]
     assert "Please type" not in flow._section(said, "COLUMN(S) LOOK LIKE ID NUMBERS")
     assert _roles(_described(table))["admission_kind_id"] != taxonomy.ROLE_IDENTIFIER
-    # ...taken as typed, so not among the codes Enter read.
+    # ...taken as typed, so not among the codes the list's [1] read.
     last = " ".join(flow._section(said, "BEFORE ANYTHING IS WRITTEN").split())
-    read = last[last.index("read as codes at Enter"):] if "read as codes at Enter" in last else ""
-    assert "admission_kind_id" not in read.split("decided for you")[0].split("Press Enter")[0], last
+    marker = "read as codes by your answer at the list of ID numbers"
+    read = last[last.index(marker):] if marker in last else ""
+    assert "admission_kind_id" not in read.split("decided for you")[0].split("Type go")[0], last
 
 
 def test_the_codes_enter_kept_hidden_are_said_last_with_a_way_back_that_works(tmp_path: pathlib.Path) -> None:
-    """Enter at every prompt on visits that hold a device's serials under `device_key`, a column named as a key that
-    Enter keeps hidden though the patient is named (the owner's ruling Q2 of 12-08 reads no device's serials as
-    codes): it is said in the run's last block apart from the record numbers a twin always makes up, with the way back
+    """What Enter did typed at every prompt (the owner's ruling of 2026-12-14) on visits that hold a device's serials
+    under `device_key`, a column named as a key that the list's [1] keeps hidden though the patient is named (the
+    owner's ruling Q2 of 12-08 reads no device's serials as codes): it is said in the run's last block apart from the
+    record numbers a twin always makes up, with the way back
     in plain words and no file to open (the coordinator's item 1 of 12-09) -- move the twin's folder aside and run
     the line the run's end prints to start again, typing its name and `code` at the list -- and that way works as
     printed: the line says no file of the first twin has left this computer (`--replace-description`), so this
@@ -522,7 +533,7 @@ def test_the_codes_enter_kept_hidden_are_said_last_with_a_way_back_that_works(tm
     result, said, _keyboard = flow._twin(table, {})
     assert result.verdict in (results.NO_MISS, results.MISSED), (result.verdict, result.refusal)
     last = said[said.rindex("MADE-UP COLUMNS:"):].split("\n")
-    kept = [line for line in last if line.startswith("  Kept hidden as ID numbers when Enter was pressed")]
+    kept = [line for line in last if line.startswith("  Kept hidden as ID numbers by your answer at the list")]
     assert len(kept) == 1, last
     assert "device_key" in kept[0], kept
     assert "the line at the end of this run that starts again asks every question again" in kept[0]
@@ -544,7 +555,7 @@ def test_the_codes_enter_kept_hidden_are_said_last_with_a_way_back_that_works(tm
 
     screen: "list[tuple[str, str]]" = []
     again = cli.run(measures.shell_words(taught)[1:], screen=screen,
-                    ask=_Again({"LOOK LIKE ID NUMBERS": "device_key code"}, folder, "device_key code"))
+                    ask=_Again({"LOOK LIKE ID NUMBERS": "1, device_key code"}, folder, "device_key code"))
     assert again.verdict in (results.NO_MISS, results.MISSED), "".join(text for _s, text in screen)[-3000:]
     roles = _roles(_described(table))
     assert roles["device_key"] != taxonomy.ROLE_IDENTIFIER, roles
@@ -575,20 +586,21 @@ class _Again(flow._Planned):
         return super().__getitem__(place)
 
 
-@pytest.mark.parametrize(("again", "written"), [("", 0), ("device_key code", 26)])
+@pytest.mark.parametrize(("again", "written"), [("device_key hide", 0), ("device_key code", 26)])
 def test_code_typed_for_a_column_named_as_a_device_is_asked_once_more(
     tmp_path: pathlib.Path, again: str, written: int
 ) -> None:
     """The coordinator's item 2 of 12-09 (the serial risk): `device_key code` typed at the ID list would write into
-    the twin every serial 11 or more patients share, so it is asked once more, in plain words; Enter there keeps the
-    column hidden (no serial written), and the same line again stands (all 26 written: the person's own answer, as
-    `2` at release 40e's question about the same column was).
+    the twin every serial 11 or more patients share, so it is asked once more, in plain words; `device_key hide` typed
+    there keeps the column hidden (no serial written; Enter did until the owner's ruling of 2026-12-14), and the same
+    line again stands (all 26 written: the person's own answer, as `2` at release 40e's question about the same column
+    was).
 
-    MUTANT: no second asking (`_identifying_word` reading no word) -- the case pressing Enter there writes all 26.
+    MUTANT: no second asking (`_identifying_word` reading no word) -- the case typing hide there writes all 26.
     """
     serials = [f"{10 + serial}" for serial in range(26)]
     table, _patients = _wards(tmp_path / "dev", "device_key", serials)
-    keyboard = _Again({"LOOK LIKE ID NUMBERS": "device_key code"}, table.parent / "visits-synthtwin", again)
+    keyboard = _Again({"LOOK LIKE ID NUMBERS": "1, device_key code"}, table.parent / "visits-synthtwin", again)
     screen: "list[tuple[str, str]]" = []
     result = cli.run(["twin", f"{table}"], screen=screen, ask=keyboard)
     said = "".join(text for _s, text in screen)
@@ -618,7 +630,8 @@ def test_the_second_asking_says_what_any_word_of_the_list_names() -> None:
         assert f"'{name}': its name says '{word}'" in said, said
         assert "as a device's serial number, an account or a record number is named" not in said, said
         assert "Safe Harbor rule" in said and "a place smaller than a state" in said and "a date" in said, said
-        assert _ASKED_AGAIN in said and "Enter (the default) to keep it hidden" in said, said
+        assert _ASKED_AGAIN in said and f"type {name} hide to keep it hidden" in said, said
+        assert "Enter" not in said, said
         assert "11 or more rows share" in said, said
 
 
@@ -643,7 +656,7 @@ def test_the_check_takes_a_key_named_column_answered_codes_as_codes(tmp_path: pa
         return dataclasses.replace(shipped(), temporary=())
 
     table, _patients = _encounters(tmp_path / "codes")
-    plan = {"LOOK LIKE ID NUMBERS": "admission_kind_id code discharge_disposition_id code admission_source_id code"}
+    plan = {"LOOK LIKE ID NUMBERS": "1, admission_kind_id code discharge_disposition_id code admission_source_id code"}
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(inside, "default_places", places)
         result, said, _keyboard = flow._twin(table, plan)
@@ -681,34 +694,41 @@ def _encounters_with_codes(folder: pathlib.Path, rows: int = 2400) -> pathlib.Pa
 
 
 def test_enter_keeps_a_second_person_column_hidden_once_the_patient_is_named(tmp_path: pathlib.Path) -> None:
-    """The coordinator's ruling Q5 of 12-07: once the patient is named, Enter at another column's person question
-    keeps that column hidden as a record number -- held, never published, joining nobody -- instead of leaving the
+    """The coordinator's ruling Q5 of 12-07: once the patient is named, the answer at another column's person question
+    that keeps it hidden ("another ID number of the patient's", typed since the owner's ruling of 2026-12-14; Enter's
+    before) makes that column a record number -- held, never published, joining nobody -- instead of leaving the
     question open, which keeps every relation and each patient's rows off. The patient's question is put first.
 
-    MUTANT: the record-number answer at Enter taken out (`named_now` empty) -- the diagnosis column's question stays
-    open and the description names no patient layer's question as answered.
+    MUTANT: the record-number answer taken out (`named_now` empty) -- the diagnosis column's question stays open and
+    the description names no patient layer's question as answered.
     """
     table = _encounters_with_codes(tmp_path / "dx")
     result, said, keyboard = flow._twin(table, {})
     assert result.verdict in (results.NO_MISS, results.MISSED), said[-3000:]
     heads = [head for head in keyboard.heads if head.startswith("Column ")]
     assert heads[:2] == ["Column 1 of 2: 'patient_nbr'", "Column 2 of 2: 'dx_code'"], heads
-    assert "Enter (the default) = keep it hidden: 'patient_nbr' is the patient" in said
+    assert "'patient_nbr' is already named as the patient, so this column is not the patient" in " ".join(said.split())
+    assert "another ID number of the patient's -- of one stay, order or test -- or you are not sure" in " ".join(
+        said.split()
+    )
     document = _described(table)
     assert _settings_named(document) == ["patient_nbr"]
     assert _roles(document)["dx_code"] == taxonomy.ROLE_IDENTIFIER
     settings = document["settings"]
     assert isinstance(settings, dict) and "dx_code" in settings["forced_identifiers"]
     last = flow._section(said, "BEFORE ANYTHING IS WRITTEN")
-    assert "kept hidden as an ID number: Enter was pressed at its question" in last
+    assert "kept hidden as an ID number of one stay, order or test, as you answered at its question" in " ".join(
+        last.split()
+    )
 
 
 def test_the_subject_prompt_asks_once_more_where_every_row_would_be_its_own_person() -> None:
     """Lane PUBDATA's user (c) typed `encounter_id` at "WHO IS EACH ROW ABOUT?": every row became a person of its own
     and the patients' repeated stays were no longer tied. Typed so beside a column whose name says the patient and
-    whose values repeat, the prompt says what it would do and asks once more; Enter takes the patient column, the
-    same name typed again keeps it. The patient column is the one the prompt's own Enter names, of the owner's floor
-    of people (`people_by_name`; lane FIX-A, the outside review I40F's item 7: tests/test_review_40f.py).
+    whose values repeat, the prompt says what it would do and asks once more; the patient column's name typed takes
+    it (Enter did until the owner's ruling of 2026-12-14), the same name typed again keeps it. The patient column is
+    the one the prompt names beside its question, of the owner's floor of people (`people_by_name`; lane FIX-A, the
+    outside review I40F's item 7: tests/test_review_40f.py).
 
     MUTANT: `cli._stays_unlinked_by` returning '' -- nothing said, `encounter_id` taken.
     """
@@ -717,7 +737,7 @@ def test_the_subject_prompt_asks_once_more_where_every_row_would_be_its_own_pers
     }
     record = results.Asked(asking.BETWEEN_COLUMNS, 1, "", "", asking.ROWS_PER_PERSON, "", "")
     for typed, taken in (
-        (["encounter_id", ""], "patient_nbr"), (["encounter_id", "encounter_id"], "encounter_id"),
+        (["encounter_id", "patient_nbr"], "patient_nbr"), (["encounter_id", "encounter_id"], "encounter_id"),
         # ...another column typed at the second asking is taken as typed (the final review's item 7)
         (["encounter_id", "subject_key"], "subject_key"),
     ):
@@ -1137,12 +1157,12 @@ def _wards(
 def test_enter_reads_a_short_list_of_codes_named_as_a_key_pooling_the_codes_few_patients_hold(
     tmp_path: pathlib.Path,
 ) -> None:
-    """The owner's ruling Q2 of 12-08: with the patient named, Enter reads a column named as a key that holds a short
-    list of codes as codes -- each code 11 or more patients hold published as written, the rarer ones pooled and
+    """The owner's ruling Q2 of 12-08: with the patient named, the list's [1] (Enter's until the owner's ruling of
+    2026-12-14, typed now) reads a column named as a key that holds a short list of codes as codes -- each code 11 or more patients hold published as written, the rarer ones pooled and
     never named: `ward_id` of five wards and a sixth three patients alone hold, on their many visits.
 
-    MUTANT: Enter's codes for a short list of codes taken out of `_put_the_questions_on_screen` -- `ward_id` stays a
-    record number, made up.
+    MUTANT: the list's codes for a short list of codes taken out of `_put_the_questions_on_screen` -- `ward_id` stays
+    a record number, made up.
     """
     table, _patients = _wards(tmp_path / "wards", "ward_id", ["11", "12", "13", "14", "15"], rare="16")
     result, said, _keyboard = flow._twin(table, {})
@@ -1153,7 +1173,10 @@ def test_enter_reads_a_short_list_of_codes_named_as_a_key_pooling_the_codes_few_
     published = sorted(level["label"] for level in block["levels"])
     assert published == ["11", "12", "13", "14", "15"], published
     listed = " ".join(flow._section(said, "COLUMN(S) LOOK LIKE ID NUMBERS").split())
-    assert "Enter (the default) = read ward_id as codes -- its values are a short list of codes" in listed, listed
+    assert (
+        "[1] each column as synthtwin reads it, as its lines above say -- the twin takes each one as read: ward_id "
+        "read as codes: its values are a short list of codes"
+    ) in listed, listed
     # ...nothing else is kept hidden there, so nothing is said kept hidden.
     assert "kept hidden:" not in listed and "stay hidden:" not in listed, listed
 
@@ -1167,7 +1190,7 @@ def test_record_number_typed_at_the_list_keeps_a_short_list_of_codes_hidden(tmp_
     MUTANT: `hide` taken out of the words the list reads -- the answer the screen invites is refused.
     """
     table, _patients = _wards(tmp_path / "wards", "ward_id", ["11", "12", "13", "14", "15"], rare="16")
-    result, said, _keyboard = flow._twin(table, {"LOOK LIKE ID NUMBERS": typed})
+    result, said, _keyboard = flow._twin(table, {"LOOK LIKE ID NUMBERS": f"1, {typed}"})
     assert result.verdict in (results.NO_MISS, results.MISSED), (result.verdict, result.refusal)
     assert "Please type" not in flow._section(said, "COLUMN(S) LOOK LIKE ID NUMBERS")
     document = json.loads((table.parent / "visits-synthtwin" / "visits-profile.json").read_text(encoding="utf-8"))

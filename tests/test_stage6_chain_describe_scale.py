@@ -85,6 +85,19 @@ SAMPLE = 500
 # `relationships.statistical` and nothing else, and the lane's
 # (`8dca0459...`) with lane CZ-A2's opening `Z9%%%%%%` and nothing else; the
 # private notes and the families are the lane's.
+#
+# `held_repeats` RE-RECORDED AT RELEASE 40k'S LANDING, A DELIBERATE CHANGE OF
+# LANE FIXB1'S RULE (plan P4-D600 (1), P4-D406's amendment of 2026-12-14):
+# under `one row each`, no column named, a repeating key whose name does not
+# say the person -- this table's `record_no`, 900 numbers its open question
+# holds -- counts nobody, so the rows are the people and `seen_on` is counted
+# in rows, published at the day where each published day is held by the
+# floor's rows, where release 40j counted it in the key's 900 "people" and
+# published it at the month (description `c2aa33f2...`, private notes
+# `91aa099a...`). Every other column's block is the same; the chain's tables
+# and the publication notes follow the new reading of `seen_on`, and its
+# families are 8 as before. Measured on the landing's head beside release
+# 40j's sealed head.
 FROZEN = {
     "paths": (
         "93f7599d15c30d6afab698b6c202906491545140c73d3854865a4c2a4609a6a5",
@@ -92,8 +105,8 @@ FROZEN = {
         8,
     ),
     "held_repeats": (
-        "c2aa33f2bf15bc0ff4aaa90d05224cf7f9f6cd964bc68b6088bb07066fb791d7",
-        "91aa099ad637301c78e03e0b30f1e7ea3a1e30cb48a95fa69aef34c14a548eb5",
+        "34e30a4fd1b78691fcc546fc6a8cb03dc3835759aa4f98af242b9c388c03c6fa",
+        "ea651fb4b7d60313d7846a8b26c8436a3ece50415bacb2cf0d47c200302d33ea",
         8,
     ),
 }

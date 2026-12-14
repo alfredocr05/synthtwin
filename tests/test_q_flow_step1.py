@@ -37,6 +37,7 @@ import json
 import pathlib
 import random
 
+import keyboard
 from synthtwin import asking, cli, installation, results
 
 ROWS = 20_000
@@ -119,7 +120,7 @@ def test_a_first_run_answered_at_the_keyboard_is_not_refused_by_its_own_descript
 def test_a_first_twin_answered_at_the_keyboard_is_built(tmp_path: pathlib.Path) -> None:
     """The same through `synthtwin twin`, the command the person runs: the twin and its two reports are written (Enter at the one round's last screen, lane Q-FLOW's step 2)."""
     table = _two_columns(tmp_path / "w", 9)
-    result, said = _run(["twin", f"{table}"], ask=["1", "", None])
+    result, said = _run(["twin", f"{table}"], ask=keyboard.Typed(["1", "", None]))
     folder = table.parent / "cohort-synthtwin"
     assert installation.words_changed("cohort") not in said, said[-2000:]
     assert result.verdict in (results.NO_MISS, results.MISSED), said[-2000:]
@@ -222,10 +223,10 @@ def _put_with(typed: "list[str | None]", columns: "tuple[str, ...]") -> "tuple[l
 
 
 def test_the_subject_question_takes_a_column_name_typed_and_numbers_its_answers() -> None:
-    """[1] and [2] are its keys, each phrase is still taken, and a column of the table typed (any capitals) is the answer; another word is Enter.
+    """[1] and [2] are its keys, each phrase is still taken, and a column of the table typed (any capitals) is the answer; [3], not sure, typed leaves it open (Enter did until the owner's ruling of 2026-12-14); another word is asked again; a blank line handed in stops the round.
 
     MUTANT: the column names left out of the answers the entry takes at
-    the keyboard -- `subject_ref` is read as Enter and the question stays open.
+    the keyboard -- `subject_ref` is asked again, and the question stays open.
     """
     columns = ("subject_ref", "group", "treated")
     given, said = _put_with(["Subject_Ref"], columns)
@@ -240,9 +241,10 @@ def test_the_subject_question_takes_a_column_name_typed_and_numbers_its_answers(
     assert [answer for _record, answer in given] == [asking.ANSWER_NO_PERSON_COLUMN]
     given, _said = _put_with([asking.ANSWER_ONE_ROW_EACH], columns)
     assert [answer for _record, answer in given] == [asking.ANSWER_ONE_ROW_EACH]
-    given, _said = _put_with([""], columns)
+    given, said = _put_with(["3"], columns)
     assert [answer for _record, answer in given] == [cli._LEFT_OPEN]
-    given, said = _put_with(["visit_no", ""], columns)
+    assert "[3] not sure" in said and "(the default)" not in said, said
+    given, said = _put_with(["visit_no", "3"], columns)
     assert [answer for _record, answer in given] == [cli._LEFT_OPEN]
     # ...asked again in a physician's words: what stands in brackets, a column's name, Enter's own answer (lane FIX-C).
     # ...the sentence cut into short lines since the owner's first trial of 12-10, so read as words.

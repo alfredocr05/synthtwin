@@ -49,6 +49,7 @@ import typing
 import pytest
 
 import stage5_battery as battery
+import keyboard
 from synthtwin import cli, errors, parsing, results
 
 ROWS = battery.TABLE_ROWS
@@ -183,7 +184,7 @@ def journey(root: pathlib.Path) -> "dict[str, typing.Any]":
     # ...the record number answered `record number` at the one round's list
     # of record numbers, Enter at every later prompt and at its last screen
     # (lane Q-FLOW, step 2: `3` typed alone at a list names no column).
-    found["B"] = _run(["twin", "t.csv"], home, ask=["record_no record number"] + [""] * 6)
+    found["B"] = _run(["twin", "t.csv"], home, ask=keyboard.Typed(["record_no record number"] + [""] * 6))
     found["B_seconds"] = time.perf_counter() - started
     folder = home / "t-synthtwin"
     found["folder"] = folder
@@ -210,7 +211,7 @@ def journey(root: pathlib.Path) -> "dict[str, typing.Any]":
     pressed.mkdir()
     pressed = pressed.resolve()
     (pressed / "t.csv").write_text(battery.step0_table(ROWS), encoding="utf-8", newline="\n")
-    found["B_enter"] = _run(["twin", "t.csv"], pressed, ask=[""] * 8)
+    found["B_enter"] = _run(["twin", "t.csv"], pressed, ask=keyboard.Typed([""] * 8))
     found["after_B_enter"] = _digests(pressed / "t-synthtwin")
     found["D_enter"] = _run(["twin", "t.csv", "--replace"], pressed, ask=[])
     found["after_D_enter"] = _digests(pressed / "t-synthtwin")
@@ -248,11 +249,18 @@ def entered(root: pathlib.Path) -> "dict[str, typing.Any]":
     """
     if _ENTERED:
         return _ENTERED
+    import fixtures
+
     home = held(root)["held_home"]
     target = home / "h-synthtwin"
     shutil.rmtree(target)
     found: "dict[str, typing.Any]" = {}
-    found["E_enter"] = _run(["twin", "h.csv"], home, ask=[""] * 40)
+    # ...ON A COMPUTER OF ITS OWN (landing 40k): since the owner's rulings of 2026-12-14 the answer Enter gave is
+    # typed (`keyboard.Typed`), and the list of ID numbers' [1] takes its columns as ID numbers once the patient is
+    # named, so this run's summary of the table is not nobody's, and this computer's record refuses a second, different
+    # summary of one table (as it refuses one on release 40j wherever relations are published).
+    with fixtures.another_installation(root / "enter-computer"):
+        found["E_enter"] = _run(["twin", "h.csv"], home, ask=keyboard.Typed([""] * 40))
     found["E_enter_files"] = _digests(target)
     found["E_enter_description"] = (target / "h-profile.json").read_text(encoding="utf-8")
     found["E_enter_twin"] = (target / "h-twin.csv").read_text(encoding="utf-8")
@@ -1098,7 +1106,7 @@ def test_a_folder_s_answers_are_handed_back_only_to_the_file_they_were_given_abo
     # ...the record number answered at the one round's list of record numbers,
     # Enter at every later prompt and at its last screen (lane Q-FLOW, step 2).
     first, _screen = _library(
-        ["twin", "cohortA/data.csv", "--out-dir", "reports"], tmp_path, ask=["record_no record number"] + [""] * 6
+        ["twin", "cohortA/data.csv", "--out-dir", "reports"], tmp_path, ask=keyboard.Typed(["record_no record number"] + [""] * 6)
     )
     assert first.verdict in (results.NO_MISS, results.MISSED), first.refusal
     made = _digests(tmp_path / "reports")

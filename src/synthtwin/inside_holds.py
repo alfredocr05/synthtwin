@@ -26,7 +26,9 @@ WHAT IT NARROWS.
   the rest from their real counts (`inside_relations.encode_label`).
   A column whose name says it holds an identifier element carries
   nothing new, but a column named as a key alone carries the spellings
-  the floor of people share (lane CAT-D).
+  the floor of people share (lane CAT-D), and so does a label whose pool
+  the description counted in people, nothing new where the record reads
+  no person column (lane FIXB1).
 * `narrowed_spec`: a column the description holds as record numbers
   although the person answered it a measurement (`forced_measurements`
   of the description's settings), whose name names no identifier and
@@ -34,9 +36,9 @@ WHAT IT NARROWS.
   modelled as a number; capped at 90 where its name says age, where the
   description top-codes it, or where every number it holds could be an
   age (0 to 125) and its name names no measurement (lane RX-1's reading,
-  HIPAA first; a name opening with `n` names none where its numbers read
-  as ages, `taxonomy.named_as_a_measurement_of`, the owner's ruling B of
-  2026-12-12). A column with any cell of `FIGURE_RUN` figures in a row
+  HIPAA first; a name opening with a count word names none where its
+  numbers read as ages, `taxonomy.named_as_a_measurement_of`, the owner's
+  rulings of 2026-12-12 and 2026-12-14). A column with any cell of `FIGURE_RUN` figures in a row
   (a ZIP code, a record number) or reading as a date stays held: it may
   be a Safe Harbor element whatever its identifier answer says.
 
@@ -110,7 +112,10 @@ def carried_spec(spec: inside_relations.ColumnSpec, block: object, cells: "list[
     level cap had been written blank. A name that also says a person, a
     person's names, an address, a place, a coordinate or a device's
     numbers, and any key-named column where the floor is nought, carries
-    nothing new. The floor is passed by every caller (no floor parameter defaults to a
+    nothing new. A LABEL WHOSE POOL WAS COUNTED IN PEOPLE (its block's
+    `pool_in_people`, plan P4-D453; lane FIXB1) carries likewise only the
+    spellings ``floor`` people hold, and nothing new where ``persons`` is
+    None. The floor is passed by every caller (no floor parameter defaults to a
     number of its own: tests/test_stage3_default_floor.py).
     """
     if spec.kind != inside_relations.LABEL or not isinstance(block, dict):
@@ -120,6 +125,16 @@ def carried_spec(spec: inside_relations.ColumnSpec, block: object, cells: "list[
     shared_only = False
     if twin_checks.named_as_an_identifier(spec.name):
         if floor <= 0 or not _named_as_a_key_alone(spec.name):
+            return spec
+        shared_only = True
+    # A LABEL WHOSE POOL THE DESCRIPTION COUNTED IN PEOPLE (plan P4-D453; lane FIXB1, round 2 of the public-data
+    # trials, the orchestrator's "HIPAA stays first: no real value under the floor of 11 reaches the twin") carries
+    # only the spellings at least ``floor`` people hold, counted in the person column the record reads, and nothing new
+    # where it reads none: the description counted it in subjects the record does not count in (a key or a candidate
+    # an open question holds), so a spelling few of those people hold, pooled and never named, is never written again
+    # (as Codex's review of release 40h, item 3, keeps a label's tail out of the text zone there).
+    if "pool_in_people" in block and block["pool_in_people"]:
+        if floor <= 0 or persons is None:
             return spec
         shared_only = True
     counts: "dict[str, int]" = {}
@@ -187,7 +202,7 @@ def narrowed_spec(spec: inside_relations.ColumnSpec, block: object, settings: ob
         top = block["top_coded"]
     if taxonomy.named_as_an_age(spec.name):
         top = 90
-    # ...a name opening with `n` read with its values (lane ZIPAGE-1, the owner's ruling B of 2026-12-12).
+    # ...a name opening with a count word read with its values (the owner's rulings of 2026-12-12 and 2026-12-14).
     if not top and not taxonomy.named_as_a_measurement_of(spec.name, cells, False, frozenset({""})):
         wrapper = inside_relations.common_wrapper(cells)
         ages = True

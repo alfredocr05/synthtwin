@@ -108,7 +108,16 @@ over the 459 files both that run and this table time. Release 40j's three new fi
 `tests/test_review_40j.py`,
 `tests/test_zipage1_zip_and_n_readings.py`) were timed by its landing's whole suite on the
 reference machine under Python 3.13 (2 s, 12 s, 93 s), scaled by 1.54, the median
-over the 462 files both that run and this table time.
+over the 462 files both that run and this table time. Release 40k's six new files
+(`tests/test_fixa1_count_names_and_enter_ids.py`,
+`tests/test_fixc1_no_answer_by_enter.py`,
+`tests/test_inside_level_designs.py`,
+`tests/test_landing_40k_seams.py`,
+`tests/test_review_40k.py`,
+`tests/test_who_counts_as_people.py`) were timed by its landing's whole suite on the
+reference machine under Python 3.13, its own two files by a run of their own (84 s,
+128 s, 1 s, 31 s, 17 s, 10 s), scaled by 1.51, the median over the 461 files both
+that run and this table time.
 
 A FILE WITH NO ROW weighs `DEFAULT_SECONDS`. Only a file added since
 the last measurement has none: it is placed like an ordinary small file
@@ -188,6 +197,8 @@ SECONDS = {
     "tests/test_files_review_repairs.py": 18.3,
     "tests/test_final_review_labels.py": 32.8,
     "tests/test_final_skeptic_repairs.py": 11.7,
+    "tests/test_fixa1_count_names_and_enter_ids.py": 126.6,
+    "tests/test_fixc1_no_answer_by_enter.py": 193.2,
     "tests/test_floor_is_a_minimum.py": 48.4,
     "tests/test_free_text_lengths.py": 9.3,
     "tests/test_generation.py": 6.2,
@@ -250,6 +261,7 @@ SECONDS = {
     "tests/test_inside_keyed.py": 682.7,
     "tests/test_inside_keyed_gap_ends.py": 0.0,
     "tests/test_inside_keyed_rows.py": 75.5,
+    "tests/test_inside_level_designs.py": 1.1,
     "tests/test_inside_links.py": 74.6,
     "tests/test_inside_links_places.py": 26.4,
     "tests/test_inside_many_levels.py": 1.7,
@@ -298,6 +310,7 @@ SECONDS = {
     "tests/test_landing_2b7_mixed_spellings.py": 12.5,
     "tests/test_landing_2b7_source_spellings.py": 25.9,
     "tests/test_landing_2b8_labels_text_missing.py": 32.0,
+    "tests/test_landing_40k_seams.py": 47.5,
     "tests/test_lane_l1_codes_as_written.py": 491.8,
     "tests/test_lane_l2_spaced_meridiem.py": 85.4,
     "tests/test_lane_l3_stamp_forms.py": 149.9,
@@ -550,6 +563,7 @@ SECONDS = {
     "tests/test_review_40h.py": 22.3,
     "tests/test_review_40i.py": 174.2,
     "tests/test_review_40j.py": 18.7,
+    "tests/test_review_40k.py": 25.9,
     "tests/test_review_4u_chain.py": 65.7,
     "tests/test_review_4u_keyboard.py": 160.2,
     "tests/test_review_4u_patient.py": 110.5,
@@ -690,6 +704,7 @@ SECONDS = {
     "tests/test_value_reader_residuals.py": 174.2,
     "tests/test_values_follow_their_key.py": 94.2,
     "tests/test_version_reach.py": 58.5,
+    "tests/test_who_counts_as_people.py": 15.0,
     "tests/test_wide_fit.py": 158.3,
     "tests/test_wide_held.py": 89.8,
     "tests/test_wide_table.py": 82.9,

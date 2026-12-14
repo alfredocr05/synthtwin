@@ -104,8 +104,9 @@ research compliance office).
       (`-- --person patient_no`). The journey helper and the batch
       job take a CSV file: for a table kept as an Excel workbook, use
       `synthtwin twin` at a terminal.
-- [ ] Every question answered by the investigator; where unsure, Enter
-      keeps synthtwin's cautious reading.
+- [ ] Every question answered by the investigator, each answer typed
+      (Enter alone answers nothing); where unsure about a column that
+      may point to a patient, its "not sure" answer keeps it hidden.
 - [ ] Every warning on the screen read and its precaution taken (a
       network drive, close other programs, may not fit).
 - [ ] Noted: the date, the version synthtwin prints on its first line,

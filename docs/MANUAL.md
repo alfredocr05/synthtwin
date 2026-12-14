@@ -121,19 +121,22 @@ for "a terminal in the notebook service".
 
    synthtwin reads the whole table, then puts its questions on the
    screen in one round (section 5; a few may follow once the files are
-   written). Each question says what each answer does to the twin and
-   what Enter does, on a line beginning "Enter (the default) =";
-   pressing Enter at every one gives a twin you can use, with
-   synthtwin's cautious reading of every column that may point to a
-   patient. The first questions are about who
-   each row is about: where one column's name says it is the patient
-   (for example `patient_no`) and it holds at least 1,000 patients,
-   Enter takes it; otherwise type the name of the column that says which
-   patient a row belongs to. A last screen headed "BEFORE ANYTHING IS
-   WRITTEN" says what will be hidden, capped at 90, left blank and
-   released; Enter there starts the writing. Where a column was made up
-   because a question is still open, because Enter kept it hidden or
-   because some of its values belong to too few patients, the run's last
+   written). Each question numbers its answers and says under each what
+   it does to the twin and what it shows of your values under HIPAA;
+   **type the answer that fits at every one: pressing Enter alone
+   answers nothing** (synthtwin then shows the answers again and waits),
+   and no answer is marked as the one to take. Where you are not sure
+   about a column that may point to a patient, its "not sure" answer
+   keeps it hidden. The first questions are about who each row is
+   about: where one column's name says it is the patient (for example
+   `patient_no`), the screen says so and how many different values it
+   holds; type the answer that says it is the patient, or type the name
+   of the column that says which patient a row belongs to. A last screen
+   headed "BEFORE ANYTHING IS WRITTEN" says what will be hidden, capped
+   at 90, left blank and released; type `go` there to start the writing.
+   Where a column was made up because a question is still open, because
+   your answer kept it hidden or because some of its values belong to
+   too few patients, the run's last
    block, "MADE-UP COLUMNS", names every column whose values the twin
    made up, why, and, where an answer can bring one back, how. Everything goes
    into the
@@ -255,11 +258,12 @@ described: if the screen lists it among the columns that may name a
 person, a place or a date (section 5), type its name, or its values are
 held back and made up.
 
-In release 40f, pressing Enter at every question is enough for a twin
-you can use: Enter takes the column whose name says the patient as the
-patient, reads short lists of codes named like record numbers, and
+In release 40f (and until the owner's ruling of 2026-12-14, below,
+since which Enter alone answers nothing), pressing Enter at every
+question was enough for a twin you can use: Enter took the column whose name says the patient as the
+patient, read short lists of codes named like record numbers, and
 diagnosis codes, as codes,
-and keeps synthtwin's cautious reading of every column that may point
+and kept synthtwin's cautious reading of every column that may point
 to a patient (section 5); on a public
 table of 101,766 hospital stays, Enter at every question made up 5 of
 its 50 columns, where release 40e made up about 35. Every question now
@@ -323,10 +327,46 @@ if you made such a twin, make it again with this release, and do not
 use or share the earlier twin. A column of ages whose name starts with
 `n_` is now read by its values and top-coded at 90: from release 40f to
 40i it was read as a count, and the twin of a table of 20,000 rows or
-more wrote its real ages past 89; make such a twin again too. A column
-of ages whose name starts with `num_`, `number_`, `no_` or `nbr_` is
-still read as a count and not asked about: give it a name that says
-age (for example `age_at_admission`) before you describe it.
+more wrote its real ages past 89; make such a twin again too. In
+release 40j a column of ages whose name starts with `num_`, `number_`,
+`no_` or `nbr_` was still read as a count and not asked about.
+
+**In release 40k**, a column whose name starts with `num_`, `number_`,
+`no_` or `nbr_` is read by its values as one starting `n_` is: a column
+of ages is top-coded at 90 and asked about, and a count keeps its
+values. From release 40f to 40j such a column of ages was read as a
+count, and the twin of a table of 20,000 rows or more wrote its real
+ages past 89; make such a twin again with this release. A count whose
+numbers look like a people's ages -- the public diabetes table's
+laboratory tests of a stay, `num_lab_procedures`, 1 to 132 -- is capped
+at 90 until you answer that it is no age; answered so, it keeps every
+value. The answer at the list of ID numbers that keeps a column hidden
+takes it as an ID number: once a column is named as the patient, an ID
+number hides no other column (section 5). Where nobody has said which
+column is the patient, a column left open at its "is this the patient?"
+question whose values could not name a person -- free text in words, or
+amounts and measurements with figures after their point -- no longer
+counts as the patients: the rows are counted instead, so its labels are
+no longer made up for it; and a column of labels some of whose labels
+fewer than 11 patients have keeps its common labels with no answer
+needed, the rare ones counted together (section 5). The last screen
+before anything is written now reads your table described again with
+your answers, so what it lists hidden is what the twin makes up. On a
+twin drawn from the inside record, two dates never written on the same
+row of your table (a death and a discharge) are not written together,
+and an hour count that runs from each patient's own first hour runs so
+in the twin.
+
+**Pressing Enter answers nothing** (release 40k, the owner's second
+ruling of 2026-12-14: "Nobody should be able to just press Enter
+without looking at the answers. We are not responsible for someone
+else's choice; we are responsible for providing the options and
+explaining them in clear language. Let's simply not allow the Enter").
+Until then each question named the answer Enter gave and pressing
+Enter at every question gave a twin; now every question is answered by
+typing one of its answers, each of which says what it does to the twin
+and what it shows under HIPAA, and Enter alone brings the answers back
+to the screen (section 5).
 
 **Birth dates and the other hidden dates** (release 40e, the owner's
 decisions of 2026-12-05). A column of births that synthtwin keeps
@@ -483,7 +523,7 @@ measurement on invented tables, not a promise about yours.
   size: a public table of 101,766 hospital stays by 50 columns, three
   of them diagnosis columns of several hundred codes each, took about
   3.3 GB and 3 hours with its questions answered (2.7 GB and about 2.5
-  hours with Enter at every question), nearly all of it in the inside
+  hours with synthtwin's own reading kept at every question), nearly all of it in the inside
   record's fit -- the many different codes, more than the rows, set
   that cost. Close other
   programs, keep the computer plugged in, and choose a day without a
@@ -703,7 +743,7 @@ To make another twin of the same table, with nothing asked again:
 synthtwin twin my-table.csv --replace --seed 2
 ```
 
-## 5. The questions, and what Enter does
+## 5. The questions, and how to answer them
 
 Some things your values cannot settle: whether a column of numbers is a
 measurement or a code, whether a column says which patient a row
@@ -712,146 +752,171 @@ synthtwin reads the whole table first and then puts every such question
 on the screen in one round, before it writes anything, grouped by kind.
 `synthtwin profile`, typed at a keyboard, asks the same round.
 
-**Every question says what it asks, what each answer does to the twin,
-and what Enter does**, on a line that begins "Enter (the default) =".
-Pressing Enter at every question gives a twin you can use, with
-synthtwin's cautious reading of every column that may point to a
-patient. The screen speaks in everyday words: it calls the description
-"the summary" of your table, and record numbers "ID numbers"; this
-manual keeps its own names for them.
+**Every question lists its answers, numbered 1, 2, 3, and under each
+one says what it does to the twin and, where it changes what is shown,
+what it shows of your values under HIPAA** (a line that begins
+`-- HIPAA:`). No answer is marked as the one to take, and **pressing
+Enter without typing an answer answers nothing** (the owner's ruling of
+2026-12-14: "Nobody should be able to just press Enter without looking
+at the answers"): synthtwin then says that an answer is needed, shows
+the question's answers again, and waits for one. Type the number, or
+the answer's own word, then press Enter. The numbers belong to the
+screen alone: the questions file and a plain-text answers file name
+each answer by its word, as before. The screen speaks in everyday
+words: it calls the description "the summary" of your table, and record
+numbers "ID numbers"; this manual keeps its own names for them. The
+screens are written in short lines, and an arrow key pressed at a
+prompt is ignored (a terminal sends it as the characters `^[[A`, which
+are taken out of what you typed).
 
-**A question's answers are numbered 1, 2, 3 on the screen, and the
-answer Enter gives is marked at the start of its own line with
-`Enter ->`**; the line under the Enter line says the numbers to type for
-another answer. Type the number, or the answer's own word. The numbers
-belong to the screen alone: the questions file and a plain-text answers
-file name each answer by its word, as before. The screens are written
-in short lines, and an arrow key pressed at a prompt is ignored (a
-terminal sends it as the characters `^[[A`, which are taken out of what
-you typed).
+Where you are not sure what a column holds and it may point to a
+patient, the question offers an answer for that too, typed like any
+other: **"not sure" keeps the column hidden** -- the twin writes made-up
+values there and shows none of yours -- and you can answer it later, in
+the questions file or the next time you run the command.
 
 The round opens with two lists about single columns:
 
 - **`COLUMN(S) CAN BE READ MORE THAN ONE WAY`**: one column at a time,
-  with what synthtwin saw and the answers on offer, each with what it
-  does to the twin. Where a column's values repeat like a patient
-  number, the question asks "Is this the patient (or participant) number
-  -- do rows with the same value belong to the same person?". Where the
-  column's name says it is the patient (`patient_no`, `PatientID`,
-  `subject_no`) and it holds at least 1,000 patients, **Enter takes it
-  as the patient**: its numbers stay hidden, the twin writes made-up
-  patient numbers, each on as many rows as one of your patients, and
-  visits per patient, a first visit and models by patient follow your
-  table. Answer that such a column is not the patient and synthtwin asks
-  once more; Enter there keeps it the patient. At every other question
-  of this list, Enter gives the answer its own Enter line names; a
-  column that may point to a patient stays hidden until you answer.
+  with what synthtwin saw and the answers on offer. Where a column's
+  values repeat like a patient number, the question asks "Is this the
+  patient (or participant) number -- do rows with the same value belong
+  to the same person?": [1] no, not the patient (its values are then
+  shown as a measurement or labels), [2] yes, the patient (its numbers
+  are never shown; the twin keeps each patient's rows together), [3]
+  neither, or you are not sure -- another ID number, of a visit, an
+  order or a test, never shown. Where the column's name says it is the
+  patient (`patient_no`, `PatientID`, `subject_no`), the screen says so
+  beside the question, with how many different values it holds; you
+  type [2] if it is the patient. Answer that such a column is not the
+  patient in a way that would show its numbers, and synthtwin asks once
+  more, each answer typed: the same number again, [2] for the patient,
+  or [3] to keep it hidden. Once a column is named as the patient, [3]
+  at another such question keeps that column hidden as a number of one
+  stay, order or test of the patient's. Where no column is named as the
+  patient, a column left open here whose values could not name a person
+  -- free text in words, or amounts and measurements with figures after
+  their point -- counts nobody: the rows of your table are counted
+  instead, under the same floor of 11. One whose values could name a
+  person -- a key, whole numbers, a key with a space or a mark in it, a
+  telephone number, an e-mail, a person's name -- still counts its
+  patients.
 - **`COLUMN(S) LOOK LIKE ID NUMBERS OR SHORT CODE LISTS`**: columns that
   look like record numbers (an encounter or a chart number), or like a
   short list of codes named like one (`admission_kind_id`, `ward_id`).
-  Enter keeps the record numbers hidden. Once the patient is known,
-  Enter reads as codes a short list of codes whose name is made only of
-  known words -- one at least an admission, a discharge, a source, a
-  type or a ward, the rest a key's ending (`id`, `no`, `code`) or a word
-  that says what kind of code it is (`admission_kind_id`, `ward_id`):
-  each code 11 or more of your patients have is written as it is, and
-  the rarer ones are replaced by made-up codes. A name with any other
-  word (`unit_id`, `clinic_id`, `state_fips_id`) keeps the column hidden
-  at Enter, as release 40e did. The screen says what each name it reads
-  is taken to mean (`ward_id` = a hospital ward): a name is read by its
-  words, never by its values, so a `ward_id` that holds a city's wards,
-  or a `source_id` that holds equipment numbers, is read as codes too --
-  type its name and `hide` to keep it hidden. Under each column the list
-  says what Enter does with it and what to type to change that one alone
-  (for example `admission_source_id hide`; for a column kept hidden, only if
-  it holds codes, its name and `code`); several such answers can go on one
-  line, a comma between them. A column whose every value
-  is one of a flag's answers (yes, no, unknown, true, false, 0, 1,
-  positive, negative, present, absent and the like), four different
-  values at most, is never hidden for its name alone -- every value it
-  holds counts, an answer written on a few rows too, which the twin
-  still pools as it pools any rare answer; two codes of any other kind
-  (`A1` and `B2`, `31` and `32`) are no flag. To change one,
-  type its name and a word:
-  `code` or `measurement` for a column kept hidden, `hide` for a list of
-  codes you want hidden too. A column whose name holds a word for what
-  HIPAA's Safe Harbor rule counts as able to point to a patient (a name,
-  a date, a place smaller than a state, a household, a device's serial
-  number, an account, a record), as written, joined to `id` or `no`, or
-  as a plural wherever it stands -- unless the word after the plural
-  says what was done with the things (`images_taken`,
-  `care_plans_completed`) or the name ends in a count or a flag
-  (`devices_used_count`) -- is asked once more before its values can be
-  shown: type
-  its name and the same word again only if it really holds codes or a
-  measurement that point to no one; Enter there keeps it hidden.
+  Under each column the list says what synthtwin reads it as -- an ID
+  number kept hidden, or, once the patient is known, codes for a short
+  list of codes whose name is made only of known words (one at least an
+  admission, a discharge, a source, a type or a ward, the rest a key's
+  ending -- `id`, `no`, `code` -- or a word that says what kind of code
+  it is) -- and what to type to answer it otherwise. **Every column of
+  the list needs an answer**: [1] takes each column as its line reads
+  it; [2] hides every one of them as an ID number; or type a column's
+  name and a word -- `hide`, `code` or `measurement` -- for each column
+  you answer otherwise, with [1] or [2] first for the columns you do not
+  name (for example `1, admission_source_id hide`). A short list read as
+  codes keeps each code 11 or more of your patients have and replaces
+  the rarer ones with made-up codes. A name with any other word
+  (`unit_id`, `clinic_id`, `state_fips_id`) is read as an ID number. The
+  screen says what each name it reads as codes is taken to mean
+  (`ward_id` = a hospital ward): a name is read by its words, never by
+  its values, so a `ward_id` that holds a city's wards, or a `source_id`
+  that holds equipment numbers, is read as codes too -- type its name and
+  `hide` to keep it hidden. **An ID number answered before any column is
+  named as the patient waits for the patient**: once you name the
+  patient at WHO IS EACH ROW ABOUT?, it is taken as an ID number and
+  hides no other column; if you name no patient there, a column each of
+  whose numbers is on one row only is taken as an ID number all the same
+  (such a number joins no rows), and a column whose numbers repeat stays
+  hidden with its question open, and is also read as a possible patient
+  number -- unless you answered there that every row is a different
+  person, or that several rows are a person's and no column says whose,
+  and its name does not say the patient: then no patient is counted in
+  it (the last screen says which is which). Taken at once, a
+  repeating ID number was counted as the patients themselves, and a
+  table could be refused for it. A column whose every value is one of a flag's answers (yes, no,
+  unknown, true, false, 0, 1, positive, negative, present, absent and
+  the like), four different values at most, is never hidden for its name
+  alone. A column whose name holds a word for what HIPAA's Safe Harbor
+  rule counts as able to point to a patient (a name, a date, a place
+  smaller than a state, a household, a device's serial number, an
+  account, a record), as written, joined to `id` or `no`, or as a plural
+  wherever it stands -- unless the word after the plural says what was
+  done with the things (`images_taken`, `care_plans_completed`) or the
+  name ends in a count or a flag (`devices_used_count`) -- is asked once
+  more before its values can be shown: type its name and the same word
+  again only if it really holds codes or a measurement that point to no
+  one, or its name and `hide` to keep it hidden.
 
 Where several columns raise the same question, it is put once for all
 of them ("Columns 2 to 4 of 4: 3 columns raised the same question"): a
-number typed alone is every one's answer, and a column's name with a
-number (`dosed_at 2`) answers that column alone, the others keeping
-Enter's answer.
+number typed alone is every one's answer; to answer one column on its
+own, type the number for all the others first, then the column's name
+and its own number (`1, dosed_at 2`). Every column of the question
+needs an answer.
 
 Then the questions, each headed `QUESTION 1 OF 3` and so on; a table
 shows only the kinds it raises. Each list shows its columns as a small
-table: the column, what Enter does with it, and what to type to change
-that one alone:
+table -- the column, what the list's [1] does with it, and what to type
+to change that one alone -- and then its answers, [1] first, each with
+what it does to the twin and what it shows under HIPAA:
 
 1. **Who is each row about?** "Can one person (a patient or a
    participant) have more than one row in this table?", with `[1] no,
-   every row is a different person` and `[2] yes, but no column says
-   whose rows they are`. Where a column says which patient a row belongs
-   to, type that column's name, exactly as the first row of your table
-   writes it (for example `patient_no`). Where one column's name says
-   the patient and it holds at least 1,000 people, Enter takes it, as
-   above. Otherwise Enter means "not sure": the twin keeps each column
-   but keeps no person's rows together, and the summary of your table
-   shows nothing of how the columns go together. Where
-   the patient was settled in the first list, this question is not
-   asked. Where a column of record numbers repeats and nobody has said
-   whether it names the patient, the twin gives each of its values the
-   same number of rows, and the screen and the twin's report say so
-   under "WHO THE ROWS ARE ABOUT: NOBODY HAS SAID": visits per patient,
-   a first visit, repeated measures and random effects computed on that
-   twin do not follow your table until the column is named.
+   every row is a different person`, `[2] yes, but no column says whose
+   rows they are` and `[3] not sure` (the twin keeps each column but
+   keeps no person's rows together, and the summary of your table shows
+   nothing of how the columns go together). Where a column says which
+   patient a row belongs to, type that column's name, exactly as the
+   first row of your table writes it (for example `patient_no`); where
+   one column's name says the patient and it holds at least 1,000
+   people, the screen names it. Where the patient was settled in the
+   first list, this question is not asked. Where a column of record
+   numbers repeats and nobody has said whether it names the patient, the
+   twin gives each of its values the same number of rows, and the screen
+   and the twin's report say so under "WHO THE ROWS ARE ABOUT: NOBODY
+   HAS SAID": visits per patient, a first visit, repeated measures and
+   random effects computed on that twin do not follow your table until
+   the column is named.
 2. **Columns that may name a person, a place or a date**, the
-   identifiers of the Safe Harbor rule of 45 CFR 164.514(b)(2). Enter
+   identifiers of the Safe Harbor rule of 45 CFR 164.514(b)(2). [1]
    keeps every one of them hidden: the twin writes made-up values of the
    same shape there and shows none of yours. Type a column's name only
    if you are sure it holds none of these; the twin then keeps its
-   values. A score or a questionnaire total can be listed here when its
-   rarest values are held by few patients: if it names no person, place
-   or date, type its name, or its values are made up and a total no
-   longer equals the sum of its items.
-3. **Ages over 89.** Enter reads every listed column as an age: each
-   value from 90 up is written as 90 in the description and in the
-   twin, and 90 there means "90 or older" (the twin's report says so
-   beside the column). A column your table already writes as age groups
-   keeps every group as your table writes it, wherever only one group
-   holds the ages of 90 or more (`[90-100)` beside `[80-90)`, `[95-100)`,
-   `90-99 years`), so code that selects a group by its label still works
-   (the owner's decisions of 2026-12-11); where two or more groups hold
-   such ages (`90-94` and `95+`), they are still written as one group,
-   `90+`, and a column mixing groups with an exact age is read as real
-   ages. Type the name of a column that is not an age (a
-   laboratory value, a score); type a name and a unit, for example
-   `age months`, for an age counted in months, weeks or days, whose cap
-   is then 90 years in that unit (1,080 months, 4,695 weeks, 32,871
-   days). A column whose name says it is an age, typed as not an age, is
-   asked once more, and Enter there keeps it capped.
-4. **Numbers that may be dates of people.** Enter leaves each value that
+   values, and every column you do not name stays hidden. A score or a
+   questionnaire total can be listed here when its rarest values are
+   held by few patients: if it names no person, place or date, type its
+   name, or its values are made up and a total no longer equals the sum
+   of its items.
+3. **Ages over 89.** [1] reads every listed column as an age: each value
+   from 90 up is written as 90 in the description and in the twin, and
+   90 there means "90 or older" (the twin's report says so beside the
+   column). A column your table already writes as age groups keeps every
+   group as your table writes it, wherever only one group holds the ages
+   of 90 or more (`[90-100)` beside `[80-90)`, `[95-100)`, `90-99
+   years`), so code that selects a group by its label still works (the
+   owner's decisions of 2026-12-11); where two or more groups hold such
+   ages (`90-94` and `95+`), they are still written as one group, `90+`,
+   and a column mixing groups with an exact age is read as real ages.
+   Type the name of a column that is not an age (a laboratory value, a
+   score): every column you do not name is read as an age; type a name
+   and a unit, for example `age months`, for an age counted in months,
+   weeks or days, whose cap is then 90 years in that unit (1,080 months,
+   4,695 weeks, 32,871 days). A column whose name says it is an age,
+   typed as not an age, is asked once more: type its name again if it is
+   not an age, or [1] to keep it capped.
+4. **Numbers that may be dates of people.** [1] leaves each value that
    reads as a date blank in the description and in the twin. Type the
    name of a column that is an amount, a count or a laboratory value.
-5. **Columns with rare values.** Enter keeps the values too few rows
+5. **Columns with rare values.** [1] keeps the values too few rows
    share hidden, and the twin makes them up. Type a column's name only
    if you are sure its rare values name no person, place or date. To
-   show the rare values of every column listed, type the word `all`
-   (Enter never does); where a column of the list is itself named
-   `all`, the word is that column's name, and the others are typed by
-   name.
-6. **Number columns: measurements or codes?** Enter keeps every
-   reading. Type a name and `code` (a coding system) or `hide` (an ID
-   number, none of whose values should show) to change one.
+   show the rare values of every column listed, type the word `all`;
+   where a column of the list is itself named `all`, the word is that
+   column's name, and the others are typed by name.
+6. **Number columns: measurements or codes?** [1] keeps every reading.
+   Type a name and `code` (a coding system) or `hide` (an ID number,
+   none of whose values should show) to change one.
 
 A column read as labels whose name says a diagnosis (a word such as
 `diag`, `dx`, `icd`, diagnosis, condition, problem, disease,
@@ -884,54 +949,70 @@ hold some of its codes the twin makes the whole column up, and typing
 ones replaced.
 
 **Typing a column's name changes that column's reading**; nothing else
-does. A last screen, "BEFORE ANYTHING IS WRITTEN", lists what the twin
-will hide, which ages it caps at 90 (90 meaning "90 or older"), which
+does. A last screen, "BEFORE ANYTHING IS WRITTEN", read off your table
+described once more with your answers (a few minutes more on a large
+table, and again each time you change an answer there, nothing written),
+lists what the twin will hide, which ages it caps at 90 (90 meaning "90 or older"), which
 columns of age groups it keeps as your table writes them or joins from
-90, which values that read as dates it
-leaves blank, what your answers release, and what Enter decided for you
-(the patient taken by its name, the short lists of codes read as
-codes). A column hidden with no question put -- one of its values
+90, which values that read as dates it leaves blank, what your answers
+release, the short lists of codes read as codes by your answer at the
+list of ID numbers, the ID numbers answered there before the patient
+was named, and what a rule decided without a question (a repeating
+column of fewer than 1,000 different values read as codes or labels;
+values that read as dates in a column whose name says money, kept as
+written). A column hidden with no question put -- one of its values
 belongs to fewer than 11 patients however many rows it is on, a date of
 it falls on fewer than 11 rows, or its numbers are too large for the
 file -- is listed hidden with one sentence under it saying why, and that
 no answer about it can change this; typed at a list it is not on, it is
-said so, with the same why. Enter there writes the description and
-builds the twin; a question's number answers it again. A short list of
-codes -- a drug column of `No`, `Steady`, `Up` and `Down`, say -- is not
-hidden for a value fewer than 11 patients have: it keeps every value 11
-or more patients have, with its count, and counts the rarer values
-together as one, never named, the number held back shown beside them.
-This holds whether you answered the question about an ID-number column
-or pressed Enter there; it still waits while nobody has said which
-column is the patient.
+said so, with the same why. **Type `go` there to write the description
+and build the twin**; a question's number answers it again. A short
+list of codes -- a drug column of `No`, `Steady`, `Up` and `Down`, say
+-- is not hidden for a value fewer than 11 patients have: it keeps every
+value 11 or more patients have, with its count, and counts the rarer
+values together as one, never named, the number held back shown beside
+them. This holds whatever you answered at the list of ID numbers.
+While nobody has said which column is the patient, any column of labels
+is treated so with no answer needed, unless a rule about names, places,
+dates or ages may read it; a label written in letters alone is then
+named only where the column's name says a kind of clinical label (a
+drug, a route, a dose or its form, a frequency, an ethnicity, a
+reaction, an indication, an outcome, a status, a severity, a category
+or a country), and is otherwise counted with the rare ones until you
+answer the column's question `no`.
 
 After the files are written, a few questions may follow under "...
-MORE QUESTION(S)" (for example whether a column
-whose rare labels are held back names a person, a place or a date, and
-so whether those labels may be shown): answer one and synthtwin
-describes the table again with it, or press Enter to leave it open,
-keeping its cautious reading. Where a column was made up because a
-question is still open or was kept hidden at Enter, or because some of
-its values belong to too few patients, the run's last block,
-"MADE-UP COLUMNS: ... OF THE TWIN'S ... COLUMNS HOLD NO VALUE OF
-YOURS", names every column whose values the twin made up, grouped by
-why (a question still open, values too few patients share, record
-numbers, free text), and, where an answer can bring one back, how
-("No answer gives them back" where none can). A twin whose made-up
-columns are only ID numbers (the patient number among them), free text
-and the like ends without that block; the twin's report names them,
-column by column. The run's last line gives the command
-that checks the twin (section 6).
+MORE QUESTION(S)" (for example whether a column whose rare labels are
+held back names a person, a place or a date, and so whether those
+labels may be shown): each is answered by typing one of its answers,
+and synthtwin describes the table again with them; where a question
+keeps a column hidden or capped while it is open, its "not sure" answer
+keeps it so. Where a column was made up because a question is still
+open, because your answer kept it hidden, or because some of its values
+belong to too few patients, the run's last block, "MADE-UP COLUMNS: ...
+OF THE TWIN'S ... COLUMNS HOLD NO VALUE OF YOURS", names every column
+whose values the twin made up, grouped by why (a question still open,
+values too few patients share, record numbers, free text), and, where
+an answer can bring one back, how ("No answer gives them back" where
+none can). A twin whose made-up columns are only ID numbers (the patient
+number among them), free text and the like ends without that block; the
+twin's report names them, column by column. The run's last line gives
+the command that checks the twin (section 6).
 
 **With nobody at the keyboard** (a script, the journey, a batch job)
 nothing is asked: every question keeps its cautious reading and is
 written into the questions file. One answer is taken all the same: a
 column whose name says the patient and that holds at least 1,000
-patients is taken as the patient, as Enter takes it, where no other
-column could be a record number and no column typed with `--person`
-repeats. The short
+patients is taken as the patient, where no other column could be a
+record number and no column typed with `--person` repeats. The short
 lists of codes keep their question: answer `code` in the questions file
-to have them read as codes.
+to have them read as codes. **Where the answers are handed to synthtwin
+by a program rather than typed** (a library run given its answers as a
+list of lines), a blank line among them is no answer either: the run
+stops there, writes nothing (exit status 1), and the screen lists each
+question still unanswered with its answers in words and how to answer
+it -- no answer is chosen for the blank line, and the lines after it
+are not read for the wrong questions.
 
 To stop in the first round, before "BEFORE ANYTHING IS WRITTEN" is
 answered, press Ctrl+C, or Ctrl+D on a Mac or Linux computer (Ctrl+Z,
@@ -953,8 +1034,8 @@ with "This table was summarised before under the name ...": add
 the earlier description never left the protected computer. Where a
 question can be answered again only from the start -- the number
 columns' list, the patient taken by its name with nobody at the
-keyboard, the question of how the columns go together, a column Enter
-kept hidden -- the run's last lines print "TO START AGAIN, every
+keyboard, the question of how the columns go together, a column your
+answer kept hidden -- the run's last lines print "TO START AGAIN, every
 question asked again:" and a line to copy: move the twin's folder aside
 (its files out of it, where `--out-dir` named it) and run the line, only
 if no file of the twin has left the computer (the line says so with
@@ -1349,12 +1430,12 @@ will take it up next, in the words of what it does to an analysis:
 *Patients, visits and groups.*
 
 - **Who the rows are about.** Where the patient column is not named --
-  not typed, and not taken by Enter or by a run with nobody at the
-  keyboard because its name says the patient -- every patient of the
-  twin has the same few rows (the screen says so, section 5). Enter
-  takes a column by its name only where one column's name says the
-  patient: where two do (a patient number and a member number), type the
-  one you mean. Where the patient column's numbers are written in more
+  not typed, and not taken by a run with nobody at the keyboard because
+  its name says the patient -- every patient of the twin has the same
+  few rows (the screen says so, section 5). A run with nobody at the
+  keyboard takes a column by its name only where one column's name says
+  the patient: where two do (a patient number and a member number), name
+  the one you mean. Where the patient column's numbers are written in more
   than one width (`0123` and `123`), every patient has the same few rows
   too, as if it were not named.
 - **A patient's own level.** Each patient's number of rows, their order
@@ -1492,9 +1573,9 @@ will take it up next, in the words of what it does to an analysis:
 - Groups of rows other than the patient (per site, per ward) are not
   modelled beyond what the relations carry; where no column names the
   patient, rows are built on their own.
-- Enter reads a column's name by its words, never by its values: a
-  short list of codes named for a ward or a source (`ward_id`,
-  `source_id`) is read as codes even where it holds a city's wards or
+- The list of ID numbers reads a column's name by its words, never by
+  its values: a short list of codes named for a ward or a source
+  (`ward_id`, `source_id`) is read as codes, at its [1], even where it holds a city's wards or
   equipment numbers -- the screen says what each name is taken to mean;
   type the name and `hide` where it holds anything else. A name with a
   word the lists do not know (a few common words of surgery and

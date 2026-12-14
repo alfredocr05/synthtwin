@@ -17,8 +17,11 @@ Three rules, each red on its own mutant:
   (`profile._subject_floor`);
 - a column whose name says the person, of keys some of which repeat, is put
   the person question whatever its average (`asking._named_person_repeats`);
-- a name that opens with "number of" names a count, no age
-  (`taxonomy.named_as_a_measurement`).
+- a name that opens with "number of" names a count, no age, by its name
+  (`taxonomy.named_as_a_measurement`); since the owner's rulings of
+  2026-12-12 and 2026-12-14 its values decide whether it holds ages
+  (`taxonomy.named_as_a_measurement_of`), so a count of laboratory tests
+  shaped like a people's ages is capped until answered `no`.
 
 The table is invented here: an encounters extract of 20,000 rows, most
 patients on one row and some on many.
@@ -118,9 +121,10 @@ def test_a_column_named_as_the_person_whose_keys_repeat_is_asked(name: str, cell
     ],
 )
 def test_a_name_opening_with_number_of_names_a_count_and_no_age(name: str, counted: bool) -> None:
-    """MUTANTS: the rule taken out of `named_as_a_measurement` -- `num_lab_procedures` (1 to 132) is read as ages
-    and every count from 90 up written 90; the time words taken out (`COUNT_OF_TIME_WORDS`, the outside review's
-    item 4) -- `number_of_years` of ages 20 to 100 loses its cap."""
+    """The name alone (its values are read beside it since the owner's rulings of 2026-12-12 and 2026-12-14,
+    `taxonomy.named_as_a_measurement_of`). MUTANTS: the rule taken out of `named_as_a_measurement` -- every name above
+    marked counted is read as a possible age by its name; the time words taken out (`COUNT_OF_TIME_WORDS`, the outside
+    review's item 4) -- `number_of_years` of ages 20 to 100 loses its cap."""
     assert taxonomy.named_as_a_measurement(name) is counted
 
 
@@ -164,13 +168,15 @@ def test_an_encounters_table_counts_its_values_in_its_patients_not_in_its_code_c
     """Nobody at the keyboard, 20,000 encounters: `patient_nbr` is put the person question and held (no real patient
     number in any file the run writes) -- not taken by its name (ruling Q1), as the three code columns' own person
     questions stay open -- the code columns are held while their question is open but count no other column, the
-    category, binary and counts are described as themselves, and the count of tests is no age.
+    category, binary and counts are described as themselves, and the count of tests, shaped like a people's ages (1
+    to 132 around 43, as the public diabetes table's), is capped at 90 until its age question is answered `no`: the
+    owner's ruling of 2026-12-14 reads `num_` with its values, as `n_` (release 40j read it by its name, a count).
 
     MUTANTS: `_subject_floor` at the smallest group size (the outcome, whose
     rare level two discharge codes hold, is held as record numbers); `_named_person_repeats` returning
     False (`patient_nbr` is a count whose mode and percentiles are real
-    patient numbers); the "number of" rule taken out (the count of tests is
-    top-coded at 90).
+    patient numbers); `num_` read by its name alone again (release 40j: the
+    count of tests is not top-coded).
     """
     table, patients = _encounters(tmp_path / "enc")
     screen: "list[tuple[str, str]]" = []
@@ -188,7 +194,7 @@ def test_an_encounters_table_counts_its_values_in_its_patients_not_in_its_code_c
     assert roles["gender"] == taxonomy.ROLE_BINARY, roles
     for name in ("time_in_hospital", "num_lab_procedures"):
         assert roles[name] == taxonomy.ROLE_COUNT, (name, roles)
-    assert "top_coded" not in blocks["num_lab_procedures"]
+    assert "top_coded" in blocks["num_lab_procedures"]
     questions = json.loads((folder / "encounters-questions.json").read_text(encoding="utf-8"))
     # ...its question left open, nobody at the keyboard: ruling Q1 takes the patient by its name only where no other
     # column's person question stays open (cli._the_patient_unasked), and the three code columns' do.

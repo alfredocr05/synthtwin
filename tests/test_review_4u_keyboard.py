@@ -42,6 +42,7 @@ import random
 import pytest
 
 import keyboard_answers_measures as measures
+import keyboard
 from synthtwin import asking, cli, contract, errors, results
 
 ROWS = 20_000
@@ -201,7 +202,11 @@ def test_drawn_tables_whose_one_question_is_the_subject_question(tmp_path: pathl
 
 
 def test_an_entry_left_open_does_not_keep_the_subject_question_from_its_round(tmp_path: pathlib.Path) -> None:
-    """A cost column whose values read as dates beside the review's two columns: its question left open with Enter, the subject question follows in a round of its own."""
+    """A cost column whose values read as dates beside the review's two columns: its question answered at the keyboard, the subject question follows in a round of its own.
+
+    Enter left the cost question open until the owner's ruling of 2026-12-14; it answers nothing now, and the
+    reading the question stands on is typed (`keyboard.Typed`), which answers it (lane FIX-C1).
+    """
     folder = tmp_path / "e"
     folder.mkdir(parents=True)
     rng = random.Random(13)
@@ -213,11 +218,11 @@ def test_an_entry_left_open_does_not_keep_the_subject_question_from_its_round(tm
     table = folder / "cohort.csv"
     table.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
     questions = folder / "cohort-questions.json"
-    result, said = _run(["profile", f"{table}"], ask=["", asking.ANSWER_ONE_ROW_EACH, None])
+    result, said = _run(["profile", f"{table}"], ask=keyboard.Typed(["", asking.ANSWER_ONE_ROW_EACH, None]))
     assert "'cost'" in said and "(1 of 1 in this round): rows_per_person" in said, said[-2500:]
     assert said.index("'cost'") < said.index("(1 of 1 in this round): rows_per_person")
     assert _subject_answer(questions) == asking.ANSWER_ONE_ROW_EACH
-    assert _answer_of(questions, "cost") == ("", "")
+    assert _answer_of(questions, "cost") == ("answered_before", "yes")
     assert result.verdict == results.NO_MISS, said[-2500:]
     assert _publishes_between(folder / "cohort-profile.json")
 
@@ -268,7 +273,7 @@ def test_a_refused_later_round_keeps_its_answers_and_teaches_the_run_that_applie
     # an earlier run's description).
     earlier, said = _run(["profile", f"{table}", "--person", "pid", "--code", "amount"])
     assert earlier.verdict == results.NO_MISS, said[-1500:]
-    result, said = _run(["profile", f"{table}", "--person", "pid", "--code", "amount", "--replace"], ask=["", "no", None])
+    result, said = _run(["profile", f"{table}", "--person", "pid", "--code", "amount", "--replace"], ask=keyboard.Typed(["", "no", None]))
     assert result.verdict == results.REFUSED
     assert "run again adding `--replace-description`" in said
     assert _answer_of(questions, "cost") == ("asked", "no")

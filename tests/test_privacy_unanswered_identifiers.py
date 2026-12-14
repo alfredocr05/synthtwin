@@ -719,11 +719,23 @@ def _enter_at_route_four(
     nothing: never `code`, which would publish every key 11 or more rows
     share (skeptic 1 of lane HX3, item 2). Since lane TT's repair Enter
     leaves the question open whatever reading it stands on. ``typed`` is
-    the line typed at every prompt, Enter where it is empty.
+    the line typed at route four's question; at every other prompt, and at
+    that one too where ``typed`` is empty, what Enter did is typed
+    (`keyboard.as_enter_did`): Enter answers nothing since the owner's
+    ruling of 2026-12-14, and a blank line at the keyboard is asked again
+    (lane FIX-C1), so this stand-in's blank typed forever never ended.
     """
+    import keyboard
+
+    def line(prompt: str = "") -> str:
+        session = cli._current()
+        if typed and session is not None and session.heading_now.startswith("Column "):
+            return typed
+        return keyboard.as_enter_did()
+
     tmp_path.mkdir(parents=True, exist_ok=True)
     monkeypatch.setattr(cli, "_there_is_somebody_to_ask", lambda: True)
-    monkeypatch.setattr("builtins.input", lambda prompt="": typed)
+    monkeypatch.setattr("builtins.input", line)
     # ...and no round after the files (lane EZ-a, plan P4-D479): this case is
     # route four's question, put before them, and the round after them asks
     # again at a line its question does not offer, so the same line typed at

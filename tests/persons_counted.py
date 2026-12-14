@@ -72,9 +72,15 @@ from synthtwin import parsing, profile, taxonomy
 FLOOR = 11
 
 # Number leaves under these keys are counts, shares or sizes, never values.
+# ...`cells` too (lane FIXB1): a kept level's `shape_form_cells` is the count
+# of its cells wearing its shape, as its `count` is. Read as a value, the
+# count 80 of one kept code `published` a rare code `O80` by its figures, and
+# the count 54 of another a rare `M54.5` (the catalogue's diagnoses table,
+# its codes pooled in people with no answer).
 _COUNTS = ("count", "rows", "n_", "share", "width", "length",
            "position", "ceiling", "distance", "std", "mean", "skew",
-           "kurtosis", "digits", "suppressed", "first", "last", "bins")
+           "kurtosis", "digits", "suppressed", "first", "last", "bins",
+           "cells")
 # Entries that publish no value of the column at all.
 _NOTHING = ("missing", "withheld", "occurrences", "widths", "time_grain")
 # The points along a range and the tails' boundaries.

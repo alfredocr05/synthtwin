@@ -38,6 +38,7 @@ import shutil
 import pytest
 
 import keyboard_answers_measures as measures
+import keyboard
 from synthtwin import asking, cli, contract, errors, parsing, progress, results
 
 clinic_table = measures.clinic_table
@@ -116,6 +117,11 @@ def test_the_keyboard_is_the_file_at_the_table_floor(tmp_path: pathlib.Path) -> 
     first, _out, _err = _run(["profile", f"{filed}", "--replace-description"])
     assert first.verdict == results.NO_MISS, first.refusal
     _answer_file(filed.parent / "clinic-questions.json", _ANSWERS)
+    # ...and every other question as the keyboard answered it: Enter answers nothing since the owner's ruling of
+    # 2026-12-14, so the person at the keyboard typed the reading each such question stood on (lane FIX-C1; Enter
+    # left it open before, as the file's blank does), and the file is given the same answers.
+    typed = json.loads((keyed.parent / "clinic-questions.json").read_text(encoding="utf-8"))["answered_before"]
+    _answer_file(filed.parent / "clinic-questions.json", {entry["column"]: entry["your_answer"] for entry in typed})
     again, _out, _err = _run(["profile", f"{filed}", "--answers", f"{filed.parent / 'clinic-questions.json'}",
                               "--replace-description"])
     assert again.verdict == results.NO_MISS, again.refusal
@@ -132,7 +138,7 @@ def test_the_entries_are_shown_in_their_own_words_and_no_cell(
 ) -> None:
     """The second round prints each entry's words, a key for every answer it offers, and no value of the table."""
     table, real = small
-    result, out, _err = _run(["profile", f"{table}"], ask=[""] * 40)
+    result, out, _err = _run(["profile", f"{table}"], ask=keyboard.Typed([""] * 40))
     assert result.verdict == results.NO_MISS
     # The person question's own words end with a full stop, and the line that
     # says what synthtwin saw ends with one, in both rounds (LANE EZ RULINGS
@@ -144,7 +150,10 @@ def test_the_entries_are_shown_in_their_own_words_and_no_cell(
     words = " ".join(later.split())
     assert re.search(r"\[\d+\] none of these", words), words[:3000]
     assert re.search(r"\[\d+\] yes: the values are ages counted in years", words), words[:3000]
-    assert "Enter (the default) = keep the Safe Harbor cap" in words
+    # ...and the cap kept while the person is not sure is an answer typed, no default (the owner's ruling of
+    # 2026-12-14, lane FIX-C1).
+    assert re.search(r"\[\d+\] you are not sure: keep the Safe Harbor cap until you answer", words), words[:3000]
+    assert "(the default)" not in words and "Enter ->" not in words
     # The keys that stop and end, named as LANE EZ RULINGS 2 (1) words them.
     assert "To stop, press Ctrl+C; to end your answers, press Ctrl+D (on Windows: Ctrl+Z, then Enter)" in words
     assert [value for value in sorted(real) if value in later] == []
@@ -173,7 +182,7 @@ def test_a_question_put_in_the_first_round_is_not_put_again(
 ) -> None:
     """Enter at the first round's questions leaves them open, and the later round puts only the entries no prompt put."""
     table, _real = small
-    result, out, _err = _run(["profile", f"{table}"], ask=[""] * 40)
+    result, out, _err = _run(["profile", f"{table}"], ask=keyboard.Typed([""] * 40))
     assert result.verdict == results.NO_MISS
     later = out[out.index("MORE QUESTION(S)"):]
     first = out[: out.index("MORE QUESTION(S)")]
@@ -544,7 +553,8 @@ def test_every_text_line_binds_to_its_own_question_or_is_refused(tmp_path: pathl
         if not records:
             continue
         screen: "list[tuple[str, str]]" = []
-        session = cli._Session(screen, [""] * len(records))
+        # ...each entry answered as Enter answered it, typed (the owner's ruling of 2026-12-14, lane FIX-C1).
+        session = cli._Session(screen, keyboard.Typed([""] * len(records)))
         session.files = [results.FileWritten(results.FILE_QUESTIONS, f"{questions}")]
         cli._OPEN.sessions += [session]
         try:
@@ -688,7 +698,7 @@ def test_a_question_answered_at_the_first_prompt_is_not_said_open(
     repeated, _out, err = _run(["profile", f"{table}"] + measures.shell_words(words), refused=True)
     assert repeated.verdict == results.NO_MISS, err
     assert (table.parent / "stays-profile.json").read_bytes() == described
-    again, _out, err = _run(measures.shell_words(taught.group(1))[1:], ask=[""] * 40, refused=True)
+    again, _out, err = _run(measures.shell_words(taught.group(1))[1:], ask=keyboard.Typed([""] * 40), refused=True)
     assert again.verdict == results.NO_MISS, err
 
 
@@ -1012,7 +1022,7 @@ def test_a_keep_typed_at_the_person_question_is_not_put_again(
     kept = json.loads(questions.read_text(encoding="utf-8"))[asking.ANSWERED_BEFORE]
     assert [entry["your_answer"] for entry in kept if entry["column"] == "subject_id"] == ["keep"]
     first = (table.parent / "clinic-profile.json").read_bytes()
-    again, again_out, _err = _run(["profile", f"{table}", "--answers", f"{questions}"], ask=[""] * 40)
+    again, again_out, _err = _run(["profile", f"{table}", "--answers", f"{questions}"], ask=keyboard.Typed([""] * 40))
     assert again.verdict == results.NO_MISS, again.refusal
     assert "'subject_id'" not in again_out
     assert (table.parent / "clinic-profile.json").read_bytes() == first
@@ -1166,7 +1176,7 @@ def test_profile_teaches_no_typed_option_a_newer_answer_replaced(tmp_path: pathl
     taught = re.search(r"run this at the keyboard:\n  ([^\n]+)\n", shown)
     assert taught is not None, shown[-1500:]
     assert "--answers" in taught.group(1) and "--decimal-comma" not in taught.group(1)
-    again, out, err = _run(measures.shell_words(taught.group(1))[1:], ask=[""] * 40)
+    again, out, err = _run(measures.shell_words(taught.group(1))[1:], ask=keyboard.Typed([""] * 40))
     assert again.verdict == results.NO_MISS, err
     settings = json.loads((folder / "visits-profile.json").read_text(encoding="utf-8"))["settings"]
     assert "patient_no" in settings["forced_identifiers"]

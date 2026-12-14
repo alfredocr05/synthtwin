@@ -14,8 +14,9 @@ things to copy, not words to understand. Left out too is the notice of a table o
 a run at the owner's floor never prints (the command refuses such a table); the suite's small tables lower the floor
 for their own cases.
 
-Each question is also read for its form: it says what it asks, what each answer does to the twin, and which answer
-Enter gives. Each case's screen is made once and read by every test below.
+Each question is also read for its form: it says what it asks and what each answer does to the twin, and since the
+owner's ruling of 2026-12-14 names no answer Enter gives and marks none (cases named ", Enter" type what Enter did:
+`keyboard.as_enter_did`). Each case's screen is made once and read by every test below.
 """
 from __future__ import annotations
 
@@ -323,13 +324,13 @@ def test_the_round_speaks_a_physicians_words(tmp_path: pathlib.Path, case: str) 
     said, asked = _said(case, tmp_path)
     found = coder_words(asked)
     assert not found, "\n".join(f"{word!r}: {line}" for word, line in found[:40])
-    # ...and each question marks the answer Enter gives.
+    # ...and no question names an answer Enter gives or marks one (the owner's ruling of 2026-12-14).
     for head in _ASKED_HEADS.finditer(asked):
         start = head.start()
         rest = asked[head.end():]
         after = _ASKED_HEADS.search(rest)
         section = asked[start: head.end() + (after.start() if after else len(rest))]
-        assert "(the default)" in section, section[:900]
+        assert "(the default)" not in section and "Enter ->" not in section, section[:900]
         # ...and each numbered answer of a column's question says, on the line under it, what it does to the twin.
         # ...the answer's own words may run onto lines of their own, and the answer Enter gives opens with
         # `Enter ->` (short lines and the marked answer, the owner's first trial of 12-10): what it does to the twin
@@ -423,7 +424,12 @@ def test_the_notices_after_the_questions_ask_nothing_again_and_name_no_option_or
     The Safe Harbor notice's old way back is read by the unit case below.
     """
     said, asked = _said(case, tmp_path)
-    after = asked.split("to make the summary of your table and the twin.", 1)
+    # ...after the last screen's word that starts the writing (typed since the owner's ruling of 2026-12-14; "Press
+    # Enter (the default) to make the summary of your table and the twin." before), read as words: its sentence is
+    # cut into short lines.
+    after = " ".join(asked.split()).split("synthtwin writes the files only then.", 1)
+    if "BEFORE ANYTHING IS WRITTEN" in asked:
+        assert len(after) == 2, asked[asked.find("BEFORE ANYTHING IS WRITTEN"):][:2000]
     if len(after) == 2:
         for heading in _ASKED_AGAIN:
             assert heading not in after[1], (heading, after[1][after[1].find(heading) - 200:][:1500])
@@ -515,23 +521,18 @@ _SAID = {
     ),
     # Item 8: [1] of the patient number's question promised "values that enough rows share" of a column of numbers
     # whose percentiles are real patients' numbers. MUTANT: `_answer_twin_said` without its numbers' branch.
-    "encounters, Enter": (
-        "          -- " + flow.cli._PERSON_KEPT_AS_NUMBERS,
-        # Item 5: the record said before the line it refuses, with the line that says no file has left this
-        # computer. MUTANT: `_record_said_before` left out of the end.
-        "This computer keeps a record of the summary of your table",
-    ),
+    "encounters, Enter": ("          -- " + flow.cli._PERSON_KEPT_AS_NUMBERS,),
     # Item 9: Enter at the second asking takes the patient, and said "to keep them hidden". MUTANT: the old words.
     "encounters, the patient answered 1 then kept": (
-        "press Enter (the default) to take it as the patient after all",
-        "taken as the patient: its name says so, and Enter was pressed when it was asked once more",
+        "type 2 if it is the patient after all: its numbers stay hidden",
+        "patient_nbr (the patient: its made-up numbers keep each patient's rows together)",
     ),
     # Item 10: the diagnosis column's Enter sent to an answer it does not offer; item 11: the last block's way back
     # for it named a list it is never on. MUTANTS: `_record_enter_said` without its answer; the column not noted
     # (`records_at_their_question` left empty).
     "diagnoses, Enter": (
         "If it holds codes, such as diagnoses, type 1",
-        "Kept hidden as ID numbers when Enter was pressed at their own question",
+        "Kept hidden as ID numbers by your answer at their own question",
         # Second review, item 6: 1 typed alone leaves the column hidden where the Safe Harbor list follows; both
         # places say to type its name there too. MUTANT: the old Enter line ("type 1: the twin then writes a code").
         "if the list that follows then asks about it once more (a code few patients share could point to a person), "
@@ -545,7 +546,14 @@ _SAID = {
     "perioperative, Enter": ("          -- " + flow.cli._DATE_COUNT_TWIN_SAID,),
     # Item 22: a held column of figures all one width is told it is hidden, never that its percentiles are printed.
     # MUTANT: the holding questions fall to the measurements' block again.
-    "encounters, nobody": ("THESE COLUMNS LOOK LIKE ID NUMBERS.\n  'encounter_id'",),
+    "encounters, nobody": (
+        "THESE COLUMNS LOOK LIKE ID NUMBERS.\n  'encounter_id'",
+        # Item 5: the record said before the line it refuses, with the line that says no file has left this
+        # computer. MUTANT: `_record_said_before` left out of the end. (Read where a question stays open and the end
+        # gives the line that answers it: since the owner's ruling of 2026-12-14 Enter answers the encounter number's
+        # ID-number question `identifier`, the patient being named, so no such line follows Enter here.)
+        "This computer keeps a record of the summary of your table",
+    ),
     # Item 20 and second review item 7: the typed person's way back is a line the end prints, which makes the twin
     # again with the column that repeats in its place (the same command alone was refused as printed). MUTANT: no
     # line at the end (`_Session.person_instead` never set).
@@ -560,10 +568,9 @@ _SAID = {
         "If some hold codes or ID numbers, the line at the end of this run that starts again asks you about them",
         "\nTO START AGAIN, every question asked again:",
     ),
-    # Second review item 8: a word no answer is, asked again with what Enter gives. MUTANT: the old retry line.
-    "encounters, a word no answer is": (
-        "Please type one of the numbers offered, or press Enter for the answer its Enter (the default) line gives.",
-    ),
+    # Second review item 8: a word no answer is, asked again (with no answer Enter gives since the owner's ruling of
+    # 2026-12-14). MUTANT: the old retry line.
+    "encounters, a word no answer is": ("Please type one of the numbers offered.",),
     # Second review item 9: nothing between the columns, in the twin's words. MUTANT: `_chain_line`'s old words.
     "two columns, Enter": ("How columns go together: the summary of your table shows none of it for this table",),
     # Second review item 12: the patient named at WHO IS EACH ROW ABOUT? carries the patient's note. MUTANT: the note
@@ -587,7 +594,7 @@ _NOT_SAID = {
     "encounters, the patient answered 1 then kept": ("press Enter (the default) to keep them hidden",),
     "diagnoses, Enter": (
         "type the number of the answer that says so", "dx_code (the patient:",
-        "dx_code. If one of them holds codes -- an admission type, a ward, a discharge code",
+        "dx_code. If one of them holds codes or a measurement -- an admission type, a ward, a discharge code",
         # Second review, item 6: the old promise that 1 alone keeps the codes. MUTANT: the old Enter line.
         "type 1: the twin then writes a code",
     ),
@@ -603,7 +610,9 @@ _NOT_SAID = {
     # the file's notices not filtered by the round's questions.
     "units row, Enter": ("THE ROW UNDER YOUR COLUMN NAMES NAMES THEIR UNITS", "the questions below ask you about it"),
     "units row, nobody": ("the questions below ask you about it",),
-    "encounters, a word no answer is": ("leave the question unanswered", "leave the question open"),
+    "encounters, a word no answer is": (
+        "leave the question unanswered", "leave the question open", "press Enter for the answer",
+    ),
     # ...and the sentence comes without the notice's heading and its question put again (decision (b)).
     "bookings, Enter": ("HOW THIS RUN COUNTED YOUR TABLE", "written as codes, as a patient number's do"),
 }
@@ -643,11 +652,14 @@ def test_the_refused_way_back_ends_with_a_line_to_copy(tmp_path: pathlib.Path) -
     names a folder that is not there. MUTANT: the line that starts again without `--replace-description` -- refused.
     """
     table, _patients = lane._encounters(tmp_path / "enc")
-    said = _run(["twin", f"{table}"], table, {})
+    # ...the first twin made with nobody at the keyboard, so a question stays open and its end gives the line that
+    # answers it (since the owner's ruling of 2026-12-14 Enter answers the encounter number's ID-number question
+    # `identifier`, the patient being named, and no question stays open after Enter here).
+    said = _run(["twin", f"{table}"], table, None)
     taught = [line.strip() for line in said.split("\n") if line.strip().startswith("synthtwin twin ") and "--answers" in line]
     assert taught, said[-3000:]
     screen: "list[tuple[str, str]]" = []
-    keyboard = flow._Planned({"LOOK LIKE ID NUMBERS": "encounter_id measurement"}, table.parent / "elsewhere")
+    keyboard = flow._Planned({"LOOK LIKE ID NUMBERS": "1, encounter_id measurement"}, table.parent / "elsewhere")
     refused = flow.cli.run(measures.shell_words(taught[0])[1:], screen=screen, ask=keyboard)
     told = "".join(text for _stream, text in screen)
     assert refused.verdict == results.REFUSED, told[-3000:]
@@ -666,7 +678,7 @@ def test_the_refused_way_back_ends_with_a_line_to_copy(tmp_path: pathlib.Path) -
     kept = table.parent / "kept"
     shutil.copytree(folder, kept)
     screen = []
-    keyboard = flow._Planned({"LOOK LIKE ID NUMBERS": "encounter_id measurement"}, table.parent / "elsewhere")
+    keyboard = flow._Planned({"LOOK LIKE ID NUMBERS": "1, encounter_id measurement"}, table.parent / "elsewhere")
     made = flow.cli.run(measures.shell_words(copied)[1:], screen=screen, ask=keyboard)
     assert made.verdict in (results.NO_MISS, results.MISSED), "".join(text for _stream, text in screen)[-3000:]
     shutil.rmtree(folder)
@@ -694,7 +706,7 @@ def test_a_refused_line_that_starts_again_is_said_once(tmp_path: pathlib.Path) -
     _run(["twin", f"{table}"], table, {})
     (table.parent / "encounters-synthtwin").rename(table.parent / "encounters-synthtwin-first")
     screen: "list[tuple[str, str]]" = []
-    keyboard = flow._Planned({"LOOK LIKE ID NUMBERS": "encounter_id measurement"}, table.parent / "elsewhere")
+    keyboard = flow._Planned({"LOOK LIKE ID NUMBERS": "1, encounter_id measurement"}, table.parent / "elsewhere")
     refused = flow.cli.run(["twin", f"{table}"], screen=screen, ask=keyboard)
     told = "".join(text for _stream, text in screen)
     assert refused.verdict == results.REFUSED, told[-3000:]

@@ -222,6 +222,12 @@ def _built_least_squares(columns: "list[list[float]]", response: "list[float]") 
     return R.Fit(beta, [1.0 for _row in range(rows)], residuals, lower, dropped, max(scale, 1e-12))
 
 
+def _every_level(target: R.Target, design: R.LevelDesigns) -> "list[list[list[float]]]":
+    """Each fit's design at once, as `R._design` made them before lane FIXB1 (`R.LevelDesigns` makes a label's levels
+    one at a time when read): the as-built selection below reads them by place."""
+    return [R._level_design(design, level) for level in range(1 if target.kind == R.NUMBER else target.levels)]
+
+
 def _built_fits(target: R.Target, columns_of: "list[list[list[float]]]") -> "list[R.Fit | None]":
     if target.kind == R.NUMBER:
         return [_built_least_squares(columns_of[0], target.response)]
@@ -305,7 +311,7 @@ def _built_block_statistic(target: R.Target, fits: "list[R.Fit | None]", design:
 def _built_select(target: R.Target, candidates: "list[R.Block]", frames: "dict[str, R.Frame]",
                   rows: int) -> "tuple[list[R.Block], list[R.Fit | None]]":
     chosen: "list[R.Block]" = []
-    design = R._design(target, chosen, frames, rows)
+    design = _every_level(target, R._design(target, chosen, frames, rows))
     fits = _built_fits(target, design)
     ranked: "list[tuple[float, int]]" = []
     for place in range(len(candidates)):
@@ -319,7 +325,7 @@ def _built_select(target: R.Target, candidates: "list[R.Block]", frames: "dict[s
     for _negative, place in sorted(ranked)[:R.PARENT_CAP]:
         chosen += [candidates[place]]
     if chosen:
-        design = R._design(target, chosen, frames, rows)
+        design = _every_level(target, R._design(target, chosen, frames, rows))
         fits = _built_fits(target, design)
     # Lane STATS-B's conditional pass as built (merged in batch 4zz after this lane froze `select`).
     # ...and lane STATS-H's: a full screen read again too, up to `PARENT_LATE` parents past the cap.
@@ -347,7 +353,7 @@ def _built_select(target: R.Target, candidates: "list[R.Block]", frames: "dict[s
             for _negative, place in sorted(again)[:R.PARENT_CAP + R.PARENT_LATE - len(chosen)]:
                 chosen += [candidates[place]]
                 taken[place] = True
-            design = R._design(target, chosen, frames, rows)
+            design = _every_level(target, R._design(target, chosen, frames, rows))
             fits = _built_fits(target, design)
             if not R.CONDITIONAL_ROUNDS:
                 break
@@ -383,7 +389,7 @@ def _built_select(target: R.Target, candidates: "list[R.Block]", frames: "dict[s
             break
         chosen += [extras[best_place]]
         extras = [extras[place] for place in range(len(extras)) if place != best_place]
-        design = R._design(target, chosen, frames, rows)
+        design = _every_level(target, R._design(target, chosen, frames, rows))
         fits = _built_fits(target, design)
     return chosen, fits
 

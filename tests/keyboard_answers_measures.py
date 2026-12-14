@@ -66,6 +66,7 @@ import shlex
 import shutil
 import time
 
+import keyboard
 from synthtwin import cli, contract, results
 
 ROWS = 20_000
@@ -463,11 +464,12 @@ _LISTED_NAME = re.compile(r"\n  ([^ \n]+)\n      what synthtwin saw: ")
 ROUND_HEADS = re.compile(r"\nQUESTION \d+ OF \d+: |\nBEFORE ANYTHING IS WRITTEN\n|COLUMN\(S\) LOOK LIKE ID NUMBERS[^\n]*\n")
 # ...an answer's line, then what it does to the twin (the one round, since the owner's plain-words rule of 12-08) or
 # what the description then publishes (a later round's entry). Since the owner's first trial of 12-10 the answers are
-# numbered 1 to n, Enter's marked at the start of its line, and each cut into short lines: its meaning may run onto
-# lines of its own before what the twin does.
+# numbered 1 to n and each cut into short lines: its meaning may run onto lines of its own before what the twin does.
+# Since the owner's ruling of 2026-12-14 no answer is marked as Enter's: each opens four spaces in, its own lines and
+# what the twin does under it as far in as its words start (lane FIX-C1).
 _KEY_LINE = re.compile(
-    r"\n(?:    Enter -> |             )\[([^\]\n]+)\] ([^\n]*(?:\n                 (?!-- )[^\n]*)*)"
-    r"\n                 (?:-- |then the description publishes)"
+    r"\n    \[([^\]\n]+)\] ([^\n]*(?:\n {8,10}(?!-- )[^\n]*)*)"
+    r"\n {8,10}(?:-- |then the description publishes)"
 )
 _SUBJECT_KEYS = re.compile(r"\n      \[(\d+)\] ([^\n]+)")
 
@@ -489,14 +491,18 @@ class Typist:
     route gave (`Given`, matched by the words its question offered in the
     file); the key typed is the one the screen shows beside that answer's
     words. A key the reader refuses is never typed again: the question is
-    then left open with Enter and the refusal counted. ``person`` answers
-    the subject question: a column, '' for Enter, None for the end of input.
+    then answered as Enter answered it -- typed since the owner's ruling of
+    2026-12-14 (`keyboard.as_enter_did`; lane FIX-C1) -- and the refusal
+    counted. ``person`` answers the subject question: a column, '' for what
+    Enter did there (typed so), None for the end of input.
     Columns answered `measurement` at the first prompt where `keep` is not
     offered keep their reading undeclared (``kept_undeclared``), where the
     file's `measurement` declares it: the one difference of the routes
     K-HZ-31's rule states. The twin's one round (lane Q-FLOW, step 2) --
     its grouped lists and its last screen (`ROUND_HEADS`) -- is answered
-    with Enter.
+    as Enter answered it, typed (`keyboard.as_enter_did`): each list's [1],
+    the last screen's `go`; the list of ID numbers with [1] for every
+    column it does not name.
     """
 
     def __init__(
@@ -522,7 +528,7 @@ class Typist:
         if self._last >= 0 and "Please type one" in text[self._last:]:
             self.refused += 1
             self._last = len(text)
-            return ""
+            return keyboard.as_enter_did()
         self._last = len(text)
         who = text.rfind("WHO ARE THE ROWS ABOUT?")
         found = list(ON_SCREEN.finditer(text))
@@ -531,7 +537,7 @@ class Typist:
         if heads and who < heads[len(heads) - 1].start() and (last is None or heads[len(heads) - 1].start() > last.start()):
             head = heads[len(heads) - 1]
             if "LOOK LIKE ID NUMBERS" not in head.group(0):
-                return ""
+                return keyboard.as_enter_did()
             # The one round's list of record numbers: each column listed
             # whose answer here is `measurement` or `code`, typed by its
             # name and that word (a column of them offers no `keep`).
@@ -546,14 +552,17 @@ class Typist:
                             self.kept_undeclared += [name]
                         break
             self.typed += len(typed)
-            return ", ".join(typed)
+            # ...every column of the list answered: [1] first for those not named (lane FIX-C1).
+            return ", ".join([keyboard.as_enter_did()] + typed)
         if who >= 0 and (last is None or who > last.start()):
             self.subject_put += 1
             if self.person is None:
                 return None
-            return next((key for key, name in _SUBJECT_KEYS.findall(text[who:]) if name == self.person), "")
+            return next(
+                (key for key, name in _SUBJECT_KEYS.findall(text[who:]) if name == self.person), keyboard.as_enter_did()
+            )
         if last is None:
-            return ""
+            return keyboard.as_enter_did()
         if last.group("number") is not None and self.snapshot is None and self.questions is not None:
             self.snapshot = self.questions.read_bytes()
         about = last.group("column") if last.group("column") is not None else (last.group("about") or "")
@@ -562,12 +571,12 @@ class Typist:
         offers = self._offers(last.group("number") is None and "Column" in last.group(0), about, lines)
         answer = self._chosen(self.answers.get(about), offers, _words(block))
         if not answer:
-            return ""
+            return keyboard.as_enter_did()
         means = next((said for given, said in offers if given == answer), "")
         keys = [key for key, said in lines if said == means]
         if len(keys) != 1:
             self.mismatched += 1
-            return ""
+            return keyboard.as_enter_did()
         if "Column" in last.group(0) and answer == "measurement" and "keep" not in [given for given, _said in offers]:
             self.kept_undeclared += [about]
         self.typed += 1
@@ -583,7 +592,8 @@ class Typist:
         session = cli._current()
         shown = [said for _key, said in lines]
         for record in session.questions if session is not None else ():
-            if record.subject == about and [_words(offer.means) for offer in record.offers] == shown:
+            # ...the entry's own answers first; a "not sure" answer may follow them (the owner's ruling of 2026-12-14).
+            if record.subject == about and [_words(offer.means) for offer in record.offers] == shown[: len(record.offers)]:
                 return [(offer.answer, _words(offer.means)) for offer in record.offers]
         return []
 

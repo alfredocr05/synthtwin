@@ -110,7 +110,17 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 MAX_FIXTURE_BYTES = 300_000
 
 # Seconds a single generator run may take before the checker gives up.
-GENERATOR_TIMEOUT_SECONDS = 120
+#
+# RAISED FROM 120 ON 2026-12-14 (lane FIX-A1): after release 40j's push one
+# GitHub runner stopped `tools/reference/make_chain_oracle_vectors.py` here,
+# and the same job passed when it was run again. That generator takes 17 s
+# of process time on the measuring Mac (the whole check 48 s), so the
+# runner was at least seven times slower; it computes the chain oracle's
+# cases in plain Python and grows with them. Five times the old limit
+# leaves room for a loaded runner and still stops a generator that hangs,
+# with this file's own message. The repository's test of the real tree
+# gives the whole check three times this (tests/test_provenance.py).
+GENERATOR_TIMEOUT_SECONDS = 600
 
 # Data-format extensions that must never be committed without an
 # allowlist entry (plan D13). Compared case-insensitively against the

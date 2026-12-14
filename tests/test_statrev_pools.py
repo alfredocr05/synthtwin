@@ -222,15 +222,23 @@ def _block(table: pathlib.Path, name: str, folder: "pathlib.Path | None" = None)
 @pytest.mark.usefixtures("_small_floors")
 def test_enter_at_every_prompt_keeps_the_common_value_and_pools_the_rare_one(tmp_path: pathlib.Path) -> None:
     """`synthtwin twin` at a keyboard, Enter at every prompt: the patient is taken by its name, the encounter number
-    is kept hidden at its list, and the drug column keeps 'No' with its count and pools 'Steady' (9 patients, 13
-    stays) as one value held back -- written nowhere, on no screen, in no file; the twin writes 'No' on most stays.
+    is kept hidden at its list -- answered `identifier` there since the owner's ruling of 2026-12-14 -- and the drug
+    column keeps 'No' with its count and pools 'Steady' (9 patients, 13 stays) as one value held back -- written
+    nowhere, on no screen, in no file; the twin writes 'No' on most stays.
 
-    MUTANT: `cli._pools_wait` returning True whatever is open (the rule as before): the drug column is held whole,
-    every value made up."""
+    MUTANT: Enter's `identifier` at the list taken out (`cli._put_the_questions_on_screen`'s at once and
+    `cli._ids_taken_at_enter`'s) and `cli._pools_wait` returning True whatever is open (the rules as before): the drug
+    column is held whole, every value made up. The encounter number's question no longer stands open here, so
+    `cli._pools_wait`'s mutant alone is red on the two cases below, not on this one."""
     table, patients = _stays(tmp_path / "enc")
     result, said, _keyboard = flow._twin(table, {})
     assert result.verdict in (results.NO_MISS, results.MISSED), said[-3000:]
-    assert "Kept hidden when Enter was pressed at their question: encounter_id" in said
+    # ...the encounter number answered `identifier` by the list's [1], typed, the patient being named (the owner's
+    # rulings of 2026-12-14; Enter's answer until the second of them).
+    assert (
+        "Kept hidden as ID numbers by your answer at the list of ID numbers, the patient being known (no other "
+        "column is hidden because of them): encounter_id."
+    ) in " ".join(said.split())
     block = _block(table, "drug_col")
     assert block["role"] != taxonomy.ROLE_IDENTIFIER, block
     assert _labels(block) == ["no"] and block["suppressed_levels"] == 1
@@ -255,7 +263,8 @@ def test_release_40g_s_own_drug_column_keeps_its_no_at_enter(tmp_path: pathlib.P
     laboratory codes kept hidden by Enter at the ID-number list. Enter at every prompt now keeps `No` and pools the
     rare value, and the last screen lists the column nowhere as hidden.
 
-    MUTANT: as the first keyboard case's (`cli._pools_wait` returning True whatever is open)."""
+    MUTANT: `cli._pools_wait` returning True whatever is open: the last screen, read off the description made while
+    the laboratory codes' questions were still open, says the drug column hidden."""
     table = ux._visits(tmp_path / "owner")
     result, said, _keyboard = flow._twin(table, {})
     assert result.verdict in (results.NO_MISS, results.MISSED), said[-3000:]
@@ -270,7 +279,7 @@ def test_the_person_named_and_the_encounter_left_open_pools_unattended(tmp_path:
     """`synthtwin profile --person patient_nbr`, nobody at the keyboard: the encounter number's question stays open
     (the predecessor's trigger, isolated) and the drug column is pooled as at the keyboard.
 
-    MUTANT: as the case above's."""
+    MUTANT: `cli._pools_wait` returning True whatever is open: the drug column is held whole."""
     table, _patients = _stays(tmp_path / "file")
     out = tmp_path / "out"
     out.mkdir()
@@ -307,14 +316,21 @@ def test_the_summary_counts_a_pool_published_once_a_patient_in_patients(tmp_path
 
 
 @pytest.mark.usefixtures("_small_floors")
-def test_the_pool_still_waits_while_nobody_has_said_who_the_rows_are(tmp_path: pathlib.Path) -> None:
-    """`synthtwin profile` with no person named and nobody at the keyboard: the person question is open, and the drug
-    column is held whole, as before the lane.
+def test_the_pool_is_counted_in_the_open_person_question_while_nobody_has_said_who_the_rows_are(
+    tmp_path: pathlib.Path,
+) -> None:
+    """`synthtwin profile` with no person named and nobody at the keyboard: the person question is open, and SINCE LANE
+    FIXB1 the drug column is pooled counted in that open column's people too (`profile._pooled_unasked`, round 2 of the
+    public-data trials: no answer the run puts could pool it, and it was made up whole): 'No' kept with its count,
+    'Steady', nine patients', counted together and never named. Until lane FIXB1 the pool waited and the column was
+    held whole.
 
-    MUTANT: `cli._pools_wait` returning False whatever is open: the drug column is pooled."""
+    MUTANT: `profile._pooled_unasked` False (the wait as before): the drug column is held whole."""
     table, _patients = _stays(tmp_path / "open")
     out = tmp_path / "out"
     out.mkdir()
     assert cli.main(["profile", f"{table}", "--out-dir", f"{out}"], small_tables_refused=True) in (0, 3)
     block = _block(table, "drug_col", out)
-    assert block["role"] == taxonomy.ROLE_IDENTIFIER and "levels" not in block
+    assert block["role"] != taxonomy.ROLE_IDENTIFIER, block
+    assert _labels(block) == ["no"]
+    assert "Steady" not in json.dumps(block) and "steady" not in json.dumps(block)

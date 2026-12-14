@@ -312,7 +312,7 @@ def test_hide_typed_at_the_list_never_makes_a_ward_the_person(tmp_path: pathlib.
     the second's file keeps the ward's answer as the person's.
     """
     table = _wards_beside(tmp_path / "unnamed", "chart_ref")
-    keyboard = flow._Planned({"LOOK LIKE ID NUMBERS": typed}, table.parent / "visits-synthtwin")
+    keyboard = flow._Planned({"LOOK LIKE ID NUMBERS": f"1, {typed}"}, table.parent / "visits-synthtwin")
     screen: "list[tuple[str, str]]" = []
     result = cli.run(["twin", f"{table}"], screen=screen, ask=keyboard, small_tables_refused=True)
     said = "".join(text for _stream, text in screen)
@@ -320,9 +320,9 @@ def test_hide_typed_at_the_list_never_makes_a_ward_the_person(tmp_path: pathlib.
     document = lane._described(table)
     assert lane._settings_named(document) == []
     assert lane._roles(document)["ward_id"] == taxonomy.ROLE_IDENTIFIER
-    assert "Kept hidden as you typed (hide) at their question: ward_id" in said
+    assert "Kept hidden as you answered at the list of ID numbers (hide, or its 1 or 2), no column being named as the patient: ward_id" in " ".join(said.split())
     named = _wards_beside(tmp_path / "named", "patient_nbr")
-    keyboard = flow._Planned({"LOOK LIKE ID NUMBERS": typed}, named.parent / "visits-synthtwin")
+    keyboard = flow._Planned({"LOOK LIKE ID NUMBERS": f"1, {typed}"}, named.parent / "visits-synthtwin")
     result = cli.run(["twin", f"{named}"], screen=[], ask=keyboard, small_tables_refused=True)
     assert result.verdict in (results.NO_MISS, results.MISSED), (result.verdict, result.refusal)
     assert lane._settings_named(lane._described(named)) == ["patient_nbr"]
@@ -344,7 +344,8 @@ def test_enter_at_the_subject_prompt_s_second_asking_takes_only_the_prompt_s_own
     """Item 7: `encounter_id` typed at "WHO IS EACH ROW ABOUT?" beside `patient_no` (50 reused numbers, under the
     lowered floor of 100) and `subject_id` (the 120 patients). With two columns whose names say the person, the
     prompt's own Enter names neither, so nothing is offered in place of the column typed; where the prompt's Enter
-    names `subject_id`, the second asking offers it -- never `patient_no`.
+    names `subject_id`, the second asking offers it -- never `patient_no` -- and it is typed to be taken (Enter took
+    it until the owner's ruling of 2026-12-14, lane FIX-C1).
 
     MUTANT: `cli._replacement_subject` returning `_stays_unlinked_by`'s first column -- `patient_no` taken, and the
     table refused for its 50 people.
@@ -355,7 +356,7 @@ def test_enter_at_the_subject_prompt_s_second_asking_takes_only_the_prompt_s_own
     record = results.Asked(asking.BETWEEN_COLUMNS, 1, "", "", asking.ROWS_PER_PERSON, "", "")
     for people, typed, taken in (
         ({}, ["encounter_id", ""], "encounter_id"),
-        ({"subject_id": 120}, ["encounter_id", ""], "subject_id"),
+        ({"subject_id": 120}, ["encounter_id", "subject_id"], "subject_id"),
         ({"subject_id": 120}, ["encounter_id", "encounter_id"], "encounter_id"),
     ):
         screen: "list[tuple[str, str]]" = []

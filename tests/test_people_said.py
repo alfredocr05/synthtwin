@@ -28,6 +28,7 @@ import re
 import pytest
 
 import keyboard_answers_measures as measures
+import keyboard
 from synthtwin import asking, cli, errors, parsing, reading, results, taxonomy
 
 # A bare '1 people', never a count of 11 or 101 people.
@@ -139,7 +140,7 @@ def test_two_keys_said_nothing_at_the_keyboard_put_the_subject_question(
     assert said.verdict == results.NO_MISS, said.refusal
     assert _settings(table.parent)["person_columns"] == ["record_no"]
     kept, kept_screen = _run(["profile", f"{table}", "--out-dir", f"{tmp_path}", "--identifier", "record_no",
-                              "--identifier", "clinician_id"], ask=[""])
+                              "--identifier", "clinician_id"], ask=keyboard.Typed([""]))
     assert kept.verdict == results.REFUSED
     assert kept.refusal is not None and "--person" in kept.refusal.words
     assert ONE_PEOPLE.search(kept_screen) is None

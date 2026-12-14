@@ -4173,6 +4173,15 @@ OWNERS: "dict[str, tuple[tuple[str, str, str], ...]]" = {
                     "so no exclusion passes over only spellings the floor's keys hold (the orchestrator's "
                     "ruling 3 of 2026-10-25, option (b)), and the twin writes them ten figures long",
          covers("record numbers nine figures with their leading zeros")),
+        # Landing 40k (plan P4-D601): lane FIXB1's reading of 'one row each' beside a declared record number.
+        ("PS2", "LIVE BELOW THE OWNER'S TABLE FLOOR ONLY: the zoo answers 'one row each' truthfully, and since lane "
+                "FIXB1 a record number declared under that answer, its name saying no person, is no person column "
+                "(`cli._population_settled`), so the death dates are counted in rows, not in the record numbers' "
+                "people; at 600 rows a few real days stand among the column's published dates, each one row's; at "
+                "20,000 rows with the floor on none does (measured by landing 40k: 0 in the description, 0 in the "
+                "twin); a published date one to ten rows hold is lane PS2's part (A) (P4-D433)",
+         # ...the column's two leak entries, after the answers and before them (its name read by the pattern).
+         r"leak death.date(?: unanswered)?"),
     ),
 }
 

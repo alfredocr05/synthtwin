@@ -7245,7 +7245,19 @@ def build_document(
       where given, is a list this call extends with the name of each
       column whose description that count changed, for the screen;
       ``counted_in_rows`` likewise with each column of dates the count
-      in rows held (plan P4-D433).
+      in rows held (plan P4-D433). UNDER THE COMMAND'S RULES
+      (``top_code``), A COLUMN ONLY OFFERED AS THE PERSON THAT CANNOT NAME
+      A PERSON COUNTS NOBODY (lane FIXB1; round 2 of the public-data
+      trials, problem Q1): one not named in ``settings.person_columns``
+      whose name does not say the person (`asking.names_a_person`) and
+      fewer than nine in ten of whose cells naming somebody could name a
+      person (`_mostly_could_name_a_person`: a key, a whole number however
+      written, figures and marks, an identifier's shape the word screen's
+      net refuses, a person's name) -- free text written in words, a weight
+      with decimals, a charge in dollars and cents -- is no subject: the
+      rows are events with no patient link there, and the other columns are
+      counted in rows under the floor as on a table with no person column.
+      Its own values stay held by its open question.
     - A column of dates, stamps, clock times or counted dates that the
       count in people would hold is described at a coarser calendar grain
       instead where one serves (plan P4-D417, `_grain_walk`): its cells
@@ -7485,6 +7497,31 @@ def build_document(
             held_cells, settings.declared_missing_values
         )
         shaped_here = _written_as_keys(held_cells, keyed_subjects)
+        # ...A COLUMN ONLY OFFERED AS THE PERSON THAT CANNOT NAME A PERSON
+        # COUNTS NOBODY (lane FIXB1; round 2 of the public-data trials,
+        # problem Q1, the owner's two aims and HIPAA first). Free text written
+        # in words left open at its "is this the patient?" question counted
+        # every name, country and route of a table of case reports in 6,958
+        # "people" (its spellings), and each was made up whole; a
+        # charge in dollars and cents, its ID-number question left open,
+        # counted every other column of a discharge table in its amounts. A
+        # column naming people is written as keys, as whole numbers, as
+        # figures and marks, as an identifier's shape or as persons' names, or
+        # is named for the person (`_mostly_could_name_a_person`); a column of
+        # amounts, measurements with decimals or free text in words is no
+        # subject, and every other column is counted in rows under the floor
+        # there, as on a table with no person column. Only under the command's
+        # rules and of a column not said to name the person.
+        if (
+            top_code
+            and not declarations_are_reconstructed
+            and not people_whatever_their_number
+            and subject not in settings.person_columns
+            and not asking.names_a_person(subject)
+            and not _mostly_could_name_a_person(held_cells, keyed_subjects)
+        ):
+            held_cells = []
+            continue
         # ...and the column's own cells are let go, so no column outlives
         # its group while the walk below reads the next (lane SR).
         held_cells = []
@@ -8274,8 +8311,8 @@ def build_document(
             # a key named so in a long table. Read where the name is read
             # (never a column an open question holds), and never where a
             # unit of age is named or answered or a cell names an age --
-            # nor a name opening with `n` whose numbers read as ages (the
-            # owner's ruling B of 2026-12-12, lane ZIPAGE-1).
+            # nor a name opening with a count word whose numbers read as ages
+            # (the owner's rulings of 2026-12-12 and 2026-12-14).
             measured_name = name_read and not named_mark and taxonomy.named_as_a_measurement_of(
                 name, cells_as_written, name in declared_commas, frozenset(described.absent_spellings)
             )
@@ -9395,12 +9432,55 @@ def build_document(
                 # hold on 13 stays. The pool is counted in every subject the
                 # open question's column stands among (`pools_released`).
                 plain_pool = rare_values_released if pools_released is None else pools_released
-                if kept_labels and (
-                    own_answer or summed or (plainly and plain_pool) or diagnoses
-                ):
+                # ...AND ANY OTHER COLUMN OF LABELS NO SAFE HARBOR RULE HOLDS
+                # (lane FIXB1; round 2 of the public-data trials, problem Q2: a
+                # label few people hold made a whole column up -- ethnicity,
+                # dosage, route, frequency and names on an intensive care
+                # unit's orders, report type, countries, route and names on a
+                # registry of case reports, payers on hospital stays -- and
+                # the screen said no answer could change it). Under the
+                # command's rules its levels the floor's people hold are kept
+                # with their counts and the rest pooled, never named, counted
+                # in every subject the column is counted in, as a `no` pools
+                # it, and the inside record carries no spelling fewer people
+                # hold (`inside_holds.carried_spec`). NOT where a reader may
+                # read the column as a Safe Harbor element or an identifier:
+                # a reason of its Safe Harbor question, a top code, years,
+                # dates in its values, a hold named first, a name saying a
+                # key, a person or a thing a value may identify; those keep
+                # P4-D453's question.
+                released = bool(own_answer or summed or (plainly and plain_pool) or diagnoses)
+                any_labels = (
+                    not released
+                    and top_code
+                    and not declarations_are_reconstructed
+                    and not whole_codes
+                    and _pooled_unasked(
+                        name, five_figures, harbor_reasons, ages_held,
+                        bool(top_coded_here or year_here or held_first or dated_here or reached_by_name),
+                        bool(settings.person_columns),
+                    )
+                )
+                screened = kept_labels
+                if any_labels:
+                    # ...each kept level read as an ordinary label first: one that
+                    # reads as a given name, an address, a date, an age past 89,
+                    # an internet address or a run of figures is pooled too --
+                    # and one of letters alone unless the column's name says a
+                    # clinical label kind (`_ordinary_levels`' ``letters_named``;
+                    # landing 40k, the outside review's item 2: city names under
+                    # a neutral name were published with no answer). Where none
+                    # is left, no pool is made with no answer: the column goes
+                    # the way it went before lane FIXB1, its levels held for the
+                    # Safe Harbor question below.
+                    screened = _ordinary_levels(
+                        kept_labels, _levels_written(levels_read), _letters_named_unasked(name)
+                    )
+                    any_labels = bool(screened)
+                if screened and (released or any_labels):
                     in_levels = _described_with_pool(
                         described_from(
-                            cells, None, False, None, "", kept_labels, whole_codes
+                            cells, None, False, None, "", screened, whole_codes
                         ),
                         cells,
                         counting,
@@ -9409,8 +9489,9 @@ def build_document(
                         cell_reading,
                         name in declared_commas,
                         # ...after the person's `no`, its stand-ins kept off
-                        # every value the pool holds back (plan P4-D477).
-                        name in no_safe_harbor or bool(summed),
+                        # every value the pool holds back (plan P4-D477), and
+                        # so where no answer was needed (lane FIXB1).
+                        name in no_safe_harbor or bool(summed) or bool(any_labels),
                     )
                 elif (
                     kept_labels
@@ -11568,6 +11649,138 @@ def _written_as_keys(cells: "list[str]", keys: "list[str]") -> bool:
     return True
 
 
+# THE SHARE OF A COLUMN'S CELLS NAMING SOMEBODY THAT MUST BE ABLE TO NAME A PERSON
+# for a column only offered as the person to count the others in its people (lane
+# FIXB1, `_mostly_could_name_a_person`): nine in ten, so a patient key with a few
+# odd cells (`UNKNOWN PATIENT`, a typed space) still counts, and free text in words,
+# a weight with decimals or a charge in dollars and cents does not.
+NAMING_CELLS_SHARE_NUMERATOR = 9
+NAMING_CELLS_SHARE_DENOMINATOR = 10
+# The most different spellings `_mostly_could_name_a_person` keeps its reading of,
+# so a column of a million different spellings is read in bounded memory.
+NAMING_SPELLINGS_KEPT_MOST = 65_536
+
+
+def _mostly_could_name_a_person(cells: "list[str]", keys: "list[str]") -> bool:
+    """Whether nine in ten or more of the cells of a column that name somebody could name a person (`_could_name_a_person`; lane FIXB1).
+
+    ``keys`` are its merged keys (`subject_keys`), '' where a cell names
+    nobody; a column naming nobody names no person. Each spelling that is
+    not a key by its shape is read once (up to `NAMING_SPELLINGS_KEPT_MOST`
+    of them kept), and the walk stops at the first cell past the share that
+    may not name a person. Guarantees: a fixed function of the two, in
+    integers. Raises nothing.
+    """
+    named = 0
+    for row in range(min(len(cells), len(keys))):
+        if keys[row]:
+            named += 1
+    if not named:
+        return False
+    others = 0
+    read: "dict[str, bool]" = {}
+    for row in range(min(len(cells), len(keys))):
+        cell = cells[row]
+        if not keys[row] or _a_key_cell(cell):
+            continue
+        if cell in read:
+            naming = read[cell]
+        else:
+            naming = _could_name_a_person(cell)
+            if len(read) < NAMING_SPELLINGS_KEPT_MOST:
+                read[cell] = naming
+        if not naming:
+            others += 1
+            if others * NAMING_CELLS_SHARE_DENOMINATOR > named * (
+                NAMING_CELLS_SHARE_DENOMINATOR - NAMING_CELLS_SHARE_NUMERATOR
+            ):
+                return False
+    return True
+
+
+def _could_name_a_person(cell: str) -> bool:
+    """Whether one cell could name a person (lane FIXB1): a key by its shape, a whole number however written, figures and marks, an identifier's shape or a person's name.
+
+    A key by its shape (`_a_key_cell`: letters, figures, a hyphen, an
+    underscore); a number with no figure but nought after its point, however
+    grouped (`100001.0`, `1,234,567`: a key a spreadsheet wrote as a
+    number); figures and marks with no letter (`24/1234`, a case number may
+    be written so; `124/85` is read so too); a shape the word screen's net
+    refuses (`passes_the_word_screen` on path (iii)'s road: a telephone
+    number, an e-mail, a social security number, an internet or web address,
+    a date, a street address, a long run of figures); or a person's name
+    (`taxonomy.a_persons_name`, or a given name it holds,
+    `taxonomy.reads_as_a_given_name`). What cannot: a number with figures
+    after its point (an amount, a measurement) not padded with noughts
+    before its first figure, and free text the net lets through that READS
+    AS WORDS -- two runs of two letters or more (`1 DF, QD`, `300 mg QOW`;
+    `_reads_as_words`). ANY OTHER SHAPE COULD NAME A PERSON (landing 40k,
+    the outside review's item 1: a key written with a space between its
+    letter and its figures, `P 1000`, passed the net and named nobody, so
+    the column counted in rows and a label five patients hold was published
+    with its 80 rows): a key with a space or a mark (`P 1000`, `REC 12345`,
+    `P/1000`), a number padded with noughts (`00123.10`). Guarantees: a
+    fixed function of the cell. Raises TypeError for a cell that is not
+    text.
+    """
+    if _a_key_cell(cell):
+        return True
+    number = parsing.parse_number(cell)
+    if number is not None:
+        return number.is_integer() or _padded_with_noughts(cell)
+    if not _holds_a_letter(cell):
+        return True
+    return (
+        not taxonomy.passes_the_word_screen(cell, False, False)
+        or taxonomy.a_persons_name(cell)
+        or taxonomy.reads_as_a_given_name(cell)
+        or not _reads_as_words(cell)
+    )
+
+
+def _reads_as_words(cell: str) -> bool:
+    """Whether a cell holds two runs of two English letters or more (`1 DF, QD`, `300 mg QOW`): free text, no key's
+    shape (landing 40k, `_could_name_a_person`). A key holds one such run at most (`REC 12345`, `P 1000`). Raises
+    nothing."""
+    if not isinstance(cell, str):
+        return False
+    runs = 0
+    length = 0
+    for character in cell + " ":
+        if "a" <= character <= "z" or "A" <= character <= "Z":
+            length += 1
+            continue
+        if length >= 2:
+            runs += 1
+        length = 0
+    return runs >= 2
+
+
+def _padded_with_noughts(cell: str) -> bool:
+    """Whether a number is written with a nought before another figure at its start (`00123.10`, `-0042.5`): a key's
+    padding, which no measurement writes (landing 40k, `_could_name_a_person`). Raises nothing."""
+    if not isinstance(cell, str):
+        return False
+    text = parsing.trimmed(cell)
+    if text[:1] in ("-", "+"):
+        text = text[1:]
+    return len(text) >= 2 and text[0] == "0" and "0" <= text[1] <= "9"
+
+
+def _holds_a_letter(cell: str) -> bool:
+    """Whether a cell holds a letter of the English alphabet (lane FIXB1, `_could_name_a_person`).
+
+    A text of another script's letters alone is read as holding none, so a
+    column of them may still name people (HIPAA first). Raises nothing.
+    """
+    if not isinstance(cell, str):
+        return False
+    for character in cell:
+        if "a" <= character <= "z" or "A" <= character <= "Z":
+            return True
+    return False
+
+
 def _a_cohort_key(table: object, subjects: "list[str]", settings: taxonomy.Settings) -> bool:
     """Whether the table holds a key named for the person on every row once -- a cohort, one row a patient (lane FIX-A).
 
@@ -12027,7 +12240,7 @@ def _number_of(text: str) -> "float | None":
         return None
 
 
-def _published_in(block: "dict[str, object]", rungs: bool) -> _Published:
+def _published_in(block: "dict[str, object]", rungs: bool, whole_labels: bool = False) -> _Published:
     """Every value a column block publishes, read as a cell could be.
 
     Each text leaf and each mapping key, folded, and each word of a
@@ -12036,6 +12249,8 @@ def _published_in(block: "dict[str, object]", rungs: bool) -> _Published:
     format the block reads its dates in, so a cell is compared with the
     date as the block writes it. ``rungs`` false leaves out the points
     along the range and the tails' boundaries (`_RUNG_KEYS`).
+    ``whole_labels`` (a pool counted in people, lane FIXB1) reads each
+    level's label whole, as the pool counts it, and not word by word.
     """
     words: "dict[str, bool]" = {}
     numbers: "dict[float, bool]" = {}
@@ -12092,6 +12307,8 @@ def _published_in(block: "dict[str, object]", rungs: bool) -> _Published:
         number = _number_of(leaf)
         if number is not None:
             numbers[number] = True
+        if whole_labels and key == "levels.label":
+            continue
         for word in _words(leaf):
             trimmed = parsing.folded(word)
             words[trimmed] = True
@@ -13428,12 +13645,14 @@ def _ages_past_89_to_band(name: str, cells: "list[str]", comma: bool, absent: "f
     """Whether a column with no top code that a band would publish holds a people's ages past 89 (Codex's review of release 40j, item 1).
 
     Its name is a measurement's only by opening with a count word
-    (`taxonomy.named_as_a_count_alone`: `num_adm`, read as a count since
-    release 40f, the owner's question open -- the reading that keeps a column
-    of real ages out of the age reach), its bare numbers read as a people's
-    ages (`taxonomy.ages_by_their_values`, the owner's ruling B's reader), and
-    at least one of them lies past 89 and no further than the age reach's
-    ceiling (`taxonomy.TOP_CODE_REACH_CEILING`). Held whole by the count in
+    (`taxonomy.named_as_a_count_alone`: `num_adm`, read as a count from
+    release 40f to 40j -- the reading that kept a column of real ages out of
+    the age reach -- and with its values since the owner's rulings of
+    2026-12-12 and 2026-12-14, so the age reach top-codes such a column of
+    ages until its age question is answered `no`), its bare numbers read as a
+    people's ages (`taxonomy.ages_by_their_values`, the owner's ruling B's
+    reader), and at least one of them lies past 89 and no further than the
+    age reach's ceiling (`taxonomy.TOP_CODE_REACH_CEILING`). Held whole by the count in
     people, such a column's twin drawn from the description wrote no real
     age past 89; banded, every age eleven people hold would be published as
     it is (2,653 twin cells past 89 on a test table of 20,000 rows). A name
@@ -13547,8 +13766,14 @@ def _counted_in_subjects(
             for key in shown
             if key not in _SENTENCE_KEYS and key != "pool_in_people"
         }
-    published = _published_in(shown, True)
-    plain = _published_in(shown, False)
+    # ...AND A POOL'S LEVELS ARE READ WHOLE (lane FIXB1; round 2 of the
+    # public-data trials, problem Q2): each kept level is a label the floor's
+    # people hold whole (`_levels_many_people_hold`), and a word inside it is
+    # no value of its own. Split into words, a kept `amber 10 units/ml` named
+    # `amber`, a rarer level a few patients hold, so an intensive care unit's
+    # whole pool of 661 kept names was refused and the column made up.
+    published = _published_in(shown, True, pooled_in_people)
+    plain = _published_in(shown, False, pooled_in_people)
     forms = _named_forms(shown)
     absent = frozenset(described.absent_spellings)
     dated = described.role in (taxonomy.ROLE_DATETIME, taxonomy.ROLE_CLOCK)
@@ -13889,6 +14114,134 @@ def _levels_counted(described: taxonomy.ColumnProfile) -> int:
     )
     named = len(levels) if isinstance(levels, (list, tuple)) else 0
     return named + (held if isinstance(held, int) else 0)
+
+
+def _pooled_unasked(
+    name: str,
+    five_figures: "list[str] | None",
+    harbor_reasons: "dict[str, str] | None",
+    ages_held: "list[str] | None",
+    safe_harbor_reading: bool,
+    person_said: bool,
+) -> bool:
+    """Whether a column of labels the count in people holds is pooled with no answer (lane FIXB1, problem Q2 of round 2).
+
+    ONLY WHERE NO COLUMN IS SAID TO NAME THE PERSON (``person_said`` False):
+    there the people are columns an open question holds, the run puts no
+    question that could pool the column (its Safe Harbor question is worked
+    out on a description that counts in nobody), and the hold made it up
+    whole with "no answer about it can change this" said. Where a person
+    column is named, plan P4-D453's hold stands and its Safe Harbor question
+    is put, as before (the neutral identifiers of K-HZ-19's form). And never
+    where a Safe Harbor reader may read the column: a reason of its Safe
+    Harbor question this pass names (``five_figures``, ``harbor_reasons``,
+    ``ages_held``), a reading of the column as ages, years, dates or a hold
+    named first (``safe_harbor_reading``), or a name that says a key, the
+    person, a person's names, or a thing a value may identify -- an account,
+    a household, a member, a device (`asking.named_as_a_key`,
+    `asking.names_a_person`, `taxonomy.named_as_persons_names`,
+    `taxonomy.identifying_name_word`). A pool so made names no level fewer
+    than the floor's people hold in any subject column, as the pool a `no`
+    makes, and keeps only ordinary levels (`_ordinary_levels`). Guarantees:
+    a fixed function of the six. Raises TypeError for a name that is not
+    text. No I/O.
+    """
+    if safe_harbor_reading or person_said:
+        return False
+    for listed in (five_figures, ages_held):
+        if listed is not None and name in listed:
+            return False
+    if harbor_reasons is not None and name in harbor_reasons:
+        return False
+    return not (
+        asking.named_as_a_key(name)
+        or asking.names_a_person(name)
+        or taxonomy.named_as_persons_names(name)
+        or bool(taxonomy.identifying_name_word(name))
+    )
+
+
+def _ordinary_levels(
+    kept: "tuple[str, ...]", written: "dict[str, list[str]]", letters_named: bool = True
+) -> "tuple[str, ...]":
+    """The kept levels a pool made with no answer may name: those every spelling of which reads as an ordinary label (lane FIXB1).
+
+    A spelling of a level (``written``, `_levels_written`; the level itself
+    where it names none) that reads as a person's given name
+    (`taxonomy.reads_as_a_given_name`), or that fails the word screen's net (`taxonomy.passes_the_word_screen`
+    read as path (iii) reads it on a declared code's road: no internet
+    address, identifier shape, date, clock, age past 89 or street address,
+    no run of six figures or more and at most
+    `taxonomy.WORD_SCREEN_FIGURES_AT_MOST` figures in all) leaves its level
+    to the pool, never named. AND A LEVEL OF LETTERS AND MARKS ALONE, no
+    figure in any of its spellings, where ``letters_named`` is False
+    (`_letters_named_unasked`; landing 40k, the outside review's item 2):
+    such a word has no shape the net can judge -- a city, a street, a
+    person's surname pass it (P4-D471's limit (a)) -- and on every other
+    road it is named only behind the person's `no`; city names under a
+    neutral name were published with no answer, 19,920 twin cells. A level
+    holding a figure (a code, a dose) is judged by the net as before.
+    Guarantees: a fixed function of the three, in the order of ``kept``.
+    Raises TypeError for a spelling that is not text. No I/O.
+    """
+    out: "list[str]" = []
+    for label in kept:
+        spellings = written[label] if label in written and written[label] else [label]
+        if not letters_named and not [spelling for spelling in spellings if _holds_a_figure(spelling)]:
+            continue
+        if all(
+            not taxonomy.reads_as_a_given_name(spelling) and taxonomy.passes_the_word_screen(spelling, False, False)
+            for spelling in spellings
+        ):
+            out += [label]
+    return tuple(out)
+
+
+def _holds_a_figure(text: str) -> bool:
+    """Whether a spelling holds a figure 0 to 9 (landing 40k, `_ordinary_levels`). Raises nothing."""
+    if not isinstance(text, str):
+        return False
+    for character in text:
+        if "0" <= character <= "9":
+            return True
+    return False
+
+
+# THE KINDS OF CLINICAL LABEL UNDER WHOSE NAME A POOL MADE WITH NO ANSWER NAMES A LEVEL OF LETTERS ALONE (landing
+# 40k, the outside review's item 2; `_letters_named_unasked`): a drug or its ingredient, a route, a dose (its form
+# among them: `dose_form`), a frequency, an ethnicity, a reaction, an indication, an outcome, a status, a severity, a
+# category and a country (no Safe Harbor place: larger than a state). An allow-list, by construction, as the routes
+# that trust a name read one (the orchestrator's rule of 2026-12-09): a list of the words a place or a person may be
+# written in is never whole.
+LETTER_LEVELS_NAMED_UNASKED = (
+    "drug", "medication", "medicine", "ingredient", "route", "dose", "dosage",
+    "freq", "frequency", "ethnicity", "ethnic", "reaction", "reactions", "indication",
+    "outcome", "status", "severity", "category", "country",
+)
+# ...and the first words of a name written as one word (`drugname`, `routeadmin`) that say so too.
+LETTER_LEVELS_NAMED_UNASKED_OPENINGS = ("drug", "route", "dose", "dosage", "freq", "ethnic")
+
+
+def _letters_named_unasked(name: str) -> bool:
+    """Whether a pool made with no answer may name a level of letters alone in the column ``name`` (landing 40k).
+
+    Where one of the column name's words (`taxonomy.name_words`) is in
+    `LETTER_LEVELS_NAMED_UNASKED`, or a name of one word opens with one of
+    `LETTER_LEVELS_NAMED_UNASKED_OPENINGS` (`drugname`, `routeadmin`).
+    Elsewhere (`item`, `origin`, a name of the table's own) its levels of
+    letters alone are pooled, never named, as a neutral column of city names
+    must be. Guarantees: a fixed function of the name. Raises TypeError for
+    a name that is not text. No I/O.
+    """
+    words = taxonomy.name_words(name)
+    if [word for word in words if word in LETTER_LEVELS_NAMED_UNASKED]:
+        return True
+    if len(words) != 1:
+        return False
+    for opening in LETTER_LEVELS_NAMED_UNASKED_OPENINGS:
+        if words[0][: len(opening)] == opening:
+            return True
+    return False
 
 
 def _levels_many_people_hold(

@@ -750,10 +750,14 @@ def test_the_terminal_types_measurement_apart_from_keep(monkeypatch: pytest.Monk
     said: "list[str]" = []
     monkeypatch.setattr(cli, "_say", lambda text: said.append(text))
     for typed, measured in (("2", ["stature"]), ("measurement", ["stature"]), ("1", []), ("", [])):
-        monkeypatch.setattr("builtins.input", lambda _prompt, typed=typed: typed)
+        # ...a blank line is no answer (the owner's ruling of 2026-12-14, lane FIX-C1): it is asked again, and the
+        # line after it answers -- `1`, as Enter did until then.
+        lines = iter([typed] if typed else ["", "1"])
+        monkeypatch.setattr("builtins.input", lambda _prompt, lines=lines: next(lines))
         put = cli._put_the_questions([question])
         assert put is not None
         assert put[2] == measured, typed
+    assert "An answer is needed here" in " ".join(" ".join(said).split())
 
 
 def test_a_declared_decimal_comma_reads_every_cell() -> None:

@@ -41037,9 +41037,10 @@ def _counted_first(name: str) -> bool:
     to 132, were read as ages and every count from 90 up written 90), unless
     a word of it counts time as an age is counted (`COUNT_OF_TIME_WORDS`:
     `number_of_years`, `n_years_since_birth`). A count word after another word
-    (`patient_no`, `record_number`) names a key, and is read as before. A
-    name opening with `n` alone is read with its values too
-    (`named_as_a_measurement_of`, the owner's ruling of 2026-12-12).
+    (`patient_no`, `record_number`) names a key, and is read as before. Such
+    a name is read with its values too (`named_as_a_measurement_of`): one
+    opening with `n` since the owner's ruling of 2026-12-12, and one opening
+    with any of these words since his ruling of 2026-12-14.
     """
     words = name_words(name)
     return len(words) >= 2 and words[0] in COUNT_OF_FIRST_WORDS and not [
@@ -41047,22 +41048,27 @@ def _counted_first(name: str) -> bool:
     ]
 
 
-# A NAME OPENING WITH `n` IS READ WITH ITS VALUES (lane ZIPAGE-1; THE OWNER'S
-# RULING B OF 2026-12-12, WHICH AMENDS THE READING OF THE OWNER'S RULING OF
-# 2026-11-15 FOR SUCH A NAME). Lane ASKFIX read a name opening with a count word
-# (`n_visits`, `num_lab_procedures`) as a count, which no age is, so a column of
-# real ages under such a name (`n_adm`, `n_dis`) was never top-coded: its
-# description published ages past 89 and its twin drawn from the inside record
-# wrote every one of them, 744 to 791 of 20,000 rows in lane HIPAAFIX-2's
-# probes, 755 of 755 in this lane's. The owner reversed it for `n` on
-# 2026-12-12: such a column is now read as ages where its numbers are a people's ages
+# A NAME OPENING WITH A COUNT WORD IS READ WITH ITS VALUES (lane ZIPAGE-1 for
+# `n`, THE OWNER'S RULING B OF 2026-12-12; every word of `COUNT_OF_FIRST_WORDS`
+# -- `num`, `number`, `no`, `nbr` and the rest -- by THE OWNER'S RULING OF
+# 2026-12-14, "the SAME age check as `n_` names"; both amend the reading of
+# the owner's ruling of 2026-11-15 for such a name). Lane ASKFIX read a name
+# opening with a count word (`n_visits`, `num_lab_procedures`) as a count,
+# which no age is, so a column of real ages under such a name (`n_adm`,
+# `num_adm`) was never top-coded: its description published ages past 89 and
+# its twin drawn from the inside record wrote every one of them, 744 to 791 of
+# 20,000 rows in lane HIPAAFIX-2's probes, 755 of 755 in lane ZIPAGE-1's. Such
+# a column is now read as ages where its numbers are a people's ages
 # (`ages_by_their_values`), and stays a count where they are a count's -- a
 # long right tail from nought (visits, cigarettes a day), or numbers running
 # past any people's ages (a visit table's count of each person's visits, past
-# 110 on about one row in a hundred). `num`, `number`, `no` and the rest keep lane
-# ASKFIX's reading (the public diabetes table's counts, bell-shaped to 132, are
-# named so). The bounds, measured by lane ZIPAGE-1 on the public tables of
-# round 1 and on invented ages and counts:
+# 110 on about one row in a hundred). A count whose numbers do read as a
+# people's ages is capped at 90 until its age question is answered `no`
+# (MEASURED on the public diabetes table, lane FIX-A1: the laboratory tests of
+# a stay, `num_lab_procedures`, 1 to 132 around a middle of 44, read so -- 427
+# of its 101,766 values from 91 to 132 written 90 -- and its six other count
+# columns do not). The bounds, measured by lane ZIPAGE-1 on the public tables
+# of round 1 and on invented ages and counts:
 # the middle number at least 18 (the ages of a people reaching past 89 hold
 # adults: a count's middle lies near its nought);
 AGE_VALUES_MIDDLE_LEAST = 18
@@ -41079,26 +41085,19 @@ AGE_VALUES_SPREAD_LEAST = 20
 AGE_VALUES_PAST_LIVES_PARTS = 1000
 
 
-def named_as_an_n_count(name: str) -> bool:
-    """Whether a column's name is a measurement's only by opening with the word `n` (`n_adm`, `n_visits`): the names the owner's ruling B of 2026-12-12 reads with their values (lane ZIPAGE-1).
-
-    The name opens with "number of" (`_counted_first`), its first word is
-    `n`, and no other word or run of it names a measurement
-    (`MEASUREMENT_NAME_WORDS`: `n_score`, `n_weight` stay measurements by
-    that word) or an age (`named_as_an_age`). Guarantees: a fixed function
-    of the name. Raises TypeError for a name that is not text. No I/O.
-    """
-    return named_as_a_count_alone(name) and name_words(name)[0] == "n"
-
-
 def named_as_a_count_alone(name: str) -> bool:
-    """Whether a column's name is a measurement's only by opening with a count word (`num_adm`, `n_visits`, `no_adm`), no other word or run of it naming a measurement or an age.
+    """Whether a column's name is a measurement's only by opening with a count word (`num_adm`, `n_visits`, `no_adm`, `nbr_adm`), no other word or run of it naming a measurement or an age: the names read with their values.
 
-    The names lane ASKFIX reads as counts, which no age is (P4-D427's
-    amendment of 2026-12-09), whatever their numbers: a column of real ages
-    so named is not top-coded unless its name opens with `n`
-    (`named_as_an_n_count`, the owner's ruling B of 2026-12-12). Such a
-    column is never banded where its numbers read as a people's ages past 89
+    The name opens with "number of" (`_counted_first`: a word of
+    `COUNT_OF_FIRST_WORDS` first, a word after it, no word of time), and no
+    other word or run of it names a measurement (`MEASUREMENT_NAME_WORDS`:
+    `n_score`, `num_weight` stay measurements by that word) or an age
+    (`named_as_an_age`). Lane ASKFIX read such names as counts, which no age
+    is, whatever their numbers (P4-D427's amendment of 2026-12-09); they are
+    read with their values (`named_as_a_measurement_of`) since the owner's
+    rulings of 2026-12-12 (`n`) and 2026-12-14 (every count word), so a
+    people's ages so named are top-coded. Such a column is never banded where
+    its numbers read as a people's ages past 89 and no top code holds them
     (`profile._ages_past_89_to_band`; Codex's review of release 40j, item 1).
     Guarantees: a fixed function of the name. Raises TypeError for a name
     that is not text. No I/O.
@@ -41177,14 +41176,17 @@ def ages_by_their_values(cells: "list[str]", comma: bool, absent: "frozenset[str
 
 
 def named_as_a_measurement_of(name: str, cells: "list[str]", comma: bool, absent: "frozenset[str]") -> bool:
-    """`named_as_a_measurement`, but a name that is one only by opening with `n` (`named_as_an_n_count`) is none where its numbers read as a people's ages (`ages_by_their_values`; lane ZIPAGE-1, the owner's ruling B of 2026-12-12, amending the reading of 2026-11-15).
+    """`named_as_a_measurement`, but a name that is one only by opening with a count word (`named_as_a_count_alone`: `n_adm`, `num_adm`, `number_adm`, `no_adm`, `nbr_adm`) is none where its numbers read as a people's ages (`ages_by_their_values`).
 
-    Guarantees: a fixed function of the four. Raises TypeError for a name
-    or a cell that is not text. No I/O.
+    Lane ZIPAGE-1 for `n` (the owner's ruling B of 2026-12-12), and every
+    count word by the owner's ruling of 2026-12-14 ("the SAME age check as
+    `n_` names"); both amend the reading of 2026-11-15. Guarantees: a fixed
+    function of the four. Raises TypeError for a name or a cell that is not
+    text. No I/O.
     """
     if not named_as_a_measurement(name):
         return False
-    return not (named_as_an_n_count(name) and ages_by_their_values(cells, comma, absent))
+    return not (named_as_a_count_alone(name) and ages_by_their_values(cells, comma, absent))
 
 
 def _a_word_or_its_ending(name: str, words: "frozenset[str]", endings: "tuple[str, ...]") -> bool:
@@ -46514,6 +46516,39 @@ def _caret_name_kind(text: str) -> int:
     if middle and _name_words_read(middle, capitals, _GIVEN_WORDS_AT_MOST, _INITIALS_AT_MOST) is None:
         return _NOT_A_NAME
     return _A_NAME_WRITTEN_WHOLE
+
+
+def reads_as_a_given_name(text: str) -> bool:
+    """Whether one value is a person's name by a given name it holds, on any of its readings (lane FIXB1).
+
+    THE GIVEN-NAME READING (`_a_name_by_its_given_name`: `Anna`, `maria
+    g.`), or a person's name written whole by its shapes (`a_persons_name`'s
+    rule) one of whose words is on the list of given names (`Linda Miller`,
+    `SMITH, JOHN`). Two words opening with a capital and holding no given
+    name (`African American`, `Home Health`) are a name to the shapes alone
+    and an ordinary label to a pool. What `profile._ordinary_levels` reads
+    of each level a pool counted in people would keep with no answer, beside
+    the word screen. Guarantees: a fixed function of the text. Raises
+    TypeError for a text that is not text. No I/O.
+    """
+    if not isinstance(text, str):
+        raise TypeError(_NOT_TEXT_HERE)
+    for reading in _name_readings(text):
+        if _a_name_by_its_given_name(reading):
+            return True
+        if _a_persons_name_read(reading) and _holds_a_given_name(reading):
+            return True
+    return False
+
+
+def _holds_a_given_name(text: str) -> bool:
+    """Whether one reading of a value holds a word on the list of given names (`given_names.GIVEN_NAMES`; lane FIXB1). Raises TypeError for a text that is not text."""
+    if not isinstance(text, str):
+        raise TypeError(_NOT_TEXT_HERE)
+    for word in _folded_words(text):
+        if word in given_names.GIVEN_NAMES:
+            return True
+    return False
 
 
 def a_persons_name(text: str) -> bool:

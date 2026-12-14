@@ -32,6 +32,7 @@ import re
 
 import analyst_tables
 import health_zoo
+import keyboard
 from synthtwin import asking, cli, results
 
 ROWS = 20_000
@@ -44,12 +45,17 @@ _HEADS = re.compile(
 
 
 class _Planned(list):  # type: ignore[type-arg]
-    """A keyboard answering each prompt by its heading: the plan's line where a key of it is in the heading, Enter elsewhere.
+    """A keyboard answering each prompt by its heading: the plan's line where a key of it is in the heading, elsewhere the answer that does what Enter did.
 
-    A prompt put again (a line it refused) is answered with Enter, so no
-    plan loops. ``heads`` are the headings read, in order; ``files_seen``
-    whether the twin's folder held any file when each line was read; a
-    heading in ``end_at`` is answered with the end of input.
+    ENTER IS NO ANSWER (the owner's ruling of 2026-12-14, lane FIX-C1): a
+    line handed in that holds none stops the run, so where this keyboard
+    pressed Enter it types what Enter did there (`keyboard.as_enter_did`),
+    read off the prompt on screen. A prompt put again (a line it refused) is
+    answered so too, so no plan loops. ``heads`` are the headings read, in
+    order; ``files_seen`` whether the twin's folder held any file when each
+    line was read; a heading in ``end_at`` is answered with the end of
+    input; a plan's line "" is typed as it stands -- a line that holds no
+    answer, refused.
     """
 
     def __init__(self, plan: "dict[str, str]", folder: pathlib.Path, end_at: str = "") -> None:
@@ -71,18 +77,18 @@ class _Planned(list):  # type: ignore[type-arg]
             shown = "".join(text for _stream, text in session.screen)
         found = list(_HEADS.finditer(shown))
         if not found:
-            return ""
+            return keyboard.as_enter_did()
         head = found[len(found) - 1]
         self.heads += [head.group(0)]
         if self.end_at and self.end_at in head.group(0):
             return None
         if head.start() in self._answered:
-            return ""
+            return keyboard.as_enter_did()
         self._answered.add(head.start())
         for key in self.plan:
             if key in head.group(0):
                 return self.plan[key]
-        return ""
+        return keyboard.as_enter_did()
 
 
 def _twin(table: pathlib.Path, plan: "dict[str, str]", end_at: str = "") -> "tuple[results.Result, str, _Planned]":
@@ -198,7 +204,7 @@ def test_ages_are_one_list_where_enter_caps_and_a_name_typed_releases(tmp_path: 
     assert result.verdict in (results.NO_MISS, results.MISSED), said[-2000:]
     ages = _section(said, [one for one in _HEADS.findall(said) if "AGES OVER 89" in one][0])
     assert "age" in ages and "crp" in ages and ages.count("45 CFR 164.514(b)(2)(i)") == 1
-    assert "months" not in ages.split("Enter (the default) =")[0]
+    assert "months" not in ages.split("The answers:")[0]
     assert "top_coded" in _block(table, "crp") and "top_coded" in _block(table, "age")
     assert max(_numbers(_out(table, "-twin.csv"), "crp")) <= 90
     released = _cohort(tmp_path / "b")
@@ -210,17 +216,17 @@ def test_ages_are_one_list_where_enter_caps_and_a_name_typed_releases(tmp_path: 
 
 
 def test_a_release_takes_the_column_name_typed_never_a_bare_yes(tmp_path: pathlib.Path) -> None:
-    """The Safe Harbor list of the demographics export: `yes`, `no` and `1` are refused and asked again (then Enter), so every listed column stays hidden; Enter everywhere publishes no birth date, ZIP code or city.
+    """The Safe Harbor list of the demographics export: `yes` and `no` are refused and asked again (then the list's [1], typed since the owner's ruling of 2026-12-14), so every listed column stays hidden; what Enter did, typed everywhere, publishes no birth date, ZIP code or city.
 
-    MUTANT: the list reader taking any word as Enter -- the refusal's words
-    are not shown.
+    MUTANT: the list reader taking any word as its [1] -- the refusal's
+    words are not shown.
     """
     table = _zoo(tmp_path / "p", "patients")
     result, said, keyboard = _twin(table, {"MAY NAME A PERSON": "yes"})
     assert result.verdict in (results.NO_MISS, results.MISSED), said[-2000:]
     harbor = [one for one in keyboard.heads if "MAY NAME A PERSON" in one]
     assert len(harbor) == 2, keyboard.heads
-    assert "Please type the names of columns listed above" in said
+    assert "Please type 1 to keep them all hidden, or the names of columns listed above" in " ".join(said.split())
     for name in ("dob_iso", "dob_us", "dob_text", "zip5", "birth_city"):
         assert _block(table, name)["role"] == "identifier", name
     real = set(_column(table, "zip5")) | set(_column(table, "dob_iso"))
@@ -268,18 +274,21 @@ def test_a_money_name_keeps_its_values_that_read_as_dates(tmp_path: pathlib.Path
 
 
 def test_a_date_named_count_of_days_is_read_as_dates_on_enter(tmp_path: pathlib.Path) -> None:
-    """The operating-room log's `case_date_serial`: Enter takes days from 30 December 1899 (2023 to 2024), it is not asked whether it holds ZIP codes, and every twin value reads as a date.
+    """The operating-room log's serial date column: the one way of counting said beside its question -- days from 30 December 1899 (2023 to 2024), typed since the owner's ruling of 2026-12-14, Enter's before -- reads it as dates, it is not asked whether it holds ZIP codes, and every twin value reads as a date.
 
-    MUTANT: `_plausible_date_count` answering none -- Enter holds the column
-    and no twin value reads as a date.
+    MUTANT: `_plausible_date_count` answering none -- nothing is said beside
+    the question, the reading kept typed holds the column and no twin value
+    reads as a date.
     """
     table = _zoo(tmp_path / "o", "perioperative")
     result, said, keyboard = _twin(table, {"'surgery_id'": "3", "'patient_id'": "3"})
     assert result.verdict in (results.NO_MISS, results.MISSED), said[-2000:]
     case = [one for one in keyboard.heads if "'case_date_serial'" in one]
     assert len(case) == 1, keyboard.heads
-    # ...its default marked as every question's is (lane FIX-C, the physician review of 40f, items 23 and 28).
-    assert "Enter (the default) = read them as dates" in _section(said, case[0])
+    # ...said beside the question as a fact, never as an answer Enter gives (the owner's ruling of 2026-12-14).
+    assert "only one way of counting reads every value as a date of the last 50 years" in " ".join(
+        _section(said, case[0]).split()
+    )
     assert _block(table, "case_date_serial")["role"] != "identifier"
     # Every twin value reads as a day of 2000 to 2030 counted from 30 December
     # 1899 (none did with Enter before); the dates zone's own spread of the
@@ -321,7 +330,7 @@ def test_record_numbers_are_one_list_and_a_code_answer_brings_its_safe_harbor_qu
     `zip5` are each put a question of their own.
     """
     table = _zoo(tmp_path / "z", "patients")
-    result, said, keyboard = _twin(table, {"LOOK LIKE ID NUMBERS": "zip5 code"})
+    result, said, keyboard = _twin(table, {"LOOK LIKE ID NUMBERS": "1, zip5 code"})
     assert result.verdict in (results.NO_MISS, results.MISSED), said[-2000:]
     listed = [one for one in keyboard.heads if "LOOK LIKE ID NUMBERS" in one]
     assert len(listed) == 1, keyboard.heads
@@ -353,14 +362,14 @@ def test_a_length_of_time_is_an_answer_of_its_own(tmp_path: pathlib.Path) -> Non
 
 
 def test_a_question_answered_again_from_the_last_screen_replaces_its_answers(tmp_path: pathlib.Path) -> None:
-    """`crp` released at the ages list, then question 2 put again from the last screen and answered with Enter: crp is capped again, and the second last screen no longer says it released.
+    """`crp` released at the ages list, then question 2 put again from the last screen and answered with its [1] (Enter's answer until the owner's ruling of 2026-12-14): crp is capped again, and the second last screen no longer says it released.
 
     MUTANT: the last screen reading a question's number as nothing it
     knows -- crp stays released.
     """
     table = _cohort(tmp_path / "g")
     screen: "list[tuple[str, str]]" = []
-    result = cli.run(["twin", f"{table}"], screen=screen, ask=["", "crp", "", "2", "", ""])
+    result = cli.run(["twin", f"{table}"], screen=screen, ask=["3", "crp", "1", "2", "1", cli._GO_ON])
     said = "".join(text for _stream, text in screen)
     assert result.verdict in (results.NO_MISS, results.MISSED), said[-2000:]
     assert said.count("BEFORE ANYTHING IS WRITTEN") == 2

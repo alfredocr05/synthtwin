@@ -150,7 +150,9 @@ class Finder:
     ``owners`` is each read row's person (its place among the persons);
     ``keys`` holds each record-number column's cells on those rows, trimmed;
     ``coded`` each other column's cells as two-byte codes of its spellings
-    (a column of more than `CODES_MOST` spellings is let go).
+    (a column of more than `CODES_MOST` spellings is let go); ``offsets``
+    the columns a count running from a person's own start may be read on
+    (`see`'s ``offsets``; landing 40k).
     """
 
     person: str
@@ -158,6 +160,7 @@ class Finder:
     keys: "dict[str, list[str]]" = dataclasses.field(default_factory=dict)
     coded: "dict[str, tuple[bytearray, list[str]]]" = dataclasses.field(default_factory=dict)
     names: "list[str]" = dataclasses.field(default_factory=list)
+    offsets: "list[str]" = dataclasses.field(default_factory=list)
 
 
 def finder(person: str, owners: "list[int]") -> Finder:
@@ -166,17 +169,25 @@ def finder(person: str, owners: "list[int]") -> Finder:
 
 
 def see(found: Finder, name: str, cells: "list[str]", rows: "list[int]", record_number: bool,
-        holes: "frozenset[str] | set[str]" = frozenset()) -> None:
+        holes: "frozenset[str] | set[str]" = frozenset(), offsets: bool = False) -> None:
     """Read one more column's cells on the finder's rows (``rows``: their places in the table, in order).
 
     A record-number column (``record_number``) keeps its trimmed cells, a
     cell its description counts absent (``holes``: a `.` for no key) read
     as blank, so a missing key is no group; any other keeps its spellings'
     codes while it has at most `CODES_MOST`. The person column itself is
-    passed over. Raises TypeError for a cell that is not text.
+    passed over. ``offsets``: a count running one by one from each person's
+    own start may be read on this column (`_offset_sequence`) -- the caller
+    says so only of a column of plain counts or measurements the twin
+    writes as numbers, never of dates, clocks, ages, identifiers or a
+    column a Safe Harbor rule holds (landing 40k: the census of starts
+    holds real first values, and a day count's starts are real dates).
+    Raises TypeError for a cell that is not text.
     """
     if name == found.person:
         return
+    if offsets and name not in found.offsets:
+        found.offsets += [name]
     if record_number:
         found.keys[name] = [_bare(cells[row]) if _bare(cells[row]) not in holes and cells[row] not in holes else ""
                             for row in rows]
@@ -310,7 +321,137 @@ def _kept(ok: int, groups: int, big_ok: int, big: int) -> bool:
     return groups > 0 and big >= GROUPS_LEAST and ok >= RULE_SHARE * groups and big_ok >= RULE_SHARE * big
 
 
-def _sequence_rule(codes: bytearray, spellings: "list[str]", groups: "list[list[int]]") -> "dict[str, object] | None":
+def _sequence_rule(codes: bytearray, spellings: "list[str]", groups: "list[list[int]]",
+                   offsets: bool = False) -> "dict[str, object] | None":
+    """Whether a column numbers each group's rows from 0 or from 1: its start and whether in row order, or None.
+
+    ``offsets`` (a person's rows; lane FIXB1): where no such start is kept, whether the column numbers each person's
+    rows in row order from a start of the person's own (`_offset_sequence`)."""
+    found = _sequence_from_nought_or_one(codes, spellings, groups)
+    if found is None and offsets:
+        found = _offset_sequence(codes, spellings, groups)
+    return found
+
+
+# THE STARTS OF A COUNT THAT RUNS FROM A PERSON'S OWN START (lane FIXB1): an hour counter since admission whose first
+# written hour is the person's own (1 for 61 per cent of an intensive care unit's patients, 2 to 300 for the rest), kept as how many
+# persons start at each value, the rarest past this many values counted into the commonest.
+OFFSET_STARTS_MOST = 64
+# The salt of the seed's order the starts are dealt in (`offset_starts`), apart from the zone's other salts (1 to 4).
+_OFFSET_SALT = 5
+
+
+def _offset_sequence(codes: bytearray, spellings: "list[str]", groups: "list[list[int]]") -> "dict[str, object] | None":
+    """Whether a column numbers each group's rows one by one in row order from a start of the group's own (lane FIXB1).
+
+    ROUND 2 OF THE PUBLIC-DATA TRIALS: an intensive care unit's hourly table writes each
+    patient's hours since admission one by one with no gap (1,500 of 1,500
+    patients), from 1 for 916 of them and from a later hour for the rest;
+    no start of 0 or 1 is the rule's (`_sequence_from_nought_or_one`), so
+    the twin drew the hours one row at a time and the count ran without a
+    gap for 0.1 % of its patients. Where at least `RULE_SHARE` of the
+    groups, and of those of two rows or more, are written so, the rule is
+    kept with `start` -1, `in_order` True and `starts`, the census of each
+    group's first value as [value, groups] pairs rising (at most
+    `OFFSET_STARTS_MOST`, the rest counted into the commonest): a census of
+    the column's own first values, never a row or a person. None otherwise.
+    A fixed function of the three; raises nothing.
+    """
+    numbers = [_whole(spelling) for spelling in spellings]
+    ok = big = big_ok = 0
+    starts: "dict[int, int]" = {}
+    for group in groups:
+        values: "list[int]" = []
+        for place in group:
+            value = numbers[_code(codes, place)]
+            if value is None:
+                values = []
+                break
+            values += [value]
+        good = bool(values) and values == list(range(values[0], values[0] + len(values)))
+        if good:
+            ok += 1
+            starts[values[0]] = (starts[values[0]] if values[0] in starts else 0) + 1
+        if len(group) >= 2:
+            big += 1
+            big_ok += 1 if good else 0
+    if not _kept(ok, len(groups), big_ok, big) or not starts:
+        return None
+    ranked = sorted((-starts[value], value) for value in starts)
+    kept = {value: starts[value] for _negative, value in ranked[:OFFSET_STARTS_MOST]}
+    commonest = ranked[0][1]
+    for _negative, value in ranked[OFFSET_STARTS_MOST:]:
+        kept[commonest] += starts[value]
+    return {"start": -1, "in_order": True, "starts": [[value, kept[value]] for value in sorted(kept)]}
+
+
+def offset_starts(rule: "dict[str, object]", persons: int, seed: int, lengths: "list[int] | None" = None,
+                  most: "int | None" = None) -> "list[int]":
+    """Each twin person's start of an offset sequence (`_offset_sequence`), in the persons' order (lane FIXB1).
+
+    The census's starts dealt to ``persons`` persons in proportion to its
+    counts (largest remainders, ties to the smaller start), then in an order
+    of the seed (`_hash`). WITH ``lengths`` AND ``most`` (each person's
+    number of rows, and the largest number the column may write: the
+    twin's own drawn values' largest; landing 40k, the outside review's item
+    5) the starts are dealt so no person's count runs past ``most``: the
+    persons with the most rows first (ties in the seed's order), each taking,
+    of the starts its rows fit after (start + rows - 1 at most ``most``),
+    the one with the most persons left to take it (ties to the smaller
+    start); a person no start with persons left fits takes the largest start
+    that fits, or, where none fits, the smallest. Dealt independently of
+    the rows, 500 persons of 30 rows from 1001 and 500 of 10 rows from
+    1100 wrote a twin of mean 1062.4 for 1037.75 and 4,980 cells past the
+    real largest, 1109; dealt so, the long persons take 1001 and the short
+    1100. A fixed function of its arguments; raises ValueError for a census
+    that is not one.
+    """
+    census = rule["starts"] if "starts" in rule else None
+    if not isinstance(census, list):
+        raise ValueError("internal check: an offset sequence holds its census of starts")
+    pairs: "list[tuple[int, int]]" = []
+    for item in census:
+        if not isinstance(item, list) or len(item) != 2:
+            raise ValueError("internal check: an offset sequence's census is pairs of numbers")
+        pairs += [(_int(item[0]), _int(item[1]))]
+    total = sum(count for _value, count in pairs)
+    if total <= 0 or persons <= 0:
+        return []
+    given = [(count * persons) // total for _value, count in pairs]
+    left = persons - sum(given)
+    order = [at for _remainder, _value, at in sorted(
+        (-((pairs[at][1] * persons) % total), pairs[at][0], at) for at in range(len(pairs)))]
+    for at in order[:left]:
+        given[at] += 1
+    places = [place for _mark, place in sorted((_hash(seed, _OFFSET_SALT, place), place) for place in range(persons))]
+    out = [0 for _place in range(persons)]
+    if lengths is None or most is None or len(lengths) != persons:
+        dealt: "list[int]" = []
+        for at in range(len(pairs)):
+            dealt += [pairs[at][0]] * given[at]
+        for at in range(persons):
+            out[places[at]] = dealt[at]
+        return out
+    rank = [0 for _place in range(persons)]
+    for at in range(persons):
+        rank[places[at]] = at
+    for _negative, _rank, person in sorted((-lengths[one], rank[one], one) for one in range(persons)):
+        rows = max(1, lengths[person])
+        fits = [at for at in range(len(pairs)) if pairs[at][0] + rows - 1 <= most]
+        open_fits = sorted((-given[at], pairs[at][0], at) for at in fits if given[at] > 0)
+        if open_fits:
+            chosen = open_fits[0][2]
+            given[chosen] -= 1
+        elif fits:
+            chosen = sorted((-pairs[at][0], at) for at in fits)[0][1]
+        else:
+            chosen = sorted((pairs[at][0], at) for at in range(len(pairs)))[0][1]
+        out[person] = pairs[chosen][0]
+    return out
+
+
+def _sequence_from_nought_or_one(codes: bytearray, spellings: "list[str]", groups: "list[list[int]]"
+                                 ) -> "dict[str, object] | None":
     """Whether a column numbers each group's rows from 0 or from 1: its start and whether in row order, or None."""
     numbers = [_whole(spelling) for spelling in spellings]
     starts = [0, 0]
@@ -464,7 +605,7 @@ def _rules_at(found: Finder, levels: "dict[str, list[list[int]]]"
         for level in LEVELS:
             if level not in levels or found_one:
                 continue
-            rule = _sequence_rule(codes, spellings, levels[level])
+            rule = _sequence_rule(codes, spellings, levels[level], level == PERSON and name in found.offsets)
             if rule is not None:
                 rule["column"] = name
                 rule["level"] = level
@@ -733,6 +874,18 @@ def read_zone(zone: object, names: "list[str]") -> "dict[str, object] | None":
     for rule in zone["flags"]:
         if "least" not in rule or rule["least"] not in (0, 1) or isinstance(rule["least"], bool):
             return None
+    # ...an offset sequence's census of starts (lane FIXB1): pairs of whole numbers, on a person's rows in row order.
+    for rule in zone["sequences"]:
+        if "starts" not in rule:
+            continue
+        census = rule["starts"]
+        if (rule["level"] != PERSON or "in_order" not in rule or rule["in_order"] is not True
+                or not isinstance(census, list) or not census):
+            return None
+        for item in census:
+            if (not isinstance(item, list) or len(item) != 2 or isinstance(item[0], bool) or isinstance(item[1], bool)
+                    or not isinstance(item[0], int) or not isinstance(item[1], int) or item[1] < 1):
+                return None
     if zone["constant"] and not group:
         return None
     for rule in zone["pointers"]:
@@ -1767,11 +1920,17 @@ def finishing(zone: "dict[str, object]", cells: "dict[str, list[str]]", seed: in
         if rule["level"] != PERSON or rule["in_order"] is not True or name not in cells:
             continue
         start = _int(rule["start"])
+        # ...each person's own start where the count runs from one (lane FIXB1, `_offset_sequence`), dealt so no
+        # person's count runs past the largest number the twin drew in the column (landing 40k, the outside review's
+        # item 5: dealt independently of the persons' rows, long persons took late starts and wrote past it).
+        drawn = [number for number in (_whole(_bare(cell)) for cell in cells[name]) if number is not None]
+        starts = (offset_starts(rule, len(rows_of), seed, [len(rows) for rows in rows_of],
+                                max(drawn) if drawn else None) if "starts" in rule else [])
         written = [cell for cell in cells[name]]
         spelled = _spellings_of(cells[name])
-        for rows in rows_of:
+        for at, rows in enumerate(rows_of):
             for place in range(len(rows)):
-                number = start + place
+                number = (starts[at] if starts else start) + place
                 written[rows[place]] = spelled[number] if number in spelled else f"{number}"
         if written != cells[name]:
             out[name] = written

@@ -77910,7 +77910,16 @@ def generate_inside(profile: contract.Profile, record: "dict[str, object]", seed
         try:
             twin_persons = (inside_relations.persons_of(twinstore.column_cells(finished[places[person]]))
                             if person and person in places else None)
-            latent = inside_missing.draw(missing_zone, frames, profile.n_rows, seeds[1], twin_persons)
+            # ...a column kept apart from another is dealt off the rows that other's cells are dealt to: its filled
+            # cells as the twin holds them, the all-empty records aside, as `inside_missing.dealt` places them (landing
+            # 40k, the outside review's item 6).
+            apart_filled: "dict[str, int]" = {}
+            for each in inside_missing.apart_names(missing_zone):
+                if each in places:
+                    apart_filled[each] = inside_missing.filled_count(
+                        twinstore.column_cells(finished[places[each]]), empty_rows)
+            latent = inside_missing.draw(missing_zone, frames, profile.n_rows, seeds[1], twin_persons, empty_rows,
+                                         apart_filled)
         except (inside_missing.MissingError, inside_relations.RelationsError, KeyError, ValueError, IndexError,
                 TypeError, ArithmeticError):
             latent = {}

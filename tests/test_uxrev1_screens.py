@@ -15,16 +15,17 @@ codes") amazing, and it keeps its words.
 What each case pins, with the mutant that turns it red:
 
 - a key code a terminal sends for an arrow key is taken out of a typed
-  line, and a line of nothing else is Enter (`cli._without_key_codes`
+  line, and a line of nothing else holds no answer -- asked again at the
+  keyboard since the owner's ruling of 2026-12-14 (`cli._without_key_codes`
   left out of `cli._asked`);
-- a question's answers are numbered 1 to n, and the answer Enter gives is
-  marked at the start of its own line (`cli._key_shown` giving each answer's
-  old fixed number; `cli._ENTER_MARK` left off);
-- each column of the list of ID numbers says what Enter does to it and
-  what to type to change it alone, and that line changes that column alone
-  (the lines left out);
+- a question's answers are numbered 1 to n, none marked as the one Enter
+  gives since that ruling (`cli._key_shown` giving each answer's old fixed
+  number);
+- each column of the list of ID numbers says what synthtwin reads it as and
+  what to type to change it alone, and that line, after the list's [1],
+  changes that column alone (the lines left out);
 - the word `all` at the rare values answers every column listed as its
-  name typed does, byte for byte, and Enter still releases none
+  name typed does, byte for byte, and the list's [1] releases none
   (`cli._every_word` giving no word);
 - a column hidden with no question put is said so on the last screen, with
   why and that no answer about it changes it, and where its name is typed
@@ -50,6 +51,7 @@ import types
 
 import pytest
 
+import keyboard
 import test_askfix_round as askfix
 import test_q_flow_one_round as flow
 from synthtwin import asking, cli, parsing, taxonomy
@@ -154,9 +156,16 @@ def _screens(said: str) -> str:
     """The question screens of a run: from its first question to the end of its last screen."""
     start = min(said.index(head) for head in ("COLUMN(S) CAN BE READ", "QUESTION 1 OF", "COLUMN(S) LOOK LIKE") if head in said)
     last = said.index("BEFORE ANYTHING IS WRITTEN", start)
-    end = said.find("To stop here, press Ctrl+C", last)
-    end = said.find("\n\n", end) if end >= 0 else -1
-    return said[start: end if end >= 0 else len(said)]
+    # ...the last screen's last answer, "or stop here: press Ctrl+C or Ctrl+D" since the owner's ruling of 2026-12-14,
+    # with the indented lines it runs onto.
+    end = said.find("stop here: press Ctrl+C", last)
+    if end < 0:
+        return said[start:]
+    after = said[end:].split("\n")
+    kept = 1
+    while kept < len(after) and after[kept].startswith(" "):
+        kept += 1
+    return said[start: end + len("\n".join(after[:kept]))]
 
 
 # -- arrow keys at a prompt -------------------------------------------------------------------------------------------
@@ -182,18 +191,30 @@ def test_the_key_codes_of_arrow_keys_are_taken_out_of_a_typed_line(typed: str, r
     assert cli._without_key_codes(typed) == read
 
 
-def test_arrow_keys_then_enter_at_a_question_is_enter(tmp_path: pathlib.Path) -> None:
-    """Arrow keys typed at the patient question, then Enter, are Enter: the patient taken by its name, and no line put
-    again.
+def test_arrow_keys_then_enter_at_a_question_is_no_answer(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Arrow keys typed at the patient question, then Enter, hold no answer: at the keyboard the question says an
+    answer is needed and is put again, never refused as a wrong word, and the answer typed after it is taken (the
+    owner's ruling of 2026-12-14: Enter alone answered the question until then).
 
-    MUTANT: `cli._asked` handing the typed line on as it came -- the question asks again ("Please type one of the
-    numbers offered").
+    MUTANT: `cli._asked` handing the typed line on as it came -- the question refuses it as a wrong word ("Please
+    type one of the numbers offered").
     """
     table, _patients = askfix._encounters(tmp_path / "arrows")
-    result, said, _keyboard = flow._twin(table, {"'patient_nbr'": "\x1b[A\x1b[B"})
+    typed = iter(["\x1b[A\x1b[B", "2"])
+
+    def terminal(_prompt: str) -> "str | None":
+        session = cli._current()
+        if session is not None and session.heading_now.startswith("Column 1 of 1"):
+            return next(typed, keyboard.as_enter_did())
+        return keyboard.as_enter_did()
+
+    monkeypatch.setattr(cli, "_terminal_ask", terminal)
+    screen: "list[tuple[str, str]]" = []
+    result = cli.run(["twin", f"{table}"], screen=screen, ask=cli.TERMINAL)
+    said = "".join(text for _stream, text in screen)
     assert result.verdict in ("no-miss", "missed"), said[-3000:]
     asked = flow._section(said, "Column 1 of 1: 'patient_nbr'")
-    assert "Please type" not in asked, asked
+    assert "Please type" not in asked and "An answer is needed here" in asked, asked
     assert askfix._settings_named(askfix._described(table)) == ["patient_nbr"]
 
 
@@ -216,26 +237,24 @@ def test_a_line_is_read_as_typed_where_a_column_name_holds_a_key_code(monkeypatc
     assert cli._asked("> ") == "gender"
 
 
-# -- numbered answers, Enter's marked -----------------------------------------------------------------------------------
+# -- numbered answers, none marked -------------------------------------------------------------------------------------
 
 
-def test_the_answers_are_numbered_from_one_and_enter_s_answer_is_marked_on_its_line(tmp_path: pathlib.Path) -> None:
-    """The patient question of an encounters extract: its two answers are [1] and [2], never [3]; the answer Enter
-    gives opens with `Enter ->` on its own line; and the line after the Enter line says the one number to type where
-    the column is not the patient.
+def test_the_answers_are_numbered_from_one_and_none_is_marked(tmp_path: pathlib.Path) -> None:
+    """The patient question of an encounters extract: its answers are [1], [2] and [3] -- the question's two and the
+    typed "not sure" that keeps it hidden, the owner's ruling of 2026-12-14 -- never an old fixed number; no answer is
+    marked as the one Enter gives; and the last line says the numbers to type.
 
-    MUTANTS: `cli._key_shown` giving each answer's old fixed number (`identifier` is [3]); `cli._ENTER_MARK` left off
-    the answer's line.
+    MUTANT: `cli._key_shown` giving each answer's old fixed number (`identifier` is [3]).
     """
     table, _patients = askfix._encounters(tmp_path / "numbered")
     result, said, _keyboard = flow._twin(table, {})
     assert result.verdict in ("no-miss", "missed"), said[-3000:]
     asked = flow._section(said, "Column 1 of 1: 'patient_nbr'")
     assert "[1] no, not the patient" in asked and "[2] yes, the patient or participant" in asked, asked
-    assert "[3]" not in asked, asked
-    marked = [line for line in asked.split("\n") if line.startswith("    Enter -> [")]
-    assert marked == [line for line in asked.split("\n") if "[2] yes, the patient or participant" in line], asked
-    assert "If it is not the patient, type 1 and press Enter." in asked, asked
+    assert "[3] neither, or you are not sure" in asked, asked
+    assert "Enter ->" not in asked and "(the default)" not in asked, asked
+    assert "To answer, type the number of the answer that fits: 1, 2 or 3." in _flat(asked), asked
 
 
 def test_the_number_shown_beside_an_answer_is_the_answer_typed(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -243,7 +262,7 @@ def test_the_number_shown_beside_an_answer_is_the_answer_typed(monkeypatch: pyte
     refuses 3, which no answer of it shows; the answer's own word is taken too, and `m`, the letter release 40f took
     there for `keep` (Codex's review of release 40g, item 4).
 
-    MUTANT: `cli._key_shown` giving each answer's old fixed number -- 2 is refused and 3 is taken; `m` read only where
+    MUTANT: `cli._key_shown` giving each answer's old fixed number -- 2 is refused; `m` read only where
     `measurement` is offered -- it is asked again: red.
     """
     question = asking.Question(
@@ -253,14 +272,16 @@ def test_the_number_shown_beside_an_answer_is_the_answer_typed(monkeypatch: pyte
         asking.ANSWER_KEEP,
     )
     assert cli._keys_of(question) == (("1", asking.ANSWER_KEEP), ("2", asking.ANSWER_IDENTIFIER))
-    for typed, expected in ((["2"], [question.name]), (["3", ""], []), (["identifier"], [question.name]), (["m"], [])):
+    # ...3 is the typed "not sure" since the owner's ruling of 2026-12-14 (a person question keeps it hidden), and 4 is
+    # no answer of it.
+    for typed, expected in ((["2"], [question.name]), (["4", "3"], []), (["identifier"], [question.name]), (["m"], [])):
         said: "list[str]" = []
         keys = iter(typed)
         monkeypatch.setattr(cli, "_say", lambda text, end="\n": said.append(text))
         monkeypatch.setattr("builtins.input", lambda _prompt: next(keys))
         put = cli._put_the_questions([question])
         assert put is not None and put[1] == expected, (typed, said)
-        assert ("Please type one of the numbers offered" in " ".join(said)) == (typed[0] == "3"), said
+        assert ("Please type one of the numbers offered" in " ".join(said)) == (typed[0] == "4"), said
 
 
 def test_an_entry_s_answers_are_numbered_from_one() -> None:
@@ -269,7 +290,7 @@ def test_an_entry_s_answers_are_numbered_from_one() -> None:
     MUTANT: `cli._entry_keys` giving each answer its old fixed number or its word (`no` and `yes` in brackets).
     """
     record = types.SimpleNamespace(
-        section="asked", offers=[types.SimpleNamespace(answer=word) for word in ("no", "yes", "keep")]
+        section="asked", read_as_now="", offers=[types.SimpleNamespace(answer=word) for word in ("no", "yes", "keep")]
     )
     assert cli._entry_keys(record) == (("1", "no"), ("2", "yes"), ("3", "keep"))  # type: ignore[arg-type]
 
@@ -278,12 +299,13 @@ def test_an_entry_s_answers_are_numbered_from_one() -> None:
 
 
 def test_each_column_of_the_id_list_says_what_enter_does_and_what_to_type_for_it_alone(tmp_path: pathlib.Path) -> None:
-    """Each column of the list of ID numbers and short code lists says, under its name, what Enter does to it and what
-    to type to change it alone -- for a column Enter keeps hidden, the words to type after its name, only if it holds
-    codes or a measurement, never its name and `code` as a line to copy (a list of serials copied so would write every
-    serial); that line typed changes that column alone.
+    """Each column of the list of ID numbers and short code lists says, under its name, what synthtwin reads it as (the
+    list's [1]; Enter until the owner's ruling of 2026-12-14) and what to type to change it alone -- for a column kept
+    hidden, the words to type after its name, only if it holds codes or a measurement, never its name and `code` as a
+    line to copy (a list of serials copied so would write every serial); that line typed after [1] changes that column
+    alone.
 
-    MUTANT: the lines left out -- the list says what Enter does to all of them at once.
+    MUTANT: the lines left out -- the list says what [1] does to all of them at once.
     """
     table, _patients = askfix._encounters(tmp_path / "enter")
     result, said, _keyboard = flow._twin(table, {})
@@ -292,9 +314,10 @@ def test_each_column_of_the_id_list_says_what_enter_does_and_what_to_type_for_it
     lines = listed.split("\n")
     at = lines.index("  encounter_id")
     block = lines[at: lines.index("", at)]
-    assert "      Enter: keep it hidden." in block, block
+    # ...an ID number as its line reads it (lane FIX-A1's ruling, typed since lane FIX-C1's).
+    assert "      synthtwin reads it as: an ID number, kept hidden." in block, block
     assert (
-        "To change it, only if it holds codes or a measurement: type its name, then code or measurement."
+        "If it holds codes or a measurement: type its name, then code or measurement."
         in " ".join(" ".join(block).split())
     ), block
     # ...and never the column's name and `code` as one line to copy (the physician's second reading of 12-08).
@@ -302,11 +325,11 @@ def test_each_column_of_the_id_list_says_what_enter_does_and_what_to_type_for_it
     at = lines.index("  admission_kind_id")
     block = lines[at: lines.index("", at)]
     assert "      its name is read as: the hospital admission" in block, block
-    assert "      Enter: read it as codes." in block, block
+    assert "      synthtwin reads it as: codes." in block, block
     assert "      To keep it hidden instead, type:  admission_kind_id hide" in block, block
     # ...the line typed changes that column alone.
     other, _patients = askfix._encounters(tmp_path / "typed", 2401)
-    typed, said_typed, _keyboard = flow._twin(other, {"LOOK LIKE ID NUMBERS": "discharge_disposition_id hide"})
+    typed, said_typed, _keyboard = flow._twin(other, {"LOOK LIKE ID NUMBERS": "1, discharge_disposition_id hide"})
     assert typed.verdict in ("no-miss", "missed"), said_typed[-3000:]
     roles = askfix._roles(askfix._described(other))
     assert roles["discharge_disposition_id"] == taxonomy.ROLE_IDENTIFIER
@@ -333,17 +356,28 @@ def _released_columns(table: pathlib.Path) -> "dict[str, object]":
 
 def test_all_answers_every_column_of_the_rare_values_as_their_names_typed(tmp_path: pathlib.Path) -> None:
     """`all` typed at the rare values is every column of the list typed by name: the same description and the same
-    answers, and the last screen says both released; Enter there releases none.
+    answers, and the last screen says both released; the list's [1] there releases none.
 
-    MUTANT: `cli._every_word` giving no word -- `all` is refused and, Enter pressed after it, nothing is released.
+    MUTANT: `cli._every_word` giving no word -- `all` is refused and, [1] typed after it, nothing is released.
+
+    The second table is the first's bytes, so it is described on a computer of its own (`fixtures.another_installation`):
+    since the owner's ruling of 2026-12-14 Enter answers the laboratory codes' ID-number questions `identifier`, the
+    patient being named, so the description publishes relations between columns, and this computer's record refuses a
+    second, different summary of the same table -- the one the second run's questions are first worked out on -- as
+    it refuses one on release 40j wherever relations are published.
     """
+    import fixtures
+
     words, said, _keyboard = flow._twin(_visits(tmp_path / "all"), {"COLUMNS WITH RARE VALUES": "all"})
     assert words.verdict in ("no-miss", "missed"), said[-3000:]
     asked = flow._section(said, "COLUMNS WITH RARE VALUES")
-    assert "For every column listed above, type the word all and press Enter." in asked, asked
+    assert "or type the word all to show the rare values of every column listed above" in _flat(asked), asked
     last = _flat(flow._section(said, "BEFORE ANYTHING IS WRITTEN"))
     assert "released by your answers, said to name nothing the rule protects: drug_a, drug_b" in last, last
-    names, said_names, _keyboard = flow._twin(_visits(tmp_path / "names"), {"COLUMNS WITH RARE VALUES": "drug_a drug_b"})
+    with fixtures.another_installation(tmp_path / "second-computer"):
+        names, said_names, _keyboard = flow._twin(
+            _visits(tmp_path / "names"), {"COLUMNS WITH RARE VALUES": "drug_a drug_b"}
+        )
     assert names.verdict == words.verdict, said_names[-3000:]
     assert _released_columns(tmp_path / "all" / "visits.csv") == _released_columns(tmp_path / "names" / "visits.csv")
     _enter, said_enter, _keyboard = flow._twin(_visits(tmp_path / "enter", 8), {})
@@ -367,8 +401,8 @@ _HIDDEN_WHY = (
 def test_a_column_hidden_with_no_question_is_said_why_on_the_last_screen(tmp_path: pathlib.Path) -> None:
     """The owner: "Why is glipizide-metformin showing up as hidden? I made no option on that." A column hidden whatever
     the answer -- a value in it that fewer than 11 patients hold -- is listed hidden on the last screen with one
-    sentence under it: why, and that no answer about it changes it. A column hidden by Enter at its question has no
-    such sentence. (Glipizide-metformin itself keeps its `No` since the owner's ruling of 12-11, lane STATREV-2:
+    sentence under it: why, and that no answer about it changes it. A column hidden by the answer typed at its question
+    has no such sentence. (Glipizide-metformin itself keeps its `No` since the owner's ruling of 12-11, lane STATREV-2:
     the column hidden here holds no value 11 patients have, `rare_only`.)
 
     MUTANT: `cli._hidden_unasked_said` giving '' -- the column is listed with no word of why.
@@ -397,7 +431,7 @@ def test_a_column_typed_at_a_list_it_is_not_on_is_told_why(tmp_path: pathlib.Pat
         "'drug_c' is not on this list: it is hidden, and no answer about it can change this: a value in it belongs "
         "to fewer than 11 patients"
     ) in asked, asked
-    assert "Please type the names of columns listed above" in asked
+    assert "Please type 1 to keep the rare values hidden, or the names of columns listed above" in asked
     assert "released by your answers: none" in flow._section(said, "BEFORE ANYTHING IS WRITTEN")
 
 
@@ -405,18 +439,22 @@ def test_a_column_typed_at_a_list_it_is_not_on_is_told_why(tmp_path: pathlib.Pat
 
 
 def test_one_column_of_a_question_several_raised_is_answered_alone_by_its_name(tmp_path: pathlib.Path) -> None:
-    """Three columns of times with no AM or PM raise one question, put once; `dosed_at 2` answers `dosed_at` alone as a
-    12-hour clock, the number shown beside that answer, and the two others keep Enter's reading.
+    """Three columns of times with no AM or PM raise one question, put once; `1, dosed_at 2` answers `dosed_at` alone
+    as a 12-hour clock, the number shown beside that answer, and the two others the reading [1] keeps (Enter's until
+    the owner's ruling of 2026-12-14: every column of the question needs its answer on the line now).
 
     MUTANT: `cli._read_one_answer` reading no column's name (`_Session.group_now` never read) -- the line is refused
-    and, Enter pressed after it, no column is read on a 12-hour clock.
+    and, the reading kept typed after it, no column is read on a 12-hour clock.
     """
     table = _clocks(tmp_path / "group")
-    result, said, _keyboard = flow._twin(table, {"Columns 2 to 4 of 4": "dosed_at 2"})
+    result, said, _keyboard = flow._twin(table, {"Columns 2 to 4 of 4": "1, dosed_at 2"})
     assert result.verdict in ("no-miss", "missed"), said[-3000:]
     asked = flow._section(said, "Columns 2 to 4 of 4")
     assert "[2] a 12-hour clock written without AM or PM" in asked, asked
-    assert "To answer one column on its own, type its name and the number of its answer" in _flat(asked), asked
+    assert (
+        "To answer one column on its own, type the number for all the others, then its name and the number of its "
+        "answer"
+    ) in _flat(asked), asked
     assert "Please type" not in asked, asked
     settings = askfix._described(table)["settings"]
     assert isinstance(settings, dict) and settings["forced_twelve_hour_clocks"] == ["dosed_at"]
@@ -431,9 +469,9 @@ def test_the_example_of_one_column_s_own_answer_is_typed_as_printed() -> None:
     MUTANT: the example cut with its sentence whatever the name -- `dose  time 2` is not on the screen: red.
     """
     odd = cli._one_column_alone_said("dose  time", "2")
-    assert "\n      dose  time 2\n" in odd, odd
+    assert "\n      1, dose  time 2\n" in odd, odd
     plain = cli._one_column_alone_said("dosed_at", "2")
-    assert "for example: dosed_at 2 (several: put a comma between them)" in _flat(plain), plain
+    assert "for example: 1, dosed_at 2 (several: put a comma between them)" in _flat(plain), plain
     assert "\n      " not in plain, plain
 
 
@@ -487,7 +525,7 @@ def test_the_ages_list_and_the_last_screen_say_what_enter_does_to_age_groups(
 
 @pytest.mark.parametrize("kind", ["encounters", "visits", "clocks", "ages"])
 def test_no_line_of_a_question_screen_is_longer_than_a_hundred_characters(tmp_path: pathlib.Path, kind: str) -> None:
-    """Every line from the first question to the end of the last screen, Enter at every prompt, is at most 100
+    """Every line from the first question to the end of the last screen, what Enter did typed at every prompt, is at most 100
     characters (the owner's first trial: sentences of three hundred characters on one line).
 
     MUTANT: `cli._short_lines` handing its text back whole.
@@ -506,7 +544,8 @@ def test_no_line_of_a_question_screen_is_longer_than_a_hundred_characters(tmp_pa
 
 def test_the_screen_of_number_columns_keeps_every_sentence_it_had(tmp_path: pathlib.Path) -> None:
     """The owner called the screen of number columns ("measurements or codes") amazing: its sentences and their order
-    are those of release 40f, cut into short lines and nothing else.
+    are those of release 40f, cut into short lines and nothing else -- but Enter's line, the list's [1] typed since the
+    owner's ruling of 2026-12-14, said with what it does to the twin and what it shows under HIPAA.
 
     MUTANT: any of its sentences reworded.
     """
@@ -517,7 +556,10 @@ def test_the_screen_of_number_columns_keeps_every_sentence_it_had(tmp_path: path
         (
             "These columns are read as measurements, so the twin keeps their averages, their spreads and how they "
             "move with the other columns: time_in_hospital A coding system and a column of counts are written alike, "
-            "so only you know which these are. Enter (the default) = keep these readings. To change one, type its "
+            "so only you know which these are. [1] keep these readings -- the twin keeps each measurement's average, "
+            "spread and how it moves with the other columns, and each column read as codes keeps its codes as said "
+            "above -- HIPAA: real numbers of the measurements -- their averages, spreads and the values at their ends "
+            f"that {shared} share -- are shown in the summary of your table To change one, type its "
             f"name and code (a coding system: the twin writes a value as it is only where {shared} share it) or hide "
             "(an ID number: the twin shows none of its values), for example: time_in_hospital code"
         )

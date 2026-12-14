@@ -2815,13 +2815,13 @@ class Target:
     ordinal: bool = True
 
 
-def _fits(target: Target, columns_of: "list[list[list[float]]]") -> "list[Fit | None]":
+def _fits(target: Target, columns_of: "LevelDesigns") -> "list[Fit | None]":
     """The fits of a target: one least-squares fit, or one logistic fit a non-reference level (None where too few rows)."""
     if target.kind == NUMBER:
-        return [least_squares(columns_of[0], target.response)]
+        return [least_squares(_level_design(columns_of, 0), target.response)]
     out: "list[Fit | None]" = []
     for level in range(1, target.levels):
-        columns = columns_of[level]
+        columns = _level_design(columns_of, level)
         if not columns or len(columns[0]) == 0:
             out += [None]
             continue
@@ -2845,18 +2845,85 @@ def _label_rows(target: Target, level: int) -> "list[int]":
     return target.levels_rows[level]
 
 
-def _design(target: Target, blocks: "list[Block]", frames: "dict[str, Frame]", rows: int) -> "list[list[list[float]]]":
-    """The design of each fit of a target: the intercept and every block's terms, on that fit's rows."""
+@dataclasses.dataclass
+class LevelDesigns:
+    """The design of each fit of a target, a label target's levels each made from the whole design when read (lane FIXB1).
+
+    THE WIDE TABLE'S MEMORY (round 2 of the public-data trials): a label
+    target's baseline-category fits each read the rows of their level and
+    of the reference level, and every level's design was made at once, the
+    reference level's rows copied into each: a discharge table of 282,569
+    rows and 33 columns, its careful answers modelling 31, grew to 7,984 MB
+    at the private model's 16th column and was stopped. Here a label
+    target's whole design (``whole``, a list a term over the fit's rows) is
+    held once, and a level's design -- the same lists of the same values --
+    is made from it when it is read (`_level_design`) and let go when
+    another level is read: one level's design stands at a time (``held``,
+    of level ``held_at``). ``keeps`` are each level's rows (`_label_rows`),
+    the reference level (place 0) none. A number target's one design is
+    made at once and held (``number``; ``whole`` and ``keeps`` empty), as
+    before. A label target of at most `EXTRA_LEVELS_CAP` levels has every
+    level's design made at once (``every``, its reference level's empty;
+    ``whole`` empty), as before: its extras read every level for each block
+    they try, and a few copies of the reference rows are what it held.
+    Every value read is the one `_design` made before, so every fit and
+    every statistic is the same bits.
+    """
+
+    whole: "list[list[float]]"
+    keeps: "list[list[int]]"
+    held_at: int = -1
+    held: "list[list[float]]" = dataclasses.field(default_factory=list)
+    number: bool = False
+    every: "list[list[list[float]]]" = dataclasses.field(default_factory=list)
+
+
+def _level_design(design: LevelDesigns, level: int) -> "list[list[float]]":
+    """One fit's design (`LevelDesigns`): a label target's level, made now and held until another is read (or each made at once for a target of few levels); a number's own."""
+    if design.number or level == design.held_at:
+        return design.held
+    if design.every:
+        return design.every[level]
+    if level == 0:
+        return []
+    design.held = []
+    keep = design.keeps[level]
+    design.held = [[column[row] for row in keep] for column in design.whole]
+    design.held_at = level
+    return design.held
+
+
+def _design_width(design: LevelDesigns, level: int) -> int:
+    """The columns of one fit's design, read without making it: none for a label's reference level."""
+    if design.number:
+        return len(design.held)
+    if design.every:
+        return len(design.every[level])
+    return 0 if level == 0 else len(design.whole)
+
+
+def _design(target: Target, blocks: "list[Block]", frames: "dict[str, Frame]", rows: int) -> LevelDesigns:
+    """The design of each fit of a target: the intercept and every block's terms, on that fit's rows.
+
+    A label target's designs are made a level at a time from the whole
+    design (`LevelDesigns`, lane FIXB1): the same values, one level's held
+    at once.
+    """
     whole: "list[list[float]]" = [[1.0 for _row in range(rows)]]
     for block in blocks:
         whole += _evaluated(block, frames, rows, None)
     if target.kind == NUMBER:
-        return [[[column[row] for row in target.rows] for column in whole]]
-    out: "list[list[list[float]]]" = [[]]
+        return LevelDesigns([], [], 0, [[column[row] for row in target.rows] for column in whole], True)
+    keeps: "list[list[int]]" = [[]]
     for level in range(1, target.levels):
-        keep = _label_rows(target, level)
-        out += [[[column[row] for row in keep] for column in whole]]
-    return out
+        keeps += [_label_rows(target, level)]
+    if target.levels <= EXTRA_LEVELS_CAP:
+        # ...a target of few levels: every level's design made now, and the whole design let go (`LevelDesigns`).
+        every: "list[list[list[float]]]" = [[]]
+        for level in range(1, target.levels):
+            every += [[[column[row] for row in keeps[level]] for column in whole]]
+        return LevelDesigns([], keeps, -1, [], False, every)
+    return LevelDesigns(whole, keeps)
 
 
 def _indicators_of(block: Block, frames: "dict[str, Frame]", rows: int) -> "tuple[bytes | list[int], list[int]] | None":
@@ -2928,7 +2995,7 @@ def indicator_statistic(fit: Fit, codes: "bytes | list[int]", wanted: "list[int]
     return statistic if statistic > 0.0 else 0.0
 
 
-def _block_statistic(target: Target, fits: "list[Fit | None]", design: "list[list[list[float]]]",
+def _block_statistic(target: Target, fits: "list[Fit | None]", design: "LevelDesigns",
                      block: Block, frames: "dict[str, Frame]", rows: int) -> "tuple[float, int]":
     """The summed score statistic of a block over a target's fits, and its degrees of freedom.
 
@@ -2943,9 +3010,9 @@ def _block_statistic(target: Target, fits: "list[Fit | None]", design: "list[lis
             fit = fits[0]
             if fit is None:
                 return 0.0, 0
-            if len(design[0]) == 1:
+            if _design_width(design, 0) == 1:
                 return indicator_statistic(fit, codes, wanted, target.rows), len(wanted)
-        elif all(len(design[level]) == 1 for level in range(1, target.levels) if fits[level - 1] is not None):
+        elif all(_design_width(design, level) == 1 for level in range(1, target.levels) if fits[level - 1] is not None):
             total = 0.0
             freedom = 0
             for level in range(1, target.levels):
@@ -2962,13 +3029,13 @@ def _block_statistic(target: Target, fits: "list[Fit | None]", design: "list[lis
         fit = fits[0]
         if fit is None:
             return 0.0, 0
-        return score_statistic(fit, design[0], [[column[row] for row in target.rows] for column in values]), len(values)
+        return score_statistic(fit, _level_design(design, 0), [[column[row] for row in target.rows] for column in values]), len(values)
     for level in range(1, target.levels):
         fit = fits[level - 1]
         if fit is None:
             continue
         keep = _label_rows(target, level)
-        total += score_statistic(fit, design[level], [[column[row] for row in keep] for column in values])
+        total += score_statistic(fit, _level_design(design, level), [[column[row] for row in keep] for column in values])
         freedom += len(values)
     return total, freedom
 
@@ -3321,9 +3388,9 @@ def select(target: Target, candidates: "list[Block]", frames: "dict[str, Frame]"
 
 
 def _conditional(target: Target, candidates: "list[Block]", chosen: "list[Block]", frames: "dict[str, Frame]",
-                 rows: int, design: "list[list[list[float]]] | None", fits: "list[Fit | None] | None",
+                 rows: int, design: "LevelDesigns | None", fits: "list[Fit | None] | None",
                  kept: "KeptFits | None", target_key: str,
-                 keys: "dict[str, str]") -> "tuple[list[Block], list[list[list[float]]] | None, list[Fit | None] | None]":
+                 keys: "dict[str, str]") -> "tuple[list[Block], LevelDesigns | None, list[Fit | None] | None]":
     """`select`'s second step: the parents ``chosen`` by the screen, and after them those the chosen ones mask.
 
     THE CONDITIONAL PASS (lane STATS-B): a parent whose relation the chosen
@@ -3430,7 +3497,7 @@ def _kept_added(kept: "KeptFits", key: str, taken: "list[bool]", room: int) -> "
 
 def _screen(target: Target, candidates: "list[Block]", frames: "dict[str, Frame]", rows: int,
             kept: "KeptFits | None", target_key: str,
-            keys: "dict[str, str]") -> "tuple[list[Block], list[list[list[float]]] | None, list[Fit | None] | None]":
+            keys: "dict[str, str]") -> "tuple[list[Block], LevelDesigns | None, list[Fit | None] | None]":
     """`select`'s first half: the parents a target takes, by each one's score statistic against the intercept alone.
 
     Returns the parents chosen, in their rank, and the design and fits of
@@ -3443,7 +3510,7 @@ def _screen(target: Target, candidates: "list[Block]", frames: "dict[str, Frame]
     frame, both of which the two keys digest. A fixed function of its
     arguments; raises what `_fits` raises.
     """
-    design: "list[list[list[float]]] | None" = None
+    design: "LevelDesigns | None" = None
     fits: "list[Fit | None] | None" = None
     levels: "list[tuple[int, float, float, float]] | None" = None
     if kept is None:
@@ -3658,7 +3725,7 @@ def _refine_number(target: Target, chosen: "list[Block]", frames: "dict[str, Fra
     for block in given:
         chosen += [block]
     grown = Grown([], [])
-    for column in _design(target, chosen, frames, rows)[0]:
+    for column in _level_design(_design(target, chosen, frames, rows), 0):
         grown.design += [column]
         grown.facts += [_facts_of(column)]
     fit = _grown_least_squares(grown, target.response)
@@ -3705,7 +3772,7 @@ def _refine_number(target: Target, chosen: "list[Block]", frames: "dict[str, Fra
 
 
 def _refine(target: Target, chosen: "list[Block]", frames: "dict[str, Frame]", rows: int,
-            design: "list[list[list[float]]] | None",
+            design: "LevelDesigns | None",
             fits: "list[Fit | None] | None", given: "tuple[Block, ...]" = ()) -> "tuple[list[Block], list[Fit | None]]":
     """`select`'s last step: the fits on the parents ``chosen``, then the curves and interactions given them.
 
@@ -4161,7 +4228,7 @@ def _tied_refit(target: Target, chosen: "list[Block]", fits: "list[Fit | None]",
     if bands is None:
         return fits
     places = _spread_rows(list(range(len(target.rows))), INTERVAL_ROWS)
-    design = _design(target, chosen, frames, rows)[0]
+    design = _level_design(_design(target, chosen, frames, rows), 0)
     columns = [[column[at] for at in places] for column in design]
     beta, sigma = interval_fit(columns, [bands[at] for at in places], fit.beta, math.sqrt(fit.scale))
     shape = _normal_shape()

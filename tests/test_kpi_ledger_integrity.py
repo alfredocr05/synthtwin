@@ -820,7 +820,7 @@ def test_the_ledger_file_is_canonical_json() -> None:
     assert text.endswith("\n")
     assert json.loads(text) == LEDGER
     # 1,500,000 from 1,450,000, AT RELEASE 40J'S LANDING (2026-12-13), the
-    # landing's call (the owner may veto), made ONCE for the release:
+    # landing's call, kept by the owner on 2026-12-14, made ONCE for the release:
     # release 40i's seal left the ledger at 1,449,701 bytes, and release
     # 40j's re-stamps of K-S3-64, K-S3-65, K-HZ-14, K-HZ-16 and K-HZ-20 on
     # its final product head, each sentence beside the stamps before it,
