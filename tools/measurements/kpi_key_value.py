@@ -136,7 +136,8 @@ def _entries(document: "dict") -> "list[dict]":
 
 
 def _answer(form: key_value_tables.Form, mode: str, entry: "dict") -> str:
-    offered = [f"{choice['answer']}" for choice in entry["answers_you_can_give"]]
+    # (`not sure`, offered after a question's own answers since lane FIXD1, is never this driver's answer.)
+    offered = [f"{choice['answer']}" for choice in entry["answers_you_can_give"] if choice["answer"] != "not sure"]
     column = f"{entry.get('column', '')}"
     harbor = sorted(answer for answer in offered if answer not in ("years", "months", "weeks", "days")) == ["no", "yes"]
     # MODE P: the person column answered and nothing else; MODE O: every
@@ -179,7 +180,9 @@ def _corrected(form: key_value_tables.Form, questions: pathlib.Path, source: pat
             if not isinstance(entry, dict) or entry.get("column") != form.value or entry.get("your_answer") != "no":
                 continue
             offered = sorted(f"{choice['answer']}" for choice in entry.get("answers_you_can_give") or [])
-            harbor = [answer for answer in offered if answer not in ("years", "months", "weeks", "days")] == ["no", "yes"]
+            harbor = [
+                answer for answer in offered if answer not in ("years", "months", "weeks", "days", "not sure")
+            ] == ["no", "yes"]
             if harbor and asking.SAFE_HARBOR_DATES_SEEN not in f"{entry.get('what_synthtwin_saw', '')}":
                 entry["your_answer"] = "yes"
                 corrected = corrected + 1

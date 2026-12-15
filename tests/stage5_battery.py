@@ -335,7 +335,9 @@ def _lowered_description(folder: pathlib.Path) -> None:
     environment variable or file sets), as the suite's own helpers write
     one; its screen is let go. The table is at the floor, so the table
     floor's keyword (off here, as in the suite's helpers) changes nothing. The case then shows what `generate` and
-    `validate` do with a description recorded under 11.
+    `validate` do with a description recorded under 11. The owner's rule that no question about a column is answered
+    by the tool (lane FIXD1, `questions_need_a_person`) is off here as in the recorder's own runs: nobody answers this
+    run, and its description is written under the readings `not sure` keeps, as before the rule.
     """
     from synthtwin import cli
 
@@ -350,6 +352,7 @@ def _lowered_description(folder: pathlib.Path) -> None:
                 ["profile", "t.csv", "--identifier", "record_no"],
                 small_tables_refused=False,
                 internal_smallest_group=5,
+                questions_need_a_person=False,
             )
     finally:
         os.chdir(here)

@@ -162,7 +162,12 @@ def test_the_entries_are_shown_in_their_own_words_and_no_cell(
 def test_the_keyboard_helper_leaves_every_later_question_open(
     tmp_path: pathlib.Path, small: "tuple[pathlib.Path, set[str]]", monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """`tests/keyboard.py`'s empty answer leaves every question of the later round open: no second description, the files as one round writes them."""
+    """`tests/keyboard.py`'s empty answer leaves every question of the later round open: no second description, the files as one round writes them.
+
+    ...but for the questions file, which since lane FIXD1 (the owner's ruling of 2026-12-14) holds each answer typed
+    in the later round -- `not sure`, the answer that leaves its question open -- where the one round left the same
+    questions blank, unput: the two files are the same once those answers are read as blanks, and the later round's
+    are there."""
     import keyboard
 
     table, _real = small
@@ -173,8 +178,13 @@ def test_the_keyboard_helper_leaves_every_later_question_open(
     monkeypatch.setattr(cli, "_ANSWER_ROUNDS_AT_MOST", 6)
     two = _copied(table, tmp_path / "two")
     assert cli.main(["profile", f"{two}"], small_tables_refused=False) == 0
-    for name in ("clinic-profile.json", "clinic-profile.txt", "clinic-questions.json"):
+    for name in ("clinic-profile.json", "clinic-profile.txt"):
         assert (one.parent / name).read_bytes() == (two.parent / name).read_bytes(), name
+    first = (one.parent / "clinic-questions.json").read_text(encoding="utf-8")
+    later = (two.parent / "clinic-questions.json").read_text(encoding="utf-8")
+    unsure = f'"your_answer": "{asking.ANSWER_NOT_SURE}"'
+    assert unsure in later and unsure not in first, "the later round's typed answers written into the file"
+    assert later.replace(unsure, '"your_answer": ""') == first
 
 
 def test_a_question_put_in_the_first_round_is_not_put_again(
@@ -582,12 +592,19 @@ def test_every_text_line_binds_to_its_own_question_or_is_refused(tmp_path: pathl
                 assert [entries[at][1] is standing[number - 1][1] for at in changed] == [True]
                 checked += 1
                 continue
+            # ...an answer given in place -- beside a question put again, `not sure` among them -- is one the file keeps
+            # where it was given, so a line answers it again as it answers a kept one (lane FIXD1, the owner's ruling
+            # of 2026-12-14): every entry about the column that offers the answer takes it, open, kept or answered in
+            # place, and one already holding the answer holds the line.
             takers = [
                 at for at, (section, entry) in enumerate(entries)
                 if entry["column"] == about and answer in [one["answer"] for one in entry["answers_you_can_give"]]
-                and (section == asking.ANSWERED_BEFORE or not f"{entry.get('your_answer') or ''}")
             ]
-            holding = [at for at in takers if entries[at][0] == asking.ANSWERED_BEFORE and entries[at][1]["your_answer"] == answer]
+            holding = [
+                at for at in takers
+                if (entries[at][0] == asking.ANSWERED_BEFORE or f"{entries[at][1].get('your_answer') or ''}")
+                and entries[at][1]["your_answer"] == answer
+            ]
             filled = _line_said(questions, answers, f"{about} = {answer.upper()}")
             if isinstance(filled, dict):
                 changed = [at for at in range(len(before)) if _answers_of(filled)[at] != before[at]]
@@ -1067,7 +1084,11 @@ def test_the_twin_counts_no_question_whose_answer_stands(
 
     Hospital stays: sodium answered `measurement` at the first prompt, the
     patient number and the rest left open with Enter: the twin's last lines
-    count the questions still open, and sodium is not among them.
+    count the questions still open, and sodium is not among them. SINCE LANE
+    FIXD1 (the owner's ruling of 2026-12-14) the answer typed is written into
+    the questions file and read back as the file's `measurement` is, so the
+    keyboard declares the column as the file does (K-HZ-31's one difference of
+    the routes is gone): sodium's question is not put again at all.
     """
     monkeypatch.setattr(parsing, "TABLE_ROW_FLOOR", 400)
     # ...the people floor above the table's 100 patients, so Enter leaves
@@ -1080,9 +1101,9 @@ def test_the_twin_counts_no_question_whose_answer_stands(
     typist.questions = table.parent / f"stays{cli._TWIN_FOLDER_MARK}" / "stays-questions.json"
     real_question = cli._the_question
 
-    def watched(question: object, place: int, total: int, held: bool = False) -> str:
+    def watched(question: object, place: int, total: int, held: bool = False, *said: str) -> str:
         typist.question = question
-        return real_question(question, place, total, held)  # type: ignore[arg-type]
+        return real_question(question, place, total, held, *said)  # type: ignore[arg-type]
 
     monkeypatch.setattr(cli, "_asked", typist)
     monkeypatch.setattr(cli, "_the_question", watched)
@@ -1092,7 +1113,10 @@ def test_the_twin_counts_no_question_whose_answer_stands(
     counted = re.search(r"(\d+) question\(s\) are still open", shown)
     assert counted is not None, shown[-1500:]
     first = result.steps[0].questions
-    assert [one for one in first if one.offers and one.subject == "sodium"]
+    assert not [one for one in first if one.offers and one.subject == "sodium"]
+    folder = table.parent / f"stays{cli._TWIN_FOLDER_MARK}"
+    settings = json.loads((folder / "stays-profile.json").read_text(encoding="utf-8"))["settings"]
+    assert "sodium" in settings["forced_measurements"], settings["forced_measurements"]
     assert int(counted.group(1)) == len([
         one for one in first
         if one.offers and one.section in (results.SECTION_ABOUT_FILE, results.SECTION_ASKED) and one.subject != "sodium"
@@ -1111,7 +1135,14 @@ def test_the_twin_teaches_no_typed_option_a_newer_answer_replaced(
     the comma came back over `identifier` and published the patient
     numbers. The twin's description holds the patient number, and the
     line it teaches no longer types the comma. An age column's Safe Harbor
-    question, left open, makes the twin teach the command.
+    question, left open, makes the twin teach the command. SINCE LANE FIXD1
+    (the owner's ruling of 2026-12-14) every answer typed is written into the
+    questions file -- `not sure` at the age's question among them -- so the
+    twin leaves no question open and teaches no answering line: its end says
+    the next run on the folder asks nothing, and that run hands the file back
+    with nobody asked and keeps the patient number held. (Typed with the comma
+    again, the comma is the newer answer and comes back over `identifier`, as
+    on release 40k: measured, and carried to the owner by lane FIXD1's report.)
     """
     draw = random.Random(9)
     (tmp_path / "twin").mkdir()
@@ -1126,9 +1157,9 @@ def test_the_twin_teaches_no_typed_option_a_newer_answer_replaced(
     typist.questions = table.parent / f"visits{cli._TWIN_FOLDER_MARK}" / "visits-questions.json"
     real_question = cli._the_question
 
-    def watched(question: object, place: int, total: int, held: bool = False) -> str:
+    def watched(question: object, place: int, total: int, held: bool = False, *said: str) -> str:
         typist.question = question
-        return real_question(question, place, total, held)  # type: ignore[arg-type]
+        return real_question(question, place, total, held, *said)  # type: ignore[arg-type]
 
     monkeypatch.setattr(cli, "_asked", typist)
     monkeypatch.setattr(cli, "_the_question", watched)
@@ -1138,9 +1169,12 @@ def test_the_twin_teaches_no_typed_option_a_newer_answer_replaced(
     folder = table.parent / f"visits{cli._TWIN_FOLDER_MARK}"
     settings = json.loads((folder / "visits-profile.json").read_text(encoding="utf-8"))["settings"]
     assert "patient_no" in settings["forced_identifiers"] and "patient_no" not in settings["forced_decimal_commas"]
-    taught = re.search(r"run this at a terminal\n  ([^\n]+)\n", shown)
-    assert taught is not None, shown[-1500:]
-    assert "--answers" in taught.group(1) and "--decimal-comma" not in taught.group(1)
+    assert re.search(r"run this at a terminal\n  ([^\n]+)\n", shown) is None, shown[-1500:]
+    assert "the next run of synthtwin twin on this table and folder asks nothing" in " ".join(shown.split())
+    again = cli.run(["twin", f"{table}", "--replace"], screen=[], ask=None, small_tables_refused=False)
+    assert again.verdict in (results.NO_MISS, results.MISSED)
+    settings = json.loads((folder / "visits-profile.json").read_text(encoding="utf-8"))["settings"]
+    assert "patient_no" in settings["forced_identifiers"] and "patient_no" not in settings["forced_decimal_commas"]
     written = (folder / "visits-profile.json").read_text(encoding="utf-8") + (folder / "visits-questions.json").read_text(encoding="utf-8")
     assert [one for one in sorted(ids) if one in written] == []
 
@@ -1156,7 +1190,10 @@ def test_profile_teaches_no_typed_option_a_newer_answer_replaced(tmp_path: pathl
     Harbor question is left open: `--decimal-comma patient_no` typed and
     `identifier` answered at the first prompt; the command taught holds
     `--answers` and no `--decimal-comma`, and run, the patient number stays
-    an identifier, no real patient number in a file or on the screen.
+    an identifier, no real patient number in a file or on the screen. SINCE
+    LANE FIXD1 (the owner's ruling of 2026-12-14) every answer typed is
+    written into the questions file, so no question is left open and the
+    line taught is the one that repeats the run without the questions.
     """
     draw = random.Random(9)
     folder = tmp_path / "taught"
@@ -1173,10 +1210,11 @@ def test_profile_teaches_no_typed_option_a_newer_answer_replaced(tmp_path: pathl
     )
     assert result.verdict == results.NO_MISS, result.refusal
     assert (typist.refused, typist.mismatched) == (0, 0)
-    taught = re.search(r"run this at the keyboard:\n  ([^\n]+)\n", shown)
+    taught = re.search(r"TO REPEAT THIS RUN WITHOUT THE QUESTIONS, add:\n  ([^\n]+)\n", shown)
     assert taught is not None, shown[-1500:]
     assert "--answers" in taught.group(1) and "--decimal-comma" not in taught.group(1)
-    again, out, err = _run(measures.shell_words(taught.group(1))[1:], ask=keyboard.Typed([""] * 40))
+    assert "take these out of the command you typed" in shown and "--decimal-comma patient_no" in shown
+    again, out, err = _run(["profile", f"{table}", "--replace", *measures.shell_words(taught.group(1))])
     assert again.verdict == results.NO_MISS, err
     settings = json.loads((folder / "visits-profile.json").read_text(encoding="utf-8"))["settings"]
     assert "patient_no" in settings["forced_identifiers"]

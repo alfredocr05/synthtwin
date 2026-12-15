@@ -317,12 +317,15 @@ def test_the_internal_parameter_is_keyword_only_and_on_by_default() -> None:
     # Lane MIN's `internal_smallest_group` beside it (plan P4-D426,
     # batch 4i's integration): both keyword only, each off by default.
     # And the switch's internal off setting (plan P4-D464), False: every
-    # run reached from the command line is switched.
-    assert names == ["small_tables_refused", "internal_smallest_group", "unswitched"]
+    # run reached from the command line is switched. And the owner's rule
+    # that no question about a column is answered by the tool (lane FIXD1,
+    # his ruling of 2026-12-14), True: on for every typed command.
+    assert names == ["small_tables_refused", "internal_smallest_group", "unswitched", "questions_need_a_person"]
     defaults = function.args.kw_defaults
     assert isinstance(defaults[0], ast.Constant) and defaults[0].value is True
     assert isinstance(defaults[1], ast.Constant) and defaults[1].value is None
     assert isinstance(defaults[2], ast.Constant) and defaults[2].value is False
+    assert isinstance(defaults[3], ast.Constant) and defaults[3].value is True
 
 
 def test_no_command_line_reaches_the_internal_parameter() -> None:

@@ -117,7 +117,24 @@ over the 462 files both that run and this table time. Release 40k's six new file
 `tests/test_who_counts_as_people.py`) were timed by its landing's whole suite on the
 reference machine under Python 3.13, its own two files by a run of their own (84 s,
 128 s, 1 s, 31 s, 17 s, 10 s), scaled by 1.51, the median over the 461 files both
-that run and this table time.
+that run and this table time. Release 40l's thirteen new files
+(`tests/test_age_cap_by_evidence.py`,
+`tests/test_codes_common_values_kept.py`,
+`tests/test_dates_every_spelling.py`,
+`tests/test_fixd1_column_questions_need_a_person.py`,
+`tests/test_landing_40l_seams.py`,
+`tests/test_long_tables_tied.py`,
+`tests/test_names_of_things_not_asked.py`,
+`tests/test_rare_values_never_written.py`,
+`tests/test_review_40l_dates_codes.py`,
+`tests/test_review_40l_long_tables.py`,
+`tests/test_review_40l_questions.py`,
+`tests/test_review_40l_rare_values.py`,
+`tests/test_typed_option_against_kept_answer.py`) were timed by its landing's
+whole suite on the reference machine under Python 3.13, its own five files
+written after that suite by a run of their own (13 s, 101 s, 178 s, 833 s, 210 s,
+58 s, 12 s, 154 s, 5 s, 24 s, 29 s, 8 s, 12 s), scaled by 1.56, the median over the
+467 files both that run and this table time.
 
 A FILE WITH NO ROW weighs `DEFAULT_SECONDS`. Only a file added since
 the last measurement has none: it is placed like an ordinary small file
@@ -132,6 +149,7 @@ DEFAULT_SECONDS = 15.0
 
 SECONDS = {
     "tests/test_across_rows_zoo.py": 0.8,
+    "tests/test_age_cap_by_evidence.py": 20.0,
     "tests/test_age_label_as_written.py": 68.7,
     "tests/test_age_phrases_and_key_rooms.py": 72.3,
     "tests/test_ages_named_on_held_columns.py": 28.5,
@@ -171,6 +189,7 @@ SECONDS = {
     "tests/test_cli_generate.py": 3.8,
     "tests/test_cli_profile.py": 9.8,
     "tests/test_cli_validate.py": 16.5,
+    "tests/test_codes_common_values_kept.py": 156.8,
     "tests/test_column_analysis.py": 0.9,
     "tests/test_column_analysis_extra.py": 0.2,
     "tests/test_commit_messages.py": 5.0,
@@ -180,6 +199,7 @@ SECONDS = {
     "tests/test_contract_self_check.py": 8.1,
     "tests/test_counted_dates_room.py": 279.2,
     "tests/test_date_spread.py": 31.4,
+    "tests/test_dates_every_spelling.py": 277.0,
     "tests/test_dates_held_by_the_floor.py": 44.6,
     "tests/test_dates_off_the_calendar_said.py": 44.7,
     "tests/test_dates_pooled_in_people.py": 111.1,
@@ -199,6 +219,7 @@ SECONDS = {
     "tests/test_final_skeptic_repairs.py": 11.7,
     "tests/test_fixa1_count_names_and_enter_ids.py": 126.6,
     "tests/test_fixc1_no_answer_by_enter.py": 193.2,
+    "tests/test_fixd1_column_questions_need_a_person.py": 1299.1,
     "tests/test_floor_is_a_minimum.py": 48.4,
     "tests/test_free_text_lengths.py": 9.3,
     "tests/test_generation.py": 6.2,
@@ -311,6 +332,7 @@ SECONDS = {
     "tests/test_landing_2b7_source_spellings.py": 25.9,
     "tests/test_landing_2b8_labels_text_missing.py": 32.0,
     "tests/test_landing_40k_seams.py": 47.5,
+    "tests/test_landing_40l_seams.py": 327.8,
     "tests/test_lane_l1_codes_as_written.py": 491.8,
     "tests/test_lane_l2_spaced_meridiem.py": 85.4,
     "tests/test_lane_l3_stamp_forms.py": 149.9,
@@ -321,6 +343,7 @@ SECONDS = {
     "tests/test_lm1_numbers_as_written.py": 63.9,
     "tests/test_lone_figure_nought.py": 0.3,
     "tests/test_lone_pools_every_reader.py": 5.0,
+    "tests/test_long_tables_tied.py": 90.9,
     "tests/test_made_up_keys_never_real.py": 178.4,
     "tests/test_merge_close_2026_09_18.py": 9.7,
     "tests/test_merged_line_held_codes_4t.py": 103.4,
@@ -341,6 +364,7 @@ SECONDS = {
     "tests/test_moment_window_anchor.py": 5.6,
     "tests/test_multirow_bands.py": 3.4,
     "tests/test_names_before_older_role_words_4t.py": 373.3,
+    "tests/test_names_of_things_not_asked.py": 18.7,
     "tests/test_native_empty_text_and_zones.py": 1.6,
     "tests/test_native_formats.py": 23.4,
     "tests/test_no_quadratic_list_growth.py": 13.2,
@@ -544,6 +568,7 @@ SECONDS = {
     "tests/test_r6_quoted_closing_reading.py": 58.2,
     "tests/test_r6_taxonomy_contract.py": 7.5,
     "tests/test_r6f5_write_transaction.py": 0.9,
+    "tests/test_rare_values_never_written.py": 240.7,
     "tests/test_readers_once_a_spelling.py": 12.6,
     "tests/test_reading.py": 9.2,
     "tests/test_reading_agreement.py": 6.3,
@@ -564,6 +589,10 @@ SECONDS = {
     "tests/test_review_40i.py": 174.2,
     "tests/test_review_40j.py": 18.7,
     "tests/test_review_40k.py": 25.9,
+    "tests/test_review_40l_dates_codes.py": 8.4,
+    "tests/test_review_40l_long_tables.py": 37.5,
+    "tests/test_review_40l_questions.py": 45.0,
+    "tests/test_review_40l_rare_values.py": 13.2,
     "tests/test_review_4u_chain.py": 65.7,
     "tests/test_review_4u_keyboard.py": 160.2,
     "tests/test_review_4u_patient.py": 110.5,
@@ -694,6 +723,7 @@ SECONDS = {
     "tests/test_twin_checks.py": 61.0,
     "tests/test_twin_checks_shared_details.py": 11.4,
     "tests/test_twin_golden.py": 3.1,
+    "tests/test_typed_option_against_kept_answer.py": 18.7,
     "tests/test_types_and_flags.py": 161.9,
     "tests/test_types_zoo.py": 75.5,
     "tests/test_u1u2_count_every_present_cell.py": 0.7,

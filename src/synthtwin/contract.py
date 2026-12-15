@@ -23847,14 +23847,51 @@ def _pool_walks_serve(
         comma = column.name in settings.forced_decimal_commas
         published: "dict[str, bool]" = {}
         paid = 0
+        paid_out = 0
+        paid_contradictory = 0
         for entry in facts.levels:
             published[entry.label] = True
             spelling = _commonest_level_spelling(entry)
-            if parsing.number_as_declared(spelling, comma)[0] == parsing.NUMBER:
+            found_class = parsing.number_as_declared(spelling, comma)[0]
+            if found_class == parsing.NUMBER:
                 paid = paid + entry.count
+            elif found_class == parsing.NUMBER_OUT_OF_RANGE:
+                paid_out = paid_out + entry.count
+            elif found_class == parsing.NUMBER_CONTRADICTORY:
+                paid_contradictory = paid_contradictory + entry.count
         owed = parsing.pool_levels_split(
             facts.suppressed_levels, facts.suppressed_rows, column.n_numeric - paid
         )
+        # ...a pool whose cells read as numbers out of range or contradictory gives each such class a level of its own
+        # (lane FIXF1, `parsing.pool_straggler_split`), as the profiler and the generator split it.
+        if column.n_out_of_range - paid_out > 0 or column.n_contradictory - paid_contradictory > 0:
+            split = parsing.pool_straggler_split(
+                facts.suppressed_levels, facts.suppressed_rows, column.n_numeric - paid,
+                column.n_out_of_range - paid_out, column.n_contradictory - paid_contradictory,
+            )
+            if split is None:
+                raise _broken(
+                    "B4e",
+                    where,
+                    "the pool's cells that read as numbers out of range or contradictory cannot each take a level",
+                    "a pool whose levels give each such class one",
+                )
+            # ...and each such class has a free spelling for every level it takes (release 40l's outside review,
+            # items 8 and 9): where method G10.3's spellings are published levels, the class's rows would be written
+            # empty, or fewer of its levels written than the description publishes.
+            folded_published = frozenset(parsing.folded(label) for label in published)
+            for out_of_range, class_levels in ((True, split[2]), (False, split[3])):
+                free = parsing.pool_straggler_spellings(out_of_range, folded_published, class_levels)
+                if class_levels and len(free) < class_levels:
+                    kind = "numbers out of range" if out_of_range else "contradictory numbers"
+                    raise _broken(
+                        "B4e",
+                        where,
+                        f"the pool's {kind} take {class_levels} levels and only {len(free)} of their spellings "
+                        "are free of the published levels",
+                        "a pool whose stragglers have a spelling no published level holds for every level",
+                    )
+            owed = (split[0], split[1])
         for key, start, wanted, reads_as in (
             ("number_from", starts[0], owed[0], parsing.NUMBER),
             ("word_from", starts[1], owed[1], parsing.NOT_A_NUMBER),
@@ -25724,10 +25761,12 @@ _SAFE_HARBOR_DATES_SEEN = "beside its other values, read as dates"
 # `asking.ANSWER_ONE_ROW_EACH` and `asking.ANSWER_NO_PERSON_COLUMN`,
 # mirrored here for the reason above; the suite compares them): a text
 # line `rows_per_person = one row each` answers it (Codex's review of
-# batch 4u, item 6).
+# batch 4u, item 6). ...AND `not sure` (`asking.ANSWER_NOT_SURE`, lane
+# FIXD1): a written answer that names no column either.
 _BETWEEN_COLUMNS = "between_columns"
 _ROWS_PER_PERSON = "rows_per_person"
-_ROWS_PER_PERSON_WORDS = ("one row each", "several rows, no column names the person")
+_NOT_SURE = "not sure"
+_ROWS_PER_PERSON_WORDS = ("one row each", "several rows, no column names the person", _NOT_SURE)
 
 
 def _subject_question(document: "dict[str, object]") -> "dict[object, object] | None":
@@ -25738,9 +25777,14 @@ def _subject_question(document: "dict[str, object]") -> "dict[object, object] | 
 
 
 def _question_key(entry: "dict[object, object]") -> "tuple[tuple[str, ...], bool]":
-    """What tells one question about a column from another in the file: the answers it offers, and whether it asks about values that read as dates."""
+    """What tells one question about a column from another in the file: the answers it offers, and whether it asks about values that read as dates.
+
+    `not sure` (lane FIXD1) tells none from another: an open question
+    offers it and the kept answer of the same question does not.
+    """
     saw = entry["what_synthtwin_saw"] if "what_synthtwin_saw" in entry else ""
-    return (tuple(sorted(_offered_words(entry))), isinstance(saw, str) and _SAFE_HARBOR_DATES_SEEN in saw)
+    offered = [word for word in _offered_words(entry) if word != _NOT_SURE]
+    return (tuple(sorted(offered)), isinstance(saw, str) and _SAFE_HARBOR_DATES_SEEN in saw)
 
 
 def _kept_answer(entry: "dict[object, object]") -> str:
@@ -25889,6 +25933,16 @@ def _answers_written_as_lines(text: str, shown: str, questions_beside: str) -> "
     document = _answers_document(_answers_text(beside, beside_shown), beside_shown)
     asked = open_questions(document)
     kept = [entry for section, entry in answer_entries(document) if section == "answered_before"]
+    # ...AND EVERY QUESTION ANSWERED IN PLACE (lane FIXD1; the owner's ruling of 2026-12-14): `not sure`, or an answer
+    # written again beside a question put again, is an answer the file keeps where it was given, so a line answers it
+    # again as it answers a kept one: changed where the line gives another answer, kept where it says the same.
+    in_place = [
+        entry for section, entry in answer_entries(document)
+        if section in ("asked", "checklist")
+        and isinstance(entry["your_answer"] if "your_answer" in entry else "", str)
+        and parsing.trimmed(f"{entry['your_answer'] if 'your_answer' in entry else ''}")
+    ]
+    kept = in_place + kept
     pool: "list[dict[object, object]]" = [entry for _section, entry in asked] + kept
     held_as = [_kept_answer(entry) for entry in kept]
     bound: "dict[int, int]" = {}

@@ -351,11 +351,35 @@ class DateRead:
     second: int
 
 
+_TWO_FIGURE_MEMBERS = (
+    "two-digit-month-first-date",
+    "two-digit-day-first-date",
+    "dotted-two-digit-month-first-date",
+    "dotted-two-digit-day-first-date",
+)
+
+
+def _two_figure_date(body: str) -> "tuple[int, int, int] | None":
+    """A date written with a two-figure year (`3/14/21`, `14/03/21`, `14.03.21`) as its year, month and day, read by
+    the first of the product's two-figure members that reads it (`parsing.parse_datetime`, in their own window), or
+    None (lane FIXF1)."""
+    for member in _TWO_FIGURE_MEMBERS:
+        found = parsing.parse_datetime(body, member)
+        if found is not None and len(found[0]) >= 10:
+            return int(found[0][0:4]), int(found[0][5:7]), int(found[0][8:10])
+    return None
+
+
 def read_date(text: str) -> "DateRead | None":
     """A date, or a date with its clock, read into one normal spelling; None for any other cell.
 
     Dates are the forms `parsing.date_parts` reads (`2031-03-14`,
-    `2031/03/14`, `03/14/2031`, `03-14-2031`), a clock after a space or
+    `2031/03/14`, `03/14/2031`, `03-14-2031`) and, since lane FIXF1, a
+    date written with a two-figure year (`3/14/21 7:05`, `14.03.21`),
+    read by the product's two-figure members (`_two_figure_date`) alike
+    on both sides: before, a perioperative record's stamps written so
+    were read as identifiers, so a made-up stamp equal to a real one by
+    chance failed C4 as a real identifier does; a clock after a space or
     a `T` or none (`_clock_seconds`). MIDNIGHT IS THE DAY ITSELF (the
     batch 4w Codex review, item 5): a clock of `00:00` or `00:00:00`
     reads as no clock, so `2031-03-14 00:00:00` and `2031-03-14` are one
@@ -374,7 +398,10 @@ def read_date(text: str) -> "DateRead | None":
             break
     parts = parsing.date_parts(body)
     if parts is None:
-        return None
+        two_figure = _two_figure_date(body)
+        if two_figure is None:
+            return None
+        parts = ("", two_figure[0], two_figure[1], two_figure[2])
     year = parts[1]
     month = parts[2]
     day = parts[3]

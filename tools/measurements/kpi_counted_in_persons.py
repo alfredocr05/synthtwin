@@ -127,6 +127,14 @@ EXPECTED_TABLES = {"shapes": 72, "people": 19, "zoo": 19}
 PERMITTED_NOT_COUNTED: "dict[str, str]" = {
     "p-500-99": "99 declared people, under the population floor: refused by design",
 }
+# THE TABLES THAT HOLD NO SUBJECT COLUMN BY A RULE (release 40l's landing): such a table publishes its values counted
+# in rows under the floor, so it is out of this measure's reach, and it is counted toward its battery's coverage only
+# where it holds no subject column, each named with the rule. Since lane FIXG1 (plan P4-D602) a column whose different
+# values are words that could name nobody is not asked whether it is the patient, so the repeating remarks of
+# `kpi_shapes.PERSON_QUESTION_NEGATIVES` name no subject (release 40k counted them as one, 72 values published there).
+NO_SUBJECT_BY_RULE: "dict[str, str]" = {
+    "n-remarks-300": "words that could name nobody put no patient question (plan P4-D602)",
+}
 
 
 def _one(table: pathlib.Path, folder: pathlib.Path, declared: "list[str]") -> "dict[str, object]":
@@ -244,6 +252,7 @@ def _zoo(scratch: pathlib.Path) -> "list[tuple[str, pathlib.Path, list[str]]]":
 value: "dict[str, object]" = {"few": 0, "twins_failing_validation": 0, "tables": 0,
                               "not_counted": 0, "skipped": 0, "coverage_short": 0}
 counted: "dict[str, int]" = {"shapes": 0, "people": 0, "zoo": 0}
+by_rule: "dict[str, int]" = {"shapes": 0, "people": 0, "zoo": 0}
 lines: "list[str]" = []
 with tempfile.TemporaryDirectory() as scratch_name:
     scratch = pathlib.Path(scratch_name)
@@ -267,6 +276,10 @@ with tempfile.TemporaryDirectory() as scratch_name:
                 value["skipped"] = int(value["skipped"]) + 1
             continue
         if not found["subjects"]:
+            if path.parent.name in NO_SUBJECT_BY_RULE:
+                by_rule[battery] = by_rule[battery] + 1
+                lines += [f"{battery:7s} {path.parent.name}: no subject column, by rule "
+                          f"({NO_SUBJECT_BY_RULE[path.parent.name]})"]
             continue
         value["tables"] = int(value["tables"]) + 1
         counted[battery] = counted[battery] + 1
@@ -290,7 +303,7 @@ with tempfile.TemporaryDirectory() as scratch_name:
     value["zoo_on_this_tree"] = zoo_measured
 for battery in sorted(counted):
     value[f"tables_{battery}"] = counted[battery]
-    if counted[battery] < EXPECTED_TABLES[battery]:
+    if counted[battery] + by_rule[battery] < EXPECTED_TABLES[battery]:
         value["coverage_short"] = int(value["coverage_short"]) + 1
         lines += [f"{battery:7s} COVERAGE SHORT: {counted[battery]} tables, "
                   f"{EXPECTED_TABLES[battery]} expected"]

@@ -996,38 +996,132 @@ def test_the_runtime_files_may_carry_windows_own_signer_and_nothing_else_may() -
     ]
 
 
-def _questions(asked: "list[tuple[str, list[str]]]", before: "list[tuple[str, str]]" = ()) -> "dict[str, object]":  # type: ignore[assignment]
+def _questions(
+    asked: "list[tuple[str, list[str]]]", before: "list[tuple[str, str]]" = (), listed: str = ""  # type: ignore[assignment]
+) -> "dict[str, object]":
     return {
         "asked": [
             {"column": column, "your_answer": "", "answers_you_can_give": [{"answer": word} for word in offered]}
             for column, offered in asked
         ],
         "answered_before": [{"column": column, "your_answer": answer} for column, answer in before],
-        "checklist": {"columns": [{"column": "result", "your_answer": "", "answers_you_can_give": [{"answer": "code"}]}]},
+        "checklist": {"columns": [{"column": "result", "your_answer": listed, "answers_you_can_give": [{"answer": "code"}]}]},
     }
 
 
 def test_the_answers_are_written_round_after_round(tmp_path: pathlib.Path) -> None:
-    preferred = ANSWERS.preferences(["code=code,no", "age=years", "weight=no"])
+    """Each open question takes the first of its column's answers it offers, round after round -- EVERY QUESTION ABOUT
+    A COLUMN, THE CHECKLIST'S TOO (lane FIXD1; the owner's ruling of 2026-12-14: a file handed back with one left blank
+    is refused), the question who each row is about by `rows_per_person` (a column's name taken), and a measurement's
+    own question by the measurement. Red on: the checklist left as it is (release 40k), the subject question skipped."""
+    preferred = ANSWERS.preferences(["code=code,no", "age=years", "weight=no", "result=code"])
     first = _questions([("code", ["measurement", "code", "identifier"]), ("age", ["no", "yes", "years"])])
     chosen, problems = ANSWERS.choose(first, preferred)
-    assert problems == [] and chosen == [("code", "code"), ("age", "years")]
-    assert first["checklist"]["columns"][0]["your_answer"] == "", "the checklist is left as it is"  # type: ignore[index]
-    second = _questions([("code", ["no", "yes"])], [("code", "code"), ("age", "years")])
+    assert problems == [] and chosen == [("code", "code"), ("age", "years"), ("result", "code")]
+    assert first["checklist"]["columns"][0]["your_answer"] == "code", "the checklist answered"  # type: ignore[index]
+    second = _questions([("code", ["no", "yes"])], [("code", "code"), ("age", "years")], listed="code")
     assert ANSWERS.choose(second, preferred)[0] == [("code", "no")]
-    unforeseen = _questions([("visit_date", ["date", "count"])])
+    unforeseen = _questions([("visit_date", ["date", "count"])], listed="code")
     assert "the question about 'visit_date'" in ANSWERS.choose(unforeseen, preferred)[1][0]
-    done = _questions([], [("code", "code"), ("age", "years"), ("code", "no")])
-    assert ANSWERS.settled(done, [("code", "code"), ("age", "years"), ("code", "no")]) == []
+    unlisted = _questions([], listed="")
+    assert ANSWERS.choose(unlisted, ANSWERS.preferences(["code=code"]))[1] == [
+        "the question about 'result' offers code, and the rehearsal gives it no answer"
+    ], "a checklist column the rehearsal was not written for"
+    done = _questions([], [("code", "code"), ("age", "years"), ("code", "no"), ("result", "code")], listed="")
+    done["checklist"]["columns"] = []  # type: ignore[index]
+    assert ANSWERS.settled(done, [("code", "code"), ("age", "years"), ("code", "no"), ("result", "code")]) == []
     assert ANSWERS.settled(done, [("weight", "no")]) == ["the answer 'no' about 'weight' is not kept among answered_before"]
-    assert ANSWERS.settled(_questions([("code", ["no", "yes"])]), []) == ["the question about 'code' is still open"]
+    assert ANSWERS.settled(_questions([("code", ["no", "yes"])], listed="code"), []) == ["the question about 'code' is still open"]
+    assert ANSWERS.settled(_questions([]), []) == ["the question about 'result' is still open"]
+    subject = {
+        "between_columns": {"rows_per_person": {"your_answer": "", "answers_you_can_give": [
+            {"answer": "one row each"}, {"answer": "the name of a column"}, {"answer": "not sure"}]}},
+        "measurements_asked": {"measurements": [{"column": "value", "measurement": "Glucose", "your_answer": "",
+                                                 "answers_you_can_give": [{"answer": "measurement"}, {"answer": "code"}]}]},
+    }
+    taken, problems = ANSWERS.choose(subject, ANSWERS.preferences(["rows_per_person=subject_id", "Glucose=measurement"]))
+    assert problems == [] and taken == [("rows_per_person", "subject_id"), ("Glucose", "measurement")], (taken, problems)
+    assert ANSWERS.settled(subject, taken) == []
     plain = tmp_path / "answers.txt"
-    ANSWERS.write_plain(plain, chosen)
-    assert plain.read_bytes() == b"code = code\r\nage = years\r\n"
+    ANSWERS.write_plain(plain, chosen + taken)
+    assert plain.read_bytes() == (
+        b"code = code\r\nage = years\r\nresult = code\r\nrows_per_person = subject_id\r\nGlucose = measurement\r\n"
+    )
     questions = tmp_path / "my-table-questions.json"
     questions.write_text(json.dumps(_questions([("code", ["measurement", "code"])])), encoding="utf-8", newline="\n")
-    assert ANSWERS.main(["json", str(questions), "code=code"]) == 0
+    assert ANSWERS.main(["json", str(questions), "code=code", "result=code"]) == 0
     assert json.loads(questions.read_text(encoding="utf-8"))["asked"][0]["your_answer"] == "code"
+
+
+def test_the_rounds_take_the_questions_file_alone_and_refuse_any_other_ending(tmp_path: pathlib.Path) -> None:
+    """`fill_answers.rounds` (lane FIXD1): the first run, nobody at the keyboard, writes the questions file alone and
+    ends with exit 1; the questions answered, a run handed them that raises one more writes the questions file again
+    (exit 1); answered again, the run writes the description (exit 0), every answer kept. Any other ending is named:
+    exit 2; an exit 1 that left the questions file as it was (a refusal); an exit 1 beside a description; questions
+    still open after the answered rounds allowed. Red on: the first run's exit 1 taken as a failure (the CI steps'
+    first profile), a refusal taken for questions."""
+    questions = tmp_path / "t-questions.json"
+    described = tmp_path / "t-profile.json"
+    given: "list[object]" = []
+
+    def writes(document: "dict[str, object]") -> None:
+        questions.write_text(json.dumps(document), encoding="utf-8", newline="\n")
+
+    def person(answers: "pathlib.Path | None") -> int:
+        given.append(answers)
+        if answers is None:
+            writes(_questions([("age", ["no", "years"])]))
+            return 1
+        if len(given) == 2:
+            writes(_questions([("age", ["measurement", "code"])], [("age", "years"), ("result", "code")], listed="x"))
+            return 1
+        writes(_questions([], [("age", "years"), ("age", "measurement"), ("result", "code")], listed="x"))
+        described.write_text("{}", encoding="utf-8", newline="\n")
+        return 0
+
+    answers = ANSWERS.preferences(["age=years,measurement", "result=code"])
+    written, problems = ANSWERS.rounds(person, questions, described, answers)
+    assert problems == [] and given == [None, questions, questions], (problems, given)
+    assert written == [("age", "years"), ("result", "code"), ("age", "measurement")]
+    for status, wrote, stands, said in (
+        (2, True, False, "the run ended with exit 2, not 0 or 1"),
+        (1, False, False, "did not write t-questions.json: a refusal, not questions"),
+        (1, True, True, "t-profile.json stands: not the questions alone"),
+    ):
+        for path in (questions, described):
+            path.unlink(missing_ok=True)
+
+        def once(answers: "pathlib.Path | None", status: int = status, wrote: bool = wrote, stands: bool = stands) -> int:
+            if wrote:
+                writes(_questions([("age", ["no", "years"])]))
+            if stands:
+                described.write_text("{}", encoding="utf-8", newline="\n")
+            return status
+
+        assert said in " ".join(ANSWERS.rounds(once, questions, described, answers)[1]), said
+    for path in (questions, described):
+        path.unlink(missing_ok=True)
+
+    def refuses_the_answers(answers: "pathlib.Path | None") -> int:
+        # ...the plain-text route: the questions file, still open, is left as it was by a run that refused the answers.
+        if answers is None:
+            writes(_questions([("age", ["no", "years"])]))
+        return 1
+
+    assert ANSWERS.rounds(refuses_the_answers, questions, described, answers, plain=tmp_path / "answers.txt")[1] == [
+        "the run ended with exit 1 and did not write t-questions.json: a refusal, not questions"
+    ]
+    for path in (questions, described):
+        path.unlink(missing_ok=True)
+
+    def asks_forever(answers: "pathlib.Path | None") -> int:
+        writes(_questions([("age", ["no", "years"])], listed="x" if answers is None else f"{len(given)}"))
+        given.append(answers)
+        return 1
+
+    assert ANSWERS.rounds(asks_forever, questions, described, answers, limit=2)[1] == [
+        "questions were still open after 2 answered rounds"
+    ]
 
 
 # What the in-process guard must refuse, named here rather than read from
@@ -1352,16 +1446,27 @@ def _answering(monkeypatch, status: int, said: bytes = b"", writes: "tuple[str, 
 
 
 def test_the_redirected_run_passes_only_with_all_three_description_files(tmp_path: pathlib.Path, monkeypatch) -> None:
-    tables = tmp_path / "tables"
-    tables.mkdir()
-    (tables / "visits.csv").write_bytes(b"subject_id\r\nS00001\r\n")
+    """The redirected run is handed the answered questions file (lane FIXD1: its questions answered first, round by
+    round, on the stand-in that writes the questions file alone while one is open), and passes only where it writes
+    the three files of a description with exit 0."""
+    tables = _tables(tmp_path)
     words = ["redirect", "--route", "direct", "--python", "py", "--work", str(tmp_path / "work"), "--tables", str(tables)]
     three = ("visits-profile.json", "visits-profile.txt", "visits-questions.json")
-    _answering(monkeypatch, 0, writes=three[:2])
+    calls = _person(monkeypatch)
+    assert REHEARSE.main(words + ["--expect", "pass"]) == 0
+    assert calls[-1]["words"][:5] == ["profile", "visits.csv", REHEARSE.person_option(), "subject_id", "--answers"]
+    assert "visits-answers.json" in calls[-1]["words"] and "visits-answers.json" in calls[-1]["present"], calls[-1]
+    answering = REHEARSE.subprocess.run
+
+    def two_of_three(command: object, **named: object) -> "subprocess.CompletedProcess[bytes]":
+        done = answering(command, **named)
+        if isinstance(command, list) and "visits-answers.json" in [str(word) for word in command]:
+            (pathlib.Path(str(named["cwd"])) / "visits-questions.json").unlink()
+        return done
+
+    monkeypatch.setattr(REHEARSE.subprocess, "run", two_of_three)
     assert REHEARSE.main(words + ["--expect", "pass"]) == 1, "two of the three files"
     assert REHEARSE.main(words + ["--expect", "record"]) == 0, "recorded, not held"
-    _answering(monkeypatch, 0, writes=three)
-    assert REHEARSE.main(words + ["--expect", "pass"]) == 0
     _answering(monkeypatch, 1, writes=three)
     assert REHEARSE.main(words + ["--expect", "pass"]) == 1, "a run that exits 1"
 
@@ -1418,7 +1523,11 @@ def _person(
     synthtwin does, in the data folder the command's environment names
     (``shared`` where it names none, as one account's folder): a round
     whose description differs from the one recorded for its table is
-    refused, exit 1, unless it types --replace-description.
+    refused, exit 1, unless it types --replace-description. AND, AS
+    SYNTHTWIN DOES UNDER THE OWNER'S RULE OF 2026-12-14 (lane FIXD1), a
+    profile whose question about a column is open -- the first, or one
+    whose answers keep it open -- writes the questions file alone and
+    exits 1, nothing described and nothing in the record.
     """
     calls: "list[dict[str, object]]" = []
 
@@ -1431,6 +1540,10 @@ def _person(
         if verb == failing:
             return subprocess.CompletedProcess(command, 1, b"", b"")
         stem = words[1].split(".")[0].replace("-profile", "") if len(words) > 1 else ""
+        if verb == "profile" and ("--answers" not in words or keep_open):
+            asked = [{"column": "code", "your_answer": "", "answers_you_can_give": [{"answer": "code"}]}]
+            (place / f"{stem}-questions.json").write_bytes(json.dumps({"asked": asked, "answered_before": []}).encode())
+            return subprocess.CompletedProcess(command, 1, b"QUESTIONS ABOUT YOUR COLUMNS NEED A PERSON", b"")
         if verb == "profile" and shared is not None:
             given = named.get("env") or {}
             named_folder = given.get(REHEARSE.ACCOUNT_VARIABLE) if isinstance(given, dict) else None
@@ -1441,10 +1554,8 @@ def _person(
             record.parent.mkdir(parents=True, exist_ok=True)
             record.write_bytes(published)
         if verb == "profile":
-            answered = "--answers" in words and not keep_open
-            asked = [] if answered else [{"column": "code", "your_answer": "", "answers_you_can_give": [{"answer": "code"}]}]
-            before = [{"column": "code", "your_answer": "code"}] if answered else []
-            (place / f"{stem}-questions.json").write_bytes(json.dumps({"asked": asked, "answered_before": before}).encode())
+            before = [{"column": "code", "your_answer": "code"}]
+            (place / f"{stem}-questions.json").write_bytes(json.dumps({"asked": [], "answered_before": before}).encode())
             (place / f"{stem}-profile.json").write_bytes(json.dumps({"columns": [{"time_grain": {"people": people}}]}).encode())
             (place / f"{stem}-profile.txt").write_bytes(b"the description in words")
         elif verb == "generate":
@@ -1474,7 +1585,10 @@ def test_a_full_trial_on_the_stand_in_passes(tmp_path: pathlib.Path, monkeypatch
     calls = _person(monkeypatch)
     work = tmp_path / "work"
     done = REHEARSE.trial(REHEARSE.Route("direct", python="py"), work, _tables(tmp_path), ("visits",))
-    assert done.problems == [] and [step["exit"] for step in done.steps] == [0] * 8
+    # ...the first profile, nobody at the keyboard, writes the questions file alone and exits 1 (lane FIXD1, the
+    # owner's ruling of 2026-12-14), a step of the trial, not a problem of it.
+    assert done.problems == [] and [step["exit"] for step in done.steps] == [0, 0, 1, 0, 0, 0, 0, 0], done.problems
+    assert done.steps[2]["new"] == ["visits-questions.json"], done.steps[2]["new"]
     verbs = ["--version", "doctor", "profile", "profile", "generate", "validate", "check", "generate"]
     assert [str(step["typed"]).split()[1] for step in done.steps] == verbs
     # The answered round types the record's remedy, as its refusal teaches (batch 4y's fix round; mutant: the round
@@ -1497,10 +1611,12 @@ def test_each_run_is_a_first_run_on_a_data_folder_of_its_own(tmp_path: pathlib.P
     Command Prompt and guard routes after the PowerShell one, each on one account: both pass, because each run names
     a fresh data folder of its own, beside its work folder and removed after it, in the one variable synthtwin reads.
 
-    Mutants, each red: no folder named (the second run's first, unanswered round meets the first run's answered
-    description in the account's record and is refused, exit 1, as push 30's wheel job was); the folder made inside
-    the work folder (synthtwin refuses a data folder in the table's folder); the folder left behind (it holds the
-    run's key and inside records, and the runs are kept as artifacts); the redirected run on the account's folder.
+    Mutants, each red: no folder named (the runs' commands name none: push 30's wheel job, whose second run's
+    first, unanswered round met the first run's answered description in the account's record and was refused --
+    since lane FIXD1 such a round writes the questions file alone and records nothing, so that refusal is gone
+    and the folder's own name is what is held); the folder made inside the work folder (synthtwin refuses a data
+    folder in the table's folder); the folder left behind (it holds the run's key and inside records, and the runs
+    are kept as artifacts); the redirected run on the account's folder.
     """
     monkeypatch.delenv(REHEARSE.ACCOUNT_VARIABLE, raising=False)
     shared = tmp_path / "the account's own data folder"
@@ -1522,7 +1638,11 @@ def test_each_run_is_a_first_run_on_a_data_folder_of_its_own(tmp_path: pathlib.P
     assert status == 0 and "visits-profile.json" in made
     assert str(calls[-1]["env"][REHEARSE.ACCOUNT_VARIABLE]) == str(REHEARSE.account_place(tmp_path / "runs" / "redirect"))  # type: ignore[index]
     # The stand-in refuses as synthtwin does: the same two runs with no folder named, on the account's one folder,
-    # pass the first and refuse the second at its first round.
+    # once passed the first and refused the second at its first round, unanswered, which met the first run's answered
+    # description in the record (push 30). Since lane FIXD1 a first round nobody answers writes the questions file
+    # alone and nothing in the record, and both runs' answered rounds publish the same description, so on one
+    # account's folder the two pass alike: the folder of its own keeps the key and the inside records out of the
+    # runs kept as artifacts, and each run a first run.
 
     @REHEARSE.contextlib.contextmanager
     def no_folder(work: pathlib.Path):  # type: ignore[no-untyped-def]
@@ -1531,7 +1651,7 @@ def test_each_run_is_a_first_run_on_a_data_folder_of_its_own(tmp_path: pathlib.P
     monkeypatch.setattr(REHEARSE, "own_account", no_folder)
     _person(monkeypatch, shared=tmp_path / "one account")
     done = [REHEARSE.trial(route, work, tables, ("visits",)).problems for work in runs]
-    assert done == [[], ["synthtwin profile visits.csv --person subject_id exited 1, not 0"]], done
+    assert done == [[], []], done
 
 
 def test_the_rehearsal_names_the_data_folder_synthtwin_reads() -> None:
@@ -1551,10 +1671,11 @@ def test_a_command_that_fails_is_a_problem_of_the_trial(tmp_path: pathlib.Path, 
 
 
 def test_a_question_left_open_is_a_problem_of_the_trial(tmp_path: pathlib.Path, monkeypatch) -> None:
-    """L10: the question stays open after every round of answers."""
+    """L10: the question stays open after every round of answers (each round, under the owner's rule of 2026-12-14,
+    writes the questions file alone and exits 1: lane FIXD1)."""
     _person(monkeypatch, keep_open=True)
     done = REHEARSE.trial(REHEARSE.Route("direct", python="py"), tmp_path / "work", _tables(tmp_path), ("visits",))
-    assert "the question about 'code' is still open" in done.problems, done.problems
+    assert f"questions were still open after {REHEARSE.ROUNDS} answered rounds" in done.problems, done.problems
 
 
 def test_an_outcome_short_of_the_bar_is_a_problem_of_the_trial(tmp_path: pathlib.Path, monkeypatch) -> None:

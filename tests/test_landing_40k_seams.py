@@ -260,9 +260,11 @@ def test_an_answer_changed_at_the_last_screen_leaves_no_trace_of_the_reading_it_
     assert fixa1._person_columns(document) == []
     asked = fixa1._answers(questions, "asked")
     before = fixa1._answers(questions, "answered_before")
-    assert before.get("claim_no") == "identifier" and asked.get("at_npi") == "" and asked.get("ddctbl_amt") == "", (
-        asked, before,
-    )
+    # ...the two left open by the list answered `not sure` in the file, the person's typed answer written beside each
+    # (lane FIXD1, the owner's ruling of 2026-12-14): the reading that keeps them hidden.
+    assert before.get("claim_no") == "identifier" and asked.get("at_npi") == "not sure" and (
+        asked.get("ddctbl_amt") == "not sure"
+    ), (asked, before)
     end = " ".join(said[said.rindex("MADE-UP COLUMNS:"):].split())
     assert "the patient being known" not in end, end[:2000]
     kept = end[end.index("Kept hidden as you answered at the list of ID numbers"):]
@@ -332,7 +334,7 @@ def test_the_open_question_of_a_note_in_words_takes_not_sure_typed_and_counts_no
     tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """At the terminal: the note's "is this the patient?" question given a blank is asked again; "not sure" typed
-    leaves it open, the note held. FIXB1's reading follows: a note in words names nobody, so the item is counted in
+    leaves it open, the note held (and, since lane FIXD1, is written beside its question in the file). FIXB1's reading follows: a note in words names nobody, so the item is counted in
     rows and 'steady' is published with its 60 rows -- and the last screen calls hidden exactly the written
     description's held column.
 
@@ -350,7 +352,8 @@ def test_the_open_question_of_a_note_in_words_takes_not_sure_typed_and_counts_no
     item = next(block for block in document["columns"] if block["name"] == "item")  # type: ignore[union-attr]
     assert [entry["count"] for entry in item["levels"] if entry["label"] == "steady"] == [60], item
     asked = fixa1._answers(questions, "asked")
-    assert asked.get("entry_words") == "", asked
+    # ...the "not sure" typed written beside its question (lane FIXD1): the note held, as the open question held it.
+    assert asked.get("entry_words") == "not sure", asked
     last = flow._section(said, "BEFORE ANYTHING IS WRITTEN")
     assert _hidden_on(last) == ["entry_words"], last
 

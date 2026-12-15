@@ -91,7 +91,8 @@ def _round_trip_answered(
     written = json.loads(questions.read_text(encoding="utf-8"))
     answered = False
     for entry in written["asked"]:
-        offered = [choice["answer"] for choice in entry["answers_you_can_give"]]
+        # (`not sure` follows a Safe Harbor question's own answers since lane FIXD1.)
+        offered = [choice["answer"] for choice in entry["answers_you_can_give"] if choice["answer"] != asking.ANSWER_NOT_SURE]
         if entry["column"] != "value":
             continue
         if offered == [asking.ANSWER_SAFE_HARBOR_NO, asking.ANSWER_SAFE_HARBOR_YES]:

@@ -1620,7 +1620,10 @@ def test_codex_round_two_hash_word_is_held_until_no(tmp_path: pathlib.Path) -> N
     assert "#4521" not in questions and "#4521" not in (tmp_path / "hash-profile.txt").read_text(encoding="utf-8")
     asked = json.loads(questions)["asked"]
     put = [entry for entry in asked if entry.get("column") == "result"]
-    assert len(put) == 1 and sorted(choice["answer"] for choice in put[0]["answers_you_can_give"]) == ["no", "yes"]
+    # (`not sure` after `no` and `yes` since lane FIXD1: a Safe Harbor question offers it.)
+    assert len(put) == 1 and sorted(choice["answer"] for choice in put[0]["answers_you_can_give"]) == [
+        "no", "not sure", "yes"
+    ]
     assert "Could a value of 'result' name a person" in put[0]["what_synthtwin_saw"]
     assert _named_by_path_ii("#4521", "", screen_only=True)  # repair 3: named with no question
     assert not _named_by_path_ii("#4521", "") and _named_by_path_ii("#4521", "no")

@@ -93,8 +93,10 @@ def _asked(folder: pathlib.Path, column: str = "x") -> "list[dict[str, object]]"
 
 
 def _offers(folder: pathlib.Path, column: str = "x") -> "list[list[str]]":
-    """Each question put to the column, as the answers it offers (the file names no reason)."""
-    return [[f"{one['answer']}" for one in entry["answers_you_can_give"]] for entry in _asked(folder, column)]  # type: ignore[union-attr]
+    """Each question put to the column, as the answers it offers (the file names no reason) -- its own answers:
+    `not sure`, offered after them since lane FIXD1 where the question keeps its column hidden, is left out."""
+    return [[f"{one['answer']}" for one in entry["answers_you_can_give"] if one["answer"] != "not sure"]  # type: ignore[union-attr,index]
+            for entry in _asked(folder, column)]
 
 
 # Question Q-COMMA's answers, and its mirror's (plan P4-D443).

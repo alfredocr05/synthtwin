@@ -35,6 +35,15 @@ carries the table's keyed structure as a MODEL, never as data:
   (moments, unbalanced and corrected for the lag, read on at most
   `FIT_ROWS` rows of whole persons).
 
+A level's number is tied to its person beyond its own level (lane FIXE1):
+to the person's FACTS, the columns one value a person (`facts`, `FACTS`);
+to the person's levels of the commonest other levels' numbers, drawn
+together at their correlations (`shared`), the start of the person's
+series as well as its level (`start`, `STARTS`); to the person's EVENTS on the
+table's own time axis, a step at each (`events`, `EVENTS`). Where no date
+column anchors the axis, the table's own time column does (`AXIS_NUMBER`,
+`TIME_COLUMN`), and a level written once a person is dealt so (`ONCE`).
+
 A value column published key by key under ANOTHER column naming exactly the
 key's levels -- the concept number beside the code that names the same test
 -- is scoped too and moved with that column (`aliases`, lane VALUES).
@@ -129,6 +138,23 @@ GAP_MOVED = 0.1
 GAP_LEAST = 20
 AXIS_DAYS = "days"
 AXIS_POSITION = "position"
+# THE TABLE'S OWN TIME COLUMN AS THE AXIS (lane FIXE1, STATDIAG-1's class 1). A long table whose time is a number --
+# minutes from the stay's start, seconds from the operation, an elapsed clock `47:30` -- and no date column read on
+# nine rows in ten took its axis from each row's place among its person's rows: a test's course was a trend over the
+# row's place, and the twin's tests followed the order of the rows, never the time column the twin writes beside them
+# (the public laboratory table's creatinine course -0.035 a day real, 0.002 twin; a pressure's trend +0.059 an hour
+# real, +0.002 twin). Where no date anchors it, the axis is now the first content column (the key aside) whose cells
+# read as times (`time_value`) on `TIME_FILLED_SHARE` of the rows, by which the real rows of `TIME_SORTED_SHARE` of
+# the persons of two timed rows or more stand in order and which moves within `TIME_MOVES_SHARE` of them: a table
+# written person by person in the order of its own time column (`AXIS_NUMBER`, the column the zone's `anchor`). Each
+# row's time is its value less its person's first, in the column's own unit; the trend, the lag and their fit read
+# it, and the twin reads it off its own cells of that column, which the zone then never deals. With `TIME_COLUMN`
+# off, the row's place, as before.
+AXIS_NUMBER = "number"
+TIME_COLUMN = True
+TIME_FILLED_SHARE = 0.9
+TIME_SORTED_SHARE = 0.95
+TIME_MOVES_SHARE = 0.5
 KEPT_IDENTIFIER = "possible record numbers"
 KEPT_DATES = "dates"
 KEPT_RARE = "past the levels modelled"
@@ -681,9 +707,75 @@ def _copies(columns: "dict[str, list[str]]", content: "list[str]", rows: int) ->
     return out
 
 
+def time_value(cell: object) -> "float | None":
+    """A cell of a time column (lane FIXE1): a plain number, or a time elapsed written H:MM or H:MM:SS (hours past 23
+    allowed, a leading minus sign read) in minutes; None for any other cell. A fixed function of the cell."""
+    if not isinstance(cell, str):
+        raise TypeError("synthtwin reads a table's cells as text only.")
+    text = cell.strip()
+    if not text:
+        return None
+    found = plain_number(text)
+    if found is not None:
+        return found
+    negative = text[:1] == "-"
+    body = text[1:] if negative else text
+    parts = body.split(":")
+    if len(parts) not in (2, 3) or not all(part and _digits(part) for part in parts):
+        return None
+    if any(len(part) != 2 for part in parts[1:]) or int(parts[1]) > 59 or (len(parts) == 3 and int(parts[2]) > 59):
+        return None
+    minutes = float(int(parts[0]) * 60 + int(parts[1]))
+    if len(parts) == 3:
+        minutes = minutes + int(parts[2]) / 60.0
+    return -minutes if negative else minutes
+
+
+def _time_column(columns: "dict[str, list[str]]", candidates: "list[str]", owners: "list[int]",
+                 persons: int) -> "tuple[str, list[float | None]]":
+    """The table's own time column (`AXIS_NUMBER`, lane FIXE1): the first of ``candidates`` whose cells are times
+    (`time_value`) on `TIME_FILLED_SHARE` of the rows, by which the rows of `TIME_SORTED_SHARE` of the persons of two
+    timed rows or more stand in order (never falling, in the table's order) and which moves within `TIME_MOVES_SHARE`
+    of them; ('', []) where none is."""
+    rows = len(owners)
+    for name in candidates:
+        if name not in columns:
+            continue
+        values = [time_value(cell) for cell in columns[name]]
+        present = len([value for value in values if value is not None])
+        if present == 0 or present < TIME_FILLED_SHARE * rows:
+            continue
+        last: "list[float | None]" = [None for _person in range(persons)]
+        first: "list[float | None]" = [None for _person in range(persons)]
+        timed = [0 for _person in range(persons)]
+        fallen = [False for _person in range(persons)]
+        for row in range(rows):
+            owner = owners[row]
+            value = values[row]
+            if owner < 0 or value is None:
+                continue
+            known = last[owner]
+            if known is not None and value < known:
+                fallen[owner] = True
+            if first[owner] is None:
+                first[owner] = value
+            last[owner] = value
+            timed[owner] += 1
+        several = [person for person in range(persons) if timed[person] >= 2]
+        if not several:
+            continue
+        in_order = len([person for person in several if not fallen[person]])
+        moving = len([person for person in several if last[person] != first[person]])
+        if in_order >= TIME_SORTED_SHARE * len(several) and moving >= TIME_MOVES_SHARE * len(several):
+            return name, values
+    return "", []
+
+
 def _times(columns: "dict[str, list[str]]", dated: "tuple[str, ...]", owners: "list[int]",
-           persons: int) -> "tuple[str, str, list[float]]":
-    """The anchor date column, the axis ('days' or 'position') and each row's time since its person's first row."""
+           persons: int, candidates: "list[str] | None" = None) -> "tuple[str, str, list[float]]":
+    """The anchor date column, the axis ('days', 'number' or 'position') and each row's time since its person's first
+    row: a date column first; else (lane FIXE1) the table's own time column among ``candidates`` (`_time_column`);
+    else each row's place among its person's rows."""
     rows = len(owners)
     for name in dated:
         if name not in columns:
@@ -705,6 +797,10 @@ def _times(columns: "dict[str, list[str]]", dated: "tuple[str, ...]", owners: "l
         if present < 0.9 * rows:
             continue
         return name, AXIS_DAYS, _since_first(moments, owners, persons)
+    if TIME_COLUMN and candidates:
+        found_name, found_values = _time_column(columns, candidates, owners, persons)
+        if found_name:
+            return found_name, AXIS_NUMBER, _since_first(found_values, owners, persons)
     positions: "list[float | None]" = []
     seen = [0 for _person in range(persons)]
     for owner in owners:
@@ -1083,6 +1179,638 @@ def _series_sum(size: int, lag: float) -> float:
     return total
 
 
+# A TEST TIED TO ITS PERSON'S OWN FACTS, AND TO THE PERSON'S OTHER TESTS (lane FIXE1, STATDIAG-1's class 5). Each
+# level's number was a trend over the person's time, a level of the person drawn for that test alone and lag-one noise:
+# nothing tied a test to the person's outcome, unit or other tests (the public intensive-care table: odds of death per
+# standard deviation of the highest lactate 2.1 real, 1.0 twin; a stay's BUN and creatinine 0.70 real, 0.03 twin; the
+# public operations table's albumin by the anaesthetist's physical-status class 0.271 real, 0.032 twin). Two rules more, each read on the normal scores the
+# trajectory reads, kept only past the gate, so the twin adds no tie the table does not show:
+# * THE PERSON'S FACTS (`facts`): each content column one value a person (`_constant_within`: an outcome, a unit, an
+#   age, a class) read once a person (its first row): a number as its normal score among the persons (mid-ranks, no
+#   value kept), a label as one indicator for each of its commonest levels past the first that `FACT_PERSONS_LEAST`
+#   persons hold (at most `FACT_LEVELS_MOST`). Each level's number regresses its persons' mean score about its trend
+#   on them, one person a point: every term whose own z reaches `GATE_Z` alone is a candidate, the `FACT_TERMS_MOST`
+#   strongest are fitted together, and those whose z stays past `GATE_Z` kept (`_facts_fit`). The person's level is
+#   then the facts' part plus what is left of it (its share less the part the facts explain), a level of one row a
+#   person the facts' part plus its noise.
+# * THE PERSON'S LEVELS TOGETHER (`shared`): over the `SHARED_MOST` commonest levels' numbers whose person keeps a
+#   share past the facts, the covariance of two of them over the persons holding both, of each person's mean score
+#   less its trend and facts (the noise of a mean is the person's own and falls out of a covariance between two
+#   tests), read as a correlation of the two persons' levels where its own correlation reaches `GATE_Z` over the
+#   persons (`SHARED_PERSONS_LEAST` at least); the matrix shrunk toward none until it holds a Cholesky factor
+#   (`_shared_of`). The twin draws each person's levels of those numbers together from it.
+# No row, no person and no value is kept: coefficients, correlations and, for a label, the levels' spellings that the
+# floor's persons hold. With `FACTS` off, neither, as before.
+FACTS = True
+# A LEVEL ONE ROW A PERSON (lane FIXE1, STATDIAG-1's class 3): a descriptor written once in each person's rows -- an
+# age, a gender, a stature, a unit at admission -- held by `ONCE_PERSONS_LEAST` persons or more, `ONCE_SHARE` of them
+# on exactly one row, was dealt to the twin's rows apart from their persons: on the public table of 1,100 stays each
+# holding one gender row the twin's gender rows stood on 694 stays, two or three on some, and the share of men fell
+# from 55 % to 35 %. Such a level is named in its entry (`once`), and the twin's key is dealt so each person holds one row of it
+# where the rows allow (`_once_dealt`, before step one deals the rest): every key spelling keeps its count. With
+# `ONCE` off, as before.
+ONCE = True
+ONCE_SHARE = 0.95
+ONCE_PERSONS_LEAST = 50
+# A TEST'S COURSE STEPPING AT ITS PERSON'S EVENT (lane FIXE1, STATDIAG-1's class 1). On a table timed by its own time
+# column (`AXIS_NUMBER`), a column one value a person written on that column's own scale -- an operation's start or
+# end, in the seconds a laboratory time is written in -- that falls inside the person's own span of times (rows before
+# it and rows at or after it) on `EVENT_INSIDE_SHARE` of the persons of two timed rows or more is the person's EVENT
+# (at most `EVENTS_MOST`, in the table's order): a haemoglobin falls and a creatinine rises after an operation, and a
+# trend over the time alone drew them as a slow drift (the public operations table's haemoglobin drop across the
+# operation 1.71 real, 0.83 on 40j's twin). Each level's number is fitted, beside its trend, a step at each event (one
+# where the row's time stands at or after the person's event), within each person, by least squares; a step whose z
+# reaches `GATE_Z` is kept (`steps`), its part taken off the scores before the person's share, noise and lag are read
+# again; the twin adds it where its own row's time stands at or after its own person's event. With `EVENTS` off, no
+# step, as before.
+EVENTS = True
+EVENTS_MOST = 4
+EVENT_INSIDE_SHARE = 0.5
+# ...and an event moves with its person on that scale: the spread of its values over the persons (between their
+# quartiles) reaches `EVENT_SPREAD_LEAST` of a person's own span of times (the median over the persons). A column whose
+# values all stand at one point of the axis -- an age, a weight or a blood loss read against seconds from the
+# operation's day, inside every span only because the spans cross nought -- is a fixed point of the axis, never an
+# event (the public operations table: the operation's start 0.003 and end 0.021 of a span; the age 0.00005, the blood
+# loss 0.0006).
+EVENT_SPREAD_LEAST = 0.002
+# ...leaves a tenth of a person's rows on each side of it at the least (at the median over the persons: a stay's score
+# of 15 read as its fifteenth minute leaves 4.5 % of a stay's rows before it), and moves with the person's own times:
+# persons whose event comes later hold later rows (the rank correlation of a person's value with the median of its
+# times reaches `EVENT_TRACKS_LEAST`: the operation's end 0.39, a discharge 0.54; an age, a stature, a weight, a
+# hospital's number read against minutes 0.00 to 0.14).
+EVENT_SIDE_LEAST = 0.1
+EVENT_TRACKS_LEAST = 0.3
+FACT_PERSONS_LEAST = 20
+FACT_LEVELS_MOST = 8
+FACT_TERMS_MOST = 8
+FACTS_FITTED_LEAST = 50
+# THE PERSON'S START (lane FIXE1, STATDIAG-1's class 5, after the public intensive-care table's first round). A test
+# that drifts slowly over a stay -- a BUN read against its lag of 0.92 -- leaves the person's level almost no share: the
+# lag-one series alone accounts for the stays' differences, so the facts' part was cut to what the level's share holds
+# (an odds of death per standard deviation of the highest BUN of 0.36 for 0.49 real) and the levels drawn together
+# reached no drifting test (a stay's BUN and creatinine 0.08 twin, 0.70 real; the one share of 0.001 also pushed every
+# other correlation of the matrix toward none, 0.43 of itself, before it held a factor). The person's series starts
+# where its person stands: the first reading of the lag-one series (a standard normal) is the facts' part beyond what
+# the level holds (`start`, its share `start_share`, at most `START_SHARE_MOST`) plus the rest of a draw -- the series
+# keeps its spread at every reading and its lag, and drifts from where the person starts. The numbers drawn together
+# are drawn as a person's whole part of each (its level's draw and its start's), one draw a number at the correlations
+# of the persons' means (`_shared_of`, read against what the level and the start give a person's mean: the start's
+# part is the start times the mean of the lag's powers over the person's readings, `_reach`), split between the level
+# and the start by their parts for the twin person's own number of readings with a second draw of the person's own
+# (`_split`), so each number's level and start stay the independent standard normals the fit read. With `STARTS` off,
+# as before.
+STARTS = True
+START_SHARE_MOST = 0.98
+SHARED_MOST = 30
+SHARED_PERSONS_LEAST = 30
+SHARED_CORRELATION_MOST = 0.95
+SHARED_SHRINK = 0.9
+SHARED_TRIES = 40
+_PIVOT = 1e-10
+
+
+def _first_rows(owners: "list[int]", persons: int) -> "list[int]":
+    """Each person's first row (-1 for a person no row names)."""
+    out = [-1 for _person in range(persons)]
+    for row in range(len(owners)):
+        owner = owners[row]
+        if owner >= 0 and out[owner] < 0:
+            out[owner] = row
+    return out
+
+
+def _person_scores(values: "list[float | None]") -> "list[float]":
+    """Each person's normal score among the persons holding a value (mid-ranks, `chain_walk.normal_score`); 0.0 where
+    none. A fixed function of the values."""
+    present = sorted((typing.cast(float, values[at]), at) for at in range(len(values)) if values[at] is not None)
+    out = [0.0 for _value in values]
+    count = len(present)
+    start = 0
+    while start < count:
+        end = start
+        while end + 1 < count and present[end + 1][0] == present[start][0]:
+            end += 1
+        score = chain_walk.normal_score((start + end + 1) / (2 * count))
+        for at in range(start, end + 1):
+            out[present[at][1]] = score
+        start = end + 1
+    return out
+
+
+def _fact_spec(name: str, cells: "list[str]") -> "dict[str, object] | None":
+    """One column of the persons' facts read from each person's cell (see `FACTS`): a number of three values or more,
+    or a label (a number of two values among them) of its commonest levels `FACT_PERSONS_LEAST` persons hold (the
+    first the baseline); None where it is neither."""
+    present = [cell for cell in cells if cell]
+    if not present:
+        return None
+    numbered: "dict[float, int]" = {}
+    for cell in present:
+        place = _position(cell)
+        if place is not None:
+            numbered[place] = 1
+    if len(numbered) >= 3 and len([cell for cell in present if _position(cell) is not None]) >= NUMERIC_SHARE * len(present):
+        return {"name": name, "kind": "number"}
+    # ...a label, or a number of two values (a yes/no written 0 and 1), by its spellings.
+    counted = _counts(cells)
+    ranked = [cell for negative, cell in sorted((-counted[cell], cell) for cell in counted)
+              if counted[cell] >= FACT_PERSONS_LEAST]
+    levels = ranked[: FACT_LEVELS_MOST + 1]
+    return {"name": name, "kind": "label", "levels": levels} if len(levels) >= 2 else None
+
+
+def _fact_values(spec: "dict[str, object]", cells: "list[str]") -> "list[list[float]]":
+    """Each person's terms of one fact (`_fact_spec`): a number's normal score, a label's indicators past its first
+    level. ``cells`` holds each person's cell (bare)."""
+    if _text(spec["kind"]) == "number":
+        scores = _person_scores([_position(cell) if cell else None for cell in cells])
+        return [[score] for score in scores]
+    levels = [_text(level) for level in _list(spec["levels"])]
+    return [[1.0 if cell == level else 0.0 for level in levels[1:]] for cell in cells]
+
+
+def _facts_terms(specs: "list[dict[str, object]]", columns: "dict[str, list[str]]", owners: "list[int]",
+                 persons: int) -> "list[list[float]]":
+    """Each person's terms of every fact, in the order of ``specs``, read off each person's first row."""
+    first = _first_rows(owners, persons)
+    out: "list[list[float]]" = [[] for _person in range(persons)]
+    for spec in specs:
+        name = _text(spec["name"])
+        if name not in columns:
+            values = [[0.0 for _term in range(_fact_width(spec))] for _person in range(persons)]
+        else:
+            whole = columns[name]
+            values = _fact_values(spec, [_bare(whole[first[person]]) if first[person] >= 0 else ""
+                                         for person in range(persons)])
+        for person in range(persons):
+            out[person] += values[person]
+    return out
+
+
+def _fact_width(spec: "dict[str, object]") -> int:
+    """How many terms a fact gives: one for a number, a label's levels but its first."""
+    return 1 if _text(spec["kind"]) == "number" else len(_list(spec["levels"])) - 1
+
+
+def _facts(columns: "dict[str, list[str]]", names: "list[str]", owners: "list[int]",
+           persons: int) -> "tuple[list[dict[str, object]], list[list[float]]]":
+    """The persons' facts (`FACTS`): the specs of the columns read so, and each person's terms."""
+    first = _first_rows(owners, persons)
+    specs: "list[dict[str, object]]" = []
+    for name in names:
+        spec = _fact_spec(name, [_bare(columns[name][first[person]]) if first[person] >= 0 else ""
+                                 for person in range(persons)])
+        if spec is not None and _fact_width(spec) > 0:
+            specs += [spec]
+    return specs, _facts_terms(specs, columns, owners, persons)
+
+
+def _solved(matrix: "list[list[float]]", rhs: "list[float]") -> "list[float] | None":
+    """The solution of a small symmetric system by Gaussian elimination with the largest pivot, in the order written;
+    None where it is singular."""
+    size = len(rhs)
+    work = [[matrix[i][j] for j in range(size)] + [rhs[i]] for i in range(size)]
+    for column in range(size):
+        best = column
+        for row in range(column + 1, size):
+            if abs(work[row][column]) > abs(work[best][column]):
+                best = row
+        if abs(work[best][column]) <= _PIVOT:
+            return None
+        work[column], work[best] = work[best], work[column]
+        for row in range(column + 1, size):
+            factor = work[row][column] / work[column][column]
+            for at in range(column, size + 1):
+                work[row][at] = work[row][at] - factor * work[column][at]
+    out = [0.0 for _at in range(size)]
+    for row in range(size - 1, -1, -1):
+        total = work[row][size]
+        for at in range(row + 1, size):
+            total = total - work[row][at] * out[at]
+        out[row] = total / work[row][row]
+    return out
+
+
+def _least_squares(terms: "list[list[float]]", response: "list[float]",
+                   chosen: "list[int]") -> "tuple[list[float], list[float]] | None":
+    """The coefficients of ``chosen`` terms (each centred) on the centred response, and each one's standard error."""
+    count = len(response)
+    width = len(chosen)
+    if count <= width + 2 or width == 0:
+        return None
+    mean_y = math.fsum(response) / count
+    means = [math.fsum([terms[at][k] for at in range(count)]) / count for k in chosen]
+    centred = [[terms[at][chosen[j]] - means[j] for j in range(width)] for at in range(count)]
+    gram = [[math.fsum([row[i] * row[j] for row in centred]) for j in range(width)] for i in range(width)]
+    rhs = [math.fsum([centred[at][i] * (response[at] - mean_y) for at in range(count)]) for i in range(width)]
+    beta = _solved(gram, rhs)
+    if beta is None:
+        return None
+    gaps = [response[at] - mean_y - math.fsum([centred[at][j] * beta[j] for j in range(width)]) for at in range(count)]
+    residual = math.fsum([gap * gap for gap in gaps]) / (count - width - 1)
+    errors: "list[float]" = []
+    for j in range(width):
+        unit = [1.0 if i == j else 0.0 for i in range(width)]
+        column = _solved(gram, unit)
+        errors += [math.sqrt(residual * column[j]) if column is not None and column[j] > 0.0 else 0.0]
+    return beta, errors
+
+
+def _person_means(z: "dict[int, float]", times: "list[float]", owners: "list[int]",
+                  slope: float) -> "dict[int, float]":
+    """Each person's mean score about the trend over the rows of one level's number."""
+    sums: "dict[int, float]" = {}
+    counts: "dict[int, int]" = {}
+    for row in sorted(z):
+        owner = owners[row]
+        if owner < 0:
+            continue
+        sums[owner] = (sums[owner] if owner in sums else 0.0) + (z[row] - slope * times[row])
+        counts[owner] = (counts[owner] if owner in counts else 0) + 1
+    return {owner: sums[owner] / counts[owner] for owner in sorted(sums)}
+
+
+def _reach(lag: float, size: int) -> float:
+    """The mean of the lag's powers over a person's ``size`` readings (one, the lag, its square, ...): what a start of
+    one adds to the person's mean score (`STARTS`). A fixed function of the lag and the count."""
+    if size <= 0:
+        return 0.0
+    power = 1.0
+    total = 0.0
+    for _at in range(size):
+        total = total + power
+        power = power * lag
+    return total / size
+
+
+def _split(whole: float, apart: float, level_sd: float, start_sd: float) -> "tuple[float, float]":
+    """A person's draws of one number's level and start (`STARTS`, `shared`): its whole draw ``whole`` (joined with
+    the other numbers') and its own ``apart``, turned so the level's part (``level_sd`` times the first) plus the
+    start's (``start_sd`` times the second) is the whole draw times their whole spread, the two still standard
+    normals apart from each other."""
+    total = level_sd * level_sd + start_sd * start_sd
+    if total <= 0.0:
+        return whole, apart
+    spread = math.sqrt(total)
+    return (level_sd * whole + start_sd * apart) / spread, (start_sd * whole - level_sd * apart) / spread
+
+
+def _facts_fit(means: "dict[int, float]", features: "list[list[float]]",
+               model: "dict[str, typing.Any]",
+               sizes: "dict[int, int] | None" = None) -> "tuple[dict[str, object], dict[int, float]]":
+    """A level's number's model with its persons' facts (`FACTS`) where any passes the gate, and each person's mean
+    less the facts' part (for `_shared_of`). The person's share (or, for a level of one row a person, the noise) is
+    lessened by the part the facts explain, their coefficients shrunk so it never passes the share it had; with
+    ``sizes`` (each person's readings, `STARTS`) a lagged number's facts' part beyond its level's share moves to the
+    start of the person's series (`start`, `start_share`), shrunk so it never passes what the start can hold."""
+    persons = sorted(means)
+    out: "dict[str, object]" = {key: model[key] for key in model}
+    left = {person: means[person] for person in persons}
+    if len(persons) < FACTS_FITTED_LEAST or not features or not features[0]:
+        return out, left
+    width = len(features[0])
+    response = [means[person] for person in persons]
+    terms = [features[person] for person in persons]
+    count = len(persons)
+    mean_y = math.fsum(response) / count
+    spread_y = math.fsum([(value - mean_y) * (value - mean_y) for value in response])
+    alone: "list[tuple[float, int]]" = []
+    for k in range(width):
+        column = [row[k] for row in terms]
+        mean_x = math.fsum(column) / count
+        sxx = math.fsum([(value - mean_x) * (value - mean_x) for value in column])
+        if sxx <= 0.0 or spread_y <= 0.0:
+            continue
+        sxy = math.fsum([(column[at] - mean_x) * (response[at] - mean_y) for at in range(count)])
+        corr = sxy / math.sqrt(sxx * spread_y)
+        if abs(corr) * math.sqrt(count - 2) >= GATE_Z * math.sqrt(max(1e-12, 1.0 - corr * corr)):
+            alone += [(-abs(corr), k)]
+    chosen = [k for _strength, k in sorted(alone)][:FACT_TERMS_MOST]
+    for _round in range(FACT_TERMS_MOST):
+        if not chosen:
+            return out, left
+        fitted = _least_squares(terms, response, sorted(chosen))
+        if fitted is None:
+            return out, left
+        beta, errors = fitted
+        order = sorted(chosen)
+        weak = [order[j] for j in range(len(order)) if errors[j] <= 0.0 or abs(beta[j]) < GATE_Z * errors[j]]
+        if not weak:
+            break
+        chosen = [k for k in chosen if k not in weak]
+    else:
+        return out, left
+    order = sorted(chosen)
+    means_x = [math.fsum([row[k] for row in terms]) / count for k in order]
+    part = [math.fsum([(terms[at][order[j]] - means_x[j]) * beta[j] for j in range(len(order))]) for at in range(count)]
+    explained = math.fsum([value * value for value in part]) / count
+    if explained <= 0.0:
+        return out, left
+    person = float(model["person"])
+    lag = float(model["lag"]) if "lag" in model else 0.0
+    if STARTS and sizes is not None and lag > 0.0 and explained > START_SHARE_MOST * person:
+        # ...THE PERSON'S START (lane FIXE1): the level holds what its share allows (a part ``own`` of the facts' part,
+        # the cross term of the two parts counted against the level), the start of the series the rest.
+        noise = float(model["noise"])
+        reach = math.fsum([_reach(lag, sizes[at] if at in sizes else 1) for at in persons]) / count
+        level_room = START_SHARE_MOST * person
+        start_room = START_SHARE_MOST * noise * reach * reach
+        if level_room + start_room <= 0.0 or noise <= 0.0 or reach <= 0.0:
+            return out, left
+        if explained > level_room + start_room:
+            scale = math.sqrt((level_room + start_room) / explained)
+            beta = [value * scale for value in beta]
+            part = [value * scale for value in part]
+            explained = level_room + start_room
+        own = 1.0 - math.sqrt(max(0.0, 1.0 - level_room / explained))
+        out["person"] = max(0.0, person - level_room)
+        if own > 0.0:
+            out["facts"] = [[order[j], own * beta[j]] for j in range(len(order))]
+        moved = (1.0 - own) / (math.sqrt(noise) * reach)
+        out["start"] = [[order[j], moved * beta[j]] for j in range(len(order))]
+        out["start_share"] = min(START_SHARE_MOST, (1.0 - own) * (1.0 - own) * explained / (noise * reach * reach))
+        for at in range(count):
+            left[persons[at]] = response[at] - mean_y - part[at]
+        return out, left
+    share = person if person > 0.0 else float(model["noise"])
+    ceiling = 0.98 * share
+    if explained > ceiling:
+        scale = math.sqrt(ceiling / explained)
+        beta = [value * scale for value in beta]
+        part = [value * scale for value in part]
+        explained = ceiling
+    if float(model["person"]) > 0.0:
+        out["person"] = float(model["person"]) - explained
+    else:
+        out["noise"] = max(1e-9, float(model["noise"]) - explained)
+    out["facts"] = [[order[j], beta[j]] for j in range(len(order))]
+    for at in range(count):
+        left[persons[at]] = response[at] - mean_y - part[at]
+    return out, left
+
+
+def _cholesky(matrix: "list[list[float]]") -> "list[list[float]] | None":
+    """The lower Cholesky factor of a symmetric matrix, in the order written; None where it is not positive."""
+    size = len(matrix)
+    lower = [[0.0 for _j in range(size)] for _i in range(size)]
+    for i in range(size):
+        for j in range(i + 1):
+            total = matrix[i][j]
+            for k in range(j):
+                total = total - lower[i][k] * lower[j][k]
+            if i == j:
+                if total <= 1e-6:
+                    return None
+                lower[i][j] = math.sqrt(total)
+            else:
+                lower[i][j] = total / lower[j][j]
+    return lower
+
+
+def shared_factor(correlations: "list[float]", size: int) -> "list[list[float]] | None":
+    """The Cholesky factor of the correlation matrix a zone's `shared` holds (its lower triangle, row by row)."""
+    matrix = [[1.0 if i == j else 0.0 for j in range(size)] for i in range(size)]
+    at = 0
+    for i in range(1, size):
+        for j in range(i):
+            matrix[i][j] = correlations[at]
+            matrix[j][i] = correlations[at]
+            at += 1
+    return _cholesky(matrix)
+
+
+def _shared_of(members: "list[tuple[str, str, float, dict[int, float], float, dict[int, float]]]",
+               ) -> "dict[str, object] | None":
+    """The correlations of the persons' levels of several numbers (`FACTS`, `shared`): ``members`` holds each
+    number's level, name, person's share, each person's mean less its trend and facts, the start's own share of the
+    noise and each person's reach (`STARTS`: what a start of one adds to the person's mean). A covariance of two
+    numbers' means is read against each person's whole parts of the two (level and start, at the person's own number
+    of readings), which the twin draws at that correlation (`_split`). None where none passes."""
+    size = len(members)
+    if size < 2:
+        return None
+    correlations: "list[float]" = []
+    found = False
+    for i in range(1, size):
+        for j in range(i):
+            first, second = members[i][3], members[j][3]
+            if len(first) > len(second):
+                first, second = second, first
+            both = [person for person in sorted(first) if person in second]
+            value = 0.0
+            if len(both) >= SHARED_PERSONS_LEAST:
+                a = [members[i][3][person] for person in both]
+                b = [members[j][3][person] for person in both]
+                mean_a = math.fsum(a) / len(a)
+                mean_b = math.fsum(b) / len(b)
+                cov = math.fsum([(a[k] - mean_a) * (b[k] - mean_b) for k in range(len(a))]) / len(a)
+                var_a = math.fsum([(x - mean_a) * (x - mean_a) for x in a]) / len(a)
+                var_b = math.fsum([(x - mean_b) * (x - mean_b) for x in b]) / len(b)
+                seen = cov / math.sqrt(var_a * var_b) if var_a > 0.0 and var_b > 0.0 else 0.0
+                carried = math.sqrt(members[i][2] * members[j][2])
+                if STARTS:
+                    # ...each person's whole part of each number (level and start), at its own number of readings.
+                    reach_i, reach_j = members[i][5], members[j][5]
+                    wholes: "list[float]" = []
+                    for person in both:
+                        at_i = reach_i[person] if person in reach_i else 0.0
+                        at_j = reach_j[person] if person in reach_j else 0.0
+                        wholes += [math.sqrt((members[i][2] + members[i][4] * at_i * at_i)
+                                             * (members[j][2] + members[j][4] * at_j * at_j))]
+                    carried = math.fsum(wholes) / len(both)
+                if (carried > 0.0 and abs(seen) * math.sqrt(len(both) - 2)
+                        >= GATE_Z * math.sqrt(max(1e-12, 1.0 - seen * seen))):
+                    value = cov / carried
+                    value = max(-SHARED_CORRELATION_MOST, min(SHARED_CORRELATION_MOST, value))
+                    found = True
+            correlations += [value]
+    if not found:
+        return None
+    for _try in range(SHARED_TRIES):
+        if shared_factor(correlations, size) is not None:
+            found_shared: "dict[str, object]" = {"members": [[member[0], member[1]] for member in members],
+                                                 "correlations": correlations}
+            if STARTS:
+                found_shared["starts"] = 1
+            return found_shared
+        correlations = [value * SHARED_SHRINK for value in correlations]
+    return None
+
+
+def _ranked(values: "list[float]") -> "list[float]":
+    """Each value's mid-rank among the values (ties one rank). A fixed function of the values."""
+    order = sorted((values[at], at) for at in range(len(values)))
+    out = [0.0 for _value in values]
+    start = 0
+    while start < len(order):
+        end = start
+        while end + 1 < len(order) and order[end + 1][0] == order[start][0]:
+            end += 1
+        for at in range(start, end + 1):
+            out[order[at][1]] = (start + end) / 2.0
+        start = end + 1
+    return out
+
+
+def _rank_agreement(first: "list[float]", second: "list[float]") -> float:
+    """Spearman's rank correlation of two lists of one length (0.0 where either is constant)."""
+    a, b = _ranked(first), _ranked(second)
+    count = len(a)
+    if count < 3:
+        return 0.0
+    mean_a, mean_b = math.fsum(a) / count, math.fsum(b) / count
+    sab = math.fsum([(a[at] - mean_a) * (b[at] - mean_b) for at in range(count)])
+    saa = math.fsum([(x - mean_a) * (x - mean_a) for x in a])
+    sbb = math.fsum([(x - mean_b) * (x - mean_b) for x in b])
+    return sab / math.sqrt(saa * sbb) if saa > 0.0 and sbb > 0.0 else 0.0
+
+
+def _events_of(columns: "dict[str, list[str]]", names: "list[str]", raw: "list[float | None]", owners: "list[int]",
+               persons: int) -> "tuple[list[str], list[list[float | None]]]":
+    """The persons' events on the time column's own scale (`EVENTS`): of ``names`` (columns one value a person), those
+    whose person's value (its first row's, read as a time) falls inside the person's own span of ``raw`` times -- a
+    row before it and a row at or after it -- on `EVENT_INSIDE_SHARE` of the persons of two timed rows or more; whose
+    values spread over the persons by `EVENT_SPREAD_LEAST` of a person's span or more; which leave at least
+    `EVENT_SIDE_LEAST` of a person's rows on each side (at the median over the persons); and which move with the
+    persons' own times (the rank correlation of a person's value with the median of its times reaches
+    `EVENT_TRACKS_LEAST`). Their names and each person's values (None where a person writes none)."""
+    first = _first_rows(owners, persons)
+    timed_of: "list[list[float]]" = [[] for _person in range(persons)]
+    for row in range(len(owners)):
+        owner = owners[row]
+        value = raw[row]
+        if owner >= 0 and value is not None:
+            timed_of[owner] += [value]
+    several = [person for person in range(persons) if len(timed_of[person]) >= 2]
+    found: "list[str]" = []
+    marks: "list[list[float | None]]" = [[] for _person in range(persons)]
+    if not several:
+        return found, marks
+    for person in several:
+        timed_of[person] = sorted(timed_of[person])
+    spans = sorted(timed_of[person][len(timed_of[person]) - 1] - timed_of[person][0] for person in several)
+    span = spans[len(spans) // 2]
+    middles = [timed_of[person][len(timed_of[person]) // 2] for person in range(persons)
+               if len(timed_of[person]) >= 2]
+    for name in names:
+        if len(found) >= EVENTS_MOST or name not in columns:
+            continue
+        values = [time_value(columns[name][first[person]]) if first[person] >= 0 else None
+                  for person in range(persons)]
+        inside = 0
+        shares: "list[float]" = []
+        paired_marks: "list[float]" = []
+        paired_middles: "list[float]" = []
+        for at in range(len(several)):
+            person = several[at]
+            mark = values[person]
+            times = timed_of[person]
+            if mark is None:
+                continue
+            if times[0] < mark <= times[len(times) - 1]:
+                inside += 1
+            before = 0
+            while before < len(times) and times[before] < mark:
+                before += 1
+            shares += [before / len(times)]
+            paired_marks += [mark]
+            paired_middles += [middles[at]]
+        held = sorted(value for value in values if value is not None)
+        spread = held[(3 * len(held)) // 4] - held[len(held) // 4] if held else 0.0
+        side = sorted(shares)[len(shares) // 2] if shares else 0.0
+        if (inside >= EVENT_INSIDE_SHARE * len(several) and spread > 0.0 and spread >= EVENT_SPREAD_LEAST * span
+                and EVENT_SIDE_LEAST <= side <= 1.0 - EVENT_SIDE_LEAST
+                and _rank_agreement(paired_marks, paired_middles) >= EVENT_TRACKS_LEAST):
+            found += [name]
+            for person in range(persons):
+                marks[person] += [values[person]]
+    return found, marks
+
+
+def _steps_fit(z: "dict[int, float]", times: "list[float]", owners: "list[int]", order: "list[int]",
+               raw: "list[float | None]", marks: "list[list[float | None]]") -> "tuple[dict[int, float], list[list[object]]] | None":
+    """The steps of a level's number at its persons' events (`EVENTS`), fitted beside its trend within each person
+    (least squares on each person's rows less their means, the trend's term with them), each kept where its z reaches
+    `GATE_Z`: the scores with the kept steps taken off, and the steps (`[event, coefficient]`); None where none is."""
+    events = len(marks[0]) if marks else 0
+    if events == 0:
+        return None
+
+    def stepped(row: int, event: int) -> float:
+        owner = owners[row]
+        mark = marks[owner][event] if owner >= 0 else None
+        value = raw[row]
+        return 1.0 if mark is not None and value is not None and value >= mark else 0.0
+
+    rows_of: "dict[int, list[int]]" = {}
+    for row in order:
+        if row in z and owners[row] >= 0:
+            owner = owners[row]
+            if owner not in rows_of:
+                rows_of[owner] = []
+            rows_of[owner] += [row]
+    kept: "list[int]" = []
+    total = 0
+    for owner in sorted(rows_of):
+        if len(rows_of[owner]) < 2:
+            continue
+        if total + len(rows_of[owner]) > FIT_ROWS:
+            break
+        kept += [owner]
+        total += len(rows_of[owner])
+    if total < FIT_ROWS_LEAST or len(kept) < FIT_PERSONS_LEAST:
+        return None
+    chosen = [event for event in range(events)]
+    for _round in range(events + 1):
+        if not chosen:
+            return None
+        width = 1 + len(chosen)
+        gram = [[0.0 for _j in range(width)] for _i in range(width)]
+        rhs = [0.0 for _i in range(width)]
+        squares = 0.0
+        count = 0
+        for owner in kept:
+            rows = rows_of[owner]
+            terms = [[times[row]] + [stepped(row, event) for event in chosen] for row in rows]
+            means = [math.fsum([term[j] for term in terms]) / len(rows) for j in range(width)]
+            mean_z = math.fsum([z[row] for row in rows]) / len(rows)
+            for at in range(len(rows)):
+                centred = [terms[at][j] - means[j] for j in range(width)]
+                gap = z[rows[at]] - mean_z
+                for i in range(width):
+                    rhs[i] += centred[i] * gap
+                    for j in range(width):
+                        gram[i][j] += centred[i] * centred[j]
+                squares += gap * gap
+                count += 1
+        beta = _solved(gram, rhs)
+        if beta is None:
+            return None
+        explained = math.fsum([beta[i] * rhs[i] for i in range(width)])
+        freedom = count - len(kept) - width
+        if freedom <= 0:
+            return None
+        noise = max(1e-12, (squares - explained) / freedom)
+        weak: "list[int]" = []
+        for k in range(1, width):
+            unit = [1.0 if i == k else 0.0 for i in range(width)]
+            column = _solved(gram, unit)
+            error = math.sqrt(noise * column[k]) if column is not None and column[k] > 0.0 else 0.0
+            if error <= 0.0 or abs(beta[k]) < GATE_Z * error:
+                weak += [chosen[k - 1]]
+        if not weak:
+            steps: "list[list[object]]" = [[chosen[k - 1], beta[k]] for k in range(1, width)]
+            out: "dict[int, float]" = {}
+            for row in sorted(z):
+                value = z[row]
+                for k in range(1, width):
+                    value = value - beta[k] * stepped(row, chosen[k - 1])
+                out[row] = value
+            return out, steps
+        chosen = [event for event in chosen if event not in weak]
+    return None
+
+
 def _scale_label(labels: "dict[str, list[str]]", cells: "list[str]") -> str:
     """The label (2 to `SCALE_LABELS_MOST` spellings at the level) whose groups hold `SCALE_SHARE` of the number's spread on its logarithm."""
     best, best_share = "", SCALE_SHARE
@@ -1176,8 +1904,16 @@ def _interval_rule(flag: "list[str]", values: "list[float | None]", tuple_keys: 
 
 
 def _level_entry(columns: "dict[str, list[str]]", rows: "list[int]", content: "list[str]", owners: "list[int]",
-                 times: "list[float]", tops: "dict[str, int]", level_tops: "dict[str, int]") -> "dict[str, object]":
-    """One key level's rules inside a row, marginals and trajectories (see the module's account)."""
+                 times: "list[float]", tops: "dict[str, int]", level_tops: "dict[str, int]",
+                 features: "list[list[float]] | None" = None,
+                 collected: "dict[str, tuple[float, dict[int, float], float, dict[int, float]]] | None" = None,
+                 raw: "list[float | None] | None" = None,
+                 marks: "list[list[float | None]] | None" = None) -> "dict[str, object]":
+    """One key level's rules inside a row, marginals and trajectories (see the module's account); with ``features``
+    (lane FIXE1, `FACTS`) each number's model ties its person's level (and, `STARTS`, the start of its series) to the
+    persons' facts, and ``collected`` gains each number's person share, its persons' means less trend and facts, the
+    start's own share of the noise and each person's reach (`_shared_of`); with ``raw`` and
+    ``marks`` (each row's time as written, each person's events: `EVENTS`) each number's course steps at them."""
     labels: "dict[str, list[str]]" = {}
     numbers: "dict[str, list[str]]" = {}
     pairs: "dict[str, list[str]]" = {}
@@ -1247,7 +1983,38 @@ def _level_entry(columns: "dict[str, list[str]]", rows: "list[int]", content: "l
         built = _number_entry(cells, groups, scale)
         scores = _normal_scores(cells, groups)
         z = {rows[at]: scores[at] for at in scores}
-        built["model"] = _model(z, times, owners, order)
+        model: "dict[str, typing.Any]" = _model(z, times, owners, order)
+        if raw is not None and marks:
+            # ...A STEP AT THE PERSON'S EVENT (lane FIXE1): fitted beside the trend, its part taken off the scores.
+            stepped = _steps_fit(z, times, owners, order, raw, marks)
+            if stepped is not None:
+                z = stepped[0]
+                again = _model(z, times, owners, order)
+                refitted: "dict[str, typing.Any]" = {}
+                for key in again:
+                    refitted[key] = again[key]
+                refitted["steps"] = stepped[1]
+                model = refitted
+        if features or collected is not None:
+            # ...THE PERSON'S FACTS (lane FIXE1): the level of the person tied to its facts, past the gate; and its
+            # persons' means less trend and facts gathered for the levels' correlations.
+            sizes: "dict[int, int]" = {}
+            for row in sorted(z):
+                if owners[row] >= 0:
+                    sizes[owners[row]] = (sizes[owners[row]] if owners[row] in sizes else 0) + 1
+            fitted, left = _facts_fit(_person_means(z, times, owners, model["slope"]), features or [], model,
+                                      sizes if STARTS else None)
+            built["model"] = fitted
+            kept_share = float(typing.cast(float, fitted["person"]))
+            start_share = float(typing.cast(float, fitted["start_share"])) if "start_share" in fitted else 0.0
+            # ...the start's own share of the noise and each person's reach (`STARTS`), for the levels together.
+            start_left = float(typing.cast(float, fitted["noise"])) * (1.0 - start_share) if STARTS else 0.0
+            lag = float(typing.cast(float, fitted["lag"]))
+            reach = {owner: _reach(lag, sizes[owner]) for owner in sorted(sizes)} if STARTS else {}
+            if collected is not None and (kept_share > 0.0 or start_left > 0.0):
+                collected[name] = (kept_share, left, start_left, reach)
+        else:
+            built["model"] = model
         built["cap"] = TOP_CODE if (name in tops or name in level_tops) else 0
         number_entries[name] = built
     entry["numbers"] = number_entries
@@ -1317,6 +2084,20 @@ def _agreement_of(cells: "list[str]") -> float:
         firsts += [first]
         seconds += [second]
     return parsing.rank_agreement(firsts, seconds)
+
+
+def _facts_read(levels: "list[dict[str, object]]", key: str = "facts") -> bool:
+    """Whether any level's number model reads the persons' facts (lane FIXE1), or their events (``key`` 'steps')."""
+    for entry in levels:
+        numbers = entry["numbers"] if "numbers" in entry else None
+        if not isinstance(numbers, dict):
+            continue
+        for name in sorted(numbers):
+            built = numbers[name]
+            model = built["model"] if isinstance(built, dict) and "model" in built else None
+            if isinstance(model, dict) and key in model:
+                return True
+    return False
 
 
 def build_zone(columns: "dict[str, list[str]]", person: str, skipped: "tuple[str, ...]" = (),
@@ -1393,7 +2174,13 @@ def build_zone(columns: "dict[str, list[str]]", person: str, skipped: "tuple[str
     # ...AND ONE PUBLISHED KEY BY KEY UNDER ANOTHER NAME OF THE SAME KEY (lane VALUES): `aliases`.
     aliases = _aliased(columns, key, rest, typed, scoped)
     scoped = [name for name in rest if name in scoped or name in aliases]
-    anchor, axis, times = _times(columns, dated, owners, persons)
+    # ...the time axis: a date column, else the table's own time column among the content (lane FIXE1), which the
+    # zone then never deals (the twin's own cells of it are the axis its numbers follow).
+    anchor, axis, times = _times(columns, dated, owners, persons, [name for name in content if name != key])
+    if axis == AXIS_NUMBER:
+        rest = [name for name in rest if name != anchor]
+        scoped = [name for name in scoped if name != anchor]
+        aliases = {name: aliases[name] for name in aliases if name != anchor}
     by: "dict[str, list[int]]" = {}
     for row in range(rows):
         level = _bare(columns[key][row])
@@ -1402,6 +2189,20 @@ def build_zone(columns: "dict[str, list[str]]", person: str, skipped: "tuple[str
         by[level] += [row]
     levels: "list[dict[str, object]]" = []
     ranked = [level for _count, level in sorted((-len(by[level]), level) for level in by)]
+    # THE PERSONS' FACTS (lane FIXE1): each content column one value a person, read once a person; and the persons'
+    # levels of the commonest levels' numbers, gathered for their correlations (`shared`).
+    fact_specs: "list[dict[str, object]]" = []
+    features: "list[list[float]]" = []
+    if FACTS:
+        fact_specs, features = _facts(columns, [name for name in constant if name != anchor], owners, persons)
+    # ...AND THE PERSONS' EVENTS ON THE TABLE'S OWN TIME COLUMN (lane FIXE1, `EVENTS`).
+    raw: "list[float | None] | None" = None
+    events: "list[str]" = []
+    marks: "list[list[float | None]]" = []
+    if EVENTS and axis == AXIS_NUMBER:
+        raw = [time_value(cell) for cell in columns[anchor]]
+        events, marks = _events_of(columns, [name for name in constant if name != anchor], raw, owners, persons)
+    gathered: "list[tuple[str, str, float, dict[int, float], float, dict[int, float]]]" = []
     for place in range(len(ranked)):
         level = ranked[place]
         level_rows = by[level]
@@ -1433,10 +2234,19 @@ def build_zone(columns: "dict[str, list[str]]", person: str, skipped: "tuple[str
             if _numeric_share(cells) < NUMERIC_SHARE and inside_dates.reading_of(cells) is not None:
                 set_aside += [[name, KEPT_DATES]]
         aside = [pair[0] for pair in set_aside]
+        collected: "dict[str, tuple[float, dict[int, float], float, dict[int, float]]]" = {}
         built = _level_entry(columns, level_rows, [name for name in rest if name not in aside], owners, times, tops,
-                             level_tops)
+                             level_tops, features if fact_specs else None,
+                             collected if FACTS and place < SHARED_MOST else None,
+                             raw if events else None, marks if events else None)
+        for name in sorted(collected):
+            gathered += [(level, name, collected[name][0], collected[name][1], collected[name][2], collected[name][3])]
+        collected = {}
         built["level"] = level
         built["held"] = set_aside
+        # ...A LEVEL ONE ROW A PERSON (lane FIXE1, `ONCE`): written only where it is so.
+        if ONCE and _once_a_person(level_rows, owners):
+            built["once"] = True
         levels += [built]
     keyed_gaps = _keyed_gaps(columns, dated, anchor, by, levels,
                              [name for name in content if name != key and name not in constant])
@@ -1444,6 +2254,16 @@ def build_zone(columns: "dict[str, list[str]]", person: str, skipped: "tuple[str
         "version": ZONE_VERSION, "key": key, "person": person, "anchor": anchor, "axis": axis,
         "content": rest, "copies": copies, "levels": levels, "rows": rows, "gaps": keyed_gaps, "scoped": scoped,
     }
+    # ...the persons' facts and their levels together (lane FIXE1), written only where a model reads them, so a zone
+    # with none is the same bytes as before.
+    shared = _shared_of(gathered[:SHARED_MOST]) if FACTS else None
+    gathered = []
+    if fact_specs and (_facts_read(levels) or _facts_read(levels, "start")):
+        zone["facts"] = fact_specs
+    if events and _facts_read(levels, "steps"):
+        zone["events"] = events
+    if shared is not None:
+        zone["shared"] = shared
     # Written only where one stands, so a zone with none is the same bytes as before (`aliases_of`).
     if aliases:
         zone[ALIASES] = aliases
@@ -1932,6 +2752,68 @@ def _flagged(zone: "dict[str, object]") -> "list[str]":
     return out
 
 
+def _once_a_person(rows: "list[int]", owners: "list[int]") -> bool:
+    """Whether a level is one row a person (`ONCE`): of the `ONCE_PERSONS_LEAST` persons or more holding it, at least
+    `ONCE_SHARE` hold exactly one of its rows."""
+    held: "dict[int, int]" = {}
+    for row in rows:
+        owner = owners[row]
+        if owner >= 0:
+            held[owner] = (held[owner] if owner in held else 0) + 1
+    if len(held) < ONCE_PERSONS_LEAST:
+        return False
+    return len([owner for owner in held if held[owner] == 1]) >= ONCE_SHARE * len(held)
+
+
+def _once_dealt(zone: "dict[str, object]", cells: "dict[str, list[str]]", key: str, seed: int) -> "list[str] | None":
+    """The twin's key cells with each level one row a person (`ONCE`) dealt so: a person holding two rows or more of
+    such a level gives each extra row's key, in exchange for the key of a row of another level (one no person holds
+    once), to a person holding none of it, persons and rows taken in an order of the seed. Every key spelling keeps
+    its count; only which person's row holds it moves. None where the zone names no such level or no row moved."""
+    once = [_text(_object(entry)["level"]) for entry in _list(zone["levels"])
+            if "once" in _object(entry) and _object(entry)["once"] is True]
+    person = _text(zone["person"])
+    if not once or person not in cells:
+        return None
+    owners, persons = _persons([_bare(cell) for cell in cells[person]])
+    out = [cell for cell in cells[key]]
+    folded_once = {fold(level): True for level in once}
+    rows_of: "list[list[int]]" = [[] for _person in range(persons)]
+    for row in range(len(out)):
+        if owners[row] >= 0:
+            rows_of[owners[row]] += [row]
+    state = inside_trajectories.stream_of(seed, inside_trajectories.name_salt(key + _SEP + "once"))
+    moved = False
+    held_by: "dict[str, dict[int, list[int]]]" = {level: {} for level in once}
+    for row in range(len(out)):
+        spelling = _bare(out[row])
+        owner = owners[row]
+        if spelling in held_by and owner >= 0:
+            if owner not in held_by[spelling]:
+                held_by[spelling][owner] = []
+            held_by[spelling][owner] += [row]
+    for level in sorted(once):
+        holding = held_by[level]
+        extra: "list[int]" = []
+        for owner in sorted(holding):
+            extra += holding[owner][1:]
+        takers = _shuffled([owner for owner in range(persons) if owner not in holding and rows_of[owner]], state)
+        at = 0
+        for row in extra:
+            while at < len(takers):
+                taker = takers[at]
+                at += 1
+                swaps = [each for each in rows_of[taker]
+                         if _bare(out[each]) and fold(_bare(out[each])) not in folded_once]
+                if not swaps:
+                    continue
+                other = swaps[inside_trajectories.next_word(state) % len(swaps)]
+                out[row], out[other] = out[other], out[row]
+                moved = True
+                break
+    return out if moved else None
+
+
 def persons_and_labels(zone: "dict[str, object]", cells: "dict[str, list[str]]", seed: int,
                        original: "list[str] | None" = None,
                        alias_original: "dict[str, list[str]] | None" = None) -> "dict[str, list[str]]":
@@ -1969,6 +2851,13 @@ def persons_and_labels(zone: "dict[str, object]", cells: "dict[str, list[str]]",
     moved_alone = [name for name in aliases
                    if alias_original is not None and aliases[name] in alias_original and name in cells]
     out: "dict[str, list[str]]" = {}
+    # A LEVEL ONE ROW A PERSON (lane FIXE1, `ONCE`): the key dealt so first, each column published key by key moving
+    # with it below.
+    once_cells = _once_dealt(zone, cells, key, seed)
+    if once_cells is not None:
+        original = original if original is not None else [cell for cell in key_cells]
+        key_cells = once_cells
+        out[key] = once_cells
     if original is not None:
         if len(original) != len(key_cells):
             raise KeyedError("The inside record's keyed zone does not fit this twin's rows.")
@@ -2154,6 +3043,9 @@ def _in_form(cell: str, value: float, cap: int) -> str:
 def _time_axis(zone: "dict[str, object]", cells: "dict[str, list[str]]", owners: "list[int]",
                persons: int) -> "list[float]":
     anchor = _text(zone["anchor"])
+    if anchor and anchor in cells and _text(zone["axis"]) == AXIS_NUMBER:
+        # ...the table's own time column (lane FIXE1), read off the twin's own cells.
+        return _since_first([time_value(cell) for cell in cells[anchor]], owners, persons)
     if anchor and anchor in cells:
         reading = inside_dates.reading_of([_text(cell) for cell in cells[anchor]])
         if reading is not None:
@@ -2178,9 +3070,33 @@ def _time_axis(zone: "dict[str, object]", cells: "dict[str, list[str]]", owners:
 
 
 def _latents(model: "dict[str, typing.Any]", rows_k: "list[int]", owners: "list[int]", times: "list[float]",
-             seed: int, salt: str, people: "list[str]") -> "dict[int, float]":
-    """Each row's latent score: the trend over its person's time, its person's level, a lag-one series over its person's rows."""
+             seed: int, salt: str, people: "list[str]", features: "list[list[float]] | None" = None,
+             together: "list[float] | None" = None, raw: "list[float | None] | None" = None,
+             marks: "list[list[float | None]] | None" = None,
+             starts: "list[float] | None" = None) -> "dict[int, float]":
+    """Each row's latent score: the trend over its person's time, its person's level, a lag-one series over its person's rows.
+
+    With the persons' facts (lane FIXE1, `FACTS`: the model's `facts`, read
+    on ``features``, each twin person's terms) the person's level adds the
+    facts' part; with ``together`` (each twin person's standard normal draw
+    of this number's level, drawn with the other numbers' by `shared`) that
+    draw stands for the person's own; with the model's `start` (`STARTS`) the
+    series' first reading is the facts' part it holds (about its mean over the
+    persons) plus the rest of a draw; with ``starts`` too (each twin person's
+    second draw of its own, `shared`'s `starts`) the joined draw is the
+    person's whole part, split between level and start (`_split`); with the
+    model's `steps` (`EVENTS`), each
+    row adds a step's coefficient where its time as written (``raw``) stands at
+    or after its person's event (``marks``). None moves a word of the streams.
+    """
     slope = float(model["slope"])
+    facts = [(int(pair[0]), float(pair[1])) for pair in model["facts"]] if "facts" in model else []
+    begun = ([(int(pair[0]), float(pair[1])) for pair in model["start"]]
+             if "start" in model and features is not None else [])
+    begun_share = float(model["start_share"]) if begun and "start_share" in model else 0.0
+    rest = math.sqrt(max(0.0, 1.0 - begun_share))
+    steps = ([(int(pair[0]), float(pair[1])) for pair in model["steps"]]
+             if "steps" in model and raw is not None and marks is not None else [])
     person_var = float(model["person"])
     noise_var = float(model["noise"])
     lag = float(model["lag"])
@@ -2193,18 +3109,58 @@ def _latents(model: "dict[str, typing.Any]", rows_k: "list[int]", owners: "list[
         if owner not in by:
             by[owner] = []
         by[owner] += [(times[row], row)]
+    # ...each person's start (`STARTS`): the facts' part the start holds, about its mean over this level's persons.
+    shifts: "dict[int, float]" = {}
+    if begun and features is not None:
+        for owner in sorted(by):
+            if owner < 0:
+                continue
+            terms = features[owner]
+            shift = 0.0
+            for at, beta in begun:
+                if at < len(terms):
+                    shift = shift + beta * terms[at]
+            shifts[owner] = shift
+        if shifts:
+            centre = math.fsum([shifts[owner] for owner in sorted(shifts)]) / len(shifts)
+            for owner in sorted(shifts):
+                shifts[owner] = shifts[owner] - centre
     out: "dict[int, float]" = {}
     for owner in sorted(by):
         series = sorted(by[owner])
         name = people[series[0][1]]
         state = inside_trajectories.stream_of(seed, inside_trajectories.name_salt(salt + _SEP + name))
         level = person_sd * inside_trajectories.next_normal(state)
+        start_draw: "float | None" = None
+        if together is not None and owner >= 0:
+            level = person_sd * together[owner]
+            if starts is not None:
+                # ...the person's whole part split between its level and its start (`STARTS`, `_split`).
+                level_draw, start_draw = _split(together[owner], starts[owner], person_sd,
+                                                noise_sd * rest * _reach(lag, len(series)))
+                level = person_sd * level_draw
+        if facts and features is not None and owner >= 0:
+            terms = features[owner]
+            for at, beta in facts:
+                if at < len(terms):
+                    level = level + beta * terms[at]
         noise = 0.0
         for at in range(len(series)):
             fresh = inside_trajectories.next_normal(state)
-            noise = fresh if at == 0 else lag * noise + innovation * fresh
+            if at == 0:
+                drawn = start_draw if start_draw is not None else fresh
+                noise = (shifts[owner] if owner in shifts else 0.0) + rest * drawn
+            else:
+                noise = lag * noise + innovation * fresh
             time, row = series[at]
-            out[row] = slope * time + level + noise_sd * noise
+            value = slope * time + level + noise_sd * noise
+            if steps and raw is not None and marks is not None and owner >= 0:
+                written = raw[row]
+                for event, beta in steps:
+                    mark = marks[owner][event] if event < len(marks[owner]) else None
+                    if mark is not None and written is not None and written >= mark:
+                        value = value + beta
+            out[row] = value
     return out
 
 
@@ -2226,7 +3182,10 @@ class _Want:
 
 def _number_wants(body: "dict[str, typing.Any]", model: "dict[str, typing.Any]", rows_k: "list[int]",
                   scales: "list[str] | None", owners: "list[int]", times: "list[float]", seed: int, salt: str,
-                  people: "list[str]", cap: int, written: bool) -> "list[_Want]":
+                  people: "list[str]", cap: int, written: bool, features: "list[list[float]] | None" = None,
+                  together: "list[float] | None" = None, raw: "list[float | None] | None" = None,
+                  marks: "list[list[float | None]] | None" = None,
+                  starts: "list[float] | None" = None) -> "list[_Want]":
     """Each of a level's rows' part in one number column's deal: its group by the label that sets the number's scale
     (`scales`, that label's cells), the states its group deals in exact shares, and its place on its group's line
     at the rank of its latent score (the trend, the person's level, the lag)."""
@@ -2238,7 +3197,7 @@ def _number_wants(body: "dict[str, typing.Any]", model: "dict[str, typing.Any]",
             groups_of[group] = []
         groups_of[group] += [row]
     state = inside_trajectories.stream_of(seed, inside_trajectories.name_salt(salt))
-    latents = _latents(model, rows_k, owners, times, seed, salt, people)
+    latents = _latents(model, rows_k, owners, times, seed, salt, people, features, together, raw, marks, starts)
     out: "list[_Want]" = []
     for group in sorted(groups_of):
         named = group if group in groups else _largest_name(groups)
@@ -2545,6 +3504,70 @@ def _copies_written(zone: "dict[str, object]", cells: "dict[str, list[str]]", ou
         out[copy_name] = written
 
 
+def _together(zone: "dict[str, object]", seed: int, people: "list[str]", owners: "list[int]",
+              persons: int) -> "tuple[dict[str, list[float]], dict[str, list[float]]]":
+    """Each twin person's standard normal draws of the levels `shared` names, drawn together at their correlations
+    (lane FIXE1): a person's own stream (seeded by the twin's seed and the person's key) gives one draw a level, and
+    the correlations' Cholesky factor joins them, in the order written; where `shared` was read against the persons'
+    whole parts (its `starts`, `STARTS`) that draw is each number's whole part, and the same stream then gives each
+    number a second draw of the person's own, apart from the others, to split it between level and start
+    (`_split`). Keyed by level and name, the joined draws and the second ones; empty where the zone holds no `shared`
+    or its factor cannot be made."""
+    if "shared" not in zone:
+        return {}, {}
+    shared = _object(zone["shared"])
+    members = [_list(member) for member in _list(shared["members"])]
+    size = len(members)
+    factor = shared_factor([float(value) for value in _list(shared["correlations"])], size)
+    if factor is None or size < 2:
+        return {}, {}
+    begun = "starts" in shared
+    first = _first_rows(owners, persons)
+    out: "dict[str, list[float]]" = {}
+    out_starts: "dict[str, list[float]]" = {}
+    columns = [[0.0 for _person in range(persons)] for _member in range(size)]
+    starts = [[0.0 for _person in range(persons)] for _member in range(size if begun else 0)]
+    for person in range(persons):
+        if first[person] < 0:
+            continue
+        state = inside_trajectories.stream_of(seed, inside_trajectories.name_salt("shared" + _SEP + people[first[person]]))
+        draws = [inside_trajectories.next_normal(state) for _member in range(size)]
+        for i in range(size):
+            total = 0.0
+            for j in range(i + 1):
+                total = total + factor[i][j] * draws[j]
+            columns[i][person] = total
+        if begun:
+            for i in range(size):
+                starts[i][person] = inside_trajectories.next_normal(state)
+    for i in range(size):
+        out[_text(members[i][0]) + _SEP + _text(members[i][1])] = columns[i]
+        if begun:
+            out_starts[_text(members[i][0]) + _SEP + _text(members[i][1])] = starts[i]
+    return out, out_starts
+
+
+def _events_twin(zone: "dict[str, object]", cells: "dict[str, list[str]]", owners: "list[int]",
+                 persons: int) -> "tuple[list[float | None] | None, list[list[float | None]] | None]":
+    """Each twin row's time as written and each twin person's events (lane FIXE1, `EVENTS`): read off the twin's own
+    cells of the time column and of each event column (its person's first row's), or (None, None) where the zone holds
+    no event."""
+    if "events" not in zone or _text(zone["axis"]) != AXIS_NUMBER:
+        return None, None
+    anchor = _text(zone["anchor"])
+    if anchor not in cells:
+        return None, None
+    raw = [time_value(cell) for cell in cells[anchor]]
+    first = _first_rows(owners, persons)
+    marks: "list[list[float | None]]" = [[] for _person in range(persons)]
+    for name_object in _list(zone["events"]):
+        name = _text(name_object)
+        whole = cells[name] if name in cells else None
+        for person in range(persons):
+            marks[person] += [time_value(whole[first[person]]) if whole is not None and first[person] >= 0 else None]
+    return raw, marks
+
+
 def numbers_and_rules(zone: "dict[str, object]", cells: "dict[str, list[str]]", seed: int) -> "dict[str, list[str]]":
     """Step two: each modelled row's numbers and pairs, dealt from the description's twin's own cells by the latent
     order; then each flag dealt toward its intervals, each later clock moved to its level's gap, each copy written.
@@ -2560,6 +3583,12 @@ def numbers_and_rules(zone: "dict[str, object]", cells: "dict[str, list[str]]", 
     people = [_bare(cell) for cell in cells[person]]
     owners, persons = _persons(people)
     times = _time_axis(zone, cells, owners, persons)
+    # THE PERSONS' FACTS AND THEIR LEVELS TOGETHER (lane FIXE1), read off the twin's own persons and cells.
+    fact_specs = [_object(spec) for spec in _list(zone["facts"])] if "facts" in zone else []
+    features = _facts_terms(fact_specs, cells, owners, persons) if fact_specs else None
+    together, together_starts = _together(zone, seed, people, owners, persons)
+    # ...and each row's time as written with each person's events (lane FIXE1, `EVENTS`), off the twin's own cells.
+    raw, marks = _events_twin(zone, cells, owners, persons)
     scoped = _scoped(zone)
     out: "dict[str, list[str]]" = {}
     key_cells = cells[key]
@@ -2577,9 +3606,14 @@ def numbers_and_rules(zone: "dict[str, object]", cells: "dict[str, list[str]]", 
                 entry = _object(entries[name])
                 body = entry if kind == "numbers" else _object(entry["first"])
                 scale = _text(body["scale"])
+                own = level_name + _SEP + name
                 wants = _number_wants(body, _object(entry["model"]), rows_k,
                                       _current(out, cells, scale) if scale else None, owners, times, seed,
-                                      salt + _SEP + name, people, int(entry["cap"]), kind == "numbers")
+                                      salt + _SEP + name, people, int(entry["cap"]), kind == "numbers",
+                                      features if kind == "numbers" else None,
+                                      together[own] if kind == "numbers" and own in together else None,
+                                      raw if kind == "numbers" else None, marks if kind == "numbers" else None,
+                                      together_starts[own] if kind == "numbers" and own in together_starts else None)
                 scope = level_name if name in scoped else ""
                 if name not in wants_of:
                     wants_of[name] = {}
@@ -2685,8 +3719,16 @@ def _largest_name(groups: "dict[str, typing.Any]") -> str:
 
 
 def read_columns(zone: "dict[str, object]") -> "list[str]":
-    """The columns the zone reads but does not write: the labels that split a later clock's gap."""
+    """The columns the zone reads but does not write: the labels that split a later clock's gap, and the persons'
+    facts its numbers read (lane FIXE1)."""
     out: "list[str]" = []
+    for spec in (_list(zone["facts"]) if "facts" in zone else []):
+        name = _text(_object(spec)["name"])
+        if name not in out:
+            out += [name]
+    for event in (_list(zone["events"]) if "events" in zone else []):
+        if _text(event) not in out:
+            out += [_text(event)]
     for entry in _list(zone["levels"]):
         level = _object(entry)
         held = _object(level["gaps"]) if "gaps" in level else {}

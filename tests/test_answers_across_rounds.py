@@ -20,7 +20,10 @@ from the questions each answered; an answer stands until a later one --
 in the file, in that section, or typed -- replaces it; and a run that
 would drop one refuses in plain words. So the same answers given in one
 round or in several write the same description, summary, questions file
-and twin, byte for byte. These tests prove it on E0a's two cases at 600
+and twin, byte for byte. Since landing 40l (plan P4-D606) an option typed
+on the command line no longer replaces an answer the file holds that it
+says otherwise than: the run is refused with nothing written, and the
+cases that typed one make the same change in the file instead. These tests prove it on E0a's two cases at 600
 rows, on a table raising nine kinds of question over three rounds, on a
 later answer changing an earlier one, on the refusal's two runs, and
 with each of the three mutants the rule exists against.
@@ -35,6 +38,7 @@ import json
 import pathlib
 import random
 import re
+import typing
 from typing import Callable
 
 import pytest
@@ -581,13 +585,17 @@ def test_codes_in_dates_read_either_way_answered_after_the_order(tmp_path: pathl
 
 
 def test_a_later_round_changes_an_earlier_answer(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Changed in the kept section, and typed: the later answer wins, as if given once.
+    """Changed in the kept section: the later answer wins, as if given once; typed over a kept answer it is refused.
 
     `--measurement amount` typed over a kept `decimal_comma` says what
     the column holds and nothing about how its numbers are written, so
-    both stand (the third round; Codex's review of lane AQ, item 1);
-    `--code clock` typed over a kept `twelve-hour` replaces it, since a
-    12-hour clock reaches nothing on a column of codes.
+    both stand (the third round; Codex's review of lane AQ, item 1).
+    `--code clock` typed over a kept `twelve-hour` replaced it until
+    landing 40l (a 12-hour clock reaches nothing on a column of codes);
+    since plan P4-D606 such an option is refused with nothing written,
+    and the same change is made in the file -- `code` written beside the
+    kept `twelve-hour`, the command run without `--code clock` -- which
+    reaches the same end, one round's bytes.
     """
     # THE SAFE HARBOR REACH (plan P4-D427, its second repair) asks its own
     # question of the register `reg` and holds the points `amount`, read
@@ -611,8 +619,16 @@ def test_a_later_round_changes_an_earlier_answer(tmp_path: pathlib.Path, monkeyp
     for entry in second[ANSWERED_BEFORE]:
         if entry["column"] == "reg":
             entry["your_answer"] = asking.ANSWER_MEASUREMENT
+    # ...`--code clock` typed over the kept `twelve-hour`: refused, nothing written (plan P4-D606) ...
+    typed_refused(
+        table, second, [("clock", asking.ANSWER_TWELVE_HOUR, "--code clock")],
+        "--measurement", "amount", "--code", "clock",
+    )
+    # ...and the same change made in the file, `--measurement amount` still typed: it says nothing the file says
+    # otherwise.
+    kept_entry_of(second, "clock")["your_answer"] = asking.ANSWER_CODE
     hand_back(table, second)
-    assert profile(table, "--answers", f"{table.path('questions.json')}", "--measurement", "amount", "--code", "clock") == 0
+    assert profile(table, "--answers", f"{table.path('questions.json')}", "--measurement", "amount") == 0
     held = kept(table)
     assert ("reg", asking.ANSWER_MEASUREMENT) in held and ("reg", asking.ANSWER_CODE) not in held
     assert ("amount", asking.ANSWER_MEASUREMENT) in held
@@ -857,6 +873,54 @@ _OTHER_READING = "this run would read it another way"
 _OTHER_NAMES = "this run reads your table under other names"
 
 
+# A TYPED OPTION SET AGAINST AN ANSWER THE FILE HOLDS (landing 40l, plan P4-D606; the owner's request of 2026-12-15).
+# Plan P4-D408 read a declaration typed on the command line as later than every answer an earlier run kept, so the
+# kept answer was dropped without a word -- the reading the cases below were first written for. The first command
+# line run again as the up-arrow key repeats it took a keyboard's `identifier` back that way and published real patient
+# numbers, so a typed option that says otherwise than an answer the questions file holds is now refused, nothing
+# written. Each case that typed such an option asserts that refusal and its words, then makes the same change the way
+# the refusal's words teach -- the new answer written in the questions file, the command run without the option -- and
+# reaches the end the typed option reached.
+
+
+def typed_refused(
+    table: Table, document: "dict[str, object]", said: "list[tuple[str, str, str]]", *typed: str
+) -> str:
+    """Hand `document` back with `typed`: refused, nothing written (`refused_with_nothing_written`), the words naming each column, the file's answer and the option typed (`said`: `(column, the file's answer, the option as the words write it)`)."""
+    words = " ".join(refused_with_nothing_written(table, document, *typed).split())
+    for column, given, option in said:
+        assert f"'{column}': the file says '{given}', the command line types {option}" in words, words[-800:]
+    return words
+
+
+def changed_in_the_file(document: "dict[str, object]", wins: "tuple[str, str]", loses: "tuple[str, str]") -> bool:
+    """The change a refused option asked for, made in `document` as the refusal's words teach: whether it is in the file.
+
+    The new answer is written beside the kept answer where that question
+    offers it, else at the column's question the file puts again (`give`);
+    and where the file has no place for it -- the kept answer's question
+    does not offer it, and no question about the column is put again (a
+    comma, a 12-hour clock or a date count beside a kept `code` or
+    `measurement`) -- the kept answer is taken out of the file instead
+    (False), and the option, typed, then says nothing the file says
+    otherwise.
+    """
+    column, answer = wins
+    section = document[ANSWERED_BEFORE]
+    assert isinstance(section, list)
+    for entry in section:
+        if entry["column"] == column and answer in offered(entry):
+            entry["your_answer"] = answer
+            return True
+    if give(document, [(column, answer)]):
+        return True
+    document[ANSWERED_BEFORE] = [
+        entry for entry in section
+        if not (entry["column"] == column and (entry["your_answer"] or entry["read_as_now"]) == loses[1])
+    ]
+    return False
+
+
 def kept_entry_of(document: "dict[str, object]", column: str) -> "dict[str, object]":
     section = document[ANSWERED_BEFORE]
     assert isinstance(section, list)
@@ -887,8 +951,16 @@ def test_the_kept_reading_changed_beside_kept_columns_is_refused(tmp_path: pathl
         section = document[ANSWERED_BEFORE]
         assert isinstance(section, list)
         document[ANSWERED_BEFORE] = [entry for entry in section if entry["column"] != asking.FIRST_ROW_SUBJECT]
-    words = refused_with_nothing_written(table, document, *typed)
-    assert (_OTHER_NAMES if route == "deleted" else _OTHER_READING) in " ".join(words.split())
+    if route == "typed":
+        # SINCE LANDING 40l (plan P4-D606) the typed `--first-row data` is refused before the reading is changed: it
+        # says otherwise than the kept `names`, and the words say that, nothing written.
+        typed_refused(
+            table, document,
+            [(asking.FIRST_ROW_SUBJECT, asking.ANSWER_FIRST_ROW_NAMES, "--first-row data")], *typed,
+        )
+    else:
+        words = refused_with_nothing_written(table, document, *typed)
+        assert (_OTHER_NAMES if route == "deleted" else _OTHER_READING) in " ".join(words.split())
     assert subject_codes_published(table) == 0
 
 
@@ -937,10 +1009,16 @@ def test_the_kept_delimiter_changed_beside_a_kept_column_is_refused(tmp_path: pa
     typed: "list[str]" = []
     if route == "edited":
         kept_entry_of(document, asking.DELIMITER_SUBJECT)["your_answer"] = "semicolon"
-    else:
-        typed = ["--delimiter", ";"]
-    words = refused_with_nothing_written(table, document, *typed)
-    assert _OTHER_READING in " ".join(words.split())
+        words = refused_with_nothing_written(table, document, *typed)
+        assert _OTHER_READING in " ".join(words.split())
+        return
+    # SINCE LANDING 40l (plan P4-D606) the typed delimiter is refused before the reading is changed: it says
+    # otherwise than the kept `comma`, and the words say that, nothing written.
+    typed = ["--delimiter", ";"]
+    typed_refused(
+        table, document,
+        [(asking.DELIMITER_SUBJECT, "comma", f"--delimiter ({asking.DELIMITER_SUBJECT}: semicolon)")], *typed,
+    )
 
 
 def test_the_kept_reading_unchanged_or_typed_alike_is_acted_on(tmp_path: pathlib.Path) -> None:
@@ -1015,8 +1093,24 @@ _FORM_WORDS = {
 }
 
 
+# How the refusal's words write each typed form, where they do not repeat it as typed.
+_FORM_SAID = {
+    "--delimiter": f"--delimiter ({asking.DELIMITER_SUBJECT}: comma)",
+}
+
+
 def typed_case(folder: pathlib.Path, form: str) -> None:
-    """One typed form replacing a kept answer: acted on, kept, and one round's bytes."""
+    """One typed form set against a kept answer: refused, nothing written; the same change made in the file: acted on, kept, and one round's bytes.
+
+    Until landing 40l the typed form replaced the kept answer (plan
+    P4-D408); since plan P4-D606 it is refused with words naming the
+    column, the kept answer and the option, and the change is made in the
+    questions file (`changed_in_the_file`) -- or, where the file has no
+    place for the new answer, the kept answer is taken out of it and the
+    option typed -- which reaches the end the typed form reached: the new
+    answer kept, the old one gone, and the bytes a fresh run typing the
+    form writes.
+    """
     _form, make, typed_first, answered_first, typed_then, wins, loses = [case for case in _TYPED_CASES if case[0] == form][0]
     table = make(folder)
     assert profile(table, *typed_first) == 0
@@ -1026,8 +1120,11 @@ def typed_case(folder: pathlib.Path, form: str) -> None:
         hand_back(table, document)
         assert profile(table, "--answers", f"{table.path('questions.json')}") == 0
     assert loses in kept(table)
-    hand_back(table, questions(table))
-    assert profile(table, "--answers", f"{table.path('questions.json')}", *typed_then) == 0
+    document = questions(table)
+    typed_refused(table, document, [(wins[0], loses[1], _FORM_SAID.get(form, " ".join(typed_then)))], *typed_then)
+    in_the_file = changed_in_the_file(document, wins, loses)
+    hand_back(table, document)
+    assert profile(table, "--answers", f"{table.path('questions.json')}", *([] if in_the_file else typed_then)) == 0
     held = kept(table)
     assert wins in held and loses not in held, sorted(held)
     several = outputs(table)
@@ -1051,7 +1148,7 @@ def typed_case(folder: pathlib.Path, form: str) -> None:
 
 @pytest.mark.parametrize("form", [case[0] for case in _TYPED_CASES])
 def test_every_typed_form_replaces_a_kept_answer(tmp_path: pathlib.Path, form: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Each option `_typed_answers` maps, typed over a kept answer about its column: the typed one wins."""
+    """Each option `_typed_answers` maps, typed over a kept answer about its column: refused since plan P4-D606, and the same change made in the file wins."""
     # THE SAFE HARBOR REACH (plan P4-D427, its second repair) asks its own
     # question of the register `reg` and holds the points `amount`, read
     # as five figures or as ages, until `no` whatever their other answer;
@@ -1202,7 +1299,10 @@ def test_codes_in_dates_answered_against_the_table_order(tmp_path: pathlib.Path)
 # -- the reading's mutants (skeptic 1, item 1) ------------------------------
 
 
-@pytest.mark.parametrize("route", ["edited", "typed"])
+# (The typed route is not swept here since landing 40l: plan P4-D606 refuses a typed reading that says otherwise than
+# the kept one before this check reads it, so its mutants are tests/test_typed_option_against_kept_answer.py's; the
+# check is seen on the kept answer edited in the file.)
+@pytest.mark.parametrize("route", ["edited"])
 def test_mutant_the_kept_reading_not_checked_is_seen(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, route: str) -> None:
     monkeypatch.setattr(cli, "_kept_reading_changed", lambda written, first_row, delimiter, kept, automatic=False: [])
     with pytest.raises(AssertionError):
@@ -1244,10 +1344,16 @@ def test_mutant_the_writer_dropping_earlier_answers_is_seen(tmp_path: pathlib.Pa
 
 
 def test_mutant_the_later_answer_losing_to_the_earlier_is_seen(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """No later answer replaces a kept one: the typed measurement does not win."""
+    """No later answer replaces a kept one: the later answer given where the next file asks again does not win.
+
+    Until landing 40l this mutant was seen on a typed answer too; since plan
+    P4-D606 a typed answer over a kept one is refused whatever
+    `_answered_again` says (an answer the same question offers disagrees
+    with its answer), and the typed case makes its change in the kept entry
+    itself, so the later-answer rule is seen through the file's own later
+    answer.
+    """
     monkeypatch.setattr(asking, "_answered_again", lambda name, answer, family, later: False)
-    with pytest.raises(AssertionError):
-        test_a_later_round_changes_an_earlier_answer(tmp_path / "typed", monkeypatch)
     with pytest.raises(AssertionError):
         test_a_later_answer_to_the_question_asked_again_wins(tmp_path / "asked", monkeypatch)
 
@@ -1480,7 +1586,7 @@ def numbers_table(folder: pathlib.Path) -> Table:
 
 
 def test_a_typed_default_replaces_a_kept_answer(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """`--century event_date=1969` and `--first-row auto` typed over kept answers: each replaces its answer.
+    """A century's standing window and `--first-row auto` typed over kept answers: refused; the same change in the file replaces each.
 
     Codex's review of lane AQ, item 3 (high), on 8901146b: the parser
     dropped the standing window before the typed answers were set
@@ -1491,6 +1597,15 @@ def test_a_typed_default_replaces_a_kept_answer(tmp_path: pathlib.Path, monkeypa
     stored. `auto` typed is kept as nothing, and the names it reads are
     set against the file's list: the same names are acted on, others
     refused with nothing written.
+
+    SINCE LANDING 40l (plan P4-D606) a typed default over a kept answer is
+    an option that says otherwise than the file, refused with nothing
+    written; the same change is made in the file -- `1969-2068` written
+    beside the kept window; for `auto`, which no question offers, the kept
+    `names` taken out of the file, which is what a run given no answer
+    reads -- and each reaches the end the typed default reached, its
+    bytes a fresh run typing the default writes, and a moved name refused
+    by the names' own words.
     """
     # THE SAFE HARBOR DATES (plan P4-D434): read in the 1930 window, its
     # dates of 1930 to 1936 show an age of 90 or more, and the column is
@@ -1501,8 +1616,16 @@ def test_a_typed_default_replaces_a_kept_answer(tmp_path: pathlib.Path, monkeypa
     assert profile(events, "--century", "event_date=1930") == 0
     assert ("event_date", asking.ANSWER_CENTURY_1930) in kept(events)
     assert {"count": 30, "date": "1940-01-02"} in heavy_dates(events)
-    hand_back(events, questions(events))
-    assert profile(events, "--answers", f"{events.path('questions.json')}", "--century", "event_date=1969") == 0
+    document = questions(events)
+    # ...the table's one column, its dates (the words write the standing window, typed `=1969`, by its answer: the
+    # option and the column, then the window `1969-2068`).
+    dated = events.source.read_text(encoding="utf-8").splitlines()[0]
+    typed_refused(
+        events, document, [(dated, asking.ANSWER_CENTURY_1930, f"--century {dated}")], "--century", f"{dated}=1969",
+    )
+    kept_entry_of(document, dated)["your_answer"] = asking.ANSWER_CENTURY_POSIX
+    hand_back(events, document)
+    assert profile(events, "--answers", f"{events.path('questions.json')}") == 0
     held = kept(events)
     assert ("event_date", asking.ANSWER_CENTURY_POSIX) in held and ("event_date", asking.ANSWER_CENTURY_1930) not in held
     assert json.loads(events.path("profile.json").read_text(encoding="utf-8"))["settings"]["century_windows"] == []
@@ -1518,11 +1641,15 @@ def test_a_typed_default_replaces_a_kept_answer(tmp_path: pathlib.Path, monkeypa
     assert profile(events) == 0
     assert asking.ANSWERED_BEFORE not in questions(events), "a window nobody typed is not stored"
 
+    names_typed_auto = [(asking.FIRST_ROW_SUBJECT, asking.ANSWER_FIRST_ROW_NAMES, "--first-row auto")]
     plain = numbers_table(tmp_path / "first-row")
     assert profile(plain, "--first-row", "names") == 0
     assert (asking.FIRST_ROW_SUBJECT, asking.ANSWER_FIRST_ROW_NAMES) in kept(plain)
-    hand_back(plain, questions(plain))
-    assert profile(plain, "--answers", f"{plain.path('questions.json')}", "--first-row", "auto") == 0
+    document = questions(plain)
+    typed_refused(plain, document, names_typed_auto, "--first-row", "auto")
+    without_the_first_row(document)
+    hand_back(plain, document)
+    assert profile(plain, "--answers", f"{plain.path('questions.json')}") == 0
     described = json.loads(plain.path("profile.json").read_text(encoding="utf-8"))
     assert [one["name"] for one in described["columns"]] == ["column_1", "column_2"] and described["n_rows"] == 300
     assert not [pair for pair in kept(plain) if pair[0] == asking.FIRST_ROW_SUBJECT]
@@ -1533,8 +1660,11 @@ def test_a_typed_default_replaces_a_kept_answer(tmp_path: pathlib.Path, monkeypa
 
     named = mixed_table(tmp_path / "same-names")
     assert profile(named, "--first-row", "names", "--code", "reg") == 0
-    hand_back(named, questions(named))
-    assert profile(named, "--answers", f"{named.path('questions.json')}", "--first-row", "auto") == 0
+    document = questions(named)
+    typed_refused(named, document, names_typed_auto, "--first-row", "auto")
+    without_the_first_row(document)
+    hand_back(named, document)
+    assert profile(named, "--answers", f"{named.path('questions.json')}") == 0
     assert ("reg", asking.ANSWER_CODE) in kept(named)
     assert not [pair for pair in kept(named) if pair[0] == asking.FIRST_ROW_SUBJECT]
     several = outputs(named)
@@ -1546,8 +1676,20 @@ def test_a_typed_default_replaces_a_kept_answer(tmp_path: pathlib.Path, monkeypa
     assert profile(moved, "--first-row", "names") == 0
     first = [one["name"] for one in json.loads(moved.path("profile.json").read_text(encoding="utf-8"))["columns"]]
     assert profile(moved, "--first-row", "names", "--code", first[0]) == 0
-    words = refused_with_nothing_written(moved, questions(moved), "--first-row", "auto")
+    document = questions(moved)
+    typed_refused(moved, document, names_typed_auto, "--first-row", "auto")
+    # ...and the kept `names` taken out of the file beside the kept code: the names a run given no answer reads are
+    # not the file's, so the code would reach another column -- refused by the names' own words, nothing written.
+    without_the_first_row(document)
+    words = refused_with_nothing_written(moved, document)
     assert f"'{first[0]}'" in words
+
+
+def without_the_first_row(document: "dict[str, object]") -> None:
+    """The kept answer about the row the names are in taken out of `document`: what `--first-row auto` asked for."""
+    section = document[ANSWERED_BEFORE]
+    assert isinstance(section, list)
+    document[ANSWERED_BEFORE] = [entry for entry in section if entry["column"] != asking.FIRST_ROW_SUBJECT]
 
 
 def keys_table(folder: pathlib.Path, name: str) -> Table:
@@ -1706,9 +1848,11 @@ def _route_four_case(folder: pathlib.Path) -> None:
     # ...and, since the switch is on for every shipped run (plan P4-D464),
     # the person question's `identifier` split in two: `record` beside it
     # (lane GRa, RULINGS 1 (1)).
-    assert offered(asked[0]) == (asking.ANSWER_KEEP, asking.ANSWER_CODE, asking.ANSWER_IDENTIFIER, asking.ANSWER_RECORD), (
-        f"code not offered in round one: {offered(asked[0])}"
-    )
+    # ...and `not sure` after them (lane FIXD1, the owner's ruling of 2026-12-14): a question whose column is held
+    # while it is open offers the answer that keeps it so.
+    assert offered(asked[0]) == (
+        asking.ANSWER_KEEP, asking.ANSWER_CODE, asking.ANSWER_IDENTIFIER, asking.ANSWER_RECORD, asking.ANSWER_NOT_SURE
+    ), f"code not offered in round one: {offered(asked[0])}"
     said_in_round_one = code_choice(asked[0])
     answer_and_run(once, [_ROUTE_FOUR_PERSON, (_ROUTE_FOUR_COLUMN, asking.ANSWER_CODE)])
     in_one = outputs(once)
@@ -1801,8 +1945,8 @@ def test_mutant_the_file_prefilling_code_is_seen(tmp_path: pathlib.Path, monkeyp
     real = asking._record_entry
 
     # The file is rendered from its records since lane S5b (plan P4-D441).
-    def prefilled(record: results.Asked) -> "dict[str, object]":
-        entry = real(record)
+    def prefilled(record: results.Asked, *rest: typing.Any) -> "dict[str, object]":
+        entry = real(record, *rest)
         if asking.ANSWER_CODE in [offer.answer for offer in record.offers]:
             entry["your_answer"] = asking.ANSWER_CODE
         return entry
@@ -1957,6 +2101,12 @@ def _measure(folder: pathlib.Path) -> "dict[str, int]":
             found["failed_runs"] += 1
             continue
         counted(rounds, differs)
+    # ...and the answered cases. SINCE LANDING 40l (plan P4-D606) two of them no longer change an answer on the command
+    # line: an option that says otherwise than an answer the file holds is refused, nothing written, and the case
+    # asserts that refusal, then makes the same change through the file -- `--code clock` over a kept `twelve-hour`
+    # (`test_a_later_round_changes_an_earlier_answer`) and the typed defaults, a century's standing window and
+    # `--first-row auto` (`test_a_typed_default_replaces_a_kept_answer`) -- and still compares its rounds with one
+    # round's bytes. On the merged head before this, each raised at the refused run and counted one byte difference.
     for case in (
         test_codes_in_dates_read_either_way_answered_after_the_order,
         test_answers_typed_in_round_one_are_kept_by_the_file,

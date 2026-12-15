@@ -379,7 +379,7 @@ def test_a_first_record_answer_beside_a_delimiter_answer_is_applied(
 
 
 def test_a_first_record_answer_overrides_the_option_typed(
-    tmp_path: pathlib.Path,
+    tmp_path: pathlib.Path, capsys: pytest.CaptureFixture[str],
 ) -> None:
     """The file is the newer statement, in both directions.
 
@@ -387,6 +387,11 @@ def test_a_first_record_answer_overrides_the_option_typed(
     wins, exactly as `names` answered wins over a typed `data`. An answer
     applied in one direction only would leave a person who changed their
     mind back towards the standing reading unheard.
+
+    SINCE LANDING 40l (plan P4-D606) the two side by side are not decided
+    in silence: the run is refused, nothing written, its words naming the
+    question, the file's answer and the option; the file's answer handed
+    back without the option is the reading the run takes, as before.
     """
     folder = tmp_path / "first"
     table = _table_that_splits_two_ways(tmp_path)
@@ -398,8 +403,18 @@ def test_a_first_record_answer_overrides_the_option_typed(
         {},
     )
     answered = tmp_path / "answered"
+    capsys.readouterr()
     assert _run(
         answered, table, "--first-row", "names", "--answers", f"{answers}"
-    ) == 0
+    ) == 2
+    said = capsys.readouterr()
+    words = " ".join((said.out + said.err).split())
+    assert (
+        f"'{asking.FIRST_ROW_SUBJECT}': the file says "
+        f"'{asking.ANSWER_FIRST_ROW_DATA}', the command line types "
+        "--first-row names"
+    ) in words
+    assert list(answered.iterdir()) == []
+    assert _run(answered, table, "--answers", f"{answers}") == 0
     assert _names(answered) == ["column_1", "column_2"]
     assert _described(answered)["n_rows"] == _RECORDS + 1

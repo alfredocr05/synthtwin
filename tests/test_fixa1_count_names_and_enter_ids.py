@@ -325,7 +325,9 @@ def test_enter_at_the_id_list_leaves_the_question_open_where_no_patient_is_named
         assert roles[name] == taxonomy.ROLE_IDENTIFIER, (name, roles)
         assert not set(twin[name]) & real[name], name
     assert before.get("claim_no") == "identifier" and "claim_no" not in asked, (asked, before)
-    assert asked.get("at_npi") == "" and asked.get("ddctbl_amt") == "", asked
+    # ...each held, its question answered `not sure` in the file as the list's [1] typed it (lane FIXD1, the owner's
+    # ruling of 2026-12-14: every typed answer written beside its question).
+    assert asked.get("at_npi") == "not sure" and asked.get("ddctbl_amt") == "not sure", asked
     last = " ".join(said[said.index("MADE-UP COLUMNS"):].split())
     assert "Kept hidden as you answered at the list of ID numbers" in last, last[:1500]
 

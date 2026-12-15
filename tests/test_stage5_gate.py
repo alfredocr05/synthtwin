@@ -445,17 +445,29 @@ def _file_entries(written: "dict[str, typing.Any]") -> "list[tuple[str, dict[str
 
 
 def _record_as_written(record: results.Asked) -> "dict[str, typing.Any]":
-    """A record as the file's entry shows it, by the file's documented keys (the test's own reading)."""
+    """A record as the file's entry shows it, by the file's documented keys (the test's own reading).
+
+    ...and `not sure` after a question's own answers where the question keeps its column hidden while it is open
+    (lane FIXD1, the owner's ruling of 2026-12-14: `asking.not_sure_offered`), the file's written answer that keeps
+    the reading it stands on; nobody answers the battery's runs, so no answer is written beside it.
+    """
     if record.section == results.SECTION_HELD:
         return {"column": record.subject, "what_synthtwin_saw": record.saw}
+    offered = [
+        {"answer": offer.answer, "means": offer.means, "then_the_description_publishes": offer.publishes}
+        for offer in record.offers
+    ]
+    if asking.not_sure_offered(record.section, record.read_as_now, record.reason):
+        offered += [{
+            "answer": asking.ANSWER_NOT_SURE,
+            "means": asking.NOT_SURE_MEANS,
+            "then_the_description_publishes": asking.NOT_SURE_PUBLISHES,
+        }]
     return {
         "column": record.subject,
         "what_synthtwin_saw": record.saw,
         "read_as_now": record.read_as_now,
-        "answers_you_can_give": [
-            {"answer": offer.answer, "means": offer.means, "then_the_description_publishes": offer.publishes}
-            for offer in record.offers
-        ],
+        "answers_you_can_give": offered,
         "your_answer": "",
     }
 
@@ -2213,7 +2225,14 @@ _TODAY_S_FILES = {
     # should publish" -> "ID numbers -- a number given to one visit, sample or
     # patient, never shown" (two entries) and its question "codes or record
     # numbers" -> "codes or ID numbers", and nothing else.
-    "held": "c28073c7ac8ce040e99e4979b67b9c4e4556290fe5e348f0b4f042e1053f8d70",
+    # MOVED BY LANE FIXD1 (the owner's ruling of 2026-12-14: no question about a column answered by the tool),
+    # c28073c7... before (release 40k's e5158e5e, rendered by this case's own helpers on both trees, diffed): the
+    # written answer `not sure` after the answers of the three held questions (the patient key, the ZIP codes, the
+    # ages' Safe Harbor question) and as the subject question's fourth answer, that question's sentence naming it,
+    # the held-back sentence saying `not sure` keeps the column so (two entries), and 'how_to_answer' saying every
+    # question about a column needs an answer and a blank answers nothing -- and nothing else; no word or number of
+    # the table is new to it.
+    "held": "a37da683804f8a1ad2a1d7b5fbfac1dbc16f8a97dd88d56b98eecef3052aee13",
     # ...and the dates' file moved alike (f9a69d98... before): the chain's
     # entry under `between_columns` with the subject question, nothing else.
     # Both digests measured at 20,000 rows on lane CHON's head (2026-11-10),
@@ -2223,7 +2242,9 @@ _TODAY_S_FILES = {
     # MOVED BY RELEASE 40F (lane ASKFIX's plain words), a0d379ab... before: the
     # checklist's question "codes or record numbers" -> "codes or ID numbers",
     # and nothing else.
-    "filequestion": "1df5b5e3103ed0c56e046b5efb8e91e2d4fa251974d6071f0adcbad9462405e4",
+    # MOVED BY LANE FIXD1, 1df5b5e3... before: the subject question's fourth answer `not sure` and its sentence
+    # naming it, and 'how_to_answer', as in the held table's file -- and nothing else.
+    "filequestion": "cbc091c1859e662a4167def4c1b587955e13a5442389c97f6cde4086ccfd8643",
 }
 
 

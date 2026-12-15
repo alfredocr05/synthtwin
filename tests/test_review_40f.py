@@ -165,7 +165,8 @@ def test_enter_keeps_the_serials_of_a_column_named_for_devices_hidden(tmp_path: 
 def test_nobody_at_the_keyboard_reads_no_device_s_serials_as_diagnosis_codes(tmp_path: pathlib.Path) -> None:
     """Item 1 with nobody at the keyboard: 120 patients of 20 visits; `devices` holds three serials many patients
     share (`31`, `V32`, `V33`, the shape of diagnosis codes) and one five patients hold on their 100 visits; the
-    patient is taken by its name (ruling Q1), and the column is not read as diagnosis codes -- it is held whole, and
+    patient typed (`--person`: ruling Q1, which took it by its name with nobody at the keyboard, is gone since lane
+    FIXD1), and the column is not read as diagnosis codes -- it is held whole, and
     no serial reaches the twin (the review's table, at the lowered floors).
 
     MUTANT: `taxonomy.identifying_name_word` reading each word whole only AND the diagnosis name taken out of the
@@ -184,9 +185,9 @@ def test_nobody_at_the_keyboard_reads_no_device_s_serials_as_diagnosis_codes(tmp
                 serial = "V34" if patient < 5 else draw.choice(("31", "V32", "V33"))
                 writer.writerow([f"{300000 + 11 * patient}", serial, draw.choice(("A", "B", "C"))])
     screen: "list[tuple[str, str]]" = []
-    result = cli.run(["twin", f"{path}"], screen=screen)
+    result = cli.run(["twin", f"{path}", "--person", "patient_nbr"], screen=screen)
     assert result.verdict in (results.NO_MISS, results.MISSED), result.refusal
-    assert "SO THE PATIENT WAS TAKEN BY ITS NAME: 'patient_nbr'" in "".join(text for _stream, text in screen)
+    assert "TAKEN BY ITS NAME" not in "".join(text for _stream, text in screen)
     twin_folder = folder / "visits-synthtwin"
     document = json.loads((twin_folder / "visits-profile.json").read_text(encoding="utf-8"))
     assert lane._roles(document)["devices"] == taxonomy.ROLE_IDENTIFIER
@@ -1964,6 +1965,10 @@ def test_a_flag_is_held_by_no_name(tmp_path: pathlib.Path, name: str) -> None:
     for five patients and `N` for the rest. Its two values name no one: whatever word its name holds, it stays a flag,
     its `N` written (the review: `X` and `Z` written, 19,900 `N` lost, for each of the four names).
 
+    Since lane FIXD1 (the owner's ruling of 2026-12-14: no question about a column answered by the tool) nobody at
+    the keyboard takes no patient by its name -- ruling Q1 is gone -- so the patient is typed, `--person patient_no`,
+    as the review's run had it taken.
+
     MUTANT: a flag held by its name again (`taxonomy._flag_answers_only` false) -- no `N`.
     """
     folder = tmp_path / name
@@ -1975,7 +1980,7 @@ def test_a_flag_is_held_by_no_name(tmp_path: pathlib.Path, name: str) -> None:
         for row in range(2400):
             patient = row // 20
             writer.writerow([f"P{patient}", "Y" if patient < 5 else "N", f"{row % 7}"])
-    result = cli.run(["twin", f"{path}"], screen=[])
+    result = cli.run(["twin", f"{path}", "--person", "patient_no"], screen=[])
     assert result.verdict in (results.NO_MISS, results.MISSED), (result.verdict, result.refusal)
     out = folder / "visits-synthtwin"
     document = json.loads((out / "visits-profile.json").read_text(encoding="utf-8"))
@@ -2060,6 +2065,8 @@ def test_a_flag_of_three_answers_is_held_by_no_name(tmp_path: pathlib.Path, name
     made up whole by the name (the review: 6,667 `Z`, 6,667 `W`, 6,666 `X`, none of the common values). Every value
     a flag's answer, four at most: the flag stays a flag, its `Y` and `N` written.
 
+    The patient typed, `--person patient_no` (lane FIXD1: ruling Q1 is gone).
+
     MUTANT: a flag held by its name again (`taxonomy._flag_answers_only` false) -- no `N`.
     """
     folder = tmp_path / name
@@ -2067,7 +2074,7 @@ def test_a_flag_of_three_answers_is_held_by_no_name(tmp_path: pathlib.Path, name
     path = folder / "visits.csv"
     _patients_with(path, ["patient_no", name, "score"],
                    lambda patient: ["U" if patient < 5 else ("Y" if patient < 60 else "N")])
-    result = cli.run(["twin", f"{path}"], screen=[])
+    result = cli.run(["twin", f"{path}", "--person", "patient_no"], screen=[])
     assert result.verdict in (results.NO_MISS, results.MISSED), (result.verdict, result.refusal)
     out = folder / "visits-synthtwin"
     with open(out / "visits-twin.csv", encoding="utf-8", newline="") as handle:

@@ -54,15 +54,19 @@ def _python(tag: str) -> "tuple[int, str]":
     return status, printed.getvalue()
 
 
-def _command(argv: "list[str]", small_tables_refused: bool = True) -> int:
+def _command(argv: "list[str]", small_tables_refused: bool = True, questions_need_a_person: bool = True) -> int:
     """The installed command, as the step calls it, with its output kept quiet.
 
     The table floor is ON unless the step says otherwise (plan P4-D425):
     the step runs the installed command, whose floor no option turns off.
+    So is the owner's rule that no question about a column is answered by
+    the tool (lane FIXD1), which the suite's conftest turns off for its cases.
     """
     with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
         try:
-            return cli.main(argv, small_tables_refused=small_tables_refused)
+            return cli.main(
+                argv, small_tables_refused=small_tables_refused, questions_need_a_person=questions_need_a_person
+            )
         except SystemExit as stop:
             return stop.code if isinstance(stop.code, int) else 1
 
@@ -86,18 +90,63 @@ def test_the_build_jobs_demonstration_steps_pass_on_this_tree(
     assert status == 0, printed
     # The installed command refuses the 240-row battery at the table
     # floor and writes nothing; the step then describes it through the
-    # package's entry point with the internal keyword off (P4-D425).
-    assert "cli.main(sys.argv[1:], small_tables_refused=False))' \\\n" in workflow
+    # package's entry point with the internal keywords off (P4-D425; lane
+    # FIXD1's rule that no question about a column is answered by the tool).
+    assert "cli.main(sys.argv[1:], small_tables_refused=False, questions_need_a_person=False))' \\\n" in workflow
     assert '[ "$refused" != 1 ] || [ -e "$DEMO/table-profile.json" ]' in workflow
     demo_argv = ["profile", f"{demo / 'table.csv'}", "--identifier", "record_code"]
     assert _command(demo_argv) == 1
     assert not (demo / "table-profile.json").exists()
-    assert _command(demo_argv, small_tables_refused=False) == 0
+    assert _command(demo_argv, small_tables_refused=False, questions_need_a_person=False) == 0
     status, printed = _python("CHECK")
     assert status == 0, printed
     assert _command(["generate", f"{demo / 'table-profile.json'}", "--seed", "7"]) == 0
     status, printed = _python("TWIN")
     assert status == 0, printed
+
+
+# -- the bundle jobs' invented table, its questions answered round by round --
+
+def _bundle_tool(name: str) -> "object":
+    """tools/bundle/NAME.py, loaded fresh."""
+    spec = importlib.util.spec_from_file_location(name, REPO / "tools" / "bundle" / f"{name}.py")
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_the_bundle_jobs_answer_the_invented_tables_questions_round_by_round(tmp_path: pathlib.Path) -> None:
+    """Lane FIXD1 (the owner's ruling of 2026-12-14): the installed command answers no question about a column.
+
+    The three bundle steps of ci.yml that describe tools/bundle/invented_table.py's table run
+    `fill_answers.py rounds` with one set of answers; those answers are read out of the workflow and their rounds
+    run here on this tree with the rule on, as the installed command has it: the first run writes the questions
+    file alone (exit 1), the answer `years` brings the question whether the ages are measurements or codes
+    (exit 1 again), and the third run writes the description, every answer kept. Red on: the steps profiling
+    the table with no answers (the first run's exit 1 stops the job), an answer the questions no longer fit.
+    """
+    workflow = WORKFLOW.read_text(encoding="utf-8")
+    found = re.findall(r'fill_answers\.py"? rounds "\$WORK/table\.csv" \\\n[ ]+(.*?) -- "\$ST"\n', workflow)
+    assert len(found) == 3 and len(set(found)) == 1, found
+    assert 'offline "$ST" profile "$WORK/table.csv"' not in workflow, "a bundle step describes the table unanswered"
+    fill = _bundle_tool("fill_answers")
+    # ...the line's words as bash reads them: a word in double quotes whole, every other one between spaces.
+    words = [quoted or bare for quoted, bare in re.findall(r'"([^"]*)"|(\S+)', found[0])]
+    answers = fill.preferences(words)  # type: ignore[attr-defined]
+    table = tmp_path / "invented table" / "table.csv"
+    table.parent.mkdir()
+    assert _bundle_tool("invented_table").main([f"{table}"]) == 0  # type: ignore[attr-defined]
+    statuses: "list[int]" = []
+
+    def run(given: "pathlib.Path | None") -> int:
+        statuses.append(_command(["profile", f"{table}"] + (["--answers", f"{given}"] if given else [])))
+        return statuses[-1]
+
+    described = table.with_name("table-profile.json")
+    written, problems = fill.rounds(run, table.with_name("table-questions.json"), described, answers)  # type: ignore[attr-defined]
+    assert problems == [] and statuses == [1, 1, 0], (problems, statuses)
+    assert described.is_file() and ("rows_per_person", "one row each") in written, written
 
 
 # -- the decontam job's MESSAGES block -------------------------------------

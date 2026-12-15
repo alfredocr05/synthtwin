@@ -196,18 +196,19 @@ synthtwin reads your table, then asks on the screen, in one round and
 before it writes anything, every question your values cannot settle.
 Where your table may hold several rows a patient, the first asks who
 each row is about: type the name of the column that says which patient
-a row belongs to (here `subject_id`) and press Enter.
-Enter alone there means "not sure", and the twin then keeps nothing
-about each patient's rows. In the lists that follow, Enter alone keeps
-every column as synthtwin read it, and typing a column's name changes
-that column's reading. A last screen says what the twin will hide, cap,
-blank and release. Then everything is written into the folder
+a row belongs to (here `subject_id`) and press Enter; its answer
+"not sure" is typed too, and the twin then keeps nothing about each
+patient's rows. Pressing Enter alone answers nothing at any question
+(the owner's ruling of 2026-12-14): in the lists that follow, type the
+list's [1] to keep every column as synthtwin read it, or a column's name
+to change that column's reading. A last screen says what the twin will
+hide, cap, blank and release; type `go` there. Then everything is written into the folder
 `my-table-synthtwin` beside your table, with your answers, so a later
 run there asks nothing. **To stop, press Ctrl+C. Ctrl+Z, then Enter,
 at a question of the first round, its last screen included, stops the
 run with nothing written; at the questions that may follow once the
-files are written, it ends your answers there and the run goes on**
-(the manual, section 5).
+files are written, it stops the run there, the files written before
+standing and no twin built** (the manual, section 5).
 
 For a large table the screen can stay still for a long time while
 synthtwin reads: that is normal.

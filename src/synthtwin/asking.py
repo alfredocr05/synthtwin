@@ -110,6 +110,9 @@ JOINED_ROLES = (
 ANSWER_MEASUREMENT = "measurement"
 ANSWER_CODE = "code"
 ANSWER_IDENTIFIER = "identifier"
+# ...and `not sure`, a written answer of the questions file where a question keeps
+# something hidden while it is open (lane FIXD1, `not_sure_offered`).
+ANSWER_NOT_SURE = "not sure"
 ANSWER_JOINED = "joined"
 # ...and the fourth declaration a question can stand for (landing 2b.2):
 # the column writes a point between its thousands and a comma for its
@@ -4101,8 +4104,10 @@ MEASUREMENTS_WHY = (
     "figures of one width, or numbers joined by a slash -- so synthtwin "
     "holds them back until you say which they are. Answer `measurement` "
     "for a reading such as a blood pressure or a sodium result, `code` for "
-    "a code, and `identifier` for record numbers. A blank answer keeps "
-    "them held back. Answer them here, or in a plain-text answers file by "
+    "a code, and `identifier` for record numbers, which keeps them held "
+    "back. A blank answers nothing: synthtwin answers no question about a "
+    "column for you, so a run with nobody at the keyboard writes nothing "
+    "but this file while one is blank. Answer them here, or in a plain-text answers file by "
     "a line naming the measurement exactly as this file writes it, then "
     "`= measurement`; the keyboard does not put these questions."
 )
@@ -4243,7 +4248,7 @@ def measurement_section(
             f"{one.shape}; until this question is answered those values "
             f"are held back: described as record numbers, none of them "
             f"published, and the twin writes made-up values there. "
-            f"Leaving the answer blank keeps them so"
+            f"The answer identifier keeps them so"
         )
         entries += [
             _measurement_entry(
@@ -6703,6 +6708,82 @@ def _keys_between_commas(present: "list[str]", role: str) -> int:
     return 0
 
 
+# A COLUMN OF NAMES OF THINGS (lane FIXG1, plan P4-D602): at most this share of its different values, in tenths, may
+# be values that could name a person (`profile.could_name_a_person`), and its different values read are at most
+# `THINGS_SPELLINGS_READ`.
+THINGS_NAMING_SHARE_TENTHS = 1
+THINGS_SPELLINGS_READ = 65_536
+# A KEY WRITTEN IN WORDS is no column of names of things (lane FIXG1): where at least this share, in tenths, of its
+# different values read the same once their numbers and their words of fewer than `THINGS_FRAME_LETTERS` letters are
+# set aside (`participant AB registry`, `participant AC registry`), the values differ by a code alone, as a person's
+# key does, and the column is asked as before.
+THINGS_FRAME_SHARE_TENTHS = 5
+THINGS_FRAME_LETTERS = 4
+
+
+def _frame_of(cell: str) -> str:
+    """A value's words of `THINGS_FRAME_LETTERS` letters or more, folded, in their order: what is left of a key
+    written in words once its code is set aside. Raises TypeError for a cell that is not text; no I/O."""
+    from synthtwin import inside_text
+
+    frame = ""
+    for kind, written in inside_text.word_tokens(cell):
+        if kind == "w" and len(written) >= THINGS_FRAME_LETTERS:
+            frame = frame + " " + parsing.folded(written) if frame else parsing.folded(written)
+    return frame
+
+
+def _names_of_things(present: "list[str]") -> bool:
+    """Whether a column's different values are names of things: nine in ten or more of them read as words that could
+    name nobody, and no one layout holds half of them (lane FIXG1, plan P4-D602; round 3 of the public-data trials,
+    class G9).
+
+    "Is this the patient number?" was put to drug, operation and diagnosis
+    names and to the descriptions of billing codes, because many different
+    values repeating is also what a patient number does. A patient number
+    is a key, a whole number, figures and marks, or a person's name; a name
+    of a thing is words. A value could name a person
+    (`profile.could_name_a_person`, lane FIXB1's reading of who counts as people)
+    where it is a key by its shape, a whole number however written,
+    figures and marks, a shape the word screen's net refuses (a telephone
+    number, a date, an e-mail, a long run of figures, a street address), a
+    person's name or a given name, or anything else that is not two runs of
+    two letters or more; such a column, a column of codes and a column of
+    persons' names are asked as before (HIPAA first). A KEY WRITTEN IN
+    WORDS is asked as before too: where half or more of the different
+    values share one layout once their numbers and short words are set
+    aside (`_frame_of`: `participant AB registry` beside `participant AC
+    registry`, `propofol 10 mg/mL emulsion` beside `propofol 20 mg/mL
+    emulsion`), the values differ by a code alone, as a person's key does
+    (measured: a patient keyed `participant AB registry` had been freed and
+    the birth dates beside it counted in rows). Read over the different
+    values (each spelling once, at most `THINGS_SPELLINGS_READ` of them, in
+    the order first met), not the rows. Guarantees: a fixed function of
+    the cells. Raises TypeError for a cell that is not text. No I/O.
+    """
+    from synthtwin import profile
+
+    seen: "set[str]" = set()
+    frames: "dict[str, int]" = {}
+    naming = 0
+    widest = 0
+    for cell in present:
+        if cell in seen:
+            continue
+        if len(seen) >= THINGS_SPELLINGS_READ:
+            break
+        seen |= {cell}
+        if profile.could_name_a_person(cell):
+            naming += 1
+            if naming * 10 > THINGS_NAMING_SHARE_TENTHS * THINGS_SPELLINGS_READ:
+                return False
+        frame = _frame_of(cell)
+        frames[frame] = (frames[frame] if frame in frames else 0) + 1
+        widest = frames[frame] if frames[frame] > widest else widest
+    return (bool(seen) and naming * 10 <= THINGS_NAMING_SHARE_TENTHS * len(seen)
+            and widest * 10 < THINGS_FRAME_SHARE_TENTHS * len(seen))
+
+
 def _named_key_puts(name: str, present: "list[str]", role: str) -> bool:
     """Whether a column NAMED as a key is asked the person question whatever its values' width (plan P4-D442).
 
@@ -7290,7 +7371,12 @@ def person_questions(
             (_repeats_naming_one_person_a_cell(present, role) or _named_person_repeats(name, present, role))
             if declared_people
             else by_route_four
-            or _names_people_past_route_four(present, role, rows, settings)
+            # ...BUT NOT A COLUMN OF NAMES OF THINGS (lane FIXG1, plan P4-D602; round 3 of the public-data trials,
+            # class G9): drug, operation, diagnosis and code-description names, whose different values read as
+            # words that could name nobody (`_names_of_things`), were asked "is this the patient number?". A
+            # column whose NAME says the person (`names_a_person`: `patient`, `subject`) is asked whatever it holds.
+            or (_names_people_past_route_four(present, role, rows, settings)
+                and not (_names_of_things(present) and not names_a_person(name)))
             # ...and a column named as the person whose keys repeat at all,
             # whatever their average (lane ASKFIX, `_named_person_repeats`).
             or _named_person_repeats(name, present, role)
@@ -9571,7 +9657,7 @@ def held_back(
 HELD_BACK_SAID = (
     "; until this question is answered the column is held back: it is "
     "described as record numbers, none of its values is published, and "
-    "the rows are still counted as rows. Leaving the answer blank keeps "
+    "the rows are still counted as rows. The answer `not sure` keeps "
     "it so. Typing `identifier` declares it a record number, and where "
     "its values repeat the table is then counted in the people they "
     "name, which the smallest population synthtwin describes applies to"
@@ -10861,10 +10947,23 @@ FILE_CARRIES = (
     "carries no value of your table. Keep it under the same rules your "
     "institution applies to the table itself."
 )
+# EVERY QUESTION ABOUT A COLUMN NEEDS AN ANSWER (lane FIXD1; the owner's
+# ruling of 2026-12-14, final: "No question about a COLUMN may be answered by
+# the tool on its own. People must read the column and choose."). Until it,
+# this said "Columns you leave blank keep the reading named in
+# 'read_as_now'": a blank answers nothing now, and a run with nobody at the
+# keyboard refuses a file that leaves one.
 HOW_TO_ANSWER = (
-    "Write one of the answers offered beside 'your_answer' for any "
-    "column you want to correct, save the file, and run synthtwin "
-    "profile again on the same table naming this file after --answers. "
+    "Every question about a column in this file needs an answer: write one "
+    "of the answers offered beside 'your_answer' -- under 'asked', under "
+    "the checklist for each of its columns, and under the question who each "
+    "row is about where this file holds it -- save the file, and run "
+    "synthtwin again on the same table naming this file after --answers. "
+    "Where a question keeps a column hidden, capped or as it stands while "
+    "it is open, it offers 'not sure', which keeps it so until you answer "
+    "otherwise. A blank answers nothing: synthtwin answers no question about "
+    "a column for you, so a run with nobody at the keyboard writes nothing "
+    "but this file while one is left blank. "
     "Or leave this file as it is and write your answers in a plain text "
     "file instead, one line each, 'column = answer', and name that file "
     "after --answers. Write each column's name exactly as this file "
@@ -10872,8 +10971,9 @@ HOW_TO_ANSWER = (
     "the questions are not read there, but a number alone answers a "
     "question about the file. Where two questions about one column take "
     "the same answer, answer them here or at the keyboard. At a keyboard "
-    "synthtwin also puts these questions on the screen. Columns you leave "
-    "blank keep the reading named in 'read_as_now'."
+    "synthtwin also puts these questions on the screen. A question about "
+    "the file itself (under 'about_your_file') left blank keeps the reading "
+    "named in 'read_as_now'."
 )
 
 
@@ -10906,7 +11006,7 @@ ROWS_PER_PERSON_QUESTION = (
     "describes a different person. If one person may have several rows, "
     "write the name of the column that identifies the person; if no column "
     "identifies the person, write 'several rows, no column names the "
-    "person'."
+    "person'; if you are not sure, write 'not sure'."
 )
 ROWS_PER_PERSON_SEEN = (
     "No column is declared or answered as the column that identifies the "
@@ -11049,6 +11149,13 @@ ROWS_PER_PERSON_ANSWERS = (
         "one person may have several rows, and no column says whose rows they are",
         "no relationship between columns",
     ),
+    # ...AND `not sure`, written (lane FIXD1; the owner's ruling of 2026-12-14):
+    # the question stays as a blank left it until then, answered.
+    (
+        ANSWER_NOT_SURE,
+        "you are not sure: no person's rows are kept together until you give another answer here",
+        "no relationship between columns",
+    ),
 )
 
 
@@ -11098,8 +11205,9 @@ def rows_per_person_answer(document: object) -> "tuple[str, str]":
     """The subject question's answer in a handed-back file: the answer as written and the column it names, if any.
 
     Returns `("", "")` where the question was not answered, `(answer, "")`
-    for 'one row each' and for 'several rows, no column names the
-    person', and `(answer, answer)` where the answer names a column (the
+    for 'one row each', for 'several rows, no column names the
+    person' and for 'not sure' (lane FIXD1: no column, whatever its
+    capitals), and `(answer, answer)` where the answer names a column (the
     command checks that the column exists, as it checks every declared
     identifier). Raises nothing.
     """
@@ -11113,6 +11221,8 @@ def rows_per_person_answer(document: object) -> "tuple[str, str]":
     written = _trimmed(answer)
     if written in (ANSWER_ONE_ROW_EACH, ANSWER_NO_PERSON_COLUMN):
         return written, ""
+    if parsing.folded(written) == ANSWER_NOT_SURE:
+        return ANSWER_NOT_SURE, ""
     return written, written
 
 
@@ -11262,8 +11372,73 @@ def question_put(question: Question) -> "tuple[str, str, str]":
 BECAUSE_HELD_COUNTED_DATES = "declared-counted-dates-not-read"
 
 
-def _record_entry(record: results.Asked) -> "dict[str, object]":
-    """One record as the plain data the file shows: a question's, or a held column's."""
+# "NOT SURE", A WRITTEN ANSWER OF THE QUESTIONS FILE (lane FIXD1; the owner's
+# ruling of 2026-12-14, final: "No question about a COLUMN may be answered by
+# the tool on its own. People must read the column and choose."). A question
+# about a column left blank is no answer any more: with nobody at the
+# keyboard the run is refused (`cli._column_questions_open`). Where a
+# question keeps something of its column hidden while it is open -- a column
+# held as ID numbers, the age cap, any Safe Harbor question, the subject
+# question -- a person who does not know may say so: `not sure` keeps exactly
+# the reading the question stands on while open (what a blank kept until this
+# ruling, and what "not sure" typed at the keyboard keeps), and counts as an
+# answer. Never offered where the open reading shows the values (a number
+# column read as a measurement): there a reading is typed, which answers it.
+# (`ANSWER_NOT_SURE` itself stands with the other answers, at the top of this module.)
+NOT_SURE_MEANS = (
+    "you are not sure: the column stays as 'read_as_now' says -- hidden, "
+    "capped or kept as it stands -- until you give another answer here"
+)
+NOT_SURE_PUBLISHES = (
+    "nothing more than it publishes now: what 'read_as_now' keeps hidden "
+    "stays hidden"
+)
+
+
+def not_sure_offered(section: str, read_as_now: str, reason: str) -> bool:
+    """Whether a question of the questions file offers the written answer `not sure` (lane FIXD1).
+
+    Exactly where it keeps something of its column hidden while it is open:
+    a question about a column (the `asked` section or the checklist) read as
+    `identifier` (held as ID numbers, P4-D401) or under the Safe Harbor cap
+    (`SAFE_HARBOR_TOP_CODED`), and every Safe Harbor question
+    (`SAFE_HARBOR_REASONS`, `SH2_SAFE_HARBOR_REASONS`), whose open reading
+    holds, caps, blanks or pools. The subject question offers it too
+    (`ROWS_PER_PERSON_ANSWERS`). A fixed function of the three; raises
+    nothing; no value of the table is read.
+    """
+    if section not in (results.SECTION_ASKED, results.SECTION_CHECKLIST):
+        return False
+    if read_as_now in (ANSWER_IDENTIFIER, SAFE_HARBOR_TOP_CODED):
+        return True
+    return reason in SAFE_HARBOR_REASONS + SH2_SAFE_HARBOR_REASONS
+
+
+def offered_key(column: str, offered: "tuple[str, ...] | list[str]") -> "tuple[str, tuple[str, ...]]":
+    """What tells one question about a column from another across two files (lane FIXD1): its column, and the answers it offers but `not sure`, sorted."""
+    return (column, tuple(sorted(word for word in offered if word != ANSWER_NOT_SURE)))
+
+
+def _record_entry(
+    record: results.Asked,
+    not_sure: "tuple[str, ...]" = (),
+    echoed: "tuple[tuple[str, tuple[str, ...], str], ...]" = (),
+    kept: "tuple[tuple[str, str, str], ...]" = (),
+) -> "dict[str, object]":
+    """One record as the plain data the file shows: a question's, or a held column's.
+
+    A question that keeps something hidden while it is open offers `not sure`
+    after its own answers (`not_sure_offered`, lane FIXD1), and shows it
+    answered where its column is named in ``not_sure`` (the person's own
+    answer, read back from the file or typed at the keyboard). AND EVERY
+    ANSWER STAYS WHERE IT WAS GIVEN (lane FIXD1; the owner's ruling of
+    2026-12-14): a question put again in the file the run writes -- the
+    same column, the same answers offered (``echoed``: `offered_key`, and
+    the answer the file handed back gave it) -- shows that answer beside
+    `your_answer`, so a file answered whole stays answered whole, round
+    after round, whatever the answer's family (an answer that declares
+    nothing, such as `keep` to a clock's question, is kept nowhere else).
+    """
     if record.section == results.SECTION_HELD:
         return {
             "column": record.subject,
@@ -11279,12 +11454,34 @@ def _record_entry(record: results.Asked) -> "dict[str, object]":
                 "then_the_description_publishes": offer.publishes,
             }
         ]
+    unsure = not_sure_offered(record.section, record.read_as_now, record.reason)
+    if unsure:
+        offered += [
+            {
+                "answer": ANSWER_NOT_SURE,
+                "means": NOT_SURE_MEANS,
+                "then_the_description_publishes": NOT_SURE_PUBLISHES,
+            }
+        ]
+    answer = ANSWER_NOT_SURE if unsure and record.subject in not_sure else ""
+    words = [offer.answer for offer in record.offers] + ([ANSWER_NOT_SURE] if unsure else [])
+    key = offered_key(record.subject, words)
+    for column, offers, given in echoed:
+        if (column, offers) == key and given in words and not answer:
+            answer = given
+    # ...AND THE ANSWER THE RUN KEEPS FOR THE SAME QUESTION UNDER `answered_before`, where the question is put again
+    # under the reading it gave (a `keep` typed at the keyboard; `kept`: column, answer and its family): shown beside
+    # it, of the same family only, so no kept answer of another question answers a new one.
+    marked = tuple(words) + ((_SAFE_HARBOR_DATES_MARK,) if SAFE_HARBOR_DATES_SEEN in record.saw else ())
+    for column, given, family in kept:
+        if column == record.subject and given in words and not answer and _family_of(given, marked) == family:
+            answer = given
     return {
         "column": record.subject,
         "what_synthtwin_saw": record.saw,
         "read_as_now": record.read_as_now,
         "answers_you_can_give": offered,
-        "your_answer": "",
+        "your_answer": answer,
     }
 
 
@@ -11333,8 +11530,15 @@ def questions_document_of(
     chain_subject: "dict[str, object] | None" = None,
     chain_said: "tuple[tuple[str, ...], tuple[str, ...]]" = ((), ()),
     measurements_asked: "dict[str, object] | None" = None,
+    not_sure: "tuple[str, ...]" = (),
+    echoed: "tuple[tuple[str, tuple[str, ...], str], ...]" = (),
 ) -> "dict[str, object]":
     """The questions file's whole content, as plain data, rendered from its records.
+
+    ...AND `not sure`, WHERE A QUESTION OFFERS IT (lane FIXD1,
+    `not_sure_offered`), WRITTEN BACK beside the column of each question the
+    person answered so (``not_sure``: read back from the file handed in, or
+    typed at the keyboard), so the file stays answered from round to round.
 
     ...AND, WHERE A LONG TABLE'S KEY BLOCK IS PUT ITS OWN QUESTION OR ONE
     WAS ANSWERED (lane IN-4c, plan P4-D514), the `MEASUREMENTS_ASKED`
@@ -11381,13 +11585,27 @@ def questions_document_of(
     asked_entries: list[dict[str, object]] = []
     listed_entries: list[dict[str, object]] = []
     held_entries: "list[dict[str, object]]" = []
+    # ...each answer kept under `answered_before`, with its family, for a question put again under it (lane FIXD1).
+    kept_in_place: "list[tuple[str, str, str]]" = []
+    for entry in answered if answered else []:
+        if "column" not in entry or "your_answer" not in entry:
+            continue
+        given = f"{entry['your_answer']}"
+        kept_offers: "list[str]" = []
+        choices = entry["answers_you_can_give"] if "answers_you_can_give" in entry else []
+        for choice in choices if isinstance(choices, list) else []:
+            if isinstance(choice, dict) and "answer" in choice:
+                kept_offers += [f"{choice['answer']}"]
+        saw = entry["what_synthtwin_saw"] if "what_synthtwin_saw" in entry else ""
+        marks = (_SAFE_HARBOR_DATES_MARK,) if isinstance(saw, str) and SAFE_HARBOR_DATES_SEEN in saw else ()
+        kept_in_place += [(f"{entry['column']}", given, _family_of(given, tuple(kept_offers) + marks))]
     for record in records:
         if record.section == results.SECTION_ABOUT_FILE:
             file_entries += [_record_entry(record)]
         elif record.section == results.SECTION_ASKED:
-            asked_entries += [_record_entry(record)]
+            asked_entries += [_record_entry(record, not_sure, echoed, tuple(kept_in_place))]
         elif record.section == results.SECTION_CHECKLIST:
-            listed_entries += [_record_entry(record)]
+            listed_entries += [_record_entry(record, not_sure, echoed, tuple(kept_in_place))]
         elif record.section == results.SECTION_HELD:
             held_entries += [_record_entry(record)]
     said: list[str] = []
@@ -11650,6 +11868,11 @@ class Answers:
     # question Q-KEYED; `keep` describes the column as one column.
     values_keyed: "tuple[str, ...]" = ()
     values_kept_whole: "tuple[str, ...]" = ()
+    # -- lane FIXD1 (the owner's ruling of 2026-12-14): the columns whose
+    # question the person answered `not sure` (`not_sure_offered`), each
+    # read exactly as its blank was read until that ruling -- the question
+    # stays open, its cautious reading kept -- and answered all the same.
+    left_open: "tuple[str, ...]" = ()
 
 
 def _entry_answer(
@@ -11731,8 +11954,17 @@ _SAFE_HARBOR_DATES_MARK = "(the values that read as dates)"
 
 
 def _marked(entry: object, offered: "tuple[str, ...]") -> "tuple[str, ...]":
-    """An entry's offers, with `_SAFE_HARBOR_DATES_MARK` beside them where it is the question about values that read as dates."""
-    if not isinstance(entry, dict) or sorted(offered) != [ANSWER_SAFE_HARBOR_NO, ANSWER_SAFE_HARBOR_YES]:
+    """An entry's offers, with `_SAFE_HARBOR_DATES_MARK` beside them where it is the question about values that read as dates.
+
+    `not sure` among them (lane FIXD1, `not_sure_offered`) tells no question
+    from another: the question about values that read as dates offers it
+    beside `no` and `yes` in every file written since, and its `no` must
+    stay that question's (measured on the lane's first build: a money
+    column's `no` there was read as its age question's, and its values that
+    read as dates were left blank).
+    """
+    told = [word for word in offered if word != ANSWER_NOT_SURE]
+    if not isinstance(entry, dict) or sorted(told) != [ANSWER_SAFE_HARBOR_NO, ANSWER_SAFE_HARBOR_YES]:
         return offered
     saw = entry["what_synthtwin_saw"] if "what_synthtwin_saw" in entry else ""
     if not isinstance(saw, str) or SAFE_HARBOR_DATES_SEEN not in saw:
@@ -11942,6 +12174,8 @@ def answers_in(document: object, shown: str) -> Answers:
     # -- lane KV (P4-D487): question Q-KEYED's answers.
     values_keyed: "list[str]" = []
     values_kept_whole: "list[str]" = []
+    # -- lane FIXD1: the columns answered `not sure`.
+    left_open: "list[str]" = []
     # EVERY ENTRY READ FIRST, so an earlier round's answer can be set
     # against every later one before any is acted on (plan P4-D408).
     entries: "list[tuple[object, str, bool, tuple[str, str, tuple[str, ...]] | None]]" = []
@@ -11958,6 +12192,17 @@ def answers_in(document: object, shown: str) -> Answers:
                 read[0], kept_as, _kept_family(kept_as, read[2]), later
             ):
                 continue
+        # `NOT SURE` IS READ AS ITS BLANK WAS READ, AND IS AN ANSWER (lane
+        # FIXD1; the owner's ruling of 2026-12-14): the question stays open,
+        # its column under the cautious reading the file names, and the column
+        # is named in `left_open` so the run takes the question as answered and
+        # writes `not sure` back beside it. Only where the entry offers it
+        # (`not_sure_offered`, rendered into the file): elsewhere the word is
+        # refused below as an answer not offered.
+        if read is not None and read[1] == ANSWER_NOT_SURE and ANSWER_NOT_SURE in read[2] and not from_before:
+            if read[0] not in left_open:
+                left_open += [read[0]]
+            read = None
         if read is None:
             # A BLANK ANSWER KEEPS THE READING THE FILE NAMED (review item
             # L17b-R1-3), and where that reading is not `identifier` on a
@@ -12185,6 +12430,7 @@ def answers_in(document: object, shown: str) -> Answers:
         sentences_text=tuple(sentences_text),
         values_keyed=tuple(values_keyed),
         values_kept_whole=tuple(values_kept_whole),
+        left_open=tuple(left_open),
     )
 
 
@@ -12488,7 +12734,12 @@ def _decided_by(answer: str, offered: "tuple[str, ...]") -> "tuple[str, ...]":
     column holds and nothing about the comma. `keep` decides nothing by
     being offered, since every question offers it. A fixed function of
     the two. Raises nothing. No I/O.
+
+    `not sure` (lane FIXD1) decides nothing: it keeps the reading the
+    question stands on, so it replaces no kept answer and no typed one.
     """
+    if answer == ANSWER_NOT_SURE:
+        return ()
     found: "list[str]" = []
     own = _family_of(answer, offered)
     if own:
@@ -12685,6 +12936,130 @@ def _answer_held(entry: object, kept: bool) -> "list[tuple[str, str, tuple[str, 
     if not given or given not in offered:
         return []
     return [(f"{entry['column']}", given, _decided_by(given, offered))]
+
+
+# The word `typed_against_answered` gives a column typed `--person` where it sets it against the subject question's
+# answer or the person question's kept reading (Codex's review of landing 40l, item 3): no answer of any question,
+# only the option's own name, for the refusal's words.
+TYPED_PERSON = "--person"
+
+
+def typed_against_answered(
+    document: object, typed: "tuple[tuple[str, str], ...]", persons: "tuple[str, ...]" = ()
+) -> "tuple[tuple[str, str, str], ...]":
+    """Each typed declaration that says otherwise than an answer the questions file handed back holds, as `(column, typed answer, the file's answer)`.
+
+    Landing 40l (plan P4-D606; the owner's approval of 2026-12-15, on lane
+    FIXD1's finding): until this, a declaration typed on the command line
+    was read as later than every answer an earlier run kept
+    (`typed_over_kept`, plan P4-D408), so the kept answer was dropped
+    without a word. Measured on release 40k and on lane FIXD1: `identifier`
+    answered at the keyboard for a patient number, then the first command
+    line run again as the up-arrow repeats it, `--decimal-comma patient_no`
+    and `--replace` -- the comma came back over `identifier`, the patient
+    number was read as a count, nobody was named the patient, and 4 real
+    patient numbers were written into the description and the questions
+    file. A typed option is not always the newer statement: the file is
+    where the person's latest answers stand. So the two are set against
+    each other here, and the caller refuses the run where they disagree
+    (HIPAA first: neither is applied, nothing is written).
+
+    They DISAGREE about one column (or one question about the whole file,
+    named by its subject) where the file holds an answer about it other
+    than the typed one -- kept under `answered_before`, or written beside
+    `your_answer` in the sections `about_your_file`, `asked` or the
+    checklist, `not sure` included (the person's written choice to keep the
+    cautious reading) -- and either replaces the other: one decides the
+    other's family of questions, or the column cannot hold the two at once
+    (`_answered_again`). The same answer typed and kept is no disagreement;
+    neither is an answer about another family (`--decimal-comma` beside a
+    kept `measurement`, a century beside a kept `code`). An entry not shaped
+    like one this module writes is passed over, for `answers_in` to refuse.
+
+    A TYPED ANSWER THE SAME QUESTION OFFERS DISAGREES WITH ITS ANSWER TOO
+    (Codex's review of landing 40l, item 2): one question may offer answers
+    of several families -- a column of ten-figure numbers is asked whether
+    they are measurements, seconds counted from 1960 or 1970, codes or ID
+    numbers -- and its `not sure`, the person's written choice to keep the
+    numbers held, decides no family, so a typed `--date-count patient_no
+    seconds-since-1970` was set against a family the question's `not sure`
+    did not name and passed as no disagreement: the column was read as
+    dates and its numbers published as such. Any other answer of the
+    question's own offers, typed, now disagrees with the answer it holds.
+
+    ``persons`` (Codex's item 3): the columns typed `--person`, each set
+    against the subject question's answer (who is each row about?,
+    `rows_per_person_answer`) where that answer names another column or
+    none -- `one row each`, `several rows, no column names the person`,
+    `not sure` -- and against the person question's kept reading that the
+    column is a record number (`columns_said`), each given as
+    `(column, TYPED_PERSON, the file's answer)`. `--person pid` beside `one
+    row each` was taken over the answer (`cli._persons_settled` reads the
+    typed person first).
+
+    Guarantees: each `(column, typed answer)` once, in the order `typed`
+    gives them, with the first answer of the file that disagrees, then each
+    person in the order ``persons`` gives them. Read by index and never by
+    `.get` (plan D6.2). A fixed function of the three. Raises nothing. No
+    I/O.
+    """
+    if not isinstance(document, dict):
+        return ()
+    found: "list[tuple[str, str, str]]" = []
+    subject_answer, subject_named = rows_per_person_answer(document)
+    _persons_said, records_said = columns_said(document)
+    for person in persons:
+        if subject_answer and subject_named != person:
+            found += [(person, TYPED_PERSON, subject_answer)]
+        elif person in records_said:
+            found += [(person, TYPED_PERSON, ANSWER_RECORD)]
+    if not typed:
+        return tuple(found)
+    held: "list[tuple[str, str, tuple[str, ...], str]]" = []
+    for section in ("about_your_file", "asked", ANSWERED_BEFORE):
+        entries = document[section] if section in document else []
+        for entry in entries if isinstance(entries, list) else []:
+            held += _answer_set_against(entry, section == ANSWERED_BEFORE)
+    checklist = document["checklist"] if "checklist" in document else None
+    listed = checklist["columns"] if isinstance(checklist, dict) and "columns" in checklist else []
+    for entry in listed if isinstance(listed, list) else []:
+        held += _answer_set_against(entry, False)
+    against: "list[tuple[str, str, str]]" = []
+    for name, answer in typed:
+        for column, given, offered, family in held:
+            if column != name or given == answer:
+                continue
+            # ...another answer the same question offers (item 2), checked before the families.
+            offered_here = answer in offered
+            typed_wins = _answered_again(
+                column, given, family, [(name, answer, _decided_by(answer, ()))]
+            )
+            file_wins = _answered_again(
+                name, answer, _kept_family(answer, ()), [(column, given, _decided_by(given, offered))]
+            )
+            if offered_here or typed_wins or file_wins:
+                against += [(name, answer, given)]
+                break
+    return tuple(against) + tuple(found)
+
+
+def _answer_set_against(entry: object, kept: bool) -> "list[tuple[str, str, tuple[str, ...], str]]":
+    """`(column, answer, the answers its question offers, its family)` of one entry that holds an answer, as `typed_against_answered` sets it against a typed one; none where it holds none.
+
+    A kept entry's answer is `_kept_word`'s (its `read_as_now` where
+    `your_answer` is blank); an entry in place holds one only where
+    `your_answer` is written. `not sure` counts as an answer wherever the
+    question offers it (lane FIXD1). Raises nothing. No I/O.
+    """
+    if not isinstance(entry, dict) or "column" not in entry or "answers_you_can_give" not in entry:
+        return []
+    offered = _offered_words(entry)
+    given = _kept_word(entry) if kept else ""
+    if not kept and "your_answer" in entry and isinstance(entry["your_answer"], str):
+        given = parsing.trimmed(entry["your_answer"])
+    if not given or given not in offered:
+        return []
+    return [(f"{entry['column']}", given, offered, _kept_family(given, offered))]
 
 
 def kept_reading(document: object) -> "tuple[tuple[str, str], ...]":

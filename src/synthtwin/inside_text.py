@@ -1123,6 +1123,27 @@ def entry_of(cells: "list[str]", mode: str, keep: "list[str]", persons: "list[in
              zip_shaped: bool = False) -> "dict[str, object] | None":
     """One column's entry of the text zone, read from its real cells; None where no template is worth keeping.
 
+    THE VALUES FEW PEOPLE HOLD ARE NEVER WRITTEN AS THEY STAND (lane FIXG1,
+    plan P4-D602; round 3 of the public-data trials, class G4). An entry
+    of a mode that builds values anew from templates, a chain or a list's
+    items (`RARE_FILTERED_MODES`: a label's tail, free text, a held
+    column's dates in disguise) also keeps a FILTER of the column's real
+    values that fewer than ``floor`` different people hold and that hold
+    a word or a number few people write or a detail (a date, a name, a
+    telephone number, a long run of figures, an age of 90 or more), each
+    as written and folded (`_rare_values_filter`), and the writer takes
+    no value the filter may hold (`_fresh`): where no draw finds another,
+    the row keeps the description's twin's own cell, a stand-in. A value
+    made wholly of common parts stays writable, so a tail of durations,
+    of lists of common codes or of paired readings keeps its form.
+    Measured on
+    invented long tables of 20,000 rows and 1,250 people through the
+    command, the tail templates of a released label wrote real values one
+    to ten people hold on 551 rows of a device column, 564 of a drug
+    column, 89 of a code column and every one of the 336 rows of a number
+    code's seven rare codes (each slot drawn from its real census); none
+    since.
+
     ``mode`` is one of `MODES`; ``keep`` the spellings the description's
     twin writes and the zone leaves as they are (its published levels'
     spellings, its missing spellings; '' always); ``persons`` each row's
@@ -1151,6 +1172,136 @@ def entry_of(cells: "list[str]", mode: str, keep: "list[str]", persons: "list[in
     them is returned. Raises TypeError for a cell that is not text;
     nothing else.
     """
+    found = _entry_read(cells, mode, keep, persons, floor, held, layout, held_words, own_person, rare, zip_shaped)
+    if found is not None and mode in RARE_FILTERED_MODES:
+        found["rare"] = _rare_values_filter(cells, keep, persons, floor)
+    return found
+
+
+# The modes whose values are built anew from templates, a chain of words or a list's items, which may meet a real value
+# few people hold (lane FIXG1, plan P4-D602): their entries keep the filter of such values (`_rare_values_filter`).
+RARE_FILTERED_MODES = (MODE_TAIL, MODE_FREE, MODE_HELD)
+
+
+# The different values whose parts the filter of rare values reads once and keeps (`_rare_values_filter`).
+RARE_PARTS_MEMO = 100_000
+
+
+def _value_parts(cell: str) -> "set[str]":
+    """The parts of a value the floor is asked of: each word, folded, and each number as written (`word_tokens`); its
+    spaces and marks are none."""
+    found: "set[str]" = set()
+    for kind, written in word_tokens(cell):
+        if kind == "w":
+            found |= {parsing.folded(written)}
+        elif kind == "n":
+            found |= {written}
+    return found
+
+
+def _a_detail(cell: str) -> bool:
+    """Whether a value holds a detail that may name a person or a day: a form the identifier words reader finds inside
+    its words (`taxonomy.identifier_words_form`: a month and a day, a telephone number, seven figures or more in a row,
+    a network address, a coordinate pair, a title before a name, initials, a family name and an initial or a given
+    name, a name after a relative's word, an age of 90 or more), a date written alone (`date_counts.a_date_alone`), a
+    person's name or a given name (`taxonomy.a_persons_name`, `taxonomy.reads_as_a_given_name`), or a run of
+    `OPENING_RUN` figures or more (a record number, a ZIP code, a lot). Read at describe time on the values few people
+    hold. Raises TypeError for a cell that is not text; no I/O."""
+    from synthtwin import taxonomy
+
+    if not isinstance(cell, str):
+        raise TypeError("synthtwin reads a table's cells as text only.")
+    figures = 0
+    for character in cell:
+        figures = figures + 1 if _is_digit(character) else 0
+        if figures >= OPENING_RUN:
+            return True
+    return bool(taxonomy.identifier_words_form(cell) or date_counts.a_date_alone(cell)
+                or taxonomy.a_persons_name(cell) or taxonomy.reads_as_a_given_name(cell))
+
+
+def _rare_values_filter(cells: "list[str]", keep: "list[str]", persons: "list[int] | None",
+                        floor: int, numbers: bool = True) -> "dict[str, object]":
+    """The filter of a column's real values fewer than ``floor`` different people hold (each row its own where
+    ``persons`` is None) that hold something few people write: every row read, not the sample, so a value one person
+    writes once is in it.
+
+    A VALUE IS A LEVEL, its spellings merged (`parsing.folded`: case and the spaces around it), as the description
+    counts one: a level the floor's people hold is set in none of its spellings, so a spelling of a common value
+    written in another case never reads as rare (measured on a perioperative device table: eight common descriptions,
+    2,544 twin cells, read as rare through a lower-case spelling three patients wrote).
+
+    A LEVEL FEWER PEOPLE HOLD IS SET, folded and in each of its spellings, WHERE IT HOLDS SOMETHING FEW PEOPLE WRITE: a
+    part -- a word or a number (`_value_parts`) -- fewer than ``floor`` people write anywhere in the column, or a detail
+    (`_a_detail`: a month and a day, a date, a telephone number, a run of five figures or more, a network address, a
+    coordinate pair, a person's name, initials or a title before a name, an age of 90 or more). A value built wholly of
+    parts many people write
+    -- a duration of common hours and minutes, a list of common codes, a pair of common readings -- is a combination
+    of common values: where every value of a column's form is such a combination (a tail of durations at minute
+    resolution, lists of fourteen codes), no value of the form is left to write but a real one, and the twin writes
+    the combinations as it writes any combination of common values (the twin checks' rare-combination check, C5,
+    judges them against a fresh half of the real table). The kept spellings (the published levels, the missing
+    spellings) are none of them, nor, where ``numbers`` is False, a value that reads as a number (`_number_class`;
+    the rare zone's entry of a column whose description counts numbers among its labels, `rare_values_entry`). A
+    value longer than `FRESH_CAP` characters is not set: the writer draws no such value twice in practice and holds
+    none (`_fresh`). Raises TypeError for a cell that is not text; no I/O."""
+    kept_spellings = set(keep) | {""}
+    kept_levels = {parsing.folded(spelling) for spelling in kept_spellings}
+    people: "dict[str, list[int]]" = {}
+    spellings: "dict[str, list[str]]" = {}
+    part_people: "dict[str, list[int]]" = {}
+    # ...each different value's parts read once while the memo has room (`RARE_PARTS_MEMO`: a column of labels holds
+    # few different values; free text, as many as rows, is read again row by row past it).
+    parts_of: "dict[str, set[str]]" = {}
+    for row in range(len(cells)):
+        cell = _text(cells[row])
+        # ...a part is counted over every value of the column, the published ones too (a common code inside a list
+        # is common); a level only over the values the description does not publish.
+        if not parsing.trimmed(cell) or len(cell) > FRESH_CAP:
+            continue
+        person = persons[row] if persons is not None and row < len(persons) else row
+        if cell in parts_of:
+            parts = parts_of[cell]
+        else:
+            parts = _value_parts(cell)
+            if len(parts_of) < RARE_PARTS_MEMO:
+                parts_of[cell] = parts
+        for part in parts:
+            holding = part_people[part] if part in part_people else []
+            if len(holding) < floor and person not in holding:
+                part_people[part] = holding + [person]
+        level = parsing.folded(cell)
+        if cell in kept_spellings or level in kept_levels or (not numbers and _number_class(cell)):
+            continue
+        known = people[level] if level in people else []
+        if len(known) < floor and person not in known:
+            people[level] = known + [person]
+        written = spellings[level] if level in spellings else []
+        if len(known) < floor and cell not in written:
+            spellings[level] = written + [cell]
+    few: "list[str]" = []
+    for level in people:
+        if len(people[level]) >= max(1, floor):
+            continue
+        rare_part = False
+        for cell in spellings[level] if level in spellings else []:
+            for part in parts_of[cell] if cell in parts_of else _value_parts(cell):
+                rare_part = rare_part or len(part_people[part]) < floor
+            rare_part = rare_part or _a_detail(cell)
+        if rare_part:
+            few += [level]
+    found = _filter_new(2 * len(few))
+    for level in few:
+        _filter_add(found, level)
+        for cell in spellings[level] if level in spellings else []:
+            _filter_add(found, cell)
+    return _filter_written(found)
+
+
+def _entry_read(cells: "list[str]", mode: str, keep: "list[str]", persons: "list[int] | None", floor: int,
+                held: "list[bool] | None", layout: bool, held_words: bool, own_person: bool, rare: bool,
+                zip_shaped: bool) -> "dict[str, object] | None":
+    """`entry_of`'s reading of one column, the filter of the values few people hold aside."""
     if mode not in MODES:
         return None
     if mode == MODE_CENSUS:
@@ -3955,13 +4106,19 @@ def _class_of(text: str) -> "tuple[bool, bool, int]":
 
 
 def _fresh(writer: _Writer, text: str) -> bool:
-    """Whether a value is none the column already writes (nor one of its kept spellings), in its case or folded.
+    """Whether a value is none the column already writes (nor one of its kept spellings), in its case or folded, and
+    none of the real values few people hold that the entry's filter keeps (lane FIXG1, plan P4-D602).
 
     A value longer than `FRESH_CAP` characters is drawn from the chain and
     repeats no other in practice; it is not held (a column of two million
     notes would hold a folded copy of each).
     """
     if text in writer.keep:
+        return False
+    # ...NOR A REAL VALUE FEWER THAN THE FLOOR'S PEOPLE HOLD, as written or folded (lane FIXG1, plan P4-D602; the
+    # entry's `rare` filter, `_rare_values_filter`): a template's slots drawn from their real census, a chain of kept
+    # words or a list of common items can spell such a value again, and the twin never writes one as it stands.
+    if _rare_hit(writer, text):
         return False
     if writer.filters:
         # ...A RECORD NUMBER IN ITS REAL LAYOUT (lane CAT-C): no key another twin key is as one person, and none that
@@ -5364,5 +5521,392 @@ def _held_filled(writer: _Writer, cells: "list[str]", name: str, seed: int) -> "
         queue[at], queue[other] = queue[other], queue[at]
     for place in range(wanted):
         key = queue[place] if place < len(queue) else writer.keys[0]
-        filled[chosen[place]] = _cell_of(writer, key) if key else _free_drawn(writer, 12)
+        # ...never a real value few people hold (lane FIXG1, plan P4-D602): drawn again up to `TRIES` times, the cell
+        # left blank, as the description's twin wrote it, where every draw is one.
+        drawn = ""
+        for _attempt in range(TRIES):
+            drawn = _cell_of(writer, key) if key else _free_drawn(writer, 12)
+            if not _rare_hit(writer, drawn):
+                break
+            drawn = ""
+        if drawn:
+            filled[chosen[place]] = drawn
     return filled
+
+
+def _rare_hit(writer: _Writer, text: str) -> bool:
+    """Whether the entry's filter of the real values few people hold may hold a value, as written or folded (lane
+    FIXG1, plan P4-D602); False where the entry keeps no such filter (a record written before it). Raises `TextError`
+    for a damaged filter."""
+    rare = writer.entry["rare"] if "rare" in writer.entry else None
+    return isinstance(rare, dict) and (_filter_holds(rare, text) or _filter_holds(rare, parsing.folded(text)))
+
+
+# -- the values few people hold, never written as they stand (lane FIXG1, plan P4-D602) ------------------------------
+#
+# WHY. The tool's own rule, said on its screens and in its pages, is that a value fewer than the smallest group's
+# people hold is never shown. Round 3 of the public-data trials (a public perioperative record; class G4) found it held
+# for the description and broken in the twin drawn from the inside record: 404 real device descriptions, each held by
+# fewer than 11 patients, filled 46 per cent of a device table's twin, written again by the record's carried spellings;
+# and on invented tables a label's tail templates spelled real rare values again, slot by slot from their real census,
+# and a pool's stand-ins can equal one (`Y` beside a published `N`). Each of those roads is closed where it writes; THIS
+# ZONE IS THE LAST GUARD for any road a later lane opens: a filter, a label or text column at a time, of the column's
+# real values fewer than the floor's people hold (`rare_values_entry`, the published spellings and missing spellings
+# none of them), and the finished twin's cells the filter may hold are written again, one value for one, as a made-up
+# spelling of the same kind that no published spelling, no other value of the twin column and none of the filter's is
+# (`rare_values_replaced`). A filter has no false silence: a real value it holds always reads as held; a value it never
+# held reads so only by its rare false alarm, and is then made up too.
+
+RARE_ZONE = "rare"
+RARE_VERSION = 1
+# The spellings of a value's own walk read for its replacement, and the endings tried after them.
+RARE_WALKED = 64
+RARE_ENDINGS = 999
+
+
+def rare_values_entry(cells: "list[str]", keep: "list[str]", persons: "list[int] | None",
+                      floor: int, numbers: bool = True) -> "dict[str, object]":
+    """One column's entry of the rare zone: the filter of its real values fewer than ``floor`` different people hold
+    that hold a part few people write or a detail (`_rare_values_filter`: ``persons`` each row's person, each row its
+    own where None; ``keep`` the published and missing spellings, never in it). The real cells are read here, inside,
+    and only the filter is returned.
+
+    ``numbers`` False (a column whose description counts numbers among its labels, `n_numeric`): no value that reads
+    as a number is set. Those cells of the twin are the description's own pool of numbers (method G8.3a to c), drawn
+    and validated as numbers -- their mean and their forms -- and a made-up number equal to a real one by chance is
+    the stated limit of plan P4-D244 (K-HZ-17), not a value read from the table: numbers are no label (the owner's
+    ruling of 2026-11-15). Measured: an assay with censoring marks (`<0.5`, `>50`, 330 different values of one
+    decimal) had its pooled numbers written again, wider than any the column writes, and validation missed the
+    label's forms. Rules (1) to (3) of plan P4-D602 still keep every number read from the table out. Raises
+    TypeError for a cell that is not text; no I/O."""
+    return _rare_values_filter(cells, keep, persons, floor, numbers)
+
+
+def rare_zone_of(entries: "dict[str, dict[str, object]]") -> "dict[str, object]":
+    """The rare zone of a record: its version and each column's filter."""
+    return {"version": RARE_VERSION, "columns": entries}
+
+
+def _rare_entries(zone: object) -> "dict[str, dict[str, object]]":
+    if not isinstance(zone, dict) or "version" not in zone or zone["version"] != RARE_VERSION or "columns" not in zone:
+        raise TextError("The inside record's rare zone is of another version; the twin keeps its cells.")
+    columns = zone["columns"]
+    if not isinstance(columns, dict):
+        raise TextError("The inside record's rare zone is damaged; the twin keeps its cells.")
+    return typing.cast("dict[str, dict[str, object]]", columns)
+
+
+def rare_columns(zone: object) -> "tuple[str, ...]":
+    """The columns the rare zone guards, in name order. Raises `TextError` for a zone of another version."""
+    return tuple(sorted(_rare_entries(zone)))
+
+
+def _rare_held(filtered: "dict[str, object]", text: str) -> bool:
+    """Whether a column's filter of its rare values may hold a value, as written or folded."""
+    return _filter_holds(filtered, text) or _filter_holds(filtered, parsing.folded(text))
+
+
+def _number_class(text: str) -> bool:
+    """Whether a spelling reads as a number (its kind kept by a replacement: a code of figures stays figures)."""
+    return parsing.parse_number(parsing.trimmed(text)) is not None
+
+
+def worn_as(made: str, name: str) -> str:
+    """A made-up spelling in another spelling's case and spaces: each English letter turned to the case of the letter
+    at its place where both are as long, else to the case all the other's English letters share; its spaces before
+    and after kept. Only English letters are turned (`_capital`, `_small`), so the result folds as ``made`` does.
+    Raises TypeError for a spelling that is not text; no I/O."""
+    if not isinstance(made, str):
+        raise TypeError("internal check: a spelling is text")
+    if not isinstance(name, str):
+        raise TypeError("internal check: a spelling is text")
+    body = parsing.trimmed(name)
+    core = parsing.trimmed(made)
+    uppers = 0
+    lowers = 0
+    for character in body:
+        if _is_capital(character):
+            uppers = uppers + 1
+        elif _is_small(character):
+            lowers = lowers + 1
+    worn = ""
+    for at in range(len(core)):
+        character = core[at]
+        model = body[at] if len(body) == len(core) else ""
+        upper_wanted = _is_capital(model) if model else (uppers > 0 and lowers == 0)
+        lower_wanted = _is_small(model) if model else (lowers > 0 and uppers == 0)
+        if upper_wanted:
+            character = _capital(character)
+        elif lower_wanted:
+            character = _small(character)
+        worn = worn + character
+    start = len(name) - len(name.lstrip())
+    end = len(name.rstrip())
+    return name[:start] + worn + name[end:]
+
+
+def worn_apart(made: str, spellings: "list[str]") -> "list[str] | None":
+    """Each of one level's spellings wearing ``made``, every one kept apart from the others; None where ``made`` holds
+    too few English letters to keep them apart.
+
+    Landing 40l (the outside review's item 10 on lane FIXG1's stand-ins): the
+    spellings of one level differ in their case and their outer spaces
+    (`parsing.folded`), and `worn_as` gives a made-up spelling of another
+    length the case all of a spelling's English letters share, or none, so
+    `AB0`, `Ab0`, `aB0` and `ab0` wearing `AB01` were written `AB01`,
+    `AB01`, `AB01` and `ab01`: two spellings where the description counts
+    four, and the twin missed them. Where `worn_as` keeps the spellings
+    apart, its spellings stand (no twin byte moves); else each English
+    letter of ``made`` takes the case of the spelling's own English letter
+    of the same rank, those past the spelling's last its case
+    (`_worn_by_rank`: `Ab0` wears `Ab01`); else the spellings, in their
+    order, take the first patterns of capitals over ``made``'s English
+    letters that no spelling before them took, each keeping its own outer
+    spaces. Guarantees: as long as ``spellings`` and in its order, each
+    folding onto ``made``, every one different where not None; a fixed
+    function of the two. Raises TypeError for a spelling that is not text;
+    no I/O.
+    """
+    plain = [worn_as(made, spelling) for spelling in spellings]
+    if _apart(plain):
+        return plain
+    ranked = [_worn_by_rank(made, spelling) for spelling in spellings]
+    if _apart(ranked):
+        return ranked
+    core = parsing.trimmed(made)
+    places: "list[int]" = []
+    for at in range(len(core)):
+        if _is_capital(core[at]) or _is_small(core[at]):
+            places += [at]
+    # ...at most 2 ** 16 patterns: a level of more spellings than that takes a longer made-up spelling (the caller).
+    room = 2 ** min(len(places), 16)
+    patterned: "list[str]" = []
+    used: "set[str]" = set()
+    for spelling in spellings:
+        start, end = _spaces_around(spelling)
+        chosen = ""
+        for pattern in range(room):
+            worn = ""
+            rank = 0
+            for at in range(len(core)):
+                character = core[at]
+                if rank < len(places) and places[rank] == at:
+                    character = _capital(character) if (pattern >> rank) & 1 else _small(character)
+                    rank = rank + 1
+                worn = worn + character
+            tried = spelling[:start] + worn + spelling[end:]
+            if tried not in used:
+                chosen = tried
+                break
+        if not chosen:
+            return None
+        used |= {chosen}
+        patterned += [chosen]
+    return patterned
+
+
+def _apart(spellings: "list[str]") -> bool:
+    """Whether no two of the spellings are the same."""
+    return len(set(spellings)) == len(spellings)
+
+
+def _spaces_around(spelling: str) -> "tuple[int, int]":
+    """Where a spelling's text starts and ends inside its outer spaces. Raises TypeError for a spelling that is not
+    text; no I/O."""
+    if not isinstance(spelling, str):
+        raise TypeError("internal check: a spelling is text")
+    return len(spelling) - len(spelling.lstrip()), len(spelling.rstrip())
+
+
+def _worn_by_rank(made: str, name: str) -> str:
+    """``made`` in ``name``'s case letter by letter: each English letter of ``made`` turned to the case of ``name``'s
+    English letter of the same rank, those past ``name``'s last English letter to its case; ``name``'s spaces before
+    and after kept (landing 40l, `worn_apart`). Raises TypeError for a spelling that is not text; no I/O."""
+    if not isinstance(made, str):
+        raise TypeError("internal check: a spelling is text")
+    if not isinstance(name, str):
+        raise TypeError("internal check: a spelling is text")
+    body = parsing.trimmed(name)
+    cases: "list[bool]" = []
+    for character in body:
+        if _is_capital(character):
+            cases += [True]
+        elif _is_small(character):
+            cases += [False]
+    core = parsing.trimmed(made)
+    worn = ""
+    rank = 0
+    for at in range(len(core)):
+        character = core[at]
+        if cases and (_is_capital(character) or _is_small(character)):
+            capital = cases[rank] if rank < len(cases) else cases[len(cases) - 1]
+            character = _capital(character) if capital else _small(character)
+            rank = rank + 1
+        worn = worn + character
+    start, end = _spaces_around(name)
+    return name[:start] + worn + name[end:]
+
+
+def _is_capital(character: str) -> bool:
+    """Whether a character is one capital ASCII letter."""
+    if not isinstance(character, str):
+        raise TypeError("internal check: a letter is text")
+    return len(character) == 1 and _UPPER.find(character) >= 0
+
+
+def _is_small(character: str) -> bool:
+    """Whether a character is one small ASCII letter."""
+    if not isinstance(character, str):
+        raise TypeError("internal check: a letter is text")
+    return len(character) == 1 and _LOWER.find(character) >= 0
+
+
+def _small(character: str) -> str:
+    """A capital ASCII letter as its small letter; any other character as it is."""
+    if not isinstance(character, str):
+        raise TypeError("internal check: a letter is text")
+    found = _UPPER.find(character)
+    return _LOWER[found] if found >= 0 and len(character) == 1 else character
+
+
+def rare_values_replaced(zone: object, name: str, cells: "list[str]", published: "list[str]") -> "list[str] | None":
+    """A finished twin column with each value the rare zone's filter may hold written again as a made-up spelling;
+    None where the zone guards no such column or no cell is one.
+
+    The values are read a level at a time (the spellings that fold onto
+    one, `parsing.folded`), and a level any spelling of which the filter
+    may hold, as written or folded, takes ONE made-up spelling, which each
+    of its spellings then wears in its own case and spaces (`worn_as`),
+    so the column keeps how many levels and spellings it holds and how
+    many rows hold each. The made-up spelling is the first of the level's
+    first spelling's own walk (`parsing.stand_ins_from`: a code counts
+    down in its layout, a word through its letters) that reads as a
+    number exactly where the spelling does, folds onto no published
+    spelling (``published``: the description's levels and missing
+    spellings), no spelling the twin column holds and none made up
+    before it, and that the filter does not hold; else, for a code of
+    figures whose walk down has no room left, the first counting up at
+    its width that is so (a made-up code keeps the column's width); else
+    the spelling with the first ending `1`, `2`, ... that is so; else
+    (landing 40l, the outside review's item 11) a number's further ending
+    that is so, then the first free `rare-N` the filter does not hold
+    (`_last_stand_in`). The level's spellings each wear it apart from the
+    others (`worn_apart`, the review's item 10), the made-up spelling given
+    letters after it where it has too few to keep them apart. One set of
+    taken spellings and one memory of the runs of them serve every level's
+    walk (the review's item 13). A published spelling and a blank cell are
+    never written again. Determinism: a
+    fixed function of the zone, the name, the cells and the published
+    spellings (no draw). Raises `TextError` for a zone of another version
+    or a damaged filter; nothing else.
+    """
+    entries = _rare_entries(zone)
+    if name not in entries:
+        return None
+    filtered = entries[name]
+    if not isinstance(filtered, dict):
+        raise TextError("The inside record's rare zone is damaged; the twin keeps its cells.")
+    kept = {parsing.folded(spelling) for spelling in published}
+    taken: "set[str]" = set(kept)
+    levels: "dict[str, list[str]]" = {}
+    for cell in cells:
+        if not isinstance(cell, str):
+            raise TypeError("internal check: a twin cell is text")
+        if not parsing.trimmed(cell):
+            continue
+        level = parsing.folded(cell)
+        taken |= {level}
+        if level in kept:
+            continue
+        spellings = levels[level] if level in levels else []
+        if cell not in spellings:
+            levels[level] = spellings + [cell]
+    renamed: "dict[str, str]" = {}
+    # ONE set of taken spellings and one memory of the runs of them each walk steps over (landing 40l, the outside
+    # review's item 13): a frozen copy of the set for every level, and every walk started again over the levels made
+    # before it, cost folds that grew with the square of a rare tail of consecutive codes.
+    skips: "dict[tuple[str, str, str], str]" = {}
+    for level in sorted(levels):
+        spellings = sorted(levels[level])
+        if not [each for each in spellings if _rare_held(filtered, each)]:
+            continue
+        first = spellings[0]
+        numbered = _number_class(first)
+        made = ""
+        for each in parsing.stand_ins_from(first, RARE_WALKED, taken, skips):
+            if _number_class(each) == numbered and not _rare_held(filtered, each):
+                made = each
+                break
+        # ...else a code of figures counts UP at its width, so the made-up code keeps the column's width (as a named
+        # pool's stand-in does, `generation._names_stood_in`).
+        body = parsing.trimmed(first)
+        if not made and parsing.is_whole_figures(body) and body[:1] != "-":
+            for step in range(1, RARE_WALKED + 1):
+                tried = f"{int(body) + step:0{len(body)}d}"
+                if len(tried) > len(body):
+                    break
+                if (parsing.folded(tried) not in taken and _number_class(tried) == numbered
+                        and not _rare_held(filtered, tried)):
+                    made = tried
+                    break
+        ending = 1
+        while not made and ending <= RARE_ENDINGS:
+            tried = f"{parsing.trimmed(first)}{ending}"
+            if (parsing.folded(tried) not in taken and _number_class(tried) == numbered
+                    and not _rare_held(filtered, tried)):
+                made = tried
+            ending = ending + 1
+        if not made:
+            made = _last_stand_in(first, numbered, len(renamed) + 1, taken, filtered)
+        worn = worn_apart(made, spellings)
+        # ...a level of more spellings than the made-up spelling's letters can keep apart takes letters after it
+        # (landing 40l, the outside review's item 10), each such spelling checked as every other is.
+        extra = 1
+        while worn is None and not numbered and extra <= 16:
+            tried = f"{made}{'x' * extra}"
+            if parsing.folded(tried) not in taken and not _rare_held(filtered, tried):
+                found_worn = worn_apart(tried, spellings)
+                if found_worn is not None:
+                    made, worn = tried, found_worn
+            extra = extra + 1
+        if worn is None:
+            worn = [worn_as(made, spelling) for spelling in spellings]
+        taken |= {parsing.folded(made)}
+        for at in range(len(spellings)):
+            renamed[spellings[at]] = worn[at]
+    if not renamed:
+        return None
+    return [renamed[cell] if cell in renamed else cell for cell in cells]
+
+
+def _last_stand_in(first: str, numbered: bool, start: int, taken: "set[str]", filtered: "dict[str, object]") -> str:
+    """The made-up spelling of a level whose walk, count and endings found none: never a taken spelling, never one the
+    filter may hold.
+
+    Landing 40l (the outside review's item 11 on lane FIXG1's stand-ins): it
+    was `rare-N` unchecked, so a column that publishes `rare-1` (or
+    `RARE-1`) had its rare level written onto that published level, whose
+    count then rose by the rows it took. Now, for a value that reads as a
+    number, the first of its own endings past `RARE_ENDINGS` that still
+    reads as one (a code of figures stays figures; `rare-N` was text); then
+    the first of `rare-N`, `rare-N+1`, ... from ``start`` (the spellings
+    made up before it, as before); each folding onto no taken spelling and
+    not held by the filter. Where `rare-N` was free it is still the one
+    written, so no twin byte moves there. Every candidate past the taken
+    spellings is fresh, so only the filter's rare false alarm turns one
+    down; the search is bounded all the same, and raises `TextError` past
+    the bound (the twin then keeps the cells the zones wrote, as for a
+    damaged filter). No I/O.
+    """
+    bound = len(taken) + 4096
+    if numbered:
+        for step in range(1, bound + 1):
+            tried = f"{parsing.trimmed(first)}{RARE_ENDINGS + step}"
+            if (parsing.folded(tried) not in taken and _number_class(tried)
+                    and not _rare_held(filtered, tried)):
+                return tried
+    for step in range(start, start + bound + 1):
+        tried = f"rare-{step}"
+        if parsing.folded(tried) not in taken and not _rare_held(filtered, tried):
+            return tried
+    raise TextError("The inside record's rare zone found no made-up spelling free of the column's values.")

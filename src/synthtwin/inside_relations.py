@@ -24,7 +24,10 @@ folded into inflated main effects as a Gaussian copula folds them. A block
 enters only where its score statistic passes the chi-square quantile of
 `GATE_LEVEL` (at most `PARENT_CAP` parents a response, then at most
 `EXTRA_CAP` curve or interaction blocks), so the twin adds no relation the
-table does not show.
+table does not show. Where a person column repeats (lane FIXE1), the
+columns held once a person are fitted first (`PATIENTS_FIRST`), and every
+fit is offered the persons' numbers of rows as a parent too (`SIZES`), read
+at the draw off the twin's own persons.
 
 WHAT IT HOLDS AND WHAT IT NEVER HOLDS. Each modelled number's quantile
 function on `GRID` points over ALL its rows (its exact shape), its written
@@ -507,6 +510,9 @@ class ColumnSpec:
     # The description publishes the column fixed per patient (its grain's class `patient_fixed`, read by `specs_of`):
     # the twin then holds it once a person whatever chance says (`level_of`, lane STATREV-2).
     fixed: bool = False
+    # The description publishes the column's counts beside the persons' numbers of rows (a chain family holding the
+    # rows per patient, or the patient layer's census of its rows; `sized_by_the_description`, lane FIXE1).
+    sized: bool = False
 
 
 def number_of(text: object) -> "float | None":
@@ -618,9 +624,44 @@ def fixed_by_the_description(document: object) -> "frozenset[str]":
     return frozenset(fixed)
 
 
+def sized_by_the_description(document: object) -> "frozenset[str]":
+    """The columns whose counts a description publishes beside the persons' numbers of rows (lane FIXE1): each column
+    of a chain family holding `ROWS_PER_PATIENT`, child or parent, and each patient-fixed column whose rows the
+    patient layer counts (its grain's `fixed_rows`); none without them. Reads the document alone; raises nothing."""
+    relationships = document["relationships"] if isinstance(document, dict) and "relationships" in document else None
+    if not isinstance(relationships, dict):
+        return frozenset()
+    found: "set[str]" = set()
+    grain = relationships["grain"] if "grain" in relationships else None
+    counted = grain["fixed_rows"] if isinstance(grain, dict) and "fixed_rows" in grain else None
+    if isinstance(counted, list):
+        for entry in counted:
+            if isinstance(entry, dict) and "column" in entry and isinstance(entry["column"], str):
+                found = found | {entry["column"]}
+    statistical = relationships["statistical"] if "statistical" in relationships else None
+    chain = statistical["chain"] if isinstance(statistical, dict) and "chain" in statistical else None
+    if isinstance(chain, list):
+        for family in chain:
+            if not isinstance(family, dict):
+                continue
+            names: "list[str]" = []
+            child = family["child"] if "child" in family else None
+            if isinstance(child, str):
+                names += [child]
+            parents = family["parents"] if "parents" in family else None
+            if isinstance(parents, list):
+                for parent in parents:
+                    if isinstance(parent, dict) and "column" in parent and isinstance(parent["column"], str):
+                        names += [parent["column"]]
+            if ROWS_PER_PATIENT in names:
+                found = found | set(name for name in names if name != ROWS_PER_PATIENT)
+    return frozenset(found)
+
+
 def specs_of(document: object) -> "list[ColumnSpec]":
     """Every column of a description written, read by `column_spec`, with the persons its settings name; each column
-    the description publishes fixed per patient marked so (`fixed_by_the_description`, lane STATREV-2)."""
+    the description publishes fixed per patient marked so (`fixed_by_the_description`, lane STATREV-2), and each whose
+    counts it publishes beside the persons' numbers of rows (`sized_by_the_description`, lane FIXE1)."""
     columns = document["columns"] if isinstance(document, dict) and "columns" in document else None
     settings = document["settings"] if isinstance(document, dict) and "settings" in document else None
     persons: "list[str]" = []
@@ -630,11 +671,16 @@ def specs_of(document: object) -> "list[ColumnSpec]":
             if isinstance(each, str):
                 persons += [each]
     fixed = fixed_by_the_description(document)
+    sized = sized_by_the_description(document)
     out: "list[ColumnSpec]" = []
     if isinstance(columns, list):
         for place in range(len(columns)):
             spec = column_spec(columns[place], place, tuple(persons))
-            out += [dataclasses.replace(spec, fixed=True) if spec.name and spec.name in fixed else spec]
+            if spec.name and spec.name in fixed:
+                spec = dataclasses.replace(spec, fixed=True)
+            if spec.name and spec.name in sized:
+                spec = dataclasses.replace(spec, sized=True)
+            out += [spec]
     return out
 
 
@@ -726,6 +772,10 @@ class Encoded:
     states: "bytes | list[int]"
     positions: "HeldNumbers | list[float]"
     codes: "bytes | list[int]"
+    # The description publishes the column over its persons (`ColumnSpec.fixed`), and beside the persons' numbers of rows
+    # (`ColumnSpec.sized`): lane FIXE1, `DEALT`.
+    fixed: bool = False
+    sized: bool = False
 
 
 def _grid_of(ordered: "list[float]") -> "list[float]":
@@ -1006,6 +1056,8 @@ def encode(spec: ColumnSpec, cells: "list[str]", rows: "list[int]", persons: "Pe
         return encode(few, cells, rows, persons) if few is not None else None
     if found is not None:
         found.entry["level"] = level
+        found.fixed = spec.fixed and level == PATIENT
+        found.sized = spec.sized
     return found
 
 
@@ -1039,7 +1091,10 @@ def few_valued_spec(spec: ColumnSpec, cells: "list[str]") -> "ColumnSpec | None"
             met[cell] = True
             if _number(cell) is not None:
                 spellings += [cell]
-    return ColumnSpec(spec.name, spec.place, LABEL, 0, tuple(spellings), "", fixed=spec.fixed)
+    # ...keeping the description's word that its counts stand beside the persons' numbers of rows (`sized`, lane
+    # FIXE1): the outside review of release 40l, item 6, measured a flag published so dealt person by person once
+    # converted, its 28,000 rows of `1` written 28,080, 28,020 and 28,160 at three seeds.
+    return ColumnSpec(spec.name, spec.place, LABEL, 0, tuple(spellings), "", fixed=spec.fixed, sized=spec.sized)
 
 
 # -- a count and the time it was counted over (lane STATS-C) -------------------------------------------
@@ -4300,7 +4355,9 @@ def _number_model(target: Target, chosen: "list[Block]", fits: "list[Fit | None]
 # is fitted on its latent scale where a person column repeats too (`TIED_WITH_PERSONS`), and a column is held once a
 # person only past chance (`CHANCE_CORRECTED`; a column the description publishes fixed per patient aside, lane
 # STATREV-2), and the conditional pass reads in rounds with twelve places (`CONDITIONAL_ROUNDS`, `PARENT_LATE`).
-FITS_VERSION = 17
+# Version 18 (lane FIXE1): a person's number of rows offered as a parent (`SIZES`), and the columns held once a person
+# fitted first (`PATIENTS_FIRST`).
+FITS_VERSION = 18
 
 
 @dataclasses.dataclass
@@ -4403,10 +4460,90 @@ def _column_key(base: str, column: Encoded) -> str:
                           bytes(repr(_numbers_of(column.positions)), "ascii"), codes])
 
 
+# THE PERSON'S NUMBER OF ROWS, A PARENT OF THE COLUMNS AFTER IT (lane FIXE1, STATDIAG-1's class 3). Where a person
+# column repeats, the twin's persons hold the description's census of rows a person, and every column held once a
+# person was fitted and drawn apart from it: on the public visit table older and diabetic persons hold more visits
+# (age and visits 0.31 real, 0.00 twin), and a person's own value came out as if every row were a person (a stay's
+# mean severity score 14.98 real against 15.94 over rows and 15.96 on the twin; a stay in intensive care 2.5 days
+# real, 4.9 twin).
+# The fit is now offered, beside the columns before it, each row's normal score of its person's number of rows
+# (`size_scores`, mid-ranks over the rows, as every number parent is read), under the name `SIZES_NAME`, which no
+# column of a table holds (a table that holds it is offered none); it enters a response as any parent does, by its
+# score statistic at the gate. The twin reads the same score off its own persons (`draw_columns`), whose numbers of
+# rows are the description's census, so a person's values are drawn given how many rows the person holds; where a
+# person's columns are dealt whole persons at a time, the counts the description publishes stand (`Dealing.apart`).
+# The zone names it (`SIZES_KEY`) only where a fit reads it, so every other zone keeps its bytes. With `SIZES` off,
+# none is offered, as before.
+SIZES = True
+SIZES_NAME = "\x1f(rows of the person)"
+SIZES_KEY = "sizes"
+# How the draw deals a column held once a person in a zone that reads `SIZES_NAME` (`Dealing.apart`), named in its
+# entry: a column the description publishes over its persons (the patient layer's `patient_fixed`, `ColumnSpec.fixed`)
+# is `DEALT_PERSONS`, its counts over persons the published ones, or `DEALT_SIZES` where the description publishes its
+# counts beside the persons' numbers of rows too (a chain family holding the rows per patient, or its rows' census:
+# `ColumnSpec.sized`), each number of rows keeping them as before; any other column's counts over rows are the
+# published ones (no name).
+DEALT = "dealt"
+DEALT_PERSONS = "persons"
+DEALT_SIZES = "sizes"
+# The column the description's chain and the patient layer name for the persons' numbers of rows.
+ROWS_PER_PATIENT = "(rows per patient)"
+# ...AND THE PERSONS' OWN NUMBERS OF ROWS (lane FIXE1). Where no patient layer sets the twin's persons' rows to their
+# census (a keyed table, which the layer leaves alone), the twin's persons hold the description's census, whose bands
+# can be coarse (the public intensive-care table of 1,100 stays: rows a stay real SD 45, median 118, largest 311;
+# the twin's SD 21, median 127, its 90th centile 128), and a person's values tied to its number of rows have little
+# room to act.
+# Where a fit reads `SIZES_NAME`, the zone keeps the census of the fit's persons (`CENSUS_KEY`: how many persons hold
+# each number of rows -- counts only, as the trajectories zone's own census), and the generate step sets the twin's
+# persons' rows to it before the draw where no patient layer does (`generation._persons_recut_first`).
+CENSUS_KEY = "census"
+# ...AND THE COLUMNS HELD ONCE A PERSON FITTED FIRST (lane FIXE1, STATDIAG-1's class 8). A column held once a person
+# is fitted on the person's first rows and on the columns before it held once a person too, and a column varying by
+# row only on the columns before it: on the public visit table the person's age, gender, insurance and health stand
+# after the visit's columns, so no visit column could lean on them (the uninsured spend less a visit, log -0.33 real,
+# +0.12 on the twin). Where a person column repeats, the columns held once a person are now fitted (and drawn) first,
+# each in the table's order, then every other column in the table's order, so a row's columns may lean on its
+# person's. With `PATIENTS_FIRST` off, the table's order, as before.
+PATIENTS_FIRST = True
+
+
+def size_scores(owners: "list[int]") -> "list[float]":
+    """Each row's normal score of its person's number of rows (`owners` gives each row's person), mid-ranks over the
+    rows as `normal_scores` reads a number: a fixed function of `owners`; raises nothing."""
+    held: "dict[int, int]" = {}
+    for owner in owners:
+        held[owner] = (held[owner] if owner in held else 0) + 1
+    return normal_scores(bytes(len(owners)), [float(held[owner]) for owner in owners])
+
+
+def sizes_frame(owners: "list[int]") -> Frame:
+    """The frame a fit and a draw read for the persons' numbers of rows (`SIZES_NAME`): each row's `size_scores`
+    score, every row a number. A fixed function of `owners`."""
+    return Frame(NUMBER, size_scores(owners), bytes(len(owners)), [])
+
+
+def patients_first(encoded: "list[Encoded]") -> "list[Encoded]":
+    """The columns held once a person, in their order, then every other column in its order (`PATIENTS_FIRST`)."""
+    return ([column for column in encoded if _level_of_entry(column) == PATIENT]
+            + [column for column in encoded if _level_of_entry(column) != PATIENT])
+
+
+def reads_sizes(zone: "dict[str, object]") -> bool:
+    """Whether a zone's fits read the persons' numbers of rows (`SIZES_KEY`, written by `fit_zone` where one does)."""
+    return SIZES_KEY in zone and zone[SIZES_KEY] == 1
+
+
 def fit_zone(encoded: "list[Encoded]", sample: int, rows: int, owners: "list[int] | None" = None,
              person: str = "", frames_out: "dict[str, Frame] | None" = None,
-             kept: "KeptFits | None" = None) -> "dict[str, object]":
+             kept: "KeptFits | None" = None, census_owners: "list[int] | None" = None) -> "dict[str, object]":
     """The relations zone: each encoded column, in order, fitted on the columns before it (`sample` rows read).
+
+    ``census_owners`` (the outside review of release 40l, item 5), where
+    given, is every row's person of the WHOLE table: the census of the
+    persons' numbers of rows (`CENSUS_KEY`) is counted on it, never on the
+    fit's sample of whole persons, which the twin's persons are set to
+    before the draw; without it the census is the fit rows' (`owners`),
+    the same where the fit reads every row.
 
     `owners` gives each fit row's person (None where every row is a
     person of its own; the fit rows hold each person's rows whole) and
@@ -4432,7 +4569,15 @@ def fit_zone(encoded: "list[Encoded]", sample: int, rows: int, owners: "list[int
     (`events_first`), so the time is fitted apart on the event's rows and
     the others'; the zone's columns stand in the order they are fitted,
     which is the order the twin draws them in.
+
+    THE PERSONS FIRST (lane FIXE1): where `owners` names persons, the
+    columns held once a person are fitted before every other column
+    (`PATIENTS_FIRST`), and every fit is offered the persons' numbers of
+    rows as a parent (`SIZES`, `SIZES_NAME`); the zone holds `SIZES_KEY`
+    where a fit reads it, which the draw reads off the twin's own persons.
     """
+    if PATIENTS_FIRST and owners is not None:
+        encoded = patients_first(encoded)
     encoded = events_first(exposures_first(encoded))
     event_of = event_pairs(encoded)
     timed_events = event_times(encoded)
@@ -4452,6 +4597,14 @@ def fit_zone(encoded: "list[Encoded]", sample: int, rows: int, owners: "list[int
     # Each modelled column's key (lane SPEED-2M), made before its fit reads it: its frame is a fixed function of it.
     base = _fits_base(sample, owners) if kept is not None else ""
     keys: "dict[str, str]" = {}
+    # THE PERSONS' NUMBERS OF ROWS (lane FIXE1): a parent of every column after it, read once a person by the columns
+    # held once a person; never a column's own name.
+    if SIZES and owners is not None and len(owners) == sample and SIZES_NAME not in [
+            _text(column.entry["name"]) for column in encoded]:
+        frames[SIZES_NAME] = fit_frame(NUMBER, size_scores(owners), bytes(len(owners)), [])
+        main_of[SIZES_NAME] = _main_block(SIZES_NAME, frames[SIZES_NAME])
+        once = once | {SIZES_NAME}
+        keys[SIZES_NAME] = _key_of([base, "sizes"]) if kept is not None else ""
     for place, column in enumerate(encoded):
         # ...the column reached, at a terminal alone (lane ASKFIX, lane PUBDATA's D19: hours with nothing shown).
         progress.fitted(place + 1, len(encoded))
@@ -4575,8 +4728,39 @@ def fit_zone(encoded: "list[Encoded]", sample: int, rows: int, owners: "list[int
         columns += [entry]
     if frames_out is not None:
         for name in frames:
-            frames_out[name] = frames[name]
-    return {"version": ZONE_VERSION, "rows": rows, "sample_rows": sample, "person": person, "columns": columns}
+            if name != SIZES_NAME:
+                frames_out[name] = frames[name]
+    zone: "dict[str, object]" = {"version": ZONE_VERSION, "rows": rows, "sample_rows": sample, "person": person,
+                                 "columns": columns}
+    # ...named only where a fit reads it (lane FIXE1), so every other zone keeps its bytes; and then each column the
+    # description publishes over its persons marked so, which the draw deals person by person (`Dealing.apart`).
+    if SIZES_NAME in _last_reads(columns):
+        zone[SIZES_KEY] = 1
+        for column in encoded:
+            if column.fixed:
+                column.entry[DEALT] = DEALT_SIZES if column.sized else DEALT_PERSONS
+        # ...the WHOLE table's census where the command hands it (the outside review of release 40l, item 5: a census
+        # of the sampled persons alone, read at even shares over all of them, set a 329,960-row table's persons of 20,
+        # 40 and 300,000 rows to 319, 320 and 340).
+        if census_owners is not None:
+            zone[CENSUS_KEY] = census_of(census_owners)
+        elif owners is not None:
+            zone[CENSUS_KEY] = census_of(owners)
+    return zone
+
+
+def census_of(owners: "list[int]") -> "dict[str, object]":
+    """How many persons hold each number of rows among the rows ``owners`` names (`CENSUS_KEY`; the whole table's
+    where the command hands them, `fit_zone`'s ``census_owners``): `{"counts": [[rows, persons], ...]}`, rows
+    ascending, the form the trajectories zone keeps. Counts only; a fixed function of ``owners``."""
+    held: "dict[int, int]" = {}
+    for owner in owners:
+        held[owner] = (held[owner] if owner in held else 0) + 1
+    sizes: "dict[int, int]" = {}
+    for owner in held:
+        size = held[owner]
+        sizes[size] = (sizes[size] if size in sizes else 0) + 1
+    return {"counts": [[size, sizes[size]] for size in sorted(sizes)]}
 
 
 # -- the twin drawn from the zone -------------------------------------------------------------------
@@ -5342,11 +5526,25 @@ class Dealing:
 
     `kept` names rows left as the description's twin holds them (its
     all-empty records).
+
+    `apart` (lane FIXE1): the zone's fits read the persons' numbers of rows
+    (`SIZES`), so a person's drawn value goes with its number of rows, and a
+    count is held number of rows by number of rows only where the
+    description publishes it so: a column published over its persons alone
+    (`DEALT_PERSONS`) keeps that twin's count of persons of each class over
+    every number of rows together, its numbers dealt one a person from that
+    twin's own persons' values (its counts over persons stand, its rows
+    follow the draw); one published beside the persons' numbers of rows too
+    (`DEALT_SIZES`) keeps them number of rows by number of rows as before;
+    every other column keeps its counts over rows, by moving whole persons,
+    its numbers dealt by the rows each person covers (its counts over rows
+    stand, its persons follow the draw).
     """
 
     rows: int
     kept: "list[bool] | None" = None
     rows_of: "list[list[int]] | None" = None
+    apart: bool = False
 
 
 def _free_rows(dealing: Dealing) -> "list[int]":
@@ -5384,11 +5582,18 @@ def _taken(bucket: "dict[int, list[int]]", size: int) -> int:
 
 
 def _persons_dealt_settled(codes: "list[int]", rows_of: "list[list[int]]", persons: "list[int]", kinds: "list[int]",
-                           classes: int, etas: "list[list[float]] | None", constant: "list[float]", salt: int) -> None:
+                           classes: int, etas: "list[list[float]] | None", constant: "list[float]", salt: int,
+                           apart: bool = False, dealt: str = "") -> None:
     """The person-by-person settle: where the description's twin holds the column one value a person, each number of
     rows keeps that twin's count of persons of each class (`_settled` on the persons of each size), so the counts
     over persons and over rows stand at once; elsewhere the counts over rows, by moving whole persons
-    (`_person_settled`). `kinds` is each row's class in that twin; `codes` is read and written at first rows."""
+    (`_person_settled`). ``apart`` (lane FIXE1, `Dealing.apart`: the draw reads the persons' numbers of rows), by the
+    column's `DEALT` (``dealt``): published over its persons alone (`DEALT_PERSONS`), every number of rows together
+    keeps that twin's count of persons of each class; published beside the persons' numbers of rows too
+    (`DEALT_SIZES`), each number of rows keeps them as before; published over rows (no name), its counts over rows by
+    moving whole persons; so the classes follow the persons' numbers of rows as drawn wherever the description
+    publishes no count that holds them. `kinds` is each row's class in that twin; `codes` is read and written at
+    first rows."""
     one_a_person = True
     for person in persons:
         rows = rows_of[person]
@@ -5399,12 +5604,18 @@ def _persons_dealt_settled(codes: "list[int]", rows_of: "list[list[int]]", perso
                 break
         if not one_a_person:
             break
-    if not one_a_person:
+    if not one_a_person or (apart and not dealt):
         targets = [0 for _class in range(classes)]
         for person in persons:
             for row in rows_of[person]:
                 targets[kinds[row]] += 1
         _person_settled(codes, rows_of, persons, targets, salt)
+        return
+    if apart and dealt == DEALT_PERSONS:
+        targets = [0 for _class in range(classes)]
+        for person in persons:
+            targets[kinds[rows_of[person][0]]] += 1
+        _settled(codes, [rows_of[person][0] for person in persons], targets, etas, constant, salt)
         return
     by_size: "dict[int, list[int]]" = {}
     for person in persons:
@@ -5486,7 +5697,8 @@ def _person_settled(codes: "list[int]", rows_of: "list[list[int]]", persons: "li
 
 
 def _persons_valued(entry: "dict[str, object]", cells: "list[str | None]", rows_of: "list[list[int]]",
-                    persons: "list[int]", pool: "list[str]", wrapper: "tuple[str, str] | None" = None) -> None:
+                    persons: "list[int]", pool: "list[str]", wrapper: "tuple[str, str] | None" = None,
+                    once: bool = False) -> None:
     """Each person drawn as a number, in the order of its drawn score, writes on all its rows the description's twin's
     cell in the middle of the block of that twin's sorted numbers (`pool`) its rows cover in turn: a quantile over
     persons WEIGHTED BY THEIR ROWS (batch 4x's outside review, item 4), so a person holds one value and the rows
@@ -5495,7 +5707,9 @@ def _persons_valued(entry: "dict[str, object]", cells: "list[str | None]", rows_
     cells, its spelling, places and unit wrapper with it (item 3: a number worn inside the column's wrapper keeps it).
     A column written with an exponent writes that cell's number in its own exponent form, inside the wrapper where
     it wears one. Where that twin holds no number for the column, the zone's quantile function over persons is read
-    as before (a censoring atom keeps its spelling, the top code holds)."""
+    as before (a censoring atom keeps its spelling, the top code holds). ``once`` (lane FIXE1, `Dealing.apart`): the
+    pool holds that twin's persons' values one a person, and each person takes the one at its rank, so the values
+    over persons stand as that twin's whatever the persons' sizes."""
     grid = _floats(_get(entry, "grid"))
     places = _int(_get(entry, "decimals"))
     top = _int(_get(entry, "top"))
@@ -5510,7 +5724,7 @@ def _persons_valued(entry: "dict[str, object]", cells: "list[str | None]", rows_
         person = persons[rank]
         size = len(rows_of[person])
         if pool:
-            block = pool[min(len(pool) - 1, taken + (size - 1) // 2)]
+            block = pool[min(len(pool) - 1, rank if once else taken + (size - 1) // 2)]
             text = block
             value = _place_in(_bare(block), wrapper) if form is not None and _atom(block) is None else None
             if value is not None:
@@ -5524,6 +5738,22 @@ def _persons_valued(entry: "dict[str, object]", cells: "list[str | None]", rows_
         for row in rows_of[person]:
             cells[row] = text
         taken += size
+
+
+def _dealt(entry: "dict[str, object]") -> str:
+    """A column's `DEALT` (lane FIXE1): '' where its entry names none."""
+    return _text(entry[DEALT]) if DEALT in entry else ""
+
+
+def _one_a_person(strict: "list[str]", rows_of: "list[list[int]]", persons: "list[int]") -> bool:
+    """Whether the description's twin's cells hold one cell a person on every one of ``persons`` (lane FIXE1)."""
+    for person in persons:
+        rows = rows_of[person]
+        first = strict[rows[0]]
+        for row in rows:
+            if strict[row] != first:
+                return False
+    return True
 
 
 def _rows_valued(entry: "dict[str, object]", cells: "list[str | None]", rows: "list[int]") -> None:
@@ -5671,7 +5901,8 @@ def redeal_number(entry: "dict[str, object]", frames: "dict[str, Frame]", words:
         lead = [row for row in free if states[row] == PRESENT]
     else:
         free = _free_persons(dealing)
-        _persons_dealt_settled(states, rows_of, free, kinds, STATES, etas, constant, salt)
+        _persons_dealt_settled(states, rows_of, free, kinds, STATES, etas, constant, salt, dealing.apart,
+                               _dealt(entry))
         etas = None
         lead = [rows_of[person][0] for person in free if states[rows_of[person][0]] == PRESENT]
     drawn = _value_scores(entry, frames, rows, lead, words,
@@ -5710,11 +5941,16 @@ def redeal_number(entry: "dict[str, object]", frames: "dict[str, Frame]", words:
         for person in free:
             firsts[rows_of[person][0]] = person
         by_state[PRESENT] = [firsts[row] for row in order]
+        # ...one value a person from that twin's own persons where the description publishes the column over its persons
+        # and that twin holds it so (lane FIXE1, `Dealing.apart`): its counts over persons stand.
+        once = dealing.apart and _dealt(entry) == DEALT_PERSONS and _one_a_person(strict, rows_of, free)
         for kind in range(STATES):
             if kind == PRESENT:
-                pool = [strict[row] for _spot, _tie, row in sorted((spots[row], _salted(salt, row, _LANE_TIE), row)
-                                                                   for row in pools[kind])]
-                _persons_valued(entry, cells, rows_of, by_state[kind], pool, wrapper)
+                pool = [strict[row] for _spot, _tie, row in sorted(
+                    (spots[row], _salted(salt, row, _LANE_TIE), row)
+                    for row in (pools[kind] if not once else
+                                [rows_of[person][0] for person in free if kinds[rows_of[person][0]] == kind]))]
+                _persons_valued(entry, cells, rows_of, by_state[kind], pool, wrapper, once)
             else:
                 pool = [strict[row] for row in _hashed(pools[kind], pools[kind], salt, _LANE_TIE + 1 + kind)]
                 persons = by_state[kind]
@@ -5783,7 +6019,8 @@ def redeal_label(entry: "dict[str, object]", frames: "dict[str, Frame]", words: 
         for person in free:
             for row in rows_of[person]:
                 pools[kinds[row]] += [row]
-        _persons_dealt_settled(codes, rows_of, free, kinds, rest + 1, etas, [], salt)
+        _persons_dealt_settled(codes, rows_of, free, kinds, rest + 1, etas, [], salt, dealing.apart,
+                               _dealt(entry))
         del etas
         by_code: "list[list[int]]" = [[] for _class in range(rest + 1)]
         for person in _hashed(free, [rows_of[person][0] for person in free], salt, _LANE_ORDER):
@@ -5915,16 +6152,22 @@ def draw_columns(zone: "dict[str, object]", profile: contract.Profile, held: "di
     # records (`kept`) stay as that twin holds them.
     by_row = Dealing(rows, kept)
     by_person = by_row
+    entries = _list(_get(zone, "columns"))
+    last = _last_reads(entries)
+    # THE PERSONS' NUMBERS OF ROWS (lane FIXE1), read off the twin's own persons where the zone's fits read them: the
+    # persons' columns then dealt so the counts the description publishes stand (`Dealing.apart`).
+    sized = reads_sizes(zone) and SIZES_NAME in last
     if persons is not None and persons.repeats:
         rows_of: "list[list[int]]" = [[] for _person in range(len(persons.rows_of))]
         for row in range(rows):
             rows_of[persons.person[row]] += [row]
-        by_person = Dealing(rows, kept, rows_of)
-    entries = _list(_get(zone, "columns"))
-    last = _last_reads(entries)
+        by_person = Dealing(rows, kept, rows_of, sized)
     # The bounds between two numbers of a row (lane GATE-1), each held as its later column is drawn.
     partners_of = bounded_partners(zone)
     frames: "dict[str, Frame]" = {}
+    if sized:
+        # ...each row its own person where the twin's persons do not repeat: every score the same, nought.
+        frames[SIZES_NAME] = held_frame(sizes_frame(owners), rows)
     out: "dict[str, twinstore.HeldColumn]" = {}
     generator = numpy.random.default_rng(seed)
     for place in range(len(entries)):

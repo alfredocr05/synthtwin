@@ -575,12 +575,15 @@ def test_at_the_floor_integer_codes_keep_their_dtype_spellings_and_filter_shares
         assert found[key] == 0, (key, found, result["analyst"])
     # Limit (7) of P4-D447, CLOSED by lane CODES-2 (plan P4-D471): the codes,
     # answered `code` and their Safe Harbor question `no` as the zoo answers,
-    # name their held-back levels beside the pooled total, so `198` and `199`
-    # beside 100 to 127 are written as themselves, never `128` and `99`.
+    # name their held-back levels beside the pooled total; SINCE LANE FIXG1
+    # (plan P4-D602) the twin writes each of them as a stand-in of the
+    # column's own form within the held rows (`198` and `199` beside 100 to
+    # 127 as `197` and `196`), never `128` and `99`, and never the name.
     assert found["codes_past_held"] == 0 and found["failing_columns"] == [], found
-    # Every held-back level is written by its own name: the 93 cells of the
-    # fourteen named pools meet the levels the source holds back.
-    assert found["held_levels_met_cells"] == 93
-    # ...so no held-back level is made up (rule A3's stand-ins, P4-D439, are
-    # left to columns that name no pool).
-    assert int(found["made_up_codes"]) == 0  # type: ignore[call-overload]
+    # No held-back level is written by its own name (it was on the 93 cells of
+    # the fourteen named pools before the lane): a value fewer than 11 people
+    # hold is never written in the twin.
+    assert found["held_levels_met_cells"] == 0
+    # ...so the analyst's closed lists meet the stand-ins, the floor's price
+    # counted apart (K-HZ-17's `made_up_codes`).
+    assert int(found["made_up_codes"]) > 0  # type: ignore[call-overload]

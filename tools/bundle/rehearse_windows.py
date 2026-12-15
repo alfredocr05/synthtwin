@@ -15,10 +15,16 @@ their own Python for the comparison. It opens no network connection.
 runs, for each invented table, the commands a person types, in this
 order, in a fresh copy of the table's folder: synthtwin --version;
 synthtwin doctor TABLE; synthtwin profile TABLE naming the person
-column; the answers written (fill_answers.py: in the questions file, or
-in the plain-text answers file where synthtwin reads one); synthtwin
-profile TABLE --answers FILE --replace --replace-description (the
-record's remedy, `ANSWERED_ROUND`); synthtwin generate --seed 7; synthtwin
+column, which, nobody at the keyboard, writes the questions file alone
+and stops (exit 1: no question about a column is answered by synthtwin
+on its own, lane FIXD1, the owner's ruling of 2026-12-14); the answers
+written (fill_answers.py: in the questions file, or in the plain-text
+answers file where synthtwin reads one), every question about a column
+among them, the checklist's too; synthtwin profile TABLE --answers FILE
+--replace --replace-description (the record's remedy, `ANSWERED_ROUND`),
+round after round while the answers raise more questions (each such
+round exit 1, the questions file alone written again), until one writes
+the description (fill_answers.rounds); synthtwin generate --seed 7; synthtwin
 validate --twin; synthtwin check TABLE --out-dir . (the five
 twin-versus-real checks by their one word, lane TOOLS: exit 0 or 3, the
 report beside the twin); and, last, synthtwin generate --seed 7 once more on a
@@ -57,7 +63,10 @@ checked launcher every time.
     rehearse_windows.py compare (--assert A B | --report A B)...
 
 `redirect` describes the table with standard output sent to a file, as
-'> screen.txt' does (the label outside Windows-1252 is the point);
+'> screen.txt' does (the label outside Windows-1252 is the point), its
+questions answered first, round by round, and the answered file handed
+to the redirected run under another name, so that run writes the three
+files of a description;
 `tamper` copies the folder, changes one byte of a library file and
 shows START-HERE.bat refusing the copy before synthtwin starts;
 `start-check` runs START-HERE.bat /check on the folder as it was
@@ -94,8 +103,17 @@ PERSON = "subject_id"
 # The answers the how-to's reader gives the invented tables, each
 # column's in order of preference: what each column truly is (the zoo's
 # rule: answer the data as it is). The five-figure codes are codes, and,
-# asked next whether they could be ZIP codes, they are not.
-ANSWERS = {"code": ("code", "no"), "age": ("years",), "weight": ("no",)}
+# asked next whether they could be ZIP codes, they are not. EVERY QUESTION
+# ABOUT A COLUMN IS ANSWERED, THE CHECKLIST'S TOO (lane FIXD1; the owner's
+# ruling of 2026-12-14): the weight and the result are measurements; the
+# ages are counted in years, and, asked next whether they are measurements
+# or codes, measurements.
+ANSWERS = {
+    "code": ("code", "no"),
+    "age": ("years", "measurement"),
+    "weight": ("measurement", "no"),
+    "result": ("measurement",),
+}
 ROUNDS = 3
 # What each answered round types after `--answers FILE` (batch 4y's fix
 # round): `--replace` writes over the round before's files, and
@@ -422,37 +440,17 @@ def _commands(done: Trial, tables: pathlib.Path, stems: "tuple[str, ...]") -> No
     route, work = done.route, done.work
     if route.kind in ("powershell", "cmd"):
         print(f"[{route.kind}] decoys in the work folder: {plant_decoys(work)}", flush=True)
-    person = person_option()
     plain = plain_answers_read() and route.kind == "cmd"
     done.run(["--version"])
     for stem in stems:
         shutil.copyfile(tables / f"{stem}.csv", work / f"{stem}.csv")
         table = f"{stem}.csv"
         questions = work / f"{stem}-questions.json"
-        if done.run(["doctor", table]) != 0 or done.run(["profile", table, person, PERSON]) != 0:
+        if done.run(["doctor", table]) != 0:
             return
-        written: "list[tuple[str, str]]" = []
-        for _ in range(ROUNDS):
-            try:
-                document = fill_answers.load(questions)
-            except (OSError, ValueError) as error:
-                done.problems += [f"{questions.name} could not be read: {error}"]
-                return
-            chosen, problems = fill_answers.choose(document, ANSWERS)
-            if problems:
-                done.problems += problems
-                return
-            if not chosen:
-                break
-            written += chosen
-            answers = work / f"{stem}-answers.txt" if plain else questions
-            if plain:
-                fill_answers.write_plain(answers, chosen)
-            else:
-                fill_answers.write_json(questions, document)
-            if done.run(["profile", table, person, PERSON, "--answers", answers.name, *ANSWERED_ROUND]) != 0:
-                return
-        done.problems += fill_answers.settled(fill_answers.load(questions), written)
+        done.problems += answered(done, table, questions, work / f"{stem}-answers.txt" if plain else None)
+        if not (work / f"{stem}-profile.json").is_file():
+            return
         if done.run(["generate", f"{stem}-profile.json", "--seed", SEED]) != 0:
             return
         if done.run(["validate", f"{stem}-profile.json", "--twin", f"{stem}-twin.csv"]) != 0:
@@ -465,6 +463,30 @@ def _commands(done: Trial, tables: pathlib.Path, stems: "tuple[str, ...]") -> No
         shutil.copyfile(work / f"{stem}-profile.json", moved / f"{stem}-profile.json")
         if done.run(["generate", f"{stem}-profile.json", "--seed", SEED], place=moved) != 0:
             return
+
+
+def answered(done: "Trial", table: str, questions: pathlib.Path, plain: "pathlib.Path | None") -> "list[str]":
+    """`synthtwin profile TABLE` naming the person, run by ``done``, its questions answered round by round: the problems.
+
+    The first run, nobody at the keyboard, writes the questions file alone
+    and stops (exit 1) where a question about a column is open (lane FIXD1,
+    the owner's ruling of 2026-12-14); each round writes `ANSWERS` in the
+    questions file, or in the plain-text answers file ``plain``, and runs
+    again with `--answers` and `ANSWERED_ROUND` (`fill_answers.rounds`).
+    The description stands beside the table when no problem is returned.
+    """
+    words = ["profile", table, person_option(), PERSON]
+
+    def run(given: "pathlib.Path | None") -> int:
+        status = done.run(words + (["--answers", given.name, *ANSWERED_ROUND] if given is not None else []), expect=None)
+        if status not in (0, 1):
+            screen = done.work.parent / f"{done.work.name}-screen-{len(done.steps):02d}.txt"
+            print(screen.read_bytes().decode("utf-8", "replace")[-3000:], flush=True)
+        return status
+
+    described = questions.with_name(questions.name.replace("-questions.json", "-profile.json"))
+    _written, problems = fill_answers.rounds(run, questions, described, ANSWERS, plain=plain, limit=ROUNDS)
+    return problems
 
 
 # THE FIVE TWIN-VERSUS-REAL CHECKS BY THEIR ONE WORD (lane TOOLS), typed as
@@ -554,14 +576,30 @@ def again(python: str, source: pathlib.Path, work: pathlib.Path, stems: "tuple[s
 
 
 def redirect(route: Route, work: pathlib.Path, tables: pathlib.Path) -> "tuple[int, list[str]]":
-    """Describe visits.csv with standard output sent to a file: (exit status, files written)."""
+    """Describe visits.csv with standard output sent to a file: (exit status, files written).
+
+    No question about a column is answered by synthtwin on its own (lane
+    FIXD1, the owner's ruling of 2026-12-14), so the questions are answered
+    first, round by round (`answered`); the answered questions file is then
+    kept as visits-answers.json, the description it gave removed, and the
+    redirected run is handed that file: it writes the three files again,
+    its summary -- the labels outside Windows-1252 among it -- on the
+    redirected screen.
+    """
     if work.exists():
         shutil.rmtree(work)
     work.mkdir(parents=True)
     shutil.copyfile(tables / "visits.csv", work / "visits.csv")
-    words = ["profile", "visits.csv", person_option(), PERSON]
+    words = ["profile", "visits.csv", person_option(), PERSON, "--answers", "visits-answers.json", *ANSWERED_ROUND]
     with own_account(work) as account:
         done = Trial(route, work, account)
+        problems = answered(done, "visits.csv", work / "visits-questions.json", None)
+        if problems:
+            print("\n".join(f"PROBLEM: {problem}" for problem in problems), flush=True)
+            return 1, []
+        (work / "visits-questions.json").replace(work / "visits-answers.json")
+        for name in ("visits-profile.json", "visits-profile.txt"):
+            (work / name).unlink()
         if route.kind == "direct":
             before = {path.name for path in work.iterdir()}
             with open(work / "screen.txt", "wb") as screen:

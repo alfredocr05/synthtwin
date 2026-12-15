@@ -255,7 +255,9 @@ def test_the_contract_mirrors_the_subject_question_words() -> None:
     """The contract reads the subject question by the asking module's own words, mirrored (it imports nothing that reaches the reader)."""
     assert contract._BETWEEN_COLUMNS == asking.BETWEEN_COLUMNS
     assert contract._ROWS_PER_PERSON == asking.ROWS_PER_PERSON
-    assert contract._ROWS_PER_PERSON_WORDS == (asking.ANSWER_ONE_ROW_EACH, asking.ANSWER_NO_PERSON_COLUMN)
+    assert contract._ROWS_PER_PERSON_WORDS == (
+        asking.ANSWER_ONE_ROW_EACH, asking.ANSWER_NO_PERSON_COLUMN, asking.ANSWER_NOT_SURE
+    )
     offered = [answer for answer, _means, _publishes in asking.ROWS_PER_PERSON_ANSWERS]
     assert [one for one in offered if one in contract._ROWS_PER_PERSON_WORDS] == list(contract._ROWS_PER_PERSON_WORDS)
 

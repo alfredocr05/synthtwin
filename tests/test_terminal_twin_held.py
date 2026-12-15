@@ -236,7 +236,10 @@ def test_enter_keeps_the_reading_of_codes_against_measurements(
     assert pressed["item_w"].get("top_coded") == named["item_w"].get("top_coded")
     result, _screen = entered_ran["E_enter"]
     put = {one.column for one in result.steps[0].questions if one.put}
-    assert {"stature", "clock"} <= put
+    # ...stature's unit question, answered with the reading it stands on, is written into the questions file and read
+    # back by the description that writes the files (lane FIXD1, the owner's ruling of 2026-12-14), so that description
+    # puts it no more; the 12-hour question is put again with its answer beside it.
+    assert {"clock"} <= put
 
 
 def test_the_safe_harbor_questions_are_put_before_any_file_and_enter_answers_none(
@@ -296,7 +299,8 @@ def test_nobody_at_the_keyboard_is_taught_the_command_that_asks(held_ran: "dict[
 def test_enter_is_taught_the_command_nobody_s_run_is_taught(
     held_ran: "dict[str, typing.Any]", entered_ran: "dict[str, typing.Any]"
 ) -> None:
-    """E_enter: a person who pressed Enter at every question is taught E's answers command, in E's words.
+    """E_enter: a person who pressed Enter at every question is taught E's answers command, in E's words -- until lane
+    FIXD1, whose written answers leave such a run nothing open to teach (below).
 
     Lane TT's repair 2 (the orchestrator's LANE TT RULINGS 3 (1), from the
     verify of repair 1, its finding 1): Enter leaves each question open,
@@ -313,30 +317,19 @@ def test_enter_is_taught_the_command_nobody_s_run_is_taught(
     """
     twin, screen = held_ran["E"]
     pressed, pressed_screen = entered_ran["E_enter"]
-    assert pressed.next_command is not None
-    assert pressed.next_command.purpose == results.PURPOSE_ANSWER_QUESTIONS
-    assert pressed.next_command == twin.next_command
-    still_open = [
-        one
-        for one in pressed.questions
-        if one.section in (results.SECTION_ABOUT_FILE, results.SECTION_ASKED)
-    ]
-    assert still_open
     shown = _text(screen)
     pressed_shown = _text(pressed_screen)
     nobody = re.search(r"\nNobody was at the keyboard to answer ([0-9]+) question\(s\), ", shown)
-    somebody = re.search(r"\n([0-9]+) question\(s\) are still open, ", pressed_shown)
-    assert nobody is not None and somebody is not None
+    assert nobody is not None and twin.next_command is not None
+    assert twin.next_command.purpose == results.PURPOSE_ANSWER_QUESTIONS
+    assert "run this at a terminal\n  " in shown[nobody.end():]
+    # SINCE LANE FIXD1 (the owner's ruling of 2026-12-14) every answer typed at the keyboard -- each list's [1], each
+    # question's reading, "not sure" -- is written into the questions file, so the keyboard's run leaves no question
+    # open and is taught no answers command: its end says the next run on the folder asks nothing.
+    assert pressed.next_command is None, pressed.next_command
+    assert re.search(r"\n([0-9]+) question\(s\) are still open, ", pressed_shown) is None
     assert "\nNobody was at the keyboard to answer" not in pressed_shown
-    # ...fewer questions: the person question answered by the patient's name (lane ASKFIX), and the answers typed
-    # where Enter left a question open (landing 40k); the command taught is E's line.
-    assert 1 <= int(somebody.group(1)) < int(nobody.group(1))
-    taught = "run this at a terminal\n  "
-    at, there = pressed_shown.index(taught, somebody.end()), shown.index(taught, nobody.end())
-    assert (
-        pressed_shown[at : pressed_shown.index("\n", at + len(taught))]
-        == shown[there : shown.index("\n", there + len(taught))]
-    )
+    assert "the next run of synthtwin twin on this table and folder asks nothing" in " ".join(pressed_shown.split())
 
 
 def test_the_answers_line_counts_only_the_questions_the_screen_puts(

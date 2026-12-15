@@ -52,7 +52,15 @@ no case reads the account's own data folder or another case's record. The enviro
 help at the terminal's width and later Pythons may colour it), and
 `os.isatty` answers false, so nobody is asked whatever terminal runs it.
 The table floor stays on (`small_tables_refused=True`, the installed
-command's own), in the suite as in a fresh interpreter.
+command's own), in the suite as in a fresh interpreter. THE OWNER'S RULE
+THAT NO QUESTION ABOUT A COLUMN IS ANSWERED BY THE TOOL (lane FIXD1; his
+ruling of 2026-12-14, final) is off (`questions_need_a_person=False`,
+`main`'s internal keyword), in a fresh interpreter as in the suite: the
+battery pins the result seam (`K-S5-01`, `K-S5-02`) on runs nobody
+answers whose table asks about its record number and its weight, and so
+records the cautious readings the written answer `not sure` keeps; under
+the rule its first case would write the questions file alone. The rule's
+own cases are tests/test_fixd1_column_questions_need_a_person.py's.
 
 WHAT IS COMPARED WHERE. Files and exit statuses on every platform; the
 transcript on POSIX alone, because the lines a person types are quoted
@@ -198,7 +206,7 @@ def capture(
     """Run one command line in ``folder`` and capture what it shows.
 
     With no ``invoke`` the command runs through `cli.main(argv,
-    small_tables_refused=True)` with standard output and error replaced
+    small_tables_refused=True, questions_need_a_person=False)` with standard output and error replaced
     by two writers feeding one transcript, and a `SystemExit` it ends in
     is caught and its code kept. With an ``invoke``, the caller runs the
     command itself, handed the transcript's `write(stream, text)` to
@@ -233,7 +241,7 @@ def capture(
             sys.stdout = typing.cast(typing.TextIO, _Stream(transcript, OUT))
             sys.stderr = typing.cast(typing.TextIO, _Stream(transcript, ERR))
             try:
-                code = _exit_of(cli.main(list(argv), small_tables_refused=True))
+                code = _exit_of(cli.main(list(argv), small_tables_refused=True, questions_need_a_person=False))
             except SystemExit as stop:
                 code = _exit_of(stop.code)
         else:

@@ -1511,7 +1511,10 @@ def bundle_job_problems(text: str) -> "list[str]":
         "the network is NOT denied",
         "offline sh scripts/install.sh",
         'offline cmd.exe /d /c "scripts\\\\install.bat"',
-        '"$ST" profile',
+        # ...the questions answered round by round, as a person answers them (lane FIXD1: the installed command
+        # answers no question about a column on its own, so its first run writes the questions file alone).
+        'fill_answers.py rounds "$WORK/table.csv"',
+        '-- "$ST"',
         '"$ST" generate',
         '"$ST" validate',
         # Every word pip prints when it reaches for the network (item 5).
@@ -1962,7 +1965,9 @@ def old_linux_job_problems(text: str) -> "list[str]":
         "offline sh scripts/install.sh",
         'grep -q "^Route: every library comes from this bundle\'s own files, with no internet.$" install.log',
         "|".join(NETWORK_WORDS),
-        'offline "$ST" profile',
+        # ...the questions answered round by round (lane FIXD1).
+        'fill_answers.py" rounds "$WORK/table.csv"',
+        '-- "$ST"',
         'offline "$ST" generate',
         'offline "$ST" validate',
         *GOLDEN,
@@ -2186,8 +2191,8 @@ def small_package_problems(text: str) -> "list[str]":
                    'grep -q "does not match its hash in SHA256SUMS" refused.log', "test ! -e .venv"):
         if needed not in steps[refused]:
             problems += [f"the small package's refusal lacks {needed!r}"]
-    for needed in ('offline "$ST" profile', 'offline "$ST" generate', 'offline "$ST" validate', *GOLDEN,
-                   'ST="$SMALL/.venv/bin/synthtwin"'):
+    for needed in ('fill_answers.py" rounds "$WORK/table.csv"', '-- "$ST"', 'offline "$ST" generate',
+                   'offline "$ST" validate', *GOLDEN, 'ST="$SMALL/.venv/bin/synthtwin"'):
         if needed not in steps[golden]:
             problems += [f"the small package's run lacks {needed!r}"]
     keep = steps[kept]

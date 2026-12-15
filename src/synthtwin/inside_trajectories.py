@@ -2564,6 +2564,72 @@ def _key_time(entry: "dict[str, object]", work: "dict[str, list[str]]", first: "
     return float(place) / spread
 
 
+def recut_in_place(zone_given: object, cells_of: "dict[str, list[str]]") -> bool:
+    """The twin's persons set to the zone's census of rows where their rows stand (lane FIXE1): True where a row moved.
+
+    The first step of `applied` (`_recut`: each patient's number of rows
+    set by rank to the census, rows moving to patients of too few with the
+    receiving patient's key and fixed cells) read on ``cells_of`` -- the
+    person column and the zone's fixed columns of a twin, as they stand --
+    and written back in place in the twin's own row order (no row is laid
+    out anew), so the generate step may set the persons' numbers of rows
+    before the relations zone draws the persons' columns given them
+    (`inside_relations.SIZES`); the zone's own step then finds every patient
+    at its census and moves no row. A zone this version cannot read, a
+    twin missing a column it names, a row naming no patient, or a census
+    the rows cannot meet leaves ``cells_of`` as it was and gives False. A
+    fixed function of its inputs; raises nothing.
+    """
+    zone = checked_zone(zone_given)
+    if zone is None:
+        return False
+    fixed_listed = zone["fixed"]
+    if not isinstance(fixed_listed, list):
+        return False
+    return _recut_cells(zone, _text(zone["person"]),
+                        [name for name in fixed_listed if isinstance(name, str)], cells_of)
+
+
+def recut_to_census(census: object, person: str, fixed: "list[str]", cells_of: "dict[str, list[str]]") -> bool:
+    """The twin's persons set to a census of rows (``census``: `{"counts": [[rows, persons], ...]}`, the form the zone
+    keeps) where their rows stand, as `recut_in_place` sets them, the ``fixed`` columns' cells of the receiving person
+    written on the rows it takes (lane FIXE1: a keyed table the patient layer leaves alone, whose relations zone keeps
+    the census, `inside_relations.CENSUS_KEY`). True where a row moved; ``cells_of`` as it was otherwise. A fixed
+    function of its inputs; raises nothing."""
+    if not isinstance(census, dict) or not isinstance(person, str):
+        return False
+    return _recut_cells({"census": census}, person, [name for name in fixed if isinstance(name, str)], cells_of)
+
+
+def _recut_cells(zone: "dict[str, object]", person: str, fixed_named: "list[str]",
+                 cells_of: "dict[str, list[str]]") -> bool:
+    """`_recut` on ``cells_of``'s person column and fixed columns, written back in the twin's own row order."""
+    if person not in cells_of:
+        return False
+    fixed = [name for name in fixed_named if name in cells_of and name != person]
+    work: "dict[str, list[str]]" = {}
+    for name in [person] + fixed:
+        work[name] = list(cells_of[name])
+    rows = len(work[person])
+    patient, members = _patients_of(work[person])
+    if any(code < 0 for code in patient) or not members:
+        return False
+    try:
+        cut = _recut(zone, work, members, person, fixed)
+    except (ValueError, ArithmeticError, IndexError, KeyError, TypeError):
+        return False
+    if cut is None or cut[1] is None:
+        return False
+    layout = cut[1]
+    for name in work:
+        back = ["" for _row in range(rows)]
+        laid = work[name]
+        for at in range(rows):
+            back[layout[at]] = laid[at]
+        cells_of[name] = back
+    return True
+
+
 def _row_order(members: "list[list[int]]", rows: int) -> "list[int]":
     out: "list[int]" = []
     for rows_of in members:
@@ -2579,16 +2645,59 @@ def _recut(zone: "dict[str, object]", work: "dict[str, list[str]]", members: "li
 
     Returns the patients' rows in the new order and, where a row moved,
     the layout (each new row's old row); None where the census cannot be
-    met (the twin is then left as made).
+    met (the twin is then left as made). The rows that move are
+    `_moves`'s, each taking its new patient's first row's person and fixed
+    cells.
+    """
+    keys = [tuple(work[name][members[p][0]] for name in fixed) for p in range(len(members))]
+    moves = _moves(zone, len(work[person]), members, keys)
+    if moves is None:
+        return None
+    if not moves:
+        return members, None
+    rows = len(work[person])
+    for row, p in moves:
+        first = members[p][0]
+        work[person][row] = work[person][first]
+        for name in fixed:
+            work[name][row] = work[name][first]
+    # The rows laid out patient by patient, each patient's own rows first.
+    layout = _row_order(members, rows)
+    for name in work:
+        column = work[name]
+        work[name] = [column[row] for row in layout]
+    out: "list[list[int]]" = []
+    at = 0
+    for rows_of in members:
+        out += [list(range(at, at + len(rows_of)))]
+        at += len(rows_of)
+    return out, layout
+
+
+def _moves(zone: "dict[str, object]", rows: int, members: "list[list[int]]",
+           keys: "list[tuple[str, ...]]") -> "list[tuple[int, int]] | None":
+    """The rows the re-cut moves (`_recut`), each as `(row, the patient it moves to)`, in the order they are taken.
+
+    ``members`` (each patient's rows, its first row first) is set to the
+    patients' rows after the moves: a patient of too many keeps its first
+    rows, one of too few takes the rows after its own. ``keys`` holds each
+    patient's fixed cells at its first row, which no move touches, so the
+    donors of the same fixed cells are taken first. Empty where every
+    patient already holds its number of rows (or the zone holds no
+    census, or one the patients cannot be read on); None where the census
+    cannot be met. Split from `_recut` (the outside review of release
+    40l, item 12) so the generate step reads the moves off the person
+    column and each fixed column's first cells alone
+    (`recut_moves`), never every fixed column whole at once. A fixed
+    function of its inputs.
     """
     census = zone["census"]
     if not isinstance(census, dict):
-        return members, None
+        return []
     count = len(members)
     targets = census_lengths(typing.cast("dict[str, object]", census), count)
-    rows = len(work[person])
     if len(targets) != count:
-        return members, None
+        return []
     total = sum(targets)
     # The total held to the twin's rows: one row more or fewer on the longest patients.
     place = count - 1
@@ -2607,17 +2716,12 @@ def _recut(zone: "dict[str, object]", work: "dict[str, list[str]]", members: "li
     for rank in range(count):
         target_of[ranked[rank]] = targets[rank]
     if all(target_of[p] == len(members[p]) for p in range(count)):
-        return members, None
-
-    def cell_of(p: int) -> "tuple[str, ...]":
-        first = members[p][0]
-        return tuple(work[name][first] for name in fixed)
-
+        return []
     spare: "dict[tuple[str, ...], list[int]]" = {}
     for p in range(count):
         extra = len(members[p]) - target_of[p]
         if extra > 0:
-            key = cell_of(p)
+            key = keys[p]
             if key not in spare:
                 spare[key] = []
             spare[key] += members[p][len(members[p]) - extra:]
@@ -2626,6 +2730,7 @@ def _recut(zone: "dict[str, object]", work: "dict[str, list[str]]", members: "li
     used: "dict[tuple[str, ...], int]" = {}
     for source in pool_keys:
         used[source] = 0
+    moves: "list[tuple[int, int]]" = []
     # THE DONORS AS ONE QUEUE (Codex's review of batch 4w, item 16): a patient short of rows takes from the donors of
     # its own fixed cells first, then from the pool in the keys' order, starting at the first donor not yet spent; a
     # donor spent is passed once for all, so every patient short of rows reads only the donors it takes from, never
@@ -2635,7 +2740,7 @@ def _recut(zone: "dict[str, object]", work: "dict[str, list[str]]", members: "li
         need = target_of[p] - len(members[p])
         if need <= 0:
             continue
-        key = cell_of(p)
+        key = keys[p]
         taken: "list[int]" = []
         if key in spare:
             while need > 0 and used[key] < len(spare[key]):
@@ -2650,25 +2755,53 @@ def _recut(zone: "dict[str, object]", work: "dict[str, list[str]]", members: "li
                 need -= 1
             if used[source] >= len(spare[source]):
                 cursor += 1
-        first = members[p][0]
         for row in taken:
-            work[person][row] = work[person][first]
-            for name in fixed:
-                work[name][row] = work[name][first]
+            moves += [(row, p)]
         members[p] = members[p] + taken
     if any(used[key] < len(spare[key]) for key in spare):
         return None
-    # The rows laid out patient by patient, each patient's own rows first.
-    layout = _row_order(members, rows)
-    for name in work:
-        column = work[name]
-        work[name] = [column[row] for row in layout]
-    out: "list[list[int]]" = []
-    at = 0
-    for rows_of in members:
-        out += [list(range(at, at + len(rows_of)))]
-        at += len(rows_of)
-    return out, layout
+    return moves
+
+
+def recut_moves(zone: "dict[str, object]", people: "list[str]", fixed: "list[str]",
+                firsts_of: "dict[str, list[str]]") -> "tuple[list[int], list[tuple[int, int]]] | None":
+    """The re-cut of `recut_in_place` and `recut_to_census` read on the person column and each fixed column's cells at
+    each patient's first row alone (the outside review of release 40l, item 12): each patient's first row, in the
+    order the patients are first met, and the rows that move, each as `(row, the patient it moves to)`.
+
+    ``zone`` holds the census (`{"census": ...}`, or the trajectories
+    zone); ``firsts_of`` maps each name of ``fixed`` to its cells at the
+    patients' first rows (`first_rows`), in the patients' order. A moved
+    row takes its new patient's first row's person and fixed cells -- the
+    same cells, row for row, `recut_to_census` writes on the whole
+    columns. None where a row names no patient, nothing moves, or the
+    census cannot be met (the twin is then left as made). A fixed function
+    of its inputs; raises nothing.
+    """
+    patient, members = _patients_of(people)
+    if any(code < 0 for code in patient) or not members:
+        return None
+    firsts = [rows_of[0] for rows_of in members]
+    named = [name for name in fixed if name in firsts_of and len(firsts_of[name]) == len(members)]
+    if len(named) != len(fixed):
+        return None
+    keys = [tuple(firsts_of[name][p] for name in named) for p in range(len(members))]
+    try:
+        moves = _moves(zone, len(people), members, keys)
+    except (ValueError, ArithmeticError, IndexError, KeyError, TypeError):
+        return None
+    if not moves:
+        return None
+    return firsts, moves
+
+
+def first_rows(people: "list[str]") -> "list[int] | None":
+    """Each patient's first row of a twin's person column, in the order the patients are first met (`recut_moves`'s
+    order); None where a row names no patient. A fixed function of the cells; raises nothing."""
+    patient, members = _patients_of(people)
+    if any(code < 0 for code in patient) or not members:
+        return None
+    return [rows_of[0] for rows_of in members]
 
 
 def _dates_again(gaps: "dict[str, object]", dates: "list[str]", anchor_name: str, work: "dict[str, list[str]]",

@@ -193,6 +193,33 @@ def _the_suite_s_folders_are_temporary_for_the_inside_record(
         yield
 
 
+# THE OWNER'S RULE OFF FOR THE SESSION TOO (lane FIXD1): a fixture of a wider
+# scope -- a module's table described once for many cases -- is made BEFORE the
+# function-scoped default below (see the data folders above), and calls
+# `cli.main` with nobody at the keyboard and without the new keyword
+# (tests/test_merged_line_review_items_4t.py's keyed laboratory table passes
+# `small_tables_refused` and nothing else): under the shipped default it wrote
+# the questions file alone and exited 1. The keyword is off from the session's
+# start, as each test's own fixture keeps it.
+@pytest.fixture(autouse=True, scope="session")
+def _the_questions_rule_off_for_the_session() -> "Iterator[None]":
+    try:
+        from synthtwin import cli
+    except ModuleNotFoundError as missing:
+        # CI's static jobs run their test files without the package installed.
+        if missing.name != "synthtwin":
+            raise
+        yield
+        return
+
+    with pytest.MonkeyPatch.context() as own:
+        for function in (cli.main, cli.run):
+            defaults = function.__kwdefaults__
+            assert defaults is not None and "questions_need_a_person" in defaults
+            own.setitem(defaults, "questions_need_a_person", False)
+        yield
+
+
 @pytest.fixture(autouse=True)
 def _the_small_table_refusal_off_in_process_runs() -> "Iterator[None]":
     # Its OWN MonkeyPatch, never the test's `monkeypatch`: a test that
@@ -216,9 +243,24 @@ def _the_small_table_refusal_off_in_process_runs() -> "Iterator[None]":
     # P4-D437): a test calling it directly meets the suite's default.
     run_defaults = cli.run.__kwdefaults__
     assert run_defaults is not None and "small_tables_refused" in run_defaults
+    # ...AND THE OWNER'S RULE THAT NO QUESTION ABOUT A COLUMN IS ANSWERED BY THE
+    # TOOL OFF THE SAME WAY (lane FIXD1; his ruling of 2026-12-14, final): `cli.main`
+    # and `cli.run` take an INTERNAL keyword, `questions_need_a_person`, which no
+    # command-line option sets. On, a run with nobody at the keyboard writes the
+    # questions file alone while a question about a column is unanswered, and a
+    # file handed back with one blank writes nothing. Ninety files of the suite
+    # and ten measurement tools run first runs with nobody at the keyboard and
+    # hand back partly answered files, each about something else, so the
+    # suite's in-process runs keep each open question's cautious reading -- the
+    # reading the written answer `not sure` keeps. The rule's own cases pass
+    # `questions_need_a_person=True` (tests/test_fixd1_column_questions_need_a_person.py),
+    # and a run in a fresh interpreter -- the installed command -- has it on.
+    assert "questions_need_a_person" in defaults and "questions_need_a_person" in run_defaults
     with pytest.MonkeyPatch.context() as own:
         own.setitem(defaults, "small_tables_refused", False)
         own.setitem(run_defaults, "small_tables_refused", False)
+        own.setitem(defaults, "questions_need_a_person", False)
+        own.setitem(run_defaults, "questions_need_a_person", False)
         # THE ROUNDS AFTER THE FILES FOR `profile` AT A KEYBOARD (lane TOOLS):
         # since that lane `profile` puts its questions in the one round, as
         # `twin` does; the suite's cases that put a person at `profile`'s

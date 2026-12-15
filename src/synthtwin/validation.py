@@ -17865,24 +17865,36 @@ def _held_back_name_set(
     published: "tuple[str, ...]",
     block: "dict[str, object]",
 ) -> Check:
-    """That the file's own description names exactly the held-back levels this one names (V18; lane CODES-2, plan P4-D471).
+    """That the file's own description names exactly the held-back levels this one names, or none of them (V18; lane
+    CODES-2, plan P4-D471; amended by lane FIXG1, plan P4-D602).
 
     Under the owner's answer Z1 = B the description names the values too few
     rows hold beside their pooled total, and the validator judges that pool:
     its total and its count of labels exactly (`suppressed_rows`,
     `suppressed_levels`), and here the names -- the file re-described with
     its pool named, every held-back spelling of it against the published
-    ones. What the line says is how many names the description publishes;
-    the file's own spellings are never printed.
+    ones. SINCE LANE FIXG1 a twin writes a stand-in for each name, never
+    the name (the tool's rule that a value fewer than 11 people hold is
+    never written in the twin; `generation._names_stood_in`), so a file
+    meets the line where its own description names exactly the published
+    names (the real table) or where it writes none of them (a twin): its
+    held-back spellings, named or not, hold no published name, folded. A
+    file writing some of the names and not the others misses it. What the
+    line says is how many names the description publishes; the file's own
+    spellings are never printed.
     """
     fact = "label.held_back_names"
     subcheck = "suppressed.names"
     shown = (
         f"the {_shown_count(len(published))} published name(s) of the values "
-        f"held back, and no other value held back"
+        f"held back: the file holds back exactly these, or none of them"
     )
     found = block["held_back_names"] if "held_back_names" in block else []
-    same = isinstance(found, list) and sorted(f"{entry}" for entry in found) == list(published)
+    written = sorted(f"{entry}" for entry in found) if isinstance(found, list) else []
+    same = written == list(published)
+    if not same and isinstance(found, list):
+        names = frozenset(parsing.folded(entry) for entry in published)
+        same = not [entry for entry in written if parsing.folded(entry) in names]
     return _silent(name, fact, subcheck, shown, same, _NOT_SHOWN_IT_IS_TEXT_OF_THE_FILE)
 
 

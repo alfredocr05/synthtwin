@@ -371,8 +371,16 @@ person or no column says whose rows they are) stops at once, before any
 work, writes nothing and gives the line to type, with the columns of a
 text table's first row whose names say a person. The job script is not
 written without one of the two either. A line that only goes on after a
-finished describe step needs neither. The questions it could not ask are
-written into the folder's questions file. After answering them there, run
+finished describe step needs neither. **synthtwin answers no question
+about a column for you** (the owner's ruling of 2026-12-14): where the
+table raises one, the describe step writes the folder's questions file
+alone and stops, and nothing after it runs. Write an answer beside each
+of its questions there (`not sure` where a question offers it) and run
+the same line again: the file is handed back, and once every question
+about a column is answered the journey -- and any batch job of it --
+runs to the end with nobody at the keyboard. Where your answers raise a
+question the file did not hold, the step writes the file again, your
+answers kept in it, and stops once more. To change an answer later, run
 `sh scripts/run-journey.sh --again` with the same table: the whole
 journey runs again with your answers. Where an answer changes what the
 description publishes, the describe step stops with "This table was

@@ -139,12 +139,15 @@ def test_a_column_changed_between_rounds_is_refitted_and_the_zone_is_the_fresh_o
     assert _fitted(changed, held) == _fitted(changed, None)
     assert held.taken > 0 and held.fitted > 0, (held.taken, held.fitted)
     # A number changed in its last column: only its own fits are made again (two targets, each screening the six
-    # columns before it, and their two models), every other one taken.
+    # columns before it and the persons' numbers of rows -- lane FIXE1, `R.SIZES` -- and their two models), every other
+    # one taken.
     late = {name: list(cells) for name, cells in fresh["columns"].items()}
     late["w"] = [f"{float(cell) + 0.1:.1f}" if place % 7 == 0 else cell for place, cell in enumerate(late["w"])]
     held = _held(fresh["first"])
     assert _fitted(late, held) == _fitted(late, None)
-    assert 0 < held.fitted <= 2 * 6 + 2 and held.taken == fresh["first"].fitted - held.fitted, (held.taken, held.fitted)
+    screened = 6 + (1 if R.SIZES else 0)
+    assert 0 < held.fitted <= 2 * screened + 2 and held.taken == fresh["first"].fitted - held.fitted, (
+        held.taken, held.fitted)
 
 
 def test_a_column_whose_rows_are_reordered_is_refitted(fresh: "dict[str, typing.Any]") -> None:

@@ -172,8 +172,13 @@ line with neither `-- --person` nor `--no-person` stops at once, writes
 nothing, and gives the line to type, naming the columns of a text
 table's first row whose names say a person. Where every row is a
 different patient, or no column says whose rows they are, put
-`--no-person` before the table's path instead. The other questions keep
-synthtwin's cautious readings and are written into the questions file.
+`--no-person` before the table's path instead. **synthtwin answers no
+question about a column for you** (the owner's ruling of 2026-12-14):
+where the table raises one that nobody at the keyboard can answer, the
+first run writes the questions file alone and stops, saying so; write
+an answer beside each of its questions (section 5) and run the same
+line again. Once every question about a column is answered there, the
+journey runs to the end with nobody at the keyboard.
 `--background` makes these checks on the screen, then starts the run on
 its own (under `nohup`, which every Linux has) and returns at once with
 the lines that show how far it is (`--status` in place of
@@ -226,8 +231,13 @@ a model of your table that synthtwin fits on the protected computer and
 keeps there: a twin drawn from it keeps how a number or a label depends
 on the columns before it, which cells are empty together and, where a
 column says which patient a row belongs to, each patient's rows in order
-with their dates as one timeline. Every date it draws keeps the real
-month, weekday and time of day, with the day of the month made up.
+with their dates as one timeline, each patient's number of rows (a
+sicker patient holding more visits or more results), and on a table of
+one test a row part of each test's tie to the patient's facts and other
+tests over the table's own time column. Every date it draws, in any
+spelling synthtwin reads (`3/14/21 7:05` among them), keeps the real
+month, weekday and time of day and its order and spacing within the
+row, with the day of the month made up.
 Record numbers, names, places and the other identifiers the Safe Harbor
 rule lists (45 CFR 164.514(b)(2)) are made up wherever synthtwin reads a
 column as one of them or you name it so.
@@ -367,6 +377,40 @@ Enter at every question gave a twin; now every question is answered by
 typing one of its answers, each of which says what it does to the twin
 and what it shows under HIPAA, and Enter alone brings the answers back
 to the screen (section 5).
+
+**In release 40l**, nothing about a column is answered for you. With
+nobody at the keyboard -- a script, a batch job, the journey on a shared
+computer -- a first run whose table raises a question about a column
+writes the questions file alone and stops, a questions file handed back
+with such a question blank is refused with nothing written, and once
+every question is answered in the file every run goes to the end
+(section 5). "not sure" is an answer you write where a question keeps a
+column hidden while it is open. Once a column is named as the patient,
+an ID-number question left open no longer counts its numbers as
+patients. An option typed on the command line that says otherwise than
+an answer your questions file keeps (`--decimal-comma patient_no` typed
+again after you answered `identifier` for it) is refused with nothing
+written: until this release it was applied, and could publish real
+patient numbers; if you made a twin or a summary by running a command
+again with such an option, make it again. A value of a label, code or
+free-text column that fewer than 11 patients hold is no longer copied
+from the inside record into the twin: from release 40f to 40k a twin
+drawn from the inside record could write such values (on a public
+record's device table, 404 real device descriptions on 46 per cent of
+the twin's rows); describe your table again with this release, and make
+the twin again (a summary written by an earlier release, generated
+again, keeps the earlier twin until the table is described again). A
+value built wholly of parts many patients write -- a duration of common
+hours and minutes, two common codes in one cell -- may still be written,
+as any combination of common values may. On a table of several rows a
+patient, each patient's values are drawn knowing how many rows the
+patient holds, and on a table of one test a row each test follows the
+patient's facts and other tests over the table's own time column (the
+summary takes longer to make on a table of visits). Dates written like
+`3/14/21 7:05` keep their order and spacing within each row, as dates
+written in full do. A laboratory test's results are capped at 90 only
+where something says they are ages, and a column of names of things is
+no longer asked whether it is the patient number.
 
 **Birth dates and the other hidden dates** (release 40e, the owner's
 decisions of 2026-12-05). A column of births that synthtwin keeps
@@ -724,10 +768,18 @@ record numbers and codes. Every line that describes the table, `--again`
 included, names the patient column or says `--no-person` (before the
 table's path); otherwise the journey stops before any work and says
 what to type. A line that only goes on after a finished describing step
-needs neither. The questions it could not ask are written
-into the folder's questions file with the cautious reading each kept.
-To answer them, write your answers there (section 5), then run the
-journey again with `--again` before the table's path. Where an answer
+needs neither. **synthtwin answers no question about a column for
+you** (the owner's ruling of 2026-12-14): where the table raises one
+that nobody at the keyboard can answer, the describing step writes the
+folder's questions file alone and stops, and nothing after it runs.
+Write an answer beside each of its questions (section 5) and run the
+same line again: the questions file is handed back, and once every
+question about a column is answered the journey runs to the end with
+nobody at the keyboard. Where your answers raise a question the file did
+not hold, the step writes the questions file again, every answer you
+gave kept in it, and stops once more; answer the new question and run
+the line again. To change an answer later, edit it there and run the
+journey with `--again` before the table's path. Where an answer
 changes what the description publishes, the describing step stops with
 "This table was summarised before under the name ...". If, as this
 manual asks, the earlier description never left the protected area, add
@@ -773,7 +825,12 @@ Where you are not sure what a column holds and it may point to a
 patient, the question offers an answer for that too, typed like any
 other: **"not sure" keeps the column hidden** -- the twin writes made-up
 values there and shows none of yours -- and you can answer it later, in
-the questions file or the next time you run the command.
+the questions file or the next time you run the command. **Every answer
+you type is written into the questions file** (`my-table-questions.json`)
+-- each list's [1], the number columns' [1] as each column's own
+reading, and every "not sure" as the words `not sure` -- so the next run
+on the same table and folder, with nobody at the keyboard, asks nothing
+and makes the same summary.
 
 The round opens with two lists about single columns:
 
@@ -957,10 +1014,14 @@ columns of age groups it keeps as your table writes them or joins from
 90, which values that read as dates it leaves blank, what your answers
 release, the short lists of codes read as codes by your answer at the
 list of ID numbers, the ID numbers answered there before the patient
-was named, and what a rule decided without a question (a repeating
-column of fewer than 1,000 different values read as codes or labels;
-values that read as dates in a column whose name says money, kept as
-written). A column hidden with no question put -- one of its values
+was named, and what a rule decided from what you typed (a repeating
+column of fewer than 1,000 different values read as codes or labels,
+listed on the number columns' screen, whose [1] you typed says so; a
+column you typed as dates not asked whether it holds ZIP codes). Values
+that read as dates in a column whose name says money are no longer kept
+by a rule: the column is on the list NUMBERS THAT MAY BE DATES OF
+PEOPLE, where typing its name keeps them as written (the owner's ruling
+of 2026-12-14). A column hidden with no question put -- one of its values
 belongs to fewer than 11 patients however many rows it is on, a date of
 it falls on fewer than 11 rows, or its numbers are too large for the
 file -- is listed hidden with one sentence under it saying why, and that
@@ -1000,13 +1061,48 @@ twin's report names them, column by column. The run's last line gives
 the command that checks the twin (section 6).
 
 **With nobody at the keyboard** (a script, the journey, a batch job)
-nothing is asked: every question keeps its cautious reading and is
-written into the questions file. One answer is taken all the same: a
-column whose name says the patient and that holds at least 1,000
-patients is taken as the patient, where no other column could be a
-record number and no column typed with `--person` repeats. The short
-lists of codes keep their question: answer `code` in the questions file
-to have them read as codes. **Where the answers are handed to synthtwin
+nothing is asked, and **synthtwin answers no question about a column for
+you** (the owner's ruling of 2026-12-14: "No question about a COLUMN may
+be answered by the tool on its own. People must read the column and
+choose."). A first run whose table raises such a question writes the
+questions file alone -- no summary, no private model, no twin -- and
+stops with exit status 1, under the heading QUESTIONS ABOUT YOUR COLUMNS
+NEED A PERSON, listing each question with its answers numbered, each
+with the word to write. `synthtwin twin` ends with two lines: the first,
+typed at a keyboard, hands the questions file back with `--answers` and
+puts each question still unanswered on the screen; the second, once the
+file is answered, makes the twin with `--replace` alone, at a keyboard
+or with nobody there. Answer them at a keyboard, or in the file: write
+one of the answers offered beside `your_answer` of every question under
+`asked`, of every column of the checklist (`measurement`, `code` or
+`identifier`), and of the question who each row is about where the file
+holds it (`one row each`, the patient column's name, `several rows, no
+column names the person` or `not sure`). Where a question keeps a column
+hidden, capped or as it stands while it is open -- a column that may be
+an ID number, an age, any Safe Harbor question -- it offers `not sure`,
+which keeps it so and is an answer. A blank answers nothing: handed back
+with one blank, the run is refused, writes nothing at all (exit status
+1), and lists the questions left blank, under the heading ... QUESTION(S)
+ABOUT YOUR COLUMNS ARE NOT ANSWERED. Where your answers raise a question
+the file did not hold (an answer `code` can bring its column's Safe
+Harbor question), the run writes the questions file again, every answer
+you gave kept in it under `answered_before`, and stops under YOUR
+ANSWERS RAISED ... MORE QUESTION(S). Once every question about a column
+is answered, every later run -- the twin, another seed, a batch job --
+runs to the end with nobody at the keyboard. A question about the file
+itself (which character separates the columns, which row holds their
+names, the rows under the names, whether the day or the month comes
+first) is no question about a column: left blank, it keeps its reading.
+No column is taken as the patient by its name any more (until this
+ruling, a column whose name says the patient and that holds at least
+1,000 patients was). The short lists of codes keep their question:
+answer `code` in the questions file to have them read as codes. Once
+the patient is named, a column you answered `not sure` at its ID-number
+question stays hidden, its values never written, and no longer makes
+the other columns be counted in its numbers as if they were patients
+(the owner's ruling 2 of 2026-12-14): a diagnosis code many patients
+hold that one physician alone wrote is kept, where it was made up.
+**Where the answers are handed to synthtwin
 by a program rather than typed** (a library run given its answers as a
 list of lines), a blank line among them is no answer either: the run
 stops there, writes nothing (exit status 1), and the screen lists each
@@ -1019,9 +1115,12 @@ answered, press Ctrl+C, or Ctrl+D on a Mac or Linux computer (Ctrl+Z,
 then Enter, on Windows): nothing is written ("You ended the run before
 answering every question, so nothing was written"), and the same
 command asks again. In the later round, after the files are written,
-Ctrl+D (Ctrl+Z, then Enter) ends your answers there: the run goes on
-and builds the twin, every question left keeping its cautious reading.
-Ctrl+C stops a run at any moment. Your answers stay in
+Ctrl+D (Ctrl+Z, then Enter) ends your answers there and stops the run
+(exit status 1): the files written before stand, no twin is built
+while a question about a column is unanswered, and the screen lists the
+questions left with how to answer them (until the owner's ruling of
+2026-12-14 the run went on and built the twin, every question left
+keeping its cautious reading). Ctrl+C stops a run at any moment. Your answers stay in
 `my-table-questions.json` in the folder; to change one, write another
 of the offered answers beside `your_answer` there (for example `code`
 where the question offers `measurement`, `code` and `identifier`), save
@@ -1033,8 +1132,7 @@ with "This table was summarised before under the name ...": add
 `--replace-description` to the same command, as its message says, when
 the earlier description never left the protected computer. Where a
 question can be answered again only from the start -- the number
-columns' list, the patient taken by its name with nobody at the
-keyboard, the question of how the columns go together, a column your
+columns' list, the question of how the columns go together, a column your
 answer kept hidden -- the run's last lines print "TO START AGAIN, every
 question asked again:" and a line to copy: move the twin's folder aside
 (its files out of it, where `--out-dir` named it) and run the line, only
@@ -1129,11 +1227,13 @@ What can differ between the two runs, and why:
   record number finds nothing real; two twins of one study join by the
   patient column only when made with `--linked-to`.
 - **Rare values are pooled.** A label fewer than 11 rows hold is not
-  named in the summary. A twin made from the summary alone writes
-  made-up labels for those rows; a twin drawn from the private model
-  writes those cells again in the column's own forms, and some can be
-  your table's own rarer values, so code that names a rare label may
-  find it on the twin too (the twin's report says which columns).
+  named in the summary (fewer than 11 patients, where a column names
+  the patient). A twin made from the summary alone writes made-up
+  labels for those rows; a twin drawn from the private model writes
+  those cells again in the column's own forms, never as one of your
+  table's own values fewer than 11 patients hold, so code that names a
+  rare label finds nothing on the twin (the twin's report says which
+  columns had such a value written as a made-up one).
 - **Ages are capped.** A column read as an age holds 90 for every age
   from 90 up (for an age counted in months, weeks or days, 90 years in
   that unit), on the twin as in the description; a column of age groups
@@ -1250,7 +1350,11 @@ names.
 | The screen says | What it means | What to do |
 | --- | --- | --- |
 | "You ended the run before answering every question, so nothing was written" | Ctrl+D (Ctrl+Z on Windows) at a question. | Run the same command again to answer. |
-| "The questions file at ... answers the column ... with ..., which is not one of the answers that question offers" | An answer written in the questions file is not on its list. | Write one of the answers the message lists, or leave it blank. |
+| "QUESTIONS ABOUT YOUR COLUMNS NEED A PERSON" | Nobody was at the keyboard, and the table raises questions about its columns, which synthtwin never answers for you: only the questions file was written (exit status 1). | Answer them at a keyboard, or write one of the listed answers beside `your_answer` of each in the questions file and run the line printed last. |
+| "... QUESTION(S) ABOUT YOUR COLUMNS ARE NOT ANSWERED" | The questions file handed back leaves a question about a column blank: nothing was written. | Write an answer beside each question listed (`not sure` where it is offered) and run the same command again. |
+| "YOUR ANSWERS RAISED ... MORE QUESTION(S) ABOUT YOUR COLUMNS" | Your answers raised a question the file did not hold: the questions file was written again, every answer you gave kept in it. | Answer the new question(s) in that file and run the same command again. |
+| "You ended the questions here. synthtwin answers no question about a column for you, so the run stops" | Ctrl+D (Ctrl+Z, then Enter, on Windows) at a question after the files were written. | Answer the questions listed at a keyboard or in the questions file, and run again. |
+| "The questions file at ... answers the column ... with ..., which is not one of the answers that question offers" | An answer written in the questions file is not on its list. | Write one of the answers the message lists. |
 | "There is no file at ... That is where synthtwin looked for your answers", "Your answers file ... could not be opened", "... is a folder, not a file", "... is not readable as text", "... holds curly quotation marks", "... is not a synthtwin questions file", "... has something at ... that is not a question", "... has no column name", "... has no measurement name", "... has lost the list of answers it offers", "... names 'column' twice", "... more than 64 deep", "... a number written with more than 4096 characters", "... ran out of memory reading your answers file" | The file after `--answers` is not a questions file synthtwin can read, or was damaged by editing. | Name the right file; put straight quotation marks back and save it as plain text; or run without `--answers` and answer the fresh questions file. |
 | "Line ... of your answers file at ..." | One line of a text file of answers (`column = answer`) cannot be used: the message says which and why. | Fix or delete that line as the message says. |
 | "Your answers file ... is written as lines 'column = answer' ... and there is none at ..." | A text file of answers needs the questions file of an earlier run. | Run once without `--answers` first. |
@@ -1499,8 +1603,8 @@ will take it up next, in the words of what it does to an analysis:
   and `PT48H15M`) is drawn as two values on the twin.
 - **Rare labels and codes.** A label or code fewer than 11 rows hold is
   never named in the summary; the twin writes it made up or, drawn from
-  the private model, again in the column's own forms, where it can be
-  one of your table's own rarer values.
+  the private model, again in the column's own forms, never as one of
+  your table's own values fewer than 11 patients hold.
 - **Places and devices** the Safe Harbor rule names, held back as
   section 5 says, are made up: a five-figure ZIP code, a city, a
   device's number. Made-up ZIP codes keep off your real three-figure

@@ -36,6 +36,12 @@ PASS, FAIL or NOT RUN HERE with its reason:
    searched for any sign of pip reaching for the network, and the
    installed synthtwin runs `doctor`, then profiles, generates and
    validates the seeded invented table of tools/bundle/invented_table.py.
+   It answers no question about a column on its own (lane FIXD1; the
+   owner's ruling of 2026-12-14): the first profile, nobody at the
+   keyboard, writes the questions file alone and stops (exit 1), and the
+   questions are answered in it as a person answers them -- what each
+   invented column truly is (invented_table.ANSWERS) -- round after
+   round until a run writes the description (fill_answers.rounds).
 
 The real install of a Linux bundle on Linux with the network denied by
 the kernel is CI's bundle-test job, on every change; this rehearsal is
@@ -60,6 +66,8 @@ sys.path.insert(0, str(HERE))
 
 import build_offline_bundle  # noqa: E402
 import check_bundle  # noqa: E402
+import fill_answers  # noqa: E402
+import invented_table  # noqa: E402
 
 CLOSED = "http://127.0.0.1:9"
 NETWORK_SIGNS = ("Downloading", "Looking in indexes", "Looking in links: http", "Retrying", "Could not fetch URL",
@@ -201,13 +209,34 @@ def install_here(bundle: pathlib.Path, python: str, work: "pathlib.Path | None" 
         subprocess.run([sys.executable, str(HERE / "invented_table.py"), str(table)], check=True)
         steps = [
             ("doctor", [str(program), "doctor"], (0,)),
-            ("profile", [str(program), "profile", str(table)], (0,)),
+            ("profile", [], (0,)),
             ("generate", [str(program), "generate", str(table.with_name("table-profile.json")), "--seed", "7"], (0,)),
             ("validate", [str(program), "validate", str(table.with_name("table-profile.json")), "--twin",
                           str(table.with_name("table-twin.csv"))], (0, 3)),
         ]
-        ran = []
+        ran: "list[str]" = []
+        screen: "list[str]" = [""]
+
+        def described(given: "pathlib.Path | None") -> int:
+            """One run of `synthtwin profile` on the invented table, handed the answers in ``given`` where named."""
+            command = [str(program), "profile", str(table)] + (["--answers", str(given)] if given is not None else [])
+            step = subprocess.run(prefix + command, capture_output=True, text=True, check=False, env=environment,
+                                  stdin=subprocess.DEVNULL)
+            ran.append(f"profile {step.returncode}")
+            screen[0] = step.stdout + step.stderr
+            return step.returncode
+
         for name, command, fine in steps:
+            if name == "profile":
+                # NO QUESTION ABOUT A COLUMN IS ANSWERED BY THE TOOL (lane FIXD1): the questions are answered round
+                # after round, as a person answers them, until a run writes the description.
+                _written, problems = fill_answers.rounds(
+                    described, table.with_name("table-questions.json"), table.with_name("table-profile.json"),
+                    invented_table.ANSWERS,
+                )
+                if problems:
+                    return False, "profile: " + "; ".join(problems) + ":\n" + screen[0][-1500:]
+                continue
             step = subprocess.run(prefix + command, capture_output=True, text=True, check=False, env=environment)
             ran += [f"{name} {step.returncode}"]
             if step.returncode not in fine:

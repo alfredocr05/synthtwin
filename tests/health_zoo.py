@@ -2831,7 +2831,13 @@ def subject_answer(table: Table) -> str:
 
 
 def _offered(entry: "dict") -> "list[str]":
-    return [f"{choice.get('answer')}" for choice in entry["answers_you_can_give"]]
+    """The answers a questions file's entry offers, as the zoo's helpers read them to tell a question by its offers.
+
+    `not sure`, the written answer a question that keeps its column hidden while open offers after its own (lane
+    FIXD1, the owner's ruling of 2026-12-14), is left out: the zoo answers each column as it truly is and never
+    `not sure`, and its helpers know a Safe Harbor question by its offers being exactly `no` and `yes`.
+    """
+    return [f"{choice.get('answer')}" for choice in entry["answers_you_can_give"] if choice.get("answer") != "not sure"]
 
 
 def _asks_for_people(entry: "dict") -> bool:

@@ -44,9 +44,14 @@ computer that holds the table and that `synthtwin generate` draws the
 twin from there (plans P4-D495 to P4-D504). A twin drawn from it carries
 how a number or a label depends on the columns before it, which cells
 are empty together and, where a column names the person, each person's
-rows in order with their dates as one timeline and part of their
-repeated readings' own level and slope; each date it draws keeps the real month,
-weekday and time of day, with the day of the month made up. Identifiers
+rows in order with their dates as one timeline, each person's number of
+rows with the person's values drawn knowing it, and part of their
+repeated readings' own level and slope -- on a table of one test a row,
+part of each test's tie to the person's facts and other tests, over the
+table's own time column (plan P4-D604); each date it draws, in any
+spelling the tool reads, keeps the real month, weekday and time of day
+and its order and spacing within the row, with the day of the month
+made up (plan P4-D605). Identifiers
 are made up and carry no relation. The relations are approximate and
 the twin can show one the real table does not have, so any effect the
 twin shows is checked on the real table. A twin built from the

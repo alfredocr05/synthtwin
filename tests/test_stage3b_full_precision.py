@@ -837,7 +837,12 @@ MIXED_AT_668F276 = {
     # and the question's "codes or record numbers", now "codes or ID numbers"
     # -- diffed against release 40e's file (19330f2e... before); the other
     # four files did not move.
-    "mixed-1000-s1-questions.json": "46cbf8edc0a7a3363da897bcfe29b81a64d8be82698f91946ca5ce4b246a8e2c",
+    # RE-RECORDED AT RELEASE 40l (landing 40l, after lane FIXD1: no question
+    # about a column answered by the tool, P4-D603): one value moved,
+    # `how_to_answer` -- the file's own words, now that a blank answers
+    # nothing -- diffed against release 40k's file key by key (46cbf8ed...
+    # before); the other four files did not move.
+    "mixed-1000-s1-questions.json": "3e062faf4baf8178e88490249a88535ba17e3df92d57027ee8666cf57ed27d4a",
     "mixed-1000-s1-twin.csv": "fcae8034d6551018be81752c89d66faff8d7589e764565b89225cc9bde9d235a",
     "mixed-1000-s1-twin-report.txt": "d28da4db3f76da23bb04160f4425e45d4722d33f3d16d45e471c4fb516c95f25",
 }

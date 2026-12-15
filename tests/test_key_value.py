@@ -1506,7 +1506,7 @@ def test_a_declared_measurement_frees_a_key_block_the_fixed_width_question_holds
 
 
 def test_the_summary_names_each_measurement_held_and_each_written_90_from_90(tmp_path: pathlib.Path) -> None:
-    """THE STATISTICS CHECK'S ITEM 2 (d) (LANE KV RULINGS 4 (1)): the page names each held key block and each top-coded one in the person's words (the names of common keys are published already), so no analysis of them is run on the twin unawares. Since lane RX-1 (the fidelity plan's R3) a key whose name names a measurement (`Chloride`) is no age and keeps its values from 90 up; a key whose name says nothing (`Panel K`) is top-coded until its question is answered, and the page names it."""
+    """THE STATISTICS CHECK'S ITEM 2 (d) (LANE KV RULINGS 4 (1)): the page names each held key block and each top-coded one in the person's words (the names of common keys are published already), so no analysis of them is run on the twin unawares. Since lane RX-1 (the fidelity plan's R3) a key whose name names a measurement (`Chloride`) is no age and keeps its values from 90 up; and since lane FIXG1 (plan P4-D602) a key whose name says nothing is top-coded only where its numbers read as a people's ages (`Panel A`, 18 to 99), never a laboratory's numbers (`Panel K`, a chloride's 103 and a spread of 3: every one had been written 90), and the page names the one top-coded."""
     draw = random.Random(3)
     rows: "list[list[str]]" = []
     for place in range(300):
@@ -1515,15 +1515,16 @@ def test_the_summary_names_each_measurement_held_and_each_written_90_from_90(tmp
                                                   ("Hemoglobin", 13.5, 1.5, 1), ("Glucose", 110, 25, 0), ("Creatinine", 1.0, 0.3, 2),
                                                   ("Panel K", 103, 3, 0)):
                 rows += [[f"Q{place}", test, f"{draw.gauss(middle, spread):.{places}f}"]]
+            rows += [[f"Q{place}", "Panel A", f"{draw.randint(18, 99)}"]]
     document = _described(_long(tmp_path, "lab-said", rows, "result"), [], safe_harbor_no=["result"])
     blocks = _key_blocks(document, "result")
-    assert blocks["sodium"]["role"] == taxonomy.ROLE_IDENTIFIER and "top_coded" in blocks["panel k"]
-    assert "top_coded" not in blocks["chloride"]
+    assert blocks["sodium"]["role"] == taxonomy.ROLE_IDENTIFIER and "top_coded" in blocks["panel a"]
+    assert "top_coded" not in blocks["chloride"] and "top_coded" not in blocks["panel k"]
 
     def said() -> None:
         page = summary.render(document, "Read as UTF-8.")
         assert "measurements held, their values made up in the twin: Sodium" in page
-        assert "measurements whose every value from 90 up is written as 90 (the rule for an age over 89): Panel K" in page
+        assert "measurements whose every value from 90 up is written as 90 (the rule for an age over 89): Panel A" in page
 
     _red(said, summary, "_names_in_a_list", lambda names: "")
 
@@ -1784,7 +1785,12 @@ def test_at_the_table_floor_the_rare_keys_are_named_only_after_no_and_each_key_k
     head = twin[0]
     key_at, value_at = head.index("item_key"), head.index("item_value")
     every_key = {row[2] for row in form.rows}
-    assert not [row for row in twin[1:] if row[key_at] and row[key_at] not in every_key]
+    # SINCE LANE FIXG1 (plan P4-D602, amending P4-D471's twin): the rare keys the description names are keys fewer
+    # than 11 people hold, which the twin never writes; each of the pool's rows holds a stand-in that is no real key,
+    # and every other key is a published, real one.
+    assert not [row for row in twin[1:] if row[key_at] in rare]
+    made_up = [row for row in twin[1:] if row[key_at] and row[key_at] not in every_key]
+    assert len(made_up) == _block(described, "item_key")["suppressed_rows"]
     real = sorted(float(row[3]) for row in form.rows if row[2] == "systolic_pressure")
     low, high = real[len(real) // 100], real[len(real) - 1 - len(real) // 100]
     made = [float(row[value_at]) for row in twin[1:] if row[key_at] == "systolic_pressure"]

@@ -15445,7 +15445,10 @@ A block carrying it counts its census `shape_forms` over the published levels'
 cells alone, carries no `shape_form_places` and no `figure_openings`, and its
 `suppressed_numbers` is the empty scale (B4h): the twin writes the names
 themselves (generation method G8.3e) and the validator holds them to the
-published ones (validation method `V18`).
+published ones (validation method `V18`). *Amended by lane FIXG1 (plan
+P4-D602): the twin writes a made-up stand-in in each such row, never the
+name, and validation method `V18` reads a file holding back every
+published name or none of them.*
 
 `constant`, `binary`, `categorical` and `long_tail_labels` all publish
 LEVELS. Their FIVE shared keys are specified once here; sections 6.4
@@ -15858,6 +15861,8 @@ figures before the point are widened to four and take the free opening
 (`+8888` beside `+1` to `+5` and one person's rare `+88`, `8888.8` beside
 `1.1` to `5.1` and a rare `88.8`; `+9888` where the openings keep `8`
 back), and `parsing.is_a_stand_in_start` admits such a start.
+
+**Amended by lane FIXF1 and release 40l's landing (plans P4-D605 and P4-D607).** A pool counted in people whose cells read as numbers out of range or contradictory gives each such class a level of its own and its own rows (`parsing.pool_straggler_split`); the levels its numbers and words cannot hold, more than their rows, go to those classes, the out-of-range class first, each up to its rows, and each class's levels are written in method G10.3's first free spellings (`1e999`, `2e999`, ...; `(-1)`, `(-2)`, ...), none a published level. B4e refuses a pool whose split cannot give every level a row, and one where a class has fewer free spellings than the levels it takes; the profiler holds such a column instead, as before lane FIXF1.
 
 **Invariant B4 (the held-back pool). Every held-back label covers at
 least one row and fewer rows than the floor, so

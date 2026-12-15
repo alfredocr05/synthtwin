@@ -14,11 +14,14 @@ generated spellings on every path, and the families of words a column of
 numbers with labels may hold (records, masked numbers, dates without a day
 or a year, weeks, clocks, ages with a mark or a word, initials, web and
 e-mail addresses), thousands of spellings, each rule red on its mutant;
-then rule U (c) through the describe, the twin writes the names, the
-validator judges the pool, the loader refuses a named pool that does not
-add up, the oracle mirrors the writer, and ONE case at the owner's table
-floor (20,000 rows) runs the commands a person types. Every table here is
-an invented look-alike with generic names.
+then rule U (c) through the describe, the twin shares the pool's rows
+among the names (since lane FIXG1, plan P4-D602, each written as a stand-in
+that is no real value: the tool's rule that a value fewer than 11 people
+hold is never written in the twin), the validator judges the pool, the
+loader refuses a named pool that does not add up, the oracle mirrors the
+writer's allocation, and ONE case at the owner's table floor (20,000 rows)
+runs the commands a person types. Every table here is an invented
+look-alike with generic names.
 """
 
 import collections
@@ -2231,7 +2234,12 @@ def test_at_the_owner_floor_the_closed_list_analyst_runs_and_no_safe_harbor_colu
         twin = list(csv.reader(handle))
     for name in ("dx_code", "route"):
         place = twin[0].index(name)
-        assert not [row[place] for row in twin[1:] if row[place] not in real[name]], name
+        cells = [row[place] for row in twin[1:]]
+        # SINCE LANE FIXG1 (plan P4-D602, amending P4-D471's twin): the names the description publishes for the pool
+        # are values fewer than 11 rows hold, which the twin never writes; each of the pool's rows is a stand-in that
+        # is no real value of the column, and every other cell a published, real one.
+        assert not [cell for cell in cells if cell in rare[name]], name
+        assert len([cell for cell in cells if cell not in real[name]]) == described[name]["suppressed_rows"], name
     for name in ("surname", "zip_area"):
         place = twin[0].index(name)
         assert not [row[place] for row in twin[1:] if row[place] in rare[name]], name

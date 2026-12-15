@@ -231,7 +231,8 @@ def test_a_typed_reading_is_no_release(tmp_path: pathlib.Path, typed: "list[str]
     block = [one for one in document["columns"] if one["name"] == "zip_dates"][0]
     assert block["role"] == taxonomy.ROLE_IDENTIFIER
     written = json.loads((tmp_path / "zip_dates_long-questions.json").read_text(encoding="utf-8"))
-    asked = [[c["answer"] for c in entry["answers_you_can_give"]]
+    # (each question's own answers: `not sure`, offered after them since lane FIXD1, is left out.)
+    asked = [[c["answer"] for c in entry["answers_you_can_give"] if c["answer"] != asking.ANSWER_NOT_SURE]
              for entry in written["asked"] if entry["column"] == "zip_dates"]
     assert asked == [_HARBOR]
 
@@ -847,10 +848,13 @@ def _rounds_put(folder: pathlib.Path, table: pathlib.Path, column: str) -> "list
                 assert cli.main(["profile", f"{table}", "--out-dir", f"{folder}", "--replace"] + arguments) == 0
             written = json.loads((folder / f"{stem}-questions.json").read_text(encoding="utf-8"))
             mine = [entry for entry in written["asked"] if entry["column"] == column]
-            put += [[[choice["answer"] for choice in entry["answers_you_can_give"]] for entry in mine]]
+            # ...each question by its own answers: `not sure`, offered after them since lane FIXD1, is left out.
+            put += [[[choice["answer"] for choice in entry["answers_you_can_give"]
+                      if choice["answer"] != asking.ANSWER_NOT_SURE] for entry in mine]]
             given = 0
             for entry in mine:
-                offered = [choice["answer"] for choice in entry["answers_you_can_give"]]
+                offered = [choice["answer"] for choice in entry["answers_you_can_give"]
+                           if choice["answer"] != asking.ANSWER_NOT_SURE]
                 if sorted(offered) == _HARBOR:
                     entry["your_answer"] = asking.ANSWER_SAFE_HARBOR_YES
                     given += 1

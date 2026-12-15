@@ -255,7 +255,8 @@ def run(
     document = json.loads(texts[0])
     block = [one for one in document["columns"] if one["name"] == column][0]
     questions = json.loads(texts[2])
-    asked = [[choice["answer"] for choice in entry["answers_you_can_give"]]
+    # ...each question by its own answers: `not sure`, offered after them since lane FIXD1, is left out.
+    asked = [[choice["answer"] for choice in entry["answers_you_can_give"] if choice["answer"] != "not sure"]
              for entry in questions["asked"] if entry["column"] == column]
     with open(folder / "t-twin.csv", encoding="utf-8", newline="") as handle:
         table = list(csv.reader(handle))

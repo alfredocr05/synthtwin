@@ -327,15 +327,33 @@ def test_the_answer_replaces_a_declaration_typed_earlier(
     tmp_path: pathlib.Path, capsys
 ) -> None:
     """The file is the newer statement, and the pair it could make is
-    the pair the command line refuses."""
+    the pair the command line refuses.
+
+    SINCE LANDING 40l (plan P4-D606) the typed `--code padded_code` beside
+    the file's `measurement` is not dropped in silence: the run is
+    refused, nothing written, its words naming the column, the file's
+    answer and the option. The file's answer, handed back without the
+    option, is what the run acts on, as before.
+    """
     assert _run(tmp_path) == 0
     capsys.readouterr()
     questions = tmp_path / "clinic-questions.json"
     _answered(questions, "padded_code", asking.ANSWER_MEASUREMENT)
+    before = {one.name: one.read_bytes() for one in tmp_path.iterdir() if one.is_file()}
     assert (
         _run(tmp_path, "--code", "padded_code", "--answers", f"{questions}")
-        == 0
+        == 2
     )
+    said = capsys.readouterr()
+    words = " ".join((said.out + said.err).split())
+    assert (
+        "'padded_code': the file says 'measurement', the command line "
+        "types --code padded_code"
+    ) in words
+    assert {
+        one.name: one.read_bytes() for one in tmp_path.iterdir() if one.is_file()
+    } == before
+    assert _run(tmp_path, "--answers", f"{questions}") == 0
     capsys.readouterr()
     settings = json.loads(
         (tmp_path / "clinic-profile.json").read_text(encoding="utf-8")
@@ -616,7 +634,8 @@ def test_a_key_typed_at_the_prompt_stands_over_a_blank_handed_back_under_identif
     questions = tmp_path / "incomes-questions.json"
     document = json.loads(questions.read_text(encoding="utf-8"))
     for entry in document["asked"]:
-        offered = [choice["answer"] for choice in entry["answers_you_can_give"]]
+        # (`not sure` follows `no` and `yes` since lane FIXD1: a Safe Harbor question offers it.)
+        offered = [choice["answer"] for choice in entry["answers_you_can_give"] if choice["answer"] != asking.ANSWER_NOT_SURE]
         if offered == [asking.ANSWER_SAFE_HARBOR_NO, asking.ANSWER_SAFE_HARBOR_YES]:
             entry["your_answer"] = asking.ANSWER_SAFE_HARBOR_NO
     questions.write_text(json.dumps(document), encoding="utf-8", newline="\n")

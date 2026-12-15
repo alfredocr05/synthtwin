@@ -4681,6 +4681,15 @@ held-back spellings to the published names: HELD where they are the same set,
 MISSED where one is missing or another stands among them, the file's own
 spellings never printed. Every other column is read and checked as before.
 
+**Amended by lane FIXG1 (plan P4-D602).** A twin writes a made-up stand-in
+for each published name, never the name (the tool's rule that a value fewer
+than the floor's people hold is never written in the twin;
+`generation._names_stood_in`), so the check is HELD where the file's
+held-back spellings are the published names (the real table) or where none
+of them is a published name, folded (a twin, whose own stand-ins may stand
+in its pool), and MISSED where some published names stand among them and
+not the others. The count of labels and the rows are judged as before.
+
 ## V20. A column banded in people (lane MULTIROW-1, contract NF141)
 
 A column whose block carries the evidence `evidence_banded_in_people` (contract

@@ -587,6 +587,9 @@ def test_mutant_every_run_left_on_a_real_opening_written_wider_breaks_the_link(m
 def test_mutant_keys_read_word_by_word_and_runs_left_as_drawn_copy_real_keys(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(inside_text, "_key_shaped", lambda cells: False)
     monkeypatch.setattr(inside_text, "_opened_off", lambda writer, written, wider=True: written)
+    # ...and the filter of the values few people hold (lane FIXG1, plan P4-D602), a second guard that would keep these
+    # real keys out too, set aside so the mutant reads the two rules above alone.
+    monkeypatch.setattr(inside_text, "_rare_hit", lambda writer, text: False)
     draw = random.Random(31)
     real = [_keys(draw) for _ in range(ROWS)]
     twin = _twin(real, inside_text.MODE_FREE, people=list(range(ROWS)))

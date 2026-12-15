@@ -552,11 +552,15 @@ _BASE_CODE_DIGESTS = (
 # value is the checklist's question, "Which of these columns hold codes or record numbers rather than measurements?"
 # now "... codes or ID numbers ...", diffed against release 40e's file; the seven other files are release 40e's byte
 # for byte (f740e0f1... before).
+# LANE FIXD1 (the owner's ruling of 2026-12-14: no question about a column answered by the tool): the questions file
+# re-recorded -- its one moved value is `how_to_answer` (every question about a column needs an answer, `not sure`
+# where offered, a blank answers nothing): the file with release 40k's sentence put back is 3e3c573f..., release 40k's
+# byte for byte; the seven other files are release 40k's byte for byte.
 _BASE_ZOO_DIGESTS: "dict[str, str]" = {
     "instrument_magnitudes-profile-unanswered.json": "863aed59954ecf79562e58f5d1d26acbb7a6bd9acd0dc9b72116f36e9f71a4ef",
     "instrument_magnitudes-profile.json": "ddbd93a698ea68a52b0531d3c6e542f16e76134e2be5c83abdefd1c8f9df7bc7",
     "instrument_magnitudes-profile.txt": "2acc80c64f3aeeb0345e27b27963829ec4fd6caca8d125132a280e3685586ba3",
-    "instrument_magnitudes-questions.json": "3e3c573f479cbb581c0fc4e6cb8a400f191f45d2845f40712e4d6140bed0f328",
+    "instrument_magnitudes-questions.json": "21f47b1d3d80a3d076fe41fd5b44379ce16df6437830c8ba79183da876d48d5b",
     "instrument_magnitudes-twin-quality.txt": "bd8d0fb602900dcc1a9a9c2946dc8c71eece65e585e9f8dbd2e37d54319724d9",
     "instrument_magnitudes-twin-report.txt": "c205c31302a5941ceed11b65e7cf3daecddcd6f99cde54f16cfb5073d6069ea7",
     "instrument_magnitudes-twin.csv": "4b07194be4e289e1e43e185652fd99ef4d709924280542b3768ac610d9e44846",

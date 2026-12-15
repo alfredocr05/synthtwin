@@ -2306,7 +2306,12 @@ def _after_in_its_walk(written: str, walk: str, alphabet: str) -> "str | None":
     return stand_in_next(written)
 
 
-def stand_ins_from(start: str, wanted: int, published: "frozenset[str]") -> "list[str]":
+def stand_ins_from(
+    start: str,
+    wanted: int,
+    published: "frozenset[str] | set[str]",
+    skips: "dict[tuple[str, str, str], str] | None" = None,
+) -> "list[str]":
     """The first ``wanted`` spellings of a stand-in's walk that fold onto no published level (P4-D453).
 
     The product's one statement of the walks: the profiler reads it to
@@ -2317,16 +2322,54 @@ def stand_ins_from(start: str, wanted: int, published: "frozenset[str]") -> "lis
     pair's member is that member alone, and every other start counts down
     (`stand_in_next`). Fewer come back where the room ends first. A fixed
     function of the three.
+
+    ``skips`` (landing 40l, the outside review's item 13 on lane FIXG1's
+    stand-ins): a caller that walks many starts against ONE set of folded
+    spellings that only grows between the walks (``published``, the
+    spellings taken so far) hands the same mapping to every walk. Each run
+    of taken spellings a walk steps over is remembered as a jump to the
+    first spelling after it that was not taken, so a later walk meeting
+    the run steps over it at once; a jump only ever passes spellings that
+    were taken and still are, so the spellings returned are exactly those
+    of the walk without it, in its order. Measured: the stand-ins of a
+    named pool of 200, 400 and 800 consecutive six-figure codes cost 33,637,
+    107,337 and 374,737 folds walked from the start each time, 13,737,
+    27,537 and 55,137 with the jumps (the rest each level's own count up
+    and endings, a bounded number a level). Guarantees: as above;
+    ``skips`` gains jumps and loses none. Raises nothing of its own; no
+    I/O.
     """
     walk = stand_in_walk(start)
     alphabet = closed_alphabet(start) if walk == WALK_ALPHABET else ""
     found: "list[str]" = []
     written: "str | None" = start
+    passed: "list[tuple[str, str, str]]" = []
     while written is not None and len(found) < wanted:
+        place = (walk, alphabet, written)
+        if skips is not None and place in skips:
+            passed += [place]
+            target = skips[place]
+            written = None if target == _ROOM_ENDS else target
+            continue
         if folded(written) not in published:
             found += [written]
+            if skips is not None:
+                for each in passed:
+                    skips[each] = written
+            passed = []
+        elif skips is not None:
+            passed += [place]
         written = _after_in_its_walk(written, walk, alphabet)
+    # ...a run of taken spellings that reaches the end of the walk's room is remembered as reaching it.
+    if written is None and skips is not None:
+        for each in passed:
+            skips[each] = _ROOM_ENDS
     return found
+
+
+# The jump `stand_ins_from` remembers for a run of taken spellings that reaches the end of its walk's room: no
+# spelling of any walk (every step keeps its start's width, and no start is empty).
+_ROOM_ENDS = ""
 
 
 def pool_levels_split(levels: int, rows: int, numbers_owed: int) -> "tuple[int, int]":
@@ -2345,6 +2388,90 @@ def pool_levels_split(levels: int, rows: int, numbers_owed: int) -> "tuple[int, 
     elif numbers:
         number_levels = levels
     return number_levels, levels - number_levels
+
+
+def pool_straggler_split(
+    levels: int, rows: int, numbers_owed: int, out_of_range_owed: int, contradictory_owed: int
+) -> "tuple[int, int, int, int, int, int] | None":
+    """How a pool counted in people splits where some of its cells read as numbers out of range or contradictory (lane FIXF1).
+
+    THE STRAGGLERS PAID (class G3 of the third public-data round): a code
+    column whose rare tail held a few cells that read as numbers too large to
+    hold -- an ICD-10-PCS code of a figure, `E` and five figures -- had its
+    pool refused, so every code of the column was made up, its common codes
+    too. Each such class now takes one level of the pool and its own rows,
+    paid by method G10.3's spellings (`1e999`, `(-1)`), and what is left
+    splits as `pool_levels_split` splits it. Returns the levels of the
+    numbers, the words, the out-of-range class and the contradictory class,
+    then the rows of the numbers and of the words; None where the classes owe
+    more rows than the pool holds, or the levels cannot give each class that
+    owes a row a level of its own. A fixed function of the five.
+
+    EVERY LEVEL HOLDS A ROW (release 40l's outside review, item 8). A
+    straggler class's one level stood for every different value of the class,
+    so where they were many the levels it left outnumbered the rows it left:
+    99 codes too large to hold on 1,980 of a pool's 1,981 rows took one level,
+    the pool's other 99 levels fell on its one word's row, and the twin wrote
+    4 different values of the 102 the description published (on lane FIXF1's
+    own tables of procedure codes, nearly every rare code once, 167 to 172 of
+    a pool's 7,920 to 8,106 levels were never written, at three seeds). The
+    levels the numbers and the words
+    cannot hold -- more than their rows -- now go to the straggler classes,
+    the out-of-range class first, each up to its own rows, so each class
+    holds no more levels than rows and the twin writes every level the
+    description publishes; None where even so they cannot (more levels than
+    rows: no pool the profiler writes). A pool whose numbers and words hold
+    their levels splits exactly as before.
+    """
+    out_of_range = max(out_of_range_owed, 0)
+    contradictory = max(contradictory_owed, 0)
+    straggling = (1 if out_of_range else 0) + (1 if contradictory else 0)
+    left = rows - out_of_range - contradictory
+    numbers = min(max(numbers_owed, 0), max(left, 0))
+    words = left - numbers
+    if left < 0 or levels - straggling < (1 if numbers else 0) + (1 if words else 0):
+        return None
+    out_levels = 1 if out_of_range else 0
+    contradictory_levels = 1 if contradictory else 0
+    excess = max(0, levels - straggling - left)
+    more = min(excess, max(out_of_range - 1, 0))
+    out_levels, excess = out_levels + more, excess - more
+    more = min(excess, max(contradictory - 1, 0))
+    contradictory_levels, excess = contradictory_levels + more, excess - more
+    if excess:
+        return None
+    rest = levels - out_levels - contradictory_levels
+    number_levels, word_levels = pool_levels_split(rest, left, numbers) if left else (0, 0)
+    return number_levels, word_levels, out_levels, contradictory_levels, numbers, words
+
+
+# How many of method G10.3's spellings of a straggler class a pool tries, past its published levels.
+STRAGGLER_TRIES = 4096
+
+
+def pool_straggler_spellings(out_of_range: bool, published: "frozenset[str]", count: int) -> "list[str]":
+    """The spellings a pool counted in people writes the ``count`` levels of one straggler class in (lane FIXF1;
+    release 40l's outside review, item 8): method G10.3's, `1e999`, `2e999` and so on for a number out of range,
+    `(-1)`, `(-2)` and so on for a contradictory one, the first ``count`` whose folded spelling is no published level
+    (``published``, folded), of `STRAGGLER_TRIES` tried. A function of published facts alone, read alike by the
+    profiler (which holds the column instead where one is one of its real cells), the loader and the generator.
+    FEWER THAN ``count`` WHERE NOT SO MANY ARE FREE (release 40l's outside review, item 9: the empty spelling had been
+    written in the twin's cells): the profiler then holds the column and the loader refuses the pool (B4e)."""
+    found: "list[str]" = []
+    for order in range(1, STRAGGLER_TRIES + 1):
+        if len(found) >= count:
+            break
+        candidate = f"{order}e999" if out_of_range else f"(-{order})"
+        if folded(candidate) not in published:
+            found += [candidate]
+    return found
+
+
+def pool_straggler_spelling(out_of_range: bool, published: "frozenset[str]") -> str:
+    """The first spelling of a straggler class (`pool_straggler_spellings`); '' where none of `STRAGGLER_TRIES` is
+    free."""
+    found = pool_straggler_spellings(out_of_range, published, 1)
+    return found[0] if found else ""
 
 
 def is_whole_figures(text: str) -> bool:

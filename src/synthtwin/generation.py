@@ -51722,9 +51722,11 @@ def _label_content(
     # `8888` beside openings naming no `8` of four figures, one person's key
     # -- is renamed by the same pass, the published spellings kept.
     # A NAMED POOL (lane CODES-2, plan P4-D471, method G8.3e): the published
-    # levels stand, and the pool is written as the names the description
-    # published for it, its rows shared among them (`_with_named_pool`); no
-    # spelling is made up.
+    # levels stand, and the pool's rows are shared among the names the
+    # description published for it (`_with_named_pool`) -- each written, since
+    # lane FIXG1 (plan P4-D602), as a stand-in that is no real value of the
+    # column (`_names_stood_in`), never as the name: every one of them is held
+    # by fewer rows than the floor.
     if facts.held_back_names:
         named_cells, named_fit = _with_named_pool(
             column,
@@ -51733,6 +51735,11 @@ def _label_content(
             plan.decimal_comma,
             0 if column.pool_in_people is not None else plan.small_cell_floor,
         )
+        if RARE_NAMES_STOOD_IN:
+            stood_in = _names_stood_in(facts.held_back_names, cells, plan.decimal_comma)
+            named_cells = named_cells[:len(cells)] + [
+                stood_in[name] if name in stood_in else name for name in named_cells[len(cells):]
+            ]
         if named_fit:
             return named_cells, notes
         return named_cells, notes + [
@@ -51740,10 +51747,12 @@ def _label_content(
                 column.name,
                 "held_back_names",
                 f"{facts.suppressed_levels} labels held back, named",
-                "their names written, one label's names on as many rows as the floor",
+                ("their stand-ins written, one label's stand-ins on as many rows as the floor"
+                 if RARE_NAMES_STOOD_IN else
+                 "their names written, one label's names on as many rows as the floor"),
                 "The pool holds more rows of one kind than its labels of that kind "
                 "can each keep under the smallest group size, which no description "
-                "synthtwin writes does; every name is written and the pooled total "
+                "synthtwin writes does; every label is written and the pooled total "
                 "kept, so the twin's own description publishes that label.",
             )
         ]
@@ -52181,6 +52190,15 @@ def _with_pool_in_people(
     least one a class owing any, and each class's cells are shared as evenly
     as they go, the earlier stand-in taking the odd cell. Each class walks
     from its own start (`parsing.stand_ins_from`), past the published levels.
+    THE STRAGGLERS PAID (lane FIXF1): cells the published counts of numbers
+    out of range and contradictory leave owed each take a level of their own,
+    written as method G10.3 writes them (`parsing.pool_straggler_spellings`:
+    `1e999`, `(-1)`, the first no published level holds), the rest split as
+    before (`parsing.pool_straggler_split`, as the description split them); a
+    pool owing none splits as it did. A class takes more than one level where
+    the numbers and the words cannot hold theirs (release 40l's outside
+    review, item 8), each written in the class's next free spelling and its
+    rows shared as evenly as they go.
 
     Guarantees: a fixed function of the block and the spellings; consumes no
     words. Raises nothing. No I/O.
@@ -52189,13 +52207,22 @@ def _with_pool_in_people(
     if starts is None:
         return written
     published = frozenset(entry.label for entry in facts.levels)
-    owed = _classes_owed(column, written, decimal_comma)[_OWED_NUMBER]
+    debts = _classes_owed(column, written, decimal_comma)
+    owed = debts[_OWED_NUMBER]
     rows = facts.suppressed_rows
-    numbers_owed = min(max(owed, 0), rows)
-    words_owed = rows - numbers_owed
-    number_levels, word_levels = parsing.pool_levels_split(
-        facts.suppressed_levels, rows, owed
-    )
+    split = None
+    if debts[_OWED_OUT_OF_RANGE] > 0 or debts[_OWED_CONTRADICTORY] > 0:
+        split = parsing.pool_straggler_split(
+            facts.suppressed_levels, rows, owed, debts[_OWED_OUT_OF_RANGE], debts[_OWED_CONTRADICTORY]
+        )
+    if split is not None:
+        number_levels, word_levels, numbers_owed, words_owed = split[0], split[1], split[4], split[5]
+    else:
+        numbers_owed = min(max(owed, 0), rows)
+        words_owed = rows - numbers_owed
+        number_levels, word_levels = parsing.pool_levels_split(
+            facts.suppressed_levels, rows, owed
+        )
     cells = list(written)
     for start, wanted, owing in (
         (starts[0], number_levels, numbers_owed),
@@ -52207,6 +52234,16 @@ def _with_pool_in_people(
         each, odd = divmod(owing, len(spellings))
         for place in range(len(spellings)):
             cells += [spellings[place]] * (each + (1 if place < odd else 0))
+    if split is not None:
+        folded_published = frozenset(parsing.folded(label) for label in published)
+        for name, levels_of_class in ((_OWED_OUT_OF_RANGE, split[2]), (_OWED_CONTRADICTORY, split[3])):
+            if levels_of_class:
+                spellings = parsing.pool_straggler_spellings(
+                    name == _OWED_OUT_OF_RANGE, folded_published, levels_of_class
+                )
+                each, odd = divmod(max(0, debts[name]), len(spellings)) if spellings else (0, 0)
+                for place in range(len(spellings)):
+                    cells += [spellings[place]] * (each + (1 if place < odd else 0))
     return cells
 
 
@@ -52322,6 +52359,139 @@ def _with_named_pool(
     for name in facts.held_back_names:
         cells += [name] * sizes[name]
     return cells, fit
+
+
+# THE NAMES OF A NAMED POOL ARE NEVER WRITTEN IN THE TWIN (lane FIXG1, plan P4-D602, amending method G8.3e; round 3 of
+# the public-data trials, class G4: the tool's rule that a value fewer than 11 people hold is never written). Each value
+# the description names for its pool is held by fewer rows than the floor, people on a table of one row a person: the
+# twin writes in its rows, at the size the pool's rows are shared at, a stand-in that is no real value of the column. The
+# owner's answer Z1 = B (the description names them, never their rows) stands: the description and its summary, which
+# stay on the protected computer, keep the names. One switch: off, the twin writes the names as release 40k did.
+RARE_NAMES_STOOD_IN = True
+# The spellings of a name's own walk read for its stand-in, and the endings tried after them.
+_STAND_IN_WALKED = 64
+_STAND_IN_ENDINGS = 999
+
+
+def _names_stood_in(names: "tuple[str, ...]", written: "list[str]", decimal_comma: bool) -> "dict[str, str]":
+    """Each held-back name's stand-in: no real value of the column, in the name's own class and form (lane FIXG1).
+
+    A named pool names EVERY spelling it holds back (all or none, plan
+    P4-D471), so a spelling that folds onto no published level and no
+    name is no real value of the column. Each level of the names (the
+    names that fold onto one) takes one stand-in: the first spelling of
+    its first name's own walk (`parsing.stand_ins_from`: a code counts
+    down in its layout, `60007` to `60006`; a word through its letters)
+    that folds onto no published level, no name and no stand-in taken
+    before it and reads as the same class of number or text
+    (`parsing.classify_number` under the column's grammar); else, for a
+    code of figures whose walk down has no room left, the first such one
+    counting UP at its width (`6` above a published `1` to `5` is `7`, not
+    `61`: a stand-in keeps the column's width); else the name with the
+    first ending `1`, `2`, ... that does; else (landing 40l, the outside
+    review's item 11) a further ending of its class, then the first free
+    `held-back-N` (`_stand_in_past_the_endings`), never a published level; each
+    other name of the level wears that stand-in in its own case and with
+    its own spaces around it, every name kept apart from the others
+    (`inside_text.worn_apart`, the review's item 10), so the level and its
+    spellings stand as the description counts them. One set of taken
+    spellings and one memory of the runs of them serve every walk (the
+    review's item 13). Guarantees: a fixed function of the names,
+    the published cells and the grammar; consumes no words. Raises
+    nothing. No I/O.
+    """
+    from synthtwin import inside_text
+
+    taken: "set[str]" = {parsing.folded(cell) for cell in written}
+    for name in names:
+        taken |= {parsing.folded(name)}
+    by_level: "dict[str, list[str]]" = {}
+    for name in names:
+        level = parsing.folded(name)
+        by_level[level] = (by_level[level] if level in by_level else []) + [name]
+    out: "dict[str, str]" = {}
+    # ONE set of taken spellings and one memory of the runs of them each walk steps over (landing 40l, the outside
+    # review's item 13): a frozen copy of the set for every level, and each walk started again over the stand-ins made
+    # before it, cost folds that grew with the square of a pool of consecutive codes (800 codes: 374,737 folds).
+    skips: "dict[tuple[str, str, str], str]" = {}
+    for level in sorted(by_level):
+        first = by_level[level][0]
+        wanted = parsing.classify_number(_read_in_grammar(first, decimal_comma))
+        found = ""
+        for each in parsing.stand_ins_from(first, _STAND_IN_WALKED, taken, skips):
+            if parsing.classify_number(_read_in_grammar(each, decimal_comma)) == wanted:
+                found = each
+                break
+        # ...else a code of figures counts UP at its width (the types zoo's floor case: `102` beside the names `101`
+        # and `103` and a published `100` had been written `1021`, and `6` above a published `1` to `5` as `61`, two
+        # codes wider than any the column writes).
+        body = parsing.trimmed(first)
+        if not found and parsing.is_whole_figures(body) and body[:1] != "-":
+            for step in range(1, _STAND_IN_WALKED + 1):
+                tried = f"{int(body) + step:0{len(body)}d}"
+                if len(tried) > len(body):
+                    break
+                if (parsing.folded(tried) not in taken
+                        and parsing.classify_number(_read_in_grammar(tried, decimal_comma)) == wanted):
+                    found = tried
+                    break
+        ending = 1
+        while not found and ending <= _STAND_IN_ENDINGS:
+            tried = f"{parsing.trimmed(first)}{ending}"
+            if (parsing.folded(tried) not in taken
+                    and parsing.classify_number(_read_in_grammar(tried, decimal_comma)) == wanted):
+                found = tried
+            ending = ending + 1
+        if not found:
+            found = _stand_in_past_the_endings(first, wanted, len(out) + 1, taken, decimal_comma)
+        names_here = by_level[level]
+        worn = inside_text.worn_apart(found, names_here)
+        # ...a level of more spellings than the stand-in's letters can keep apart takes letters after it (landing 40l,
+        # the outside review's item 10: `AB0`, `Ab0`, `aB0` and `ab0` had become two spellings where four are counted).
+        extra = 1
+        while worn is None and wanted == parsing.NOT_A_NUMBER and extra <= 16:
+            tried = f"{found}{'x' * extra}"
+            if parsing.folded(tried) not in taken:
+                found_worn = inside_text.worn_apart(tried, names_here)
+                if found_worn is not None:
+                    found, worn = tried, found_worn
+            extra = extra + 1
+        if worn is None:
+            worn = [inside_text.worn_as(found, name) for name in names_here]
+        taken |= {parsing.folded(found)}
+        for at in range(len(names_here)):
+            out[names_here[at]] = worn[at]
+    return out
+
+
+def _stand_in_past_the_endings(first: str, wanted: str, start: int, taken: "set[str]", decimal_comma: bool) -> str:
+    """The stand-in of a held-back name whose walk, count and endings found none: never a published level, a name or a
+    stand-in taken before it.
+
+    Landing 40l (the outside review's item 11 on lane FIXG1's stand-ins): it
+    was `held-back-N` unchecked, so a column publishing `held-back-1` (or
+    `HELD-BACK-1`) had a held-back name written onto that published level,
+    whose count then rose by the rows it took -- the description's own
+    obligation broken by its own generator. Now, for a name of a number
+    class, the first of its own endings past `_STAND_IN_ENDINGS` of that
+    class (`held-back-N` was text); then the first of `held-back-N`,
+    `held-back-N+1`, ... from ``start`` (the stand-ins made before it, as
+    before) that folds onto nothing taken. Where `held-back-N` was free it
+    is still the one written, so no twin byte moves there. Bounded by the
+    taken spellings, past which every candidate is fresh. Raises nothing.
+    No I/O.
+    """
+    bound = len(taken) + 1
+    if wanted != parsing.NOT_A_NUMBER:
+        for step in range(1, bound + 1):
+            tried = f"{parsing.trimmed(first)}{_STAND_IN_ENDINGS + step}"
+            if (parsing.folded(tried) not in taken
+                    and parsing.classify_number(_read_in_grammar(tried, decimal_comma)) == wanted):
+                return tried
+    step = start
+    while parsing.folded(f"held-back-{step}") in taken:
+        step = step + 1
+    return f"held-back-{step}"
 
 
 # The recounts a column of words counted absent's one note speaks for.
@@ -77040,6 +77210,12 @@ INSIDE_MAGNITUDE_NOTE = (
     "hold each stand as that twin had them. The sizes are approximate: check on your table any result the twin shows."
 )
 # A column of record numbers whose placeholder members the twin writes as the real column does (lane CAT-D).
+INSIDE_RARE_NOTE = (
+    "Some values this column would have held are values fewer than the description's smallest group of people hold "
+    "in the real table, which the twin never writes as they stand: the inside record kept on this computer holds a "
+    "filter of them, and each such value of this column is written as a made-up value of its kind, one for one, so "
+    "every count of rows and of different values stands."
+)
 INSIDE_MEMBERS_NOTE = (
     "Some rows of this column hold a placeholder the real column writes where it has no key -- a minus sign and at "
     "most three figures, such as a data warehouse's -1 for unknown -- which names no person. The inside record kept "
@@ -77757,6 +77933,103 @@ def years_cut_as_described(profile: contract.Profile, column: contract.ColumnBlo
     )
 
 
+def _persons_recut_first(profile: contract.Profile, record: "dict[str, object]", zone: "dict[str, object]",
+                         held: "tuple[twinstore.HeldColumn, ...]",
+                         places: "dict[str, int]") -> "tuple[twinstore.HeldColumn, ...]":
+    """The description's twin's held columns with its persons' rows set to a census of rows first (lane FIXE1), where
+    the relations zone reads the persons' numbers of rows (`inside_relations.reads_sizes`): on the patient layer's
+    twin (its `grain`) to the trajectories zone's census, so that zone's own step after the generate step moves no
+    row (the rows `inside_trajectories.recut_in_place` moves); with no patient layer, to the census the relations zone
+    keeps (`inside_relations.CENSUS_KEY`, the rows `inside_trajectories.recut_to_census` moves), every column one value
+    a person in the description's twin written on the rows a person takes. Else the held columns as they are. Only
+    the person column and those columns are written again.
+
+    ONE COLUMN'S TEXT AT A TIME (the outside review of release 40l, item
+    12): the moves are read off the person column and each fixed column's
+    cells at the persons' first rows alone (`inside_trajectories.recut_moves`),
+    and each column is then read, written and held again before the next;
+    every fixed column was held as text at once and copied twice in the
+    re-cut (measured: 80.8 MB at its peak at 20,000 rows, 1,000 persons and 60
+    such columns, 10.4 MB now; at 100 such columns 132.7 MB, now 16.0 MB). The cells are the same.
+    A fixed function of its inputs; raises nothing."""
+    from synthtwin import inside_relations, inside_trajectories
+
+    if not inside_relations.reads_sizes(zone):
+        return held
+    zones = record["zones"] if "zones" in record else None
+    person = inside_relations.person_of(zone)
+    holder: "dict[str, object]" = {}
+    candidates: "list[str]" = []
+    if profile.relationships.grain is not None:
+        if not isinstance(zones, dict) or inside_trajectories.ZONE not in zones:
+            return held
+        trajectories = inside_trajectories.checked_zone(zones[inside_trajectories.ZONE])
+        if trajectories is None or not isinstance(trajectories["person"], str):
+            return held
+        listed = trajectories["fixed"]
+        if not isinstance(listed, list):
+            return held
+        holder = trajectories
+        person = trajectories["person"]
+        candidates = [each for each in listed if isinstance(each, str)]
+    else:
+        census = zone[inside_relations.CENSUS_KEY] if inside_relations.CENSUS_KEY in zone else None
+        if not isinstance(census, dict):
+            return held
+        holder = {"census": census}
+        for column in profile.columns:
+            candidates += [column.name]
+    if not person or person not in places:
+        return held
+    people = twinstore.column_cells(held[places[person]])
+    firsts = inside_trajectories.first_rows(people)
+    if firsts is None:
+        return held
+    fixed: "list[str]" = []
+    firsts_of: "dict[str, list[str]]" = {}
+    for name in candidates:
+        if name == person or name not in places:
+            continue
+        if name not in firsts_of:
+            cells = twinstore.column_cells(held[places[name]])
+            # ...with no patient layer, only a column one cell a person in the description's twin.
+            if profile.relationships.grain is None and not _one_cell_a_person(people, cells):
+                del cells
+                continue
+            firsts_of[name] = [cells[row] for row in firsts]
+            del cells
+        fixed += [name]
+    found = inside_trajectories.recut_moves(holder, people, fixed, firsts_of)
+    if found is None:
+        return held
+    firsts, moves = found
+    out = [column for column in held]
+    for name in sorted(firsts_of):
+        cells = twinstore.column_cells(held[places[name]])
+        from_first = firsts_of[name]
+        for row, patient in moves:
+            cells[row] = from_first[patient]
+        out[places[name]] = twinstore.held_column(cells)
+        del cells
+    for row, patient in moves:
+        people[row] = people[firsts[patient]]
+    out[places[person]] = twinstore.held_column(people)
+    return tuple(out)
+
+
+def _one_cell_a_person(people: "list[str]", cells: "list[str]") -> bool:
+    """Whether a column holds one cell a person on every person of the twin (lane FIXE1). A fixed function."""
+    first: "dict[str, str]" = {}
+    for row in range(len(people)):
+        key = people[row]
+        if key in first:
+            if first[key] != cells[row]:
+                return False
+        else:
+            first[key] = cells[row]
+    return True
+
+
 def generate_inside(profile: contract.Profile, record: "dict[str, object]", seed: int) -> Twin:
     """Build the twin from the inside record (lane IN-2, plan P4-D496): the description's twin, its modelled columns drawn anew.
 
@@ -77832,6 +78105,11 @@ def generate_inside(profile: contract.Profile, record: "dict[str, object]", seed
         places[profile.columns[place].name] = place
     names = inside_relations.modelled_names(zone)
     person = inside_relations.person_of(zone)
+    # THE PERSONS' NUMBERS OF ROWS SET BEFORE THE DRAW (lane FIXE1): where the relations zone draws the persons'
+    # columns given how many rows each holds (`inside_relations.SIZES`) and the trajectories zone will set each
+    # person's rows to its census after every zone here (the patient layer's twin), those rows are set first, so the
+    # persons' columns are drawn given the numbers of rows the twin ends with.
+    held = _persons_recut_first(profile, record, zone, held, places)
     kept: "dict[str, twinstore.HeldColumn]" = {}
     for name in names + ([person] if person else []):
         if name not in places:
@@ -84642,12 +84920,17 @@ def _form_notes(
     # A KEYED KEY COLUMN'S NAMED POOL IN PEOPLE (lane KV, plan P4-D487): its
     # census speaks of the published levels' cells alone, as a pool counted
     # in people does, so the names its twin writes are counted nowhere.
+    # ...AND THE STAND-INS IT WRITES FOR THEM SINCE LANE FIXG1 (plan P4-D602): every cell of such a column that folds
+    # onto no published level is the pool's, counted nowhere.
     named_here: "frozenset[str]" = frozenset()
+    spoken: "frozenset[str] | None" = None
     if column.keyed and isinstance(facts, contract.LabelFacts) and column.pool_in_people is not None:
         named_here = frozenset(facts.held_back_names)
+        if facts.held_back_names:
+            spoken = frozenset(parsing.folded(entry.label) for entry in facts.levels)
     counted: "dict[str, int]" = {}
     for cell in written:
-        if cell == "" or cell in named_here:
+        if cell == "" or cell in named_here or (spoken is not None and parsing.folded(cell) not in spoken):
             continue
         if _wears_a_published_hole(cell, holes):
             # THE RECOUNTING HALF, not the conservative one. The

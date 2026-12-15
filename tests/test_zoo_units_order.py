@@ -77,7 +77,9 @@ def _asked(folder: pathlib.Path, column: str) -> "list[dict[str, object]]":
 
 
 def _offered(entry: "dict[str, object]") -> "list[str]":
-    return [f"{one['answer']}" for one in entry["answers_you_can_give"]]  # type: ignore[union-attr]
+    """A question's own answers: `not sure`, offered after them since lane FIXD1 where the question keeps its column
+    hidden while open (the owner's ruling of 2026-12-14), is left out, as the zoo's reader leaves it out."""
+    return [f"{one['answer']}" for one in entry["answers_you_can_give"] if one["answer"] != "not sure"]  # type: ignore[union-attr,index]
 
 
 def _answer(folder: pathlib.Path, column: str, answer: str) -> None:

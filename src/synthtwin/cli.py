@@ -1374,6 +1374,25 @@ class _Session:
     # whether this run has said so, so a later round does not say it again.
     sheets_said: bool = False
     kind_said: bool = False
+    # NO QUESTION ABOUT A COLUMN ANSWERED BY THE TOOL (lane FIXD1; the owner's
+    # ruling of 2026-12-14, final): whether this run was handed a reader when
+    # it opened -- somebody at the keyboard, or lines handed in -- which the
+    # one round's held descriptions and the rounds after the files keep while
+    # they set their reader aside (`_the_gate_stands`); `main`'s internal
+    # keyword of the rule (`questions_need_a_person`, True for every typed
+    # command); and the questions put at a prompt that the person left open
+    # by a typed "not sure", by column, role and reason, written into the
+    # questions file as `not sure` -- and every other answer typed at that
+    # prompt, by the same key, each written beside its question where the file
+    # puts it again (`_not_sure_written`).
+    attended: bool = False
+    questions_need_a_person: bool = True
+    not_sure_put: "list[tuple[str, str, str]]" = dataclasses.field(default_factory=list)
+    answers_put: "list[tuple[tuple[str, str, str], str]]" = dataclasses.field(default_factory=list)
+    # ...and, on a run held to the rule, what its description shows held back until the questions are known
+    # (`_gate_screen_held`): the screen it goes to, and whether a hold stands.
+    gate_real_screen: "list[tuple[str, str]] | str | None" = None
+    gate_holding: bool = False
 
 
 @dataclasses.dataclass
@@ -2203,6 +2222,27 @@ def _pools_wait(
         if name not in id_numbers or name in person_put:
             return True
     return bool(person_put)
+
+
+def _counts_nobody_beside_the_patient(name: str, person_columns: "tuple[str, ...] | list[str]") -> bool:
+    """RULING 2 OF 2026-12-14 (lane FIXD1): whether a column held while its ID-number question is open counts nobody as people, a column being named as the patient.
+
+    THE OWNER'S RULING: "once the patient column is named, an ID-number
+    question left unanswered must stop making other columns be treated as
+    'people'"; the key's own values stay hidden and are never written. So
+    with a column named as the patient (``person_columns``: declared,
+    typed with `--person`, answered at the person question or the subject
+    question), a column an open question offering `identifier` holds --
+    `not sure` written or typed there -- is no subject the other columns are
+    counted in (`profile.build_document`'s ``subjects``); every value is
+    counted in the patients alone. HIPAA FIRST, ONE EXCEPTION: a column
+    whose name says the person (`asking.names_a_person`: `patient_id2`,
+    `subject_no`) may be the patient under another numbering, and still
+    counts. Its own description is untouched: held as record numbers, the
+    twin writing made-up values. A fixed function of the two; raises
+    nothing; no value is read.
+    """
+    return bool(person_columns) and name not in person_columns and not asking.names_a_person(name)
 
 
 def _read_as_labels_in(document: "dict[str, object]") -> "frozenset[str]":
@@ -4636,6 +4676,74 @@ def _kept_reading_not_kept(
     )
 
 
+def _option_typed_as(name: str, answer: str) -> str:
+    """A typed declaration `(column, answer)` written back as the option the person typed (`_typed_answers` the other way round).
+
+    Landing 40l (plan P4-D606), for the refusal of a typed option that says
+    otherwise than an answer of the questions file
+    (`_typed_against_answered_said`). A question about the whole file is
+    named by its subject. Raises nothing. No I/O.
+    """
+    options = {
+        asking.ANSWER_IDENTIFIER: "--identifier",
+        asking.ANSWER_CODE: "--code",
+        asking.ANSWER_MEASUREMENT: "--measurement",
+        asking.ANSWER_DECIMAL_COMMA: "--decimal-comma",
+        asking.ANSWER_TWELVE_HOUR: "--twelve-hour",
+        asking.ANSWER_DATES: "--date-column",
+        # ...and a column typed `--person`, set against the subject question's answer (Codex's item 3).
+        asking.TYPED_PERSON: "--person",
+    }
+    if name == asking.DAY_FIRST_SUBJECT:
+        return "--day-first"
+    if name == asking.FIRST_ROW_SUBJECT:
+        typed = (
+            _FIRST_ROW_NAMES if answer == asking.ANSWER_FIRST_ROW_NAMES
+            else _FIRST_ROW_DATA if answer == asking.ANSWER_FIRST_ROW_DATA
+            else _FIRST_ROW_AUTOMATIC
+        )
+        return f"--first-row {typed}"
+    if name == asking.DELIMITER_SUBJECT:
+        return f"--delimiter (the character between your columns: {answer})"
+    if answer in options:
+        return _typed_option(options[answer], name)
+    if answer in date_counts.MEMBERS:
+        return f"{_typed_option('--date-count', name)} {answer}"
+    first_year = asking.CENTURY_ANSWERS[answer] if answer in asking.CENTURY_ANSWERS else None
+    if answer == asking.ANSWER_CENTURY_POSIX:
+        # ...the standing window typed all the same (`--century NAME=1969`), which `_typed_answers` names so.
+        first_year = 1969
+    if isinstance(first_year, int):
+        return _typed_option("--century", f"{name}={first_year}")
+    return f"{_typed_option('--century', name)} (the window {answer})"
+
+
+def _typed_against_answered_said(path: str, against: "tuple[tuple[str, str, str], ...]") -> str:
+    """The refusal of a run whose command line says otherwise than an answer the questions file holds (landing 40l, plan P4-D606).
+
+    Names each column, the file's answer and the option typed, says why
+    neither is applied and that nothing was written, and gives the two ways
+    on: the command again without the options (the file's answers stand),
+    or the new answer written in the file. Raises nothing. No I/O.
+    """
+    pairs = ""
+    options = ""
+    for name, typed, given in against:
+        option = _option_typed_as(name, typed)
+        pairs += f"{'; ' if pairs else ''}'{_shown(name)}': the file says '{given}', the command line types {option}"
+        options += f"{', ' if options else ''}{option}"
+    return (
+        f"Your command line and the questions file at {path} disagree ({pairs}). synthtwin applies neither: the "
+        f"questions file holds the answers you gave last, and an option typed in an earlier command and run again (as "
+        f"the up-arrow key repeats it) would take back an answer that keeps a column's values hidden -- patient or "
+        f"record numbers, ages, dates -- and publish them. Nothing was written. To keep the file's answers, run the "
+        f"command again without {options}. To change an answer, write the new answer beside that column in the "
+        f"questions file (under '{asking.ANSWERED_BEFORE}' too, where it stands there) and run the command again "
+        f"without the option; where the file's question about that column does not offer the answer the option "
+        f"gives, take the file's answer out of the questions file instead and run the command again with the option."
+    )
+
+
 def _typed_answers(
     codes: "list[str]",
     identifiers: "list[str]",
@@ -6047,11 +6155,26 @@ def _answer_taken(
     left_open: "list[tuple[str, str, str]]",
     figures: "list[str]",
 ) -> None:
-    """One column's answer typed at a prompt, put where `_put_the_questions` returns it (the lists grow in place)."""
+    """One column's answer typed at a prompt, put where `_put_the_questions` returns it (the lists grow in place).
+
+    A question left open by the answer typed ("not sure", `_LEFT_OPEN`) is
+    noted on the session too (`_Session.not_sure_put`, lane FIXD1): the
+    questions file the run writes says `not sure` beside it, so the file a
+    keyboard run writes holds no question about a column unanswered.
+    """
     _answer_stands(answer, asking.question_put(question))
     _person_kept(answer, question)
+    session = _current()
+    if session is not None and answer != _EACH_ITS_OWN:
+        # ...every answer typed, kept by its question for the file the run writes (lane FIXD1, `_not_sure_written`).
+        typed_now = asking.ANSWER_NOT_SURE if answer == _LEFT_OPEN else answer
+        session.answers_put = [one for one in session.answers_put if one[0] != asking.question_put(question)] + [
+            (asking.question_put(question), typed_now)
+        ]
     if answer == _LEFT_OPEN:
         left_open += [asking.question_put(question)]
+        if session is not None and asking.question_put(question) not in session.not_sure_put:
+            session.not_sure_put += [asking.question_put(question)]
     elif answer == asking.ANSWER_CODE:
         codes += [question.name]
     elif answer == asking.ANSWER_IDENTIFIER:
@@ -8314,6 +8437,9 @@ def _persons_settled(chain_state: _ChainState, repeating: "tuple[str, ...]") -> 
             chain_state.rows_per_person = chain.ROWS_UNNAMED
         elif chain_state.rows_answer == asking.ANSWER_ONE_ROW_EACH:
             chain_state.rows_per_person = chain.ROWS_ONE
+        elif chain_state.rows_answer == asking.ANSWER_NOT_SURE:
+            # ...`not sure`, written (lane FIXD1): the question open as a blank left it, answered all the same.
+            chain_state.rows_per_person = chain.ROWS_OPEN
         else:
             # AN ANSWER NAMING A COLUMN IS NEVER READ AS `one row each`
             # (Codex's review of lane GRa, item 4): where the column it
@@ -8340,8 +8466,16 @@ def _persons_settled(chain_state: _ChainState, repeating: "tuple[str, ...]") -> 
         chain_state.subject_keys = repeating
         chain_state.rows_per_person = chain.ROWS_UNNAMED
         return repeating
+    # ...NO REPEATING ID NUMBER IS TAKEN AS THE PERSON BY ITS NAME UNDER THE OWNER'S RULE (lane FIXD1; his ruling of
+    # 2026-12-14, final: "No question about a COLUMN may be answered by the tool on its own"): lane GRa's optional
+    # rule read a declared repeating key whose name says the person as the person, putting no question; under the
+    # rule the subject question is put (at the keyboard) or stands open in the questions file (nobody there), and
+    # `not sure` written there keeps it open, never answered by the name. The suite's runs with the rule off (`main`'s
+    # internal `questions_need_a_person`) keep the old reading.
+    session = _current()
+    rule_on = session is not None and session.questions_need_a_person
     by_name = tuple(name for name in unread if asking.names_a_person(name))
-    if len(by_name) == 1:
+    if len(by_name) == 1 and not rule_on and chain_state.rows_answer != asking.ANSWER_NOT_SURE:
         chain_state.rows_per_person = chain.ROWS_PERSON
         return by_name
     chain_state.subject_put = True
@@ -10008,6 +10142,8 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
     from synthtwin import inside_text
 
     text_entries: "dict[str, dict[str, object]]" = {}
+    # ...and the rare zone (lane FIXG1, plan P4-D602): each label or text column's filter of its values few people hold.
+    rare_entries: "dict[str, dict[str, object]]" = {}
     text_floor = _text_zone_floor(settings_block)
     text_held = _inside_dated_held(published)
     text_keys = _keys_of_keyed_columns(blocks)
@@ -10066,9 +10202,11 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
             # the readers let through; identifiers and Safe Harbor columns stay held.
             block = blocks[place] if place < len(blocks) else None
             spec = inside_holds.narrowed_spec(specs[place], block, settings_block, cells)
-            # ...a column named as a key alone carrying the spellings the floor of people share (lane CAT-D).
+            # ...a column named as a key alone carrying the spellings the floor of people share (lane CAT-D), and every
+            # label only the spellings the floor's people hold (lane FIXG1, plan P4-D602), nothing new where the
+            # description counted it in subjects the record does not read.
             spec = inside_holds.carried_spec(spec, block, cells, persons.person if persons is not None else None,
-                                             text_floor)
+                                             text_floor, counted_in_others)
             # ...a record-number column, or one of free text or codes the description makes up (an account's
             # subscriber written beside its patient), each a candidate of an identity.
             block_role = block["role"] if isinstance(block, dict) and "role" in block else ""
@@ -10156,6 +10294,16 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
                         text_entries[name] = found_keyed
                 except (ValueError, ArithmeticError, IndexError, KeyError, TypeError, MemoryError):
                     pass
+            # THE VALUES FEW PEOPLE HOLD, A FILTER A LABEL OR TEXT COLUMN (lane FIXG1, plan P4-D602): the finished twin
+            # writes none of them as it stands (`_rare_values_replaced`), whatever zone wrote it. Counted in the person
+            # column the record reads, else in rows; never the person's own column.
+            if block_role in _RARE_GUARDED_ROLES and name != person:
+                try:
+                    rare_entries[name] = inside_text.rare_values_entry(
+                        cells, _published_spellings(block), persons.person if persons is not None else None,
+                        text_floor, not _numbers_among_labels(block))
+                except (ValueError, ArithmeticError, IndexError, KeyError, TypeError, MemoryError):
+                    pass
             del cells, text_cells
         key_cells_kept = {}
         owners = [persons.person[row] for row in sample] if persons is not None else None
@@ -10168,7 +10316,10 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
             "building the private model of your table, which keeps how its columns go together on this computer; "
             "on a table of 100,000 rows it can take hours"
         )
-        zone = inside_relations.fit_zone(encoded, len(sample), rows, owners, person, frames, kept_fits)
+        # ...the census of the persons' numbers of rows counted on every row's person, never on the fit's sample (the
+        # outside review of release 40l, item 5).
+        zone = inside_relations.fit_zone(encoded, len(sample), rows, owners, person, frames, kept_fits,
+                                         census_owners=persons.person if persons is not None else None)
     except (ValueError, ArithmeticError, IndexError, KeyError, TypeError):
         # The description is written: a fit that stops leaves it and the exit
         # code as they are, and the twin is built from the description alone.
@@ -10336,6 +10487,9 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
     if text_entries:
         record["zones"][inside_text.ZONE] = inside_text.zone_of(text_entries)  # type: ignore[index]
     text_entries = {}
+    if rare_entries:
+        record["zones"][inside_text.RARE_ZONE] = inside_text.rare_zone_of(rare_entries)  # type: ignore[index]
+    rare_entries = {}
     if missing_zone is not None and inside_missing.carried(missing_zone):
         record["zones"][inside_missing.ZONE] = missing_zone  # type: ignore[index]
     if keyed_zone is not None:
@@ -10660,15 +10814,24 @@ def _inside_date_readings(published: "dict[str, object]") -> "dict[str, str]":
     The member its block names (`format`: the reading `--day-first` and
     the person's answers settled), or the counting system the person
     declared (`--date-count`, the settings' `forced_date_counts`). A column
-    whose century the person declared, or whose member the zone does not
-    read (a month, a quarter, a layout), is not named: the twin keeps the
-    description's dates there. Raises nothing; no I/O.
+    read under one of the product's date LAYOUTS that names a day (`3/14/21
+    7:05`, `layout {M}/{D}/{YY} {H}:{MI}`; a declared century written into
+    the layout's own year field, `{YY1930}`) is named with its layout where
+    the zone reads layouts (`inside_dates.LAYOUTS_READ`, lane FIXF1: before
+    it, such a column and every column whose century the person declared
+    kept the description's dates, each drawn alone, every order between two
+    of a row's dates lost). A column whose century the person declared
+    under a named two-figure member reads in that member's own window, so it
+    is named only where the window declared is that one (the first year
+    `parsing.CENTURY_DEFAULT_FIRST_YEAR`). A month, a quarter or a layout
+    naming no day is not named: the twin keeps the description's dates
+    there. Raises nothing; no I/O.
     """
     from synthtwin import date_counts, inside_dates
 
     settings = published["settings"] if "settings" in published else None
     counted: "dict[str, str]" = {}
-    centuries: "set[str]" = set()
+    centuries: "dict[str, object]" = {}
     if isinstance(settings, dict):
         pairs = settings["forced_date_counts"] if "forced_date_counts" in settings else None
         for pair in pairs if isinstance(pairs, list) else []:
@@ -10677,23 +10840,39 @@ def _inside_date_readings(published: "dict[str, object]") -> "dict[str, str]":
         windows = settings["century_windows"] if "century_windows" in settings else None
         for pair in windows if isinstance(windows, list) else []:
             if isinstance(pair, list) and pair and isinstance(pair[0], str):
-                centuries = centuries | {pair[0]}
+                centuries[pair[0]] = pair[1] if len(pair) > 1 else None
     readings: "dict[str, str]" = {}
     columns = published["columns"] if "columns" in published else None
     for block in columns if isinstance(columns, list) else []:
         if not isinstance(block, dict) or "name" not in block or not isinstance(block["name"], str):
             continue
         name = block["name"]
-        if name in centuries:
+        shown = block["format"] if "format" in block else None
+        laid = (
+            inside_dates.LAYOUTS_READ and isinstance(shown, str) and parsing.is_layout_format(shown)
+            and inside_dates.layout_names_a_day(shown)
+        )
+        if name in centuries and not laid and not (
+            inside_dates.LAYOUTS_READ and _window_first_year(centuries[name]) == parsing.CENTURY_DEFAULT_FIRST_YEAR
+        ):
             continue
         if name in counted:
             if counted[name] in date_counts.MEMBERS:
                 readings[name] = counted[name]
             continue
-        shown = block["format"] if "format" in block else None
-        if isinstance(shown, str) and shown in inside_dates.TEXT_MEMBERS:
+        if isinstance(shown, str) and (shown in inside_dates.TEXT_MEMBERS or laid):
             readings[name] = shown
     return readings
+
+
+def _window_first_year(written: object) -> int:
+    """The first year of a century window as the settings' `century_windows` write it (a whole number, or a text
+    opening with its four figures, `1930-2029`), or -1. Raises nothing; no I/O."""
+    if isinstance(written, int) and not isinstance(written, bool):
+        return written
+    if isinstance(written, str) and len(written) >= 4 and all(each in "0123456789" for each in written[:4]):
+        return int(written[:4])
+    return -1
 
 
 def _inside_dated_held(published: "dict[str, object]") -> "tuple[str, ...]":
@@ -10827,6 +11006,42 @@ def _text_zone_floor(settings_block: object) -> int:
 # The roles whose cells the text zone may write again (lane TYPES-24): free text, a label column whose rare tail the
 # description's twin writes as stand-ins, and, through the identifier reading, record numbers.
 _TEXT_ZONE_ROLES = ("free_text", "long_tail_labels", "categorical")
+# The roles the rare zone guards (lane FIXG1, plan P4-D602): every column of labels or of text, whose values the twin
+# may write as they stand. A column of record numbers is kept off every real key by the text zone's own filters, and
+# a column of numbers or dates writes no label.
+_RARE_GUARDED_ROLES = ("free_text", "long_tail_labels", "categorical", "binary", "constant")
+
+
+def _published_spellings(block: object) -> "list[str]":
+    """The spellings a column's description publishes as values: every level's variants, and its missing spellings
+    (lane FIXG1: the rare zone's filter holds none of them, and the finished twin never writes one again). Raises
+    nothing; no I/O."""
+    out: "list[str]" = []
+    if not isinstance(block, dict):
+        return out
+    missing = block["missing_by_source"] if "missing_by_source" in block else None
+    if isinstance(missing, dict):
+        for spelling in missing:
+            if isinstance(spelling, str):
+                out += [spelling]
+    levels = block["levels"] if "levels" in block else None
+    for level in levels if isinstance(levels, list) else []:
+        variants = level["variants"] if isinstance(level, dict) and "variants" in level else None
+        if isinstance(variants, dict):
+            for spelling in variants:
+                if isinstance(spelling, str):
+                    out += [spelling]
+    return out
+
+
+def _numbers_among_labels(block: object) -> bool:
+    """Whether a label column's description counts numbers among its labels (`n_numeric` above nought): the rare
+    zone then holds none of its numbers, which are the description's own pool of numbers (lane FIXG1,
+    `inside_text.rare_values_entry`). Raises nothing; no I/O."""
+    counted = block["n_numeric"] if isinstance(block, dict) and "n_numeric" in block else 0
+    return isinstance(counted, int) and counted > 0
+
+
 # ...and the measurement roles whose spellings it deals from the real census (`inside_text.MODE_CENSUS`).
 _TEXT_ZONE_NUMBERS = ("count", "continuous", "affixed_number", "numbers_with_labels")
 # A whole-number column whose numbers all lie from 0 to this, some past 89, and whose name names no measurement, may
@@ -12685,31 +12900,36 @@ def _described_once(
     for the first description and for each later round (batch 4u's merge).
     """
     if chain is None:
-        return _run_profile_body(
-            table=table,
-            out_dir=out_dir,
-            smallest_group=smallest_group,
-            floor_chosen=floor_chosen,
-            forced_identifiers=forced_identifiers,
-            forced_codes=forced_codes,
-            forced_measurements=forced_measurements,
-            forced_decimal_commas=forced_decimal_commas,
-            answers_path=answers_path,
-            kept_values=kept_values,
-            missing_values=missing_values,
-            first_row=first_row,
-            day_first=day_first,
-            sheet=sheet,
-            metadata_rows_given=metadata_rows_given,
-            delimiter_given=delimiter_given,
-            date_counts_given=date_counts_given,
-            forced_twelve_hours=forced_twelve_hours,
-            centuries_given=centuries_given,
-            date_columns_given=date_columns_given,
-            first_row_typed=first_row_typed,
-            small_tables_refused=small_tables_refused,
-            replace=replace,
-        )
+        # ...the screen of a description held to the owner's rule held until its questions are known (lane FIXD1).
+        _gate_screen_held()
+        try:
+            return _run_profile_body(
+                table=table,
+                out_dir=out_dir,
+                smallest_group=smallest_group,
+                floor_chosen=floor_chosen,
+                forced_identifiers=forced_identifiers,
+                forced_codes=forced_codes,
+                forced_measurements=forced_measurements,
+                forced_decimal_commas=forced_decimal_commas,
+                answers_path=answers_path,
+                kept_values=kept_values,
+                missing_values=missing_values,
+                first_row=first_row,
+                day_first=day_first,
+                sheet=sheet,
+                metadata_rows_given=metadata_rows_given,
+                delimiter_given=delimiter_given,
+                date_counts_given=date_counts_given,
+                forced_twelve_hours=forced_twelve_hours,
+                centuries_given=centuries_given,
+                date_columns_given=date_columns_given,
+                first_row_typed=first_row_typed,
+                small_tables_refused=small_tables_refused,
+                replace=replace,
+            )
+        finally:
+            _gate_screen_given_back(True)
     from synthtwin import installation
 
     folder = (
@@ -12740,6 +12960,8 @@ def _described_once(
             _warn(words, caution=results.CAUTION_KEY_OPEN_ON_A_NETWORK_DRIVE)
         for line in opened.lines:
             _say(line)
+        # ...the screen of a description held to the owner's rule held until its questions are known (lane FIXD1).
+        _gate_screen_held()
         return _run_profile_body(
             table=table,
             out_dir=out_dir,
@@ -12767,6 +12989,7 @@ def _described_once(
             replace=replace,
         )
     finally:
+        _gate_screen_given_back(True)
         # A run that wrote no description leaves no new key, folder or
         # entry (4.6b.4 amended 2026-11-12; lane CHON's repair 1): what it
         # recorded and made is taken back under its lock, the folder it made
@@ -13633,9 +13856,439 @@ def _not_finished_said(one_paragraph: bool = False) -> str:
     return errors.the_questions_were_not_finished()
 
 
+# -- NO QUESTION ABOUT A COLUMN IS ANSWERED BY THE TOOL ON ITS OWN (lane FIXD1) ---------------------------------------
+#
+# THE OWNER'S RULING OF 2026-12-14, FINAL: "No question about a COLUMN may be answered by the tool on its own. People
+# must read the column and choose." It carries the no-Enter rule of the same day (lane FIX-C1) from the keyboard to the
+# questions file and to runs nobody answers: a question about a column left blank in a file handed back, and every
+# question about a column of a run with nobody at the keyboard and no complete answers file, are no answer, and no
+# cautious reading stands in for one. Such a run works out its questions, writes the questions file and nothing else
+# (or, where the file it was handed leaves a question blank, nothing at all), and says plainly that the questions need
+# a person. Once every question about a column is answered, the run goes on with nobody at the keyboard, as the batch
+# and shared-computer use needs. A question about the file itself (the character between the columns, the row the
+# names are in, the rows under the names, the order of the day and the month) is no question about a column, and keeps
+# its reading.
+_COLUMN_SECTIONS = (results.SECTION_ASKED, results.SECTION_CHECKLIST)
+# ...and the heading of the refusal of a file handed back with a question about a column left blank, which the twin's
+# end reads to teach its two lines (`_twin_ended`).
+_BLANK_REFUSED_HEADING = "QUESTION(S) ABOUT YOUR COLUMNS ARE NOT ANSWERED"
+
+
+def _the_gate_stands() -> bool:
+    """Whether this run is held to the owner's rule now: the rule on (`main`'s internal `questions_need_a_person`) and no reader handed to it when it opened (`_Session.attended`).
+
+    The one round's held descriptions and the rounds after the files set
+    their reader aside for a moment while the person is there: the session
+    opened with one, so they are not held to it (their questions are put at
+    the keyboard). A twin's step given no reader -- the folder's own
+    questions file handed back -- is. Raises nothing.
+    """
+    session = _current()
+    return session is not None and session.questions_need_a_person and not session.attended
+
+
+def _gate_screen_held() -> None:
+    """Hold back what a description held to the owner's rule shows until its questions are known (lane FIXD1).
+
+    THE NOTICES OF A RUN NOBODY ANSWERS SAY WHAT ITS CAUTIOUS READINGS DO --
+    "each row was counted as a different patient", "until it is answered
+    the twin makes up every value there" -- and under the rule a question
+    about a column left unanswered applies no reading: the run writes the
+    questions file alone. So such a description's screen is held from its
+    start; where every question is answered it is shown, in its order,
+    before the summary (`_gate_screen_given_back`); where one is not, it is
+    dropped, and the person reads the refusal alone. Nothing but the screen
+    is held: the cautions stay in the result. Raises nothing.
+    """
+    session = _current()
+    if session is None or session.gate_holding or not _the_gate_stands() or _holding_now():
+        return
+    session.gate_real_screen = session.screen
+    session.screen = []
+    session.gate_holding = True
+
+
+def _gate_screen_given_back(shown: bool) -> None:
+    """End `_gate_screen_held`'s hold: what it held shown on the real screen (``shown``), or dropped. Raises nothing."""
+    session = _current()
+    if session is None or not session.gate_holding:
+        return
+    held = list(session.screen) if isinstance(session.screen, list) else []
+    session.screen = session.gate_real_screen
+    session.gate_real_screen = None
+    session.gate_holding = False
+    if shown:
+        for stream, text in held:
+            _show(stream, text)
+
+
+def _column_questions_open(
+    records: "list[results.Asked] | tuple[results.Asked, ...]",
+    not_sure: "tuple[str, ...]",
+    kept: "tuple[str, ...]",
+    answered: "set[tuple[tuple[str, tuple[str, ...]], str]] | frozenset[tuple[tuple[str, tuple[str, ...]], str]]" = (
+        frozenset()
+    ),
+) -> "list[results.Asked]":
+    """The questions about a column a run's questions file holds unanswered, in its order (lane FIXD1).
+
+    Every entry of the `asked` section and of the checklist that offers an
+    answer (`_COLUMN_SECTIONS`) is a question about a column; each is open
+    unless the person answered it: `not sure` where its file offers it and
+    its column is named in ``not_sure`` (`asking.not_sure_offered`); `keep`
+    to a question offering `identifier`, put again under the reading that
+    answer kept (``kept``: `Answers.identities_kept_answered`); or any word
+    it offers, or `not sure`, shown beside THAT question in the questions
+    file the run writes (``answered``: each question's identity --
+    `asking.offered_key`, its column and the answers it offers -- with the
+    answer shown, `_answered_shown`). A question about the file and a held
+    entry are none. A fixed function of its arguments; raises nothing; no
+    value of the table is read.
+
+    BY THE QUESTION, NOT BY ITS COLUMN AND A WORD (Codex's review of
+    landing 40l, item 1): a column's age question answered `no` and kept
+    under `answered_before`, then the question about its values that read
+    as dates put on the next round and left blank there -- the file the run
+    wrote showed it blank, yet `(column, no)` matched the kept answer, the
+    run went on and wrote the description with the question unanswered.
+    """
+    found: "list[results.Asked]" = []
+    for record in records:
+        if record.section not in _COLUMN_SECTIONS or not record.offers:
+            continue
+        words = [offer.answer for offer in record.offers]
+        unsure = asking.not_sure_offered(record.section, record.read_as_now, record.reason)
+        if unsure:
+            words += [asking.ANSWER_NOT_SURE]
+            if record.subject in not_sure:
+                continue
+        if record.subject in kept and asking.ANSWER_IDENTIFIER in words:
+            continue
+        key = asking.offered_key(record.subject, words)
+        if [word for word in words if (key, word) in answered]:
+            continue
+        found += [record]
+    return found
+
+
+def _subject_open(entry: object) -> bool:
+    """Whether the subject question's entry of the questions file (who is each row about?) holds no answer (lane FIXD1). Raises nothing."""
+    if not isinstance(entry, dict):
+        return False
+    written = entry["your_answer"] if "your_answer" in entry else ""
+    return not isinstance(written, str) or not parsing.trimmed(written)
+
+
+def _answered_shown(document: "dict[str, object] | None") -> "set[tuple[tuple[str, tuple[str, ...]], str]]":
+    """Each question about a column the questions file a run writes shows answered, by the question's identity and the answer shown (Codex's review of landing 40l, item 1).
+
+    The identity is `asking.offered_key`'s -- the column and the answers
+    the question offers, `not sure` aside -- as the file writes it under
+    `asked` and the checklist, where `asking.questions_document_of` shows
+    beside each question the answer the person gave THAT question: the one
+    the handed-back file gave the same question (`echoed`), the one kept
+    under `answered_before` for a question of the same family put again,
+    and `not sure`. An answer kept for another question of the same column
+    (its age question's `no` beside the question about its values that read
+    as dates) is shown beside none, so it answers none. Raises nothing.
+    """
+    from synthtwin import contract
+
+    found: "set[tuple[tuple[str, tuple[str, ...]], str]]" = set()
+    if document is None:
+        return found
+    for section, entry in contract.answer_entries(document):
+        if section not in (results.SECTION_ASKED, results.SECTION_CHECKLIST) or "column" not in entry:
+            continue
+        written = entry["your_answer"] if "your_answer" in entry else ""
+        if not isinstance(written, str) or not parsing.trimmed(written):
+            continue
+        offered: "list[str]" = []
+        choices = entry["answers_you_can_give"]
+        for choice in choices if isinstance(choices, list) else []:
+            if isinstance(choice, dict) and "answer" in choice:
+                offered += [f"{choice['answer']}"]
+        found |= {(asking.offered_key(f"{entry['column']}", offered), parsing.trimmed(written))}
+    return found
+
+
+def _answers_echoed(document: "dict[str, object] | None") -> "tuple[tuple[str, tuple[str, ...], str], ...]":
+    """Each answer a handed-back questions file gives a question under `asked` or the checklist, by the question's column and answers offered (`asking.offered_key`), for the file the run writes to show it again beside the same question put again (lane FIXD1). Raises nothing."""
+    from synthtwin import contract
+
+    found: "list[tuple[str, tuple[str, ...], str]]" = []
+    if document is None:
+        return ()
+    for section, entry in contract.answer_entries(document):
+        if section not in ("asked", "checklist") or "column" not in entry:
+            continue
+        written = entry["your_answer"] if "your_answer" in entry else ""
+        if not isinstance(written, str) or not parsing.trimmed(written):
+            continue
+        offered: "list[str]" = []
+        choices = entry["answers_you_can_give"]
+        for choice in choices if isinstance(choices, list) else []:
+            if isinstance(choice, dict) and "answer" in choice:
+                offered += [f"{choice['answer']}"]
+        column, offers = asking.offered_key(f"{entry['column']}", offered)
+        found += [(column, offers, parsing.trimmed(written))]
+    return tuple(found)
+
+
+def _blank_in(document: "dict[str, object] | None") -> "tuple[str, ...]":
+    """The columns of a handed-back questions file whose question about the column is left blank there, under `asked` or the checklist, and the subject question's place where it is (lane FIXD1). Raises nothing."""
+    from synthtwin import contract
+
+    if document is None:
+        return ()
+    found: "list[str]" = []
+    for section, entry in contract.open_questions(document):
+        if section in ("asked", "checklist") and "column" in entry:
+            found += [f"{entry['column']}"]
+    chained = document[asking.BETWEEN_COLUMNS] if asking.BETWEEN_COLUMNS in document else None
+    subject = chained[asking.ROWS_PER_PERSON] if isinstance(chained, dict) and asking.ROWS_PER_PERSON in chained else None
+    if subject is not None and _subject_open(subject):
+        found += [asking.ROWS_PER_PERSON]
+    return tuple(found)
+
+
+def _measured_blank_in(document: "dict[str, object] | None") -> "tuple[tuple[str, str], ...]":
+    """Each measurement asked on its own (a long table's key block, lane IN-4c) that a handed-back questions file leaves blank, as `(column, measurement)` (Codex's review of landing 40l, item 4).
+
+    `_blank_in` read the `asked` section, the checklist and the subject
+    question alone, so a blank beside a key block's own question was taken
+    for a question the answers raised, and the questions file was written
+    again, where a file handed back with a question about a column left
+    blank writes nothing. Raises nothing.
+    """
+    if document is None:
+        return ()
+    section = document[asking.MEASUREMENTS_ASKED] if asking.MEASUREMENTS_ASKED in document else None
+    listed = (
+        section[asking.MEASUREMENTS_ENTRIES]
+        if isinstance(section, dict) and asking.MEASUREMENTS_ENTRIES in section
+        else []
+    )
+    found: "list[tuple[str, str]]" = []
+    for entry in listed if isinstance(listed, list) else []:
+        if isinstance(entry, dict) and "column" in entry and "measurement" in entry and _subject_open(entry):
+            found += [(f"{entry['column']}", f"{entry['measurement']}")]
+    return tuple(found)
+
+
+def _numbered_answers(words: "list[tuple[str, str]]") -> str:
+    """Answers as the refusal lists them: `1 = word -- what it means; 2 = ...`, in plain words (`_plain_notice`)."""
+    said: "list[str]" = []
+    for place in range(len(words)):
+        word, means = words[place]
+        plain = parsing.trimmed(_plain_notice(means))
+        while plain and plain[len(plain) - 1 :] in (".", ";", ":"):
+            plain = plain[: len(plain) - 1]
+        said += [f"{place + 1} = {word}" + (f" -- {plain}" if plain else "")]
+    return _joined(said, "; ")
+
+
+def _column_questions_listed(
+    open_records: "list[results.Asked]", subject: "dict[object, object] | None", measured: "list[dict[object, object]]"
+) -> "list[str]":
+    """Each question about a column left unanswered, in plain words, its answers numbered with the word to write in the questions file (lane FIXD1).
+
+    A column's question on a line of its own; the checklist's columns
+    together, as the keyboard puts them on one screen; the subject
+    question; each measurement asked on its own. Names columns and the
+    answers' own words, never a value. Raises nothing.
+    """
+    said: "list[str]" = []
+    listed = [record for record in open_records if record.section == results.SECTION_CHECKLIST]
+    for record in open_records:
+        if record.section == results.SECTION_CHECKLIST:
+            continue
+        words = [(offer.answer, offer.means) for offer in record.offers]
+        if asking.not_sure_offered(record.section, record.read_as_now, record.reason):
+            words += [(asking.ANSWER_NOT_SURE, asking.NOT_SURE_MEANS)]
+        what = "is it the patient?" if record.reason == asking.BECAUSE_REPEATS_AND_MANY else "what it holds"
+        said += [f"'{_shown(record.subject)}' ({what}): {_numbered_answers(words)}"]
+    if listed:
+        names = _joined([f"'{_shown(record.subject)}'" for record in listed], ", ")
+        words = [(offer.answer, offer.means) for offer in listed[0].offers]
+        said += [
+            f"the number columns {names} -- for each, whether it holds measurements or codes: "
+            f"{_numbered_answers(words)}"
+        ]
+    if subject is not None:
+        offered: "list[tuple[str, str]]" = []
+        choices = subject["answers_you_can_give"] if "answers_you_can_give" in subject else []
+        for choice in choices if isinstance(choices, list) else []:
+            if isinstance(choice, dict) and "answer" in choice and "means" in choice:
+                offered += [(f"{choice['answer']}", f"{choice['means']}")]
+        said += [f"who each row is about ('{asking.ROWS_PER_PERSON}'): {_numbered_answers(offered)}"]
+    for entry in measured:
+        measurement = entry["measurement"] if "measurement" in entry else ""
+        column = entry["column"] if "column" in entry else ""
+        offered = []
+        choices = entry["answers_you_can_give"] if "answers_you_can_give" in entry else []
+        for choice in choices if isinstance(choices, list) else []:
+            if isinstance(choice, dict) and "answer" in choice and "means" in choice:
+                offered += [(f"{choice['answer']}", f"{choice['means']}")]
+        said += [f"the rows of '{_shown(f'{measurement}')}' in '{_shown(f'{column}')}': {_numbered_answers(offered)}"]
+    return said
+
+
+def _answers_command_said(questions: pathlib.Path) -> str:
+    """How the person runs the command again once the questions file at ``questions`` is answered (lane FIXD1).
+
+    In a twin, the line the twin's end prints (`_twin_ended`): the twin's
+    own command with `--replace`, which hands the folder's own questions
+    file back by itself (`_run_twin`). Elsewhere the person's `profile` line
+    with `--answers` (`_profile_again`), on a line of its own. Raises
+    nothing.
+    """
+    if _in_a_twin():
+        return " the second line at the end of this run."
+    line = _profile_again(f"{questions}")
+    return "\n      " + (line if line else f"synthtwin profile <your table> --answers {_typed_path(questions)}")
+
+
+def _questions_need_a_person_said(
+    case: str,
+    open_records: "list[results.Asked]",
+    subject: "dict[object, object] | None",
+    measured: "list[dict[object, object]]",
+    questions: pathlib.Path,
+    handed: str,
+) -> str:
+    """What a run nobody answers says where questions about a column stand unanswered (lane FIXD1; the owner's ruling of 2026-12-14).
+
+    ``case``: `first` (no answers were handed in: the questions file alone
+    was written), `blank` (the file handed in, ``handed``, leaves one blank:
+    nothing written) or `raised` (every question the file held is
+    answered, and the answers raised new ones: the questions file alone was
+    written again, every answer kept). In a physician's words: why the run
+    stopped, the files that stand, each question with its numbered answers
+    and the word to write, and how to answer -- at a keyboard, or in the
+    file and the same command again, with nobody at the keyboard. Names
+    columns, never a value. Raises nothing.
+    """
+    listed = _column_questions_listed(open_records, subject, measured)
+    count = len(listed)
+    them = "it" if count == 1 else "them"
+    shown_questions = _shown(questions)
+    rule = (
+        "synthtwin answers no question about a column for you: a person must read each column and choose (the "
+        "owner's rule of 2026-12-14)."
+    )
+    if case == "blank":
+        heading = f"{count} {_BLANK_REFUSED_HEADING}"
+        opening = (
+            f"{rule} {count} question(s) about your columns in {_shown(handed)} have nothing beside 'your_answer', "
+            "so nothing was written and your table was not changed."
+        )
+    elif case == "raised":
+        heading = f"YOUR ANSWERS RAISED {count} MORE QUESTION(S) ABOUT YOUR COLUMNS"
+        opening = (
+            f"{rule} Your answers raised the question(s) below, which the file you handed in did not hold, so only the "
+            f"questions file was written again, keeping every answer you gave under '{asking.ANSWERED_BEFORE}':\n"
+            f"  {shown_questions}\n"
+            "Nothing else was written, and your table was not changed."
+        )
+    else:
+        heading = "QUESTIONS ABOUT YOUR COLUMNS NEED A PERSON"
+        opening = (
+            f"{rule} Nobody was at the keyboard to answer the {count} question(s) below, so only the questions file "
+            f"was written:\n  {shown_questions}\n"
+            "The summary of your table, its private model and the twin are made once every question about a column "
+            "is answered; nothing else was written, and your table was not changed."
+        )
+    lines = f"\n{'=' * 66}\n{heading}\n{'=' * 66}\n{opening}"
+    lines = lines + "\nEach question, and its answers (the number, then the word to write in the file):"
+    for place in range(count):
+        lines = lines + f"\n  ({place + 1}) {listed[place]}"
+    if _in_a_twin():
+        lines = lines + (
+            f"\nTo answer {them}, use the two lines at the end of this run: the first, at a keyboard, puts each "
+            "question on the screen with its answers explained; or write the word of one answer beside "
+            f"'your_answer' of each question in {shown_questions} (or lines 'column = answer' in a text file named "
+            "after --answers), save it, and run the second, with nobody at the keyboard if you like."
+        )
+    else:
+        lines = lines + (
+            f"\nTo answer {them}, write the word of one answer beside 'your_answer' of each question in "
+            f"{shown_questions} (or lines 'column = answer' in a text file named after --answers), save it, and run "
+            f"this line, with nobody at the keyboard if you like:{_answers_command_said(questions)}"
+            "\nRun at a keyboard, the same line puts each question still unanswered on the screen with its answers "
+            "explained."
+        )
+    lines = lines + (
+        "\nOnce every question about a column is answered, the same command runs to the end with nobody at the "
+        "keyboard."
+    )
+    return lines
+
+
+def _questions_file_alone(
+    questions: pathlib.Path, text: str, guards: "list[tuple[pathlib.Path, str]]"
+) -> bool:
+    """Write the questions file and nothing else, for a run whose questions about a column need a person (lane FIXD1); whether it was written.
+
+    The same transaction as the questions file of a finished run
+    (`writing.write_one_file`, guarded against the table): the person's
+    stop passes as itself once the disk is described; any other failure is
+    a caution and the run still stops, its questions said on the screen.
+    """
+    from synthtwin import writing
+
+    state = writing.DiskState()
+    left: "list[str]" = []
+    try:
+        left = writing.write_one_file(questions, text, sources=guards, state=state)
+    except (KeyboardInterrupt, SystemExit):
+        if state.sentence:
+            _stopped_writing(_shown(state.sentence))
+        raise
+    except BaseException:
+        if state.sentence:
+            _warn(_shown(state.sentence), caution=results.CAUTION_QUESTIONS_NOT_WRITTEN)
+        return False
+    _wrote((results.FILE_QUESTIONS, questions))
+    if left:
+        _left_behind(left, _left_behind_note(left))
+    return True
+
+
 def _ended_said() -> None:
     """What a later round says where the person ended input: the files stand (R7); the questions still open follow (`_still_open_said`)."""
     _say("\nYou ended the questions here. The files written above stand as they are.")
+
+
+def _ended_refused_said() -> str:
+    """What a round after the files says where the person ended input under the owner's rule (lane FIXD1): the run stops refused, the files written stand, and each question left is listed with how to answer it.
+
+    THE OWNER'S RULING OF 2026-12-14, final: no question about a column is
+    answered by the tool. Until it, the end of input there ended the answers
+    and the run went on, every question left keeping its cautious reading,
+    and a twin's steps built the twin on them. In a physician's words; names
+    columns, never a value. Raises nothing.
+    """
+    listed = _unanswered_listed(True)
+    lines = (
+        "You ended the questions here. synthtwin answers no question about a column for you, so the run stops: the "
+        "files written above stand as they are, and nothing more was made -- no twin is built while a question about "
+        "a column is unanswered."
+    )
+    if listed:
+        lines = lines + "\nEach question still unanswered, and how to answer it (the number, or the words after it):"
+        for at in range(len(listed)):
+            lines = lines + f"\n  ({at + 1}) {listed[at]}"
+    where = _questions_written()
+    return lines + "\n" + (
+        "To answer them, run the same command at a keyboard, where each question is put with its answers explained"
+        + (
+            f"; or write the word of one answer beside 'your_answer' of each in {_shown(where)} and run the command "
+            "again with nobody at the keyboard."
+            if where is not None
+            else "."
+        )
+    )
 
 
 def _open_records() -> "list[results.Asked]":
@@ -14092,16 +14745,9 @@ _AGES_REASONS = (asking.BECAUSE_SAFE_HARBOR_AGES, asking.BECAUSE_SAFE_HARBOR_YEA
 # ...whose `no` publishes MORE of a column described as it is now (Enter keeps it as it is).
 _MORE_REASONS = (asking.BECAUSE_SAFE_HARBOR_FEW_VALUES, asking.BECAUSE_SAFE_HARBOR_RARE_NAMES)
 
-# DECISION 5: A NAME THAT SAYS MONEY decides that the values of a number
-# column that read as dates are not dates (the twin's mean cost was 22% low
-# with 585 of 20,000 real costs blanked). Read whole, as words of the name
-# split at its marks; said on the last screen, where the person can undo it.
-_MONEY_WORDS = frozenset((
-    "amount", "amt", "balance", "bill", "billed", "cash", "charge", "charges",
-    "copay", "cost", "costs", "dollars", "eur", "euro", "euros", "expense",
-    "fee", "fees", "income", "paid", "pay", "payment", "price", "reimbursement",
-    "revenue", "salary", "spend", "spending", "usd", "wage", "wages",
-))
+# DECISION 5 IS GONE (lane FIXD1; the owner's ruling of 2026-12-14, final): a
+# name that says money no longer decides, with no question, that the values of
+# a number column that read as dates are not dates (`_decided_in_the_round`).
 # DECISION 4: A NAME THAT SAYS DATE lets Enter take the one counting system
 # whose dates lie in the last fifty years up to this year.
 _DATE_WORDS = frozenset(("date", "dates", "dated", "dt", "dte", "day"))
@@ -14145,14 +14791,6 @@ def _first_clause(text: str) -> str:
 def _name_words_of(name: str) -> "list[str]":
     """A column's name as its words, in small letters: split at every mark and at a small letter before a capital (`asking.key_name_words`)."""
     return list(asking.key_name_words(name))
-
-
-def _says_money(name: str) -> bool:
-    """Whether a column's name says an amount of money (decision 5)."""
-    for word in _name_words_of(name):
-        if word in _MONEY_WORDS:
-            return True
-    return False
 
 
 def _says_date(name: str) -> bool:
@@ -14692,60 +15330,9 @@ def _stays_unlinked_by(subject: str, counts: "dict[str, tuple[int, int]]") -> st
     return ""
 
 
-def _the_patient_unasked(
-    questions: "list[asking.Question]",
-    table: object,
-    settings: object,
-    declared: "list[str]",
-    codes: "list[str]",
-    measurements: "list[str]",
-    decimal_commas: "list[str]",
-    stored_as: "tuple[str, ...]",
-) -> "tuple[str, int]":
-    """The column a run with nobody at the keyboard takes as the patient by its name, and its people; ('', 0) where none (lane ASKFIX, the coordinator's ruling Q1).
-
-    As the keyboard says it beside its question (`_the_patient_by_its_name`,
-    and at the subject prompt `_subject_by_its_name`), typed there since the
-    owner's ruling of 2026-12-14: exactly one column put a
-    question offering `identifier` whose name says the person
-    (`asking.names_a_person`), whose people -- its spellings merged, as the
-    table floor counts them (`profile.people_of_each_key`) -- reach the
-    owner's floor (`parsing.TABLE_PEOPLE_FLOOR`), so the answer never
-    refuses the table. Its values are published nowhere, as with its
-    question left open; what the answer adds is the patient: each patient's
-    rows kept together. One walk of the table where such a column stands.
-    Raises what that walk raises.
-
-    ONLY WHERE NO OTHER COLUMN IS PUT A QUESTION OFFERING `identifier`
-    (lane ASKFIX, measured on the final head's re-proof). The patient taken
-    in the middle of a run moves what the run's last questions -- read with
-    the patient named -- ask of the other columns: a question it put is put
-    nowhere again, so the file lost it while its column stayed held,
-    answerable by no file (K-RU-01's long charting table, whose value
-    column is put the person question: 1.0847 fell to 0.9967), and the
-    other columns are asked and counted otherwise (three kinds of the
-    catalogue -- social numbers, payer members and relatives' numbers --
-    then wrote identifier columns in forms their tables do not hold, one of
-    them failing anew). Where the patient's question is the only one
-    offering `identifier`, nothing of that is moved. An open person
-    question keeps each patient's rows apart anyway (the patient layer's
-    gate): the whole public diabetes table, whose three admission and
-    discharge code columns are put one, kept 57.7 % of its twin's patients
-    on one row against 76.5 % with the patient taken.
-    """
-    named: "list[str]" = []
-    for one in questions:
-        if asking.offers_identifier(one) and asking.names_a_person(one.name) and one.name not in named:
-            named += [one.name]
-    if len(named) != 1:
-        return "", 0
-    for one in questions:
-        if one.name != named[0] and asking.offers_identifier(one):
-            return "", 0
-    counted = _people_of_each_key(table, settings, declared, named, codes, measurements, decimal_commas, stored_as)
-    if counted[0] < parsing.TABLE_PEOPLE_FLOOR:
-        return "", 0
-    return named[0], counted[0]
+# RULING Q1 OF 12-07 IS GONE (lane FIXD1; the owner's ruling of 2026-12-14, final): with nobody at the keyboard the
+# one column whose name says the person was taken as the patient (`_the_patient_unasked`, taken out with its two
+# helpers); its question stays open now, and the run writes the questions file alone (`_column_questions_open`).
 
 
 def _nobody_at_the_keyboard() -> bool:
@@ -14761,57 +15348,6 @@ def _nobody_at_the_keyboard() -> bool:
     if session is None:
         return not _a_person_at_the_terminal()
     return session.ask is None and session.subject_reader is None
-
-
-def _the_patient_taken_unasked(
-    questions: "list[asking.Question]", patient: str
-) -> "tuple[list[str], list[str], list[str], list[str], list[str], list[tuple[str, str]], list[tuple[str, str, str]], list[str]]":
-    """`_put_the_questions`' answers where nobody is at the keyboard and ``patient`` is taken by its name (lane ASKFIX, Q1).
-
-    The patient's question answered `identifier` and its column said to
-    name the person, as the keyboard's typed answer [2] answers it; every
-    other question left open, as nobody's run leaves it. Raises nothing.
-    """
-    codes: "list[str]" = []
-    identifiers: "list[str]" = []
-    measurements: "list[str]" = []
-    commas: "list[str]" = []
-    twelve: "list[str]" = []
-    counted: "list[tuple[str, str]]" = []
-    left_open: "list[tuple[str, str, str]]" = []
-    figures: "list[str]" = []
-    for question in questions:
-        if question.name == patient and asking.offers_identifier(question):
-            _answer_taken(
-                asking.ANSWER_IDENTIFIER, question, False, codes, identifiers, measurements, commas, twelve,
-                counted, left_open, figures,
-            )
-            _person_said(question.name)
-        else:
-            left_open += [asking.question_put(question)]
-    return codes, identifiers, measurements, commas, twelve, counted, left_open, figures
-
-
-def _the_patient_unasked_said(patient: str, people: int) -> str:
-    """What a run with nobody at the keyboard says of the patient it took by its name (lane ASKFIX, Q1): a count, no value.
-
-    In a physician's words (lane FIX-A, the coordinator's item of 12-09): no
-    file to open and edit, and the way back the run's last block gives for a
-    column Enter kept hidden -- the twin made again from the start, where the
-    column's question is put again: the line the twin's end prints for it
-    (`_from_the_start`; lane FIX-C, the physician review of 40f, second
-    review, item 13: "move this twin's folder aside and run synthtwin twin
-    again" was refused partway through the questions by this computer's
-    record).
-    """
-    return (
-        f"NOBODY WAS AT THE KEYBOARD, SO THE PATIENT WAS TAKEN BY ITS NAME: '{_shown(patient)}' (its name says it "
-        f"is the patient, and it holds {people:,} patients). The twin shows none of its numbers and writes made-up "
-        f"patient numbers, each on as many rows as one of your patients, so counts per patient follow your table "
-        f"(how alike one patient's repeated values are is kept only in part). If it is not the patient, "
-        f"{_from_the_start(_STARTS_AGAIN_SAID)}: "
-        f"say at this column's question that it is not the patient."
-    )
 
 
 def _patients_by_their_name(questions: "list[asking.Question]") -> "list[str]":
@@ -15314,7 +15850,8 @@ def _put_the_subject_prompt(record: "results.Asked", number: int, total: int) ->
     if answer is None:
         return None
     if answer == _LEFT_OPEN:
-        return []
+        # ...[3] typed, written `not sure` in the questions file (lane FIXD1): an answer, the question open.
+        return [(record, asking.ANSWER_NOT_SURE)]
     # ...A COLUMN DIFFERENT ON EVERY ROW, BESIDE ONE WHOSE NAME SAYS THE PATIENT
     # AND REPEATS, IS ASKED ONCE MORE (lane ASKFIX; lane PUBDATA's user (c) typed
     # `encounter_id` here, and every row became a person of its own: the 71,518
@@ -15344,7 +15881,7 @@ def _put_the_subject_prompt(record: "results.Asked", number: int, total: int) ->
         if again is None:
             return None
         if again == _LEFT_OPEN:
-            return []
+            return [(record, asking.ANSWER_NOT_SURE)]
         return [(record, again)]
     return [(record, answer)]
 
@@ -15420,7 +15957,10 @@ def _put_the_harbor_prompt(records: "list[results.Asked]", number: int, total: i
     )
     if read is None:
         return None
-    return [(record, asking.ANSWER_SAFE_HARBOR_NO) for record, _word in _each_named(records, read)]
+    # ...every column the line did not name answered by the list's [1], written `not sure` (lane FIXD1).
+    return _the_rest_not_sure(
+        records, [(record, asking.ANSWER_SAFE_HARBOR_NO) for record, _word in _each_named(records, read)]
+    )
 
 
 def _unit_words(records: "list[results.Asked]") -> "tuple[str, ...]":
@@ -15535,9 +16075,11 @@ def _put_the_ages_prompt(records: "list[results.Asked]", number: int, total: int
                     read = [(name, word) for name, word in read if word or name not in aged]
             break
         _say(f"    {_shown(refused[0])} is not offered a unit: type its name alone if it is not an age.")
-    return [
-        (record, word if word else asking.ANSWER_SAFE_HARBOR_NO) for record, word in _each_named(records, read)
-    ]
+    # ...every column the line did not name answered by the list's [1], written `not sure` (lane FIXD1).
+    return _the_rest_not_sure(
+        records,
+        [(record, word if word else asking.ANSWER_SAFE_HARBOR_NO) for record, word in _each_named(records, read)],
+    )
 
 
 def _an_age_released_again(aged: "list[str]") -> "bool | None":
@@ -15642,7 +16184,10 @@ def _put_the_dated_prompt(
     )
     if read is None:
         return None
-    return [(record, asking.ANSWER_SAFE_HARBOR_NO) for record, _word in _each_named(records, read)]
+    # ...every column the line did not name answered by the list's [1], written `not sure` (lane FIXD1).
+    return _the_rest_not_sure(
+        records, [(record, asking.ANSWER_SAFE_HARBOR_NO) for record, _word in _each_named(records, read)]
+    )
 
 
 def _put_the_more_prompt(records: "list[results.Asked]", number: int, total: int) -> "list[tuple[results.Asked, str]] | None":
@@ -15699,7 +16244,10 @@ def _put_the_more_prompt(records: "list[results.Asked]", number: int, total: int
     )
     if read is None:
         return None
-    return [(record, asking.ANSWER_SAFE_HARBOR_NO) for record, _word in _each_named(records, read)]
+    # ...every column the line did not name answered by the list's [1], written `not sure` (lane FIXD1).
+    return _the_rest_not_sure(
+        records, [(record, asking.ANSWER_SAFE_HARBOR_NO) for record, _word in _each_named(records, read)]
+    )
 
 
 _CHECKLIST_WORDS = {
@@ -15798,7 +16346,14 @@ def _put_the_checklist_prompt(
         "\n" + _short_lines("keep these readings", opening, under)
         + "\n" + _short_lines(
             "-- the twin keeps each measurement's average, spread and how it moves with the other columns, and each "
-            "column read as codes keeps its codes as said above",
+            "column read as codes keeps its codes as said above"
+            # ...DECISION 3, A STATED RULE THE TYPED [1] CONFIRMS (lane FIXD1; the owner's ruling of 2026-12-14):
+            # the columns read as categories without a question are named in its words too.
+            + (
+                ", and each column read as categories keeps a value as it is only where "
+                f"{shared} share it, as said above"
+                if kept else ""
+            ),
             under,
             under + "   ",
         )
@@ -15849,7 +16404,20 @@ def _put_the_checklist_prompt(
         else:
             _say(f"    Please type code or hide after {_shown(bare[0])}, or {whole} to keep these readings.")
     given = [(record, _CHECKLIST_WORDS[word]) for record, word in _each_named(records, read)]
-    return [(record, answer) for record, answer in given if answer in [offer.answer for offer in record.offers]]
+    given = [(record, answer) for record, answer in given if answer in [offer.answer for offer in record.offers]]
+    # ...AND EVERY COLUMN THE LINE DID NOT NAME ANSWERED BY THE LIST'S [1], AS THE QUESTIONS FILE WRITES IT (lane
+    # FIXD1; the owner's ruling of 2026-12-14): its own reading's word (`measurement`, `code`), which keeps the reading
+    # it stands on, or `not sure` where it is held as ID numbers while open -- so the file this run writes holds the
+    # question answered, as the screen did, and a run with nobody at the keyboard reads it back.
+    named = [record for record, _answer in given]
+    for record in records:
+        if record in named:
+            continue
+        if asking.not_sure_offered(record.section, record.read_as_now, record.reason):
+            given += [(record, asking.ANSWER_NOT_SURE)]
+        elif record.read_as_now in [offer.answer for offer in record.offers]:
+            given += [(record, record.read_as_now)]
+    return given
 
 
 def _round_kind(record: "results.Asked") -> str:
@@ -15902,6 +16470,9 @@ def _put_the_other_prompt(
             own = each_own[one.subject] if one.subject in each_own else answer
             if own in [offer.answer for offer in record.offers]:
                 given += [(one, own)]
+            elif own == _LEFT_OPEN and asking.not_sure_offered(one.section, one.read_as_now, one.reason):
+                # ...the typed "not sure", written so in the questions file (lane FIXD1).
+                given += [(one, asking.ANSWER_NOT_SURE)]
     return given
 
 
@@ -15960,7 +16531,8 @@ def _the_last_screen(
     for key in given:
         record, answer = given[key]
         if record.section == asking.BETWEEN_COLUMNS:
-            subject = answer
+            # ...[3] not sure, written `not sure` since lane FIXD1, names no column: said as before, nothing.
+            subject = "" if answer == asking.ANSWER_NOT_SURE else answer
             continue
         if record.subject not in answered:
             answered[record.subject] = []
@@ -16345,30 +16917,27 @@ def _dated_counts_measured(read: object, names: "list[str]") -> "dict[str, str]"
 
 
 def _decided_in_the_round(entries: "list[results.Asked]") -> "tuple[list[results.Asked], list[tuple[results.Asked, str]]]":
-    """The entries the round still puts, and those its rules answer without a question (decisions 4 and 5), each with its answer.
+    """The entries the round still puts, and those its rules answer as the person's own typed answer says (decision 4), each with its answer.
 
-    DECISION 5: a column whose values beside its others read as dates, and
-    whose name says an amount of money (`_says_money`), is answered `no`:
-    its values are read as written. DECISION 4: a column read as dates by
-    the one plausible counting system its name and values allow
-    (`_Session.dated_by_rule`) is answered `no` to the question whether
-    its five-figure numbers are ZIP codes: the twin writes dates, the day
-    of each month made up. Each is said on the last screen
-    (`_Session.auto_said`), where the person can see it before anything is
-    written. Every other entry, every Safe Harbor question among them, is
-    put.
+    DECISION 5 IS GONE (lane FIXD1; the owner's ruling of 2026-12-14, final:
+    "No question about a COLUMN may be answered by the tool on its own"): a
+    column whose values beside its others read as dates, and whose name
+    says an amount of money, was answered `no` here with no question, its
+    values read as written; it is put on the list NUMBERS THAT MAY BE DATES
+    OF PEOPLE now, where its name typed keeps them as written. DECISION 4
+    STAYS, A CONSEQUENCE OF A TYPED ANSWER: a column the person typed as
+    dates by the one plausible counting system its name and values allow
+    (`_Session.dated_by_rule`, set only from that typed answer) is answered
+    `no` to the question whether its five-figure numbers are ZIP codes --
+    the person has just said they are dates --: the twin writes dates, the
+    day of each month made up, said on the last screen
+    (`_Session.auto_said`), where `go` confirms it. Every other entry, every
+    Safe Harbor question among them, is put.
     """
     session = _current()
     kept: "list[results.Asked]" = []
     decided: "list[tuple[results.Asked, str]]" = []
     for record in entries:
-        if record.reason == asking.BECAUSE_SAFE_HARBOR_DATED_VALUES and _says_money(record.subject):
-            decided += [(record, asking.ANSWER_SAFE_HARBOR_NO)]
-            if session is not None:
-                session.auto_said += [
-                    (record.subject, "values that look like dates kept as written, because its name says money", "")
-                ]
-            continue
         if (
             record.reason == asking.BECAUSE_SAFE_HARBOR_ZIP_DATES
             and session is not None
@@ -16748,6 +17317,9 @@ def _round_described(
         if entry is not None:
             entry["your_answer"] = answer
     taken = _ids_taken_once_named(document)
+    # ...AND EVERY QUESTION THE PERSON LEFT OPEN BY A TYPED "NOT SURE" ANSWERED SO IN THE FILE (lane FIXD1; the owner's
+    # ruling of 2026-12-14): an ID number waiting for the patient that the round could not take is among them.
+    _not_sure_written(document)
     session.answers_in_memory = (context.questions, canonical.serialize(document))
     typed = _typed_said(
         context.forced_identifiers, context.forced_codes, context.forced_measurements,
@@ -16929,6 +17501,72 @@ def _ids_taken_once_named(document: "dict[str, object]") -> "list[tuple[results.
             if patients and column not in session.records_at_enter:
                 session.records_at_enter += [column]
     return taken
+
+
+def _not_sure_written(document: "dict[str, object]") -> "list[tuple[results.Asked, str]]":
+    """Write each answer typed at the first prompt beside its question where the questions file puts it again -- `not sure` for a typed "not sure" -- where the entry offers it and is still blank (lane FIXD1).
+
+    THE OWNER'S RULING OF 2026-12-14: no question about a column is answered
+    by the tool, so a questions file handed back blank is refused with
+    nobody at the keyboard; the keyboard's answer is a person's answer, and
+    the file the run writes says so. The answers that declare a reading
+    leave the file's questions (the column is declared); the ones that do
+    not -- "not sure" (`asking.Answers.left_open`), `keep` to a unit's
+    question (perioperative's `or_room`, measured: blank in the file of a
+    keyboard run until this) -- were written nowhere, and are written here,
+    read back by the description that writes the files as the file reads
+    them. An ID number the round waited on and could not take (no patient
+    named, its numbers repeating) is answered `not sure` here too
+    (`_Session.answers_put`). ``document`` is changed in place; returns each
+    entry so answered. Raises nothing.
+    """
+    session = _current()
+    if session is None or not session.answers_put:
+        return []
+    typed = {key: word for key, word in session.answers_put}
+    done: "list[tuple[results.Asked, str]]" = []
+    for record in session.questions:
+        key = (record.column, record.role, record.reason)
+        if key not in typed:
+            continue
+        word = typed[key]
+        offered = [offer.answer for offer in record.offers]
+        if word == asking.ANSWER_NOT_SURE and not asking.not_sure_offered(
+            record.section, record.read_as_now, record.reason
+        ):
+            continue
+        if word != asking.ANSWER_NOT_SURE and word not in offered:
+            continue
+        entry = _entry_of(document, record)
+        written = entry["your_answer"] if entry is not None and "your_answer" in entry else None
+        if entry is None or not isinstance(written, str) or parsing.trimmed(written):
+            continue
+        entry["your_answer"] = word
+        done += [(record, word)]
+    return done
+
+
+def _the_rest_not_sure(
+    records: "list[results.Asked]", given: "list[tuple[results.Asked, str]]"
+) -> "list[tuple[results.Asked, str]]":
+    """A list's answers, each column the typed line did not name given its [1] as the questions file writes it (lane FIXD1).
+
+    THE LISTS' [1] -- keep every one hidden, read each as an age, leave the
+    values that read as dates blank, keep the rare values hidden -- is what
+    Enter gave until the owner's ruling of 2026-12-14 and is typed since: the
+    reading each question stands on while open. It is `not sure` in the
+    questions file (`asking.not_sure_offered`, every Safe Harbor question
+    offering it), so the file the keyboard run writes holds each column of
+    the list answered, and a run with nobody at the keyboard reads it back
+    to the same description. A fixed function of its arguments; raises
+    nothing.
+    """
+    named = [record for record, _answer in given]
+    return list(given) + [
+        (record, asking.ANSWER_NOT_SURE)
+        for record in records
+        if record not in named and asking.not_sure_offered(record.section, record.read_as_now, record.reason)
+    ]
 
 
 def _on_one_row_each(column: str) -> bool:
@@ -17176,23 +17814,46 @@ def _profile_rounds(
         given, ended = _put_the_entries(entries)
         put = put | {_entry_key(record) for record, _answer in given}
         answered = [(record, answer) for record, answer in given if answer not in ("", _LEFT_OPEN)]
+        # ...AND EACH TYPED "NOT SURE" WRITTEN SO IN THE QUESTIONS FILE (lane FIXD1; the owner's ruling of 2026-12-14):
+        # the entry stays open, its reading kept, and the file holds it answered.
+        unsure_now = [
+            (record, asking.ANSWER_NOT_SURE)
+            for record, answer in given
+            if answer == _LEFT_OPEN
+            and (
+                record.section == asking.BETWEEN_COLUMNS
+                or asking.not_sure_offered(record.section, record.read_as_now, record.reason)
+            )
+        ]
         if ended and session.blank_refused:
             # ...A LINE HANDED IN THAT HELD NO ANSWER STOPS THE RUN (the owner's ruling of 2026-12-14): the files
             # written stand, nothing more is made, and the run ends refused, the questions left said.
             _warn(_blank_refused_said(True), step=results.STEP_QUESTIONS)
             return results.REFUSED
+        if ended and session.questions_need_a_person:
+            # ...AND SO DOES THE END OF INPUT (lane FIXD1; the owner's ruling of 2026-12-14, final: "No question about
+            # a COLUMN may be answered by the tool on its own"): Ctrl+D (Ctrl+Z, then Enter, on Windows) or the end of
+            # a library run's lines in a round after the files went on until then, every question left keeping its
+            # cautious reading, and the twin was built on them. The files written before stand, nothing more is made,
+            # and the questions left are said with how to answer them.
+            _warn(_ended_refused_said(), step=results.STEP_QUESTIONS)
+            return results.REFUSED
         if ended:
             _ended_said()
             break
+        source = pathlib.Path(validate_local_path(table, purpose="input"))
+        described, summary = profile.default_output_paths(pathlib.Path(table), out_dir)
+        guards = [(source, errors.INPUT_TABLE), (described, errors.INPUT_DESCRIPTION), (summary, errors.INPUT_SUMMARY)]
         if not answered:
+            # ...the typed "not sure" written into the file, which changes no reading, so nothing is described again.
+            if unsure_now:
+                _answers_written_into(questions, unsure_now, guards)
             # ...and every entry of the round left open does not keep the
             # subject question from its own round (item 6).
             if not session.subject_entry_put:
                 continue
             break
-        source = pathlib.Path(validate_local_path(table, purpose="input"))
-        described, summary = profile.default_output_paths(pathlib.Path(table), out_dir)
-        guards = [(source, errors.INPUT_TABLE), (described, errors.INPUT_DESCRIPTION), (summary, errors.INPUT_SUMMARY)]
+        answered = answered + unsure_now
         # THE ANSWERS STAND IN THE FILE ONLY ONCE THE TABLE IS DESCRIBED WITH
         # THEM (lane EZ-a's repair; LANE EZ RULINGS 4 (3) (b)): the file's
         # text before them is kept and written back wherever the description
@@ -17284,6 +17945,10 @@ def _profile_rounds(
             if session.blank_refused:
                 # ...but a line handed in there that held no answer stops the run (the owner's ruling of 2026-12-14).
                 _warn(_blank_refused_said(True), step=results.STEP_QUESTIONS)
+                return results.REFUSED
+            if session.questions_need_a_person:
+                # ...and so does the end of input there, under the owner's rule (lane FIXD1).
+                _warn(_ended_refused_said(), step=results.STEP_QUESTIONS)
                 return results.REFUSED
             verdict = results.NO_MISS
             _ended_said()
@@ -17583,9 +18248,14 @@ def _run_profile_body(
     names_by_answer: "list[str]" = []
     metadata_answer = ""
     centuries_kept: "list[str]" = []
+    # -- lane FIXD1 (the owner's ruling of 2026-12-14): the file handed back, as read, for the rule that no question
+    # about a column is answered by the tool (`_column_questions_open`), and the columns it answers `not sure`.
+    handed_document: "dict[str, object] | None" = None
+    not_sure_names: "tuple[str, ...]" = ()
     if answers_path is not None:
         try:
             handed_back = _answers_loaded(answers_path)
+            handed_document = handed_back
             # ...and, behind the chain's switch alone, the pairs its entry
             # asks to add or drop (lane CHa, repair 2, Codex's item 6).
             if chain_state is not None:
@@ -17610,25 +18280,45 @@ def _run_profile_body(
             kept_reading = asking.kept_reading(handed_back)
             # ...and the column names its answers use (plan P4-D408).
             answered_under = asking.columns_answered_under(handed_back)
+            typed_now = _typed_answers(
+                typed_codes, typed_identifiers, typed_measurements,
+                typed_commas, twelve_hours, typed_counted, centuries,
+                date_columns, day_first, declared_delimiter,
+                first_row, centuries_reset, first_row_typed,
+            )
+            # A TYPED OPTION THAT SAYS OTHERWISE THAN AN ANSWER THE FILE
+            # HOLDS IS REFUSED, NEVER APPLIED (landing 40l, plan P4-D606;
+            # the owner's approval of 2026-12-15, on lane FIXD1's finding).
+            # The command line was read as later than every kept answer
+            # (plan P4-D408), and the first command run again as the up-arrow
+            # repeats it took a keyboard's `identifier` back with the
+            # `--decimal-comma patient_no` typed before it and published real
+            # patient numbers. Neither is applied now and nothing is written;
+            # inside one command, a later round hands on no typed declaration
+            # an answer of the file replaced (`_typed_replaced_in`), so this
+            # stops only a command line set against the file it hands back.
+            # ...the columns typed `--person` set against the subject
+            # question's answer too (Codex's review of landing 40l, item 3).
+            typing_session = _current()
+            typed_persons = tuple(typing_session.persons_typed) if typing_session is not None else ()
+            against = asking.typed_against_answered(handed_back, typed_now, typed_persons)
+            if against:
+                _warn(_typed_against_answered_said(_shown(answers_path), against))
+                return results.UNUSABLE
             written = asking.answers_in(
                 # LESS THE KEPT ANSWERS THIS COMMAND LINE REPLACES: a
                 # declaration typed now is later than any answer an
-                # earlier run kept (plan P4-D408).
-                asking.typed_over_kept(
-                    handed_back,
-                    _typed_answers(
-                        typed_codes, typed_identifiers, typed_measurements,
-                        typed_commas, twelve_hours, typed_counted, centuries,
-                        date_columns, day_first, declared_delimiter,
-                        first_row, centuries_reset, first_row_typed,
-                    ),
-                ),
+                # earlier run kept (plan P4-D408) -- since landing 40l only
+                # where both say the same, every other is refused above.
+                asking.typed_over_kept(handed_back, typed_now),
                 _shown(answers_path),
             )
             # -- lane IN-4c (P4-D514): ...and each key block's own question.
             measurement_answered = asking.measurement_answers(
                 handed_back, _shown(answers_path)
             )
+            # -- lane FIXD1: ...and the questions answered `not sure`, kept open and written back so.
+            not_sure_names = written.left_open
         except ValueError as error:
             _warn(_shown(f"{error}"))
             return results.UNUSABLE
@@ -18980,36 +19670,25 @@ def _run_profile_body(
         prompting = _current()
         if prompting is not None and prompting.twin_step:
             prompting.promptable = [asking.question_put(one) for one in asked_about]
-        # ...AND WITH NOBODY AT THE KEYBOARD, THE PATIENT BY ITS NAME (lane
-        # ASKFIX; the coordinator's ruling Q1 of 12-07): the one column put a
-        # question offering `identifier` whose name says the person, holding
-        # the owner's floor of people, is taken as the patient as Enter takes
-        # it at the keyboard (`_the_patient_unasked`); every other question
-        # stays open, as nobody's run leaves it. MEASURED on the whole public
-        # diabetes table, nobody at the keyboard: its patient numbers were held
-        # while the twin kept no patient's rows together (57.7 % of its
-        # patients on one row against 76.5 %, at most 2 rows against 40).
-        # Never over a person typed with `--person` that repeats (it is among
-        # `person_columns`: the final review's item 8); one typed that repeats
-        # on no row counts the table in rows exactly as `--identifier` does
-        # (lane EZ-a's gate case), so it reads here as `--identifier` reads.
-        unasked_patient, unasked_people = (
-            ("", 0)
-            if not _nobody_at_the_keyboard() or person_columns
-            else _the_patient_unasked(
-                asked_about, read, settings, forced_identifiers, forced_codes, forced_measurements,
-                list(forced_decimal_commas), storage,
-            )
-        )
-        if _there_is_somebody_to_ask() and not unasked_patient:
+        # ...AND WITH NOBODY AT THE KEYBOARD NO PATIENT IS TAKEN BY ITS NAME
+        # (lane FIXD1; the owner's ruling of 2026-12-14, final: "No question
+        # about a COLUMN may be answered by the tool on its own. People must
+        # read the column and choose."). Ruling Q1 of 12-07 took the one column
+        # put a question offering `identifier` whose name says the person,
+        # holding the owner's floor of people, as the patient with nobody there;
+        # its question now stays in the questions file, and a run with nobody at
+        # the keyboard writes that file alone until it is answered
+        # (`_column_questions_open`). At the keyboard the column's name is said
+        # beside its question as a fact, and the answer typed.
+        if _there_is_somebody_to_ask():
             # ...the columns named as keys that hold a short list of codes, for
             # Enter at the record numbers' list (the owner's ruling Q2).
             _short_code_keys(asked_about, read, settings)
             asked_now = _current()
             if asked_now is not None:
                 asked_now.question_floor = settings.small_cell_floor
-        if _there_is_somebody_to_ask() or unasked_patient:
-            given = _the_patient_taken_unasked(asked_about, unasked_patient) if unasked_patient else _put_the_questions(
+        if _there_is_somebody_to_ask():
+            given = _put_the_questions(
                 asked_about,
                 asking.unanswered_identities(
                     asked_about,
@@ -19034,7 +19713,7 @@ def _run_profile_body(
                     list(forced_decimal_commas), storage,
                 ),
             )
-            if given is not None and not unasked_patient:
+            if given is not None:
                 # ...but a question the one round's rule answered was put
                 # at no prompt (decision 3, lane Q-FLOW).
                 _put_at_a_prompt(_put_not_decided(asked_about))
@@ -19298,15 +19977,6 @@ def _run_profile_body(
                 # here that is not taken (Codex's review of lane TR, item 2).
                 _figures_not_taken_said(sorted(new_figures), read, settings)
             answered = True
-            if unasked_patient:
-                _say(f"\n{_the_patient_unasked_said(unasked_patient, unasked_people)}")
-                still_asked = [
-                    question for question in asked_about
-                    if question.name != unasked_patient and question.name not in _columns_asked_this_run()
-                ]
-                if still_asked:
-                    _say(f"\n{_plain_notice(_assumptions_notice(still_asked, small_tables_refused))}\n")
-                    assumptions_said = True
         else:
             # ...NOT OF A QUESTION THIS RUN PUT AT A PROMPT (lane ASKFIX, the
             # coordinator's item 1 of 12-09): after the one round a keyboard
@@ -19597,8 +20267,17 @@ def _run_profile_body(
                 declared_here
             ):
                 identities_open = True
+    # ...AND AN ID-NUMBER QUESTION LEFT OPEN BESIDE THE NAMED PATIENT MAKES NO POOL WAIT (lane FIXD1; the owner's
+    # ruling 2 of 2026-12-14): it counts nobody as people (`_counts_nobody_beside_the_patient`, `final_subjects`
+    # below), so no answer to it can change the people a pool is counted in -- the patients.
+    beside_the_patient = [
+        name for name in list(withheld) + candidates if _counts_nobody_beside_the_patient(name, person_columns)
+    ]
     pools_open = _pools_wait(
-        still_open + dates_asked + coded_about, withheld, candidates, declared_here
+        [question for question in still_open + dates_asked + coded_about if question.name not in beside_the_patient],
+        tuple(name for name in withheld if name not in beside_the_patient),
+        [name for name in candidates if name not in beside_the_patient],
+        declared_here,
     )
     # A COLUMN OF ZIP-SHAPED NUMBERS IS HELD WHOLE until its Safe Harbor
     # question is answered `no` (plan P4-D427; ZR-b's verifies 2 to 6, the
@@ -19764,9 +20443,16 @@ def _run_profile_body(
         and not person_columns
         and chain_state.rows_answer in (asking.ANSWER_ONE_ROW_EACH, asking.ANSWER_NO_PERSON_COLUMN)
     )
+    # ...AND NONE BESIDE THE NAMED PATIENT (lane FIXD1; the owner's ruling 2 of 2026-12-14): once a column is named as
+    # the patient, an ID-number question left open -- "not sure" -- keeps its column hidden, never written, but no
+    # longer makes every other column be counted in its numbers as if they were people
+    # (`_counts_nobody_beside_the_patient`; CMS SynPUF's claims: every claim date, the death date and all diagnosis
+    # and procedure codes made up, counted in the people of the claim number, the physicians' numbers and the
+    # deductible, the beneficiary named; STATDIAG-1's class 6). The values published are counted in the patients.
     final_subjects = list(person_columns) + [
         name for name in list(withheld) + candidates
         if not _read_as_dates_in(document, name) and not (rows_said and not asking.names_a_person(name))
+        and not _counts_nobody_beside_the_patient(name, person_columns)
     ]
     final_held, final_unmade = _made_up_spellings_held(read, document, settings, final_subjects)
     spelled_held = spelled_held + tuple(name for name in final_held if name not in spelled_held)
@@ -20078,8 +20764,14 @@ def _run_profile_body(
 
     shown_profile_path = _shown(profile_path)
     shown_summary_path = _shown(summary_path)
-    if not holding:
-        _say(text)
+    # NO QUESTION ABOUT A COLUMN IS ANSWERED BY THE TOOL ON ITS OWN (lane FIXD1; the owner's ruling of 2026-12-14,
+    # final: "No question about a COLUMN may be answered by the tool on its own. People must read the column and
+    # choose."). A run nobody answers works out its questions BEFORE anything is shown or written: the summary on the
+    # screen, the description and its summary, the computer's record of summaries, the private model and the private
+    # report wait (`said_and_written`) until every question about a column is answered, and where one is not the run
+    # writes the questions file alone, or nothing (`_column_questions_open`, below). Every other run shows and writes
+    # them here, in the order it always did.
+    gated = not holding and _the_gate_stands()
     questions_path = profile.questions_output_path(
         pathlib.Path(table), out_dir
     )
@@ -20106,71 +20798,6 @@ def _run_profile_body(
         ):
             questions_collides = noun
             break
-    if questions_collides:
-        _say(
-            f"These two files will be written:\n"
-            f"  {shown_profile_path}\n  {shown_summary_path}"
-        )
-        _warn(
-            errors.questions_would_replace_a_file(
-                shown_questions_path, questions_collides
-            ),
-            caution=results.CAUTION_QUESTIONS_WOULD_REPLACE,
-        )
-        _say(
-            "\nBoth are computed from your real data. Keep them "
-            "under the same rules your institution applies to the table "
-            "itself, and read the section above before moving them "
-            "anywhere."
-        )
-    else:
-        _say(
-            f"These three files will be written:\n"
-            f"  {shown_profile_path}\n  {shown_summary_path}\n"
-            f"  {shown_questions_path}"
-        )
-        _say(
-            "\nAll three are computed from your real data. Keep them "
-            "under the same rules your institution applies to the table "
-            "itself, and read the section above before moving them "
-            "anywhere."
-        )
-    # THE THIRD FILE IS WRITTEN AGAIN OVER THE ONE THAT WAS ANSWERED,
-    # and a person who has just spent ten minutes filling it in must be
-    # told that before it happens rather than after. It is not a loss:
-    # the answers are in the description, the options that repeat them
-    # are printed below, and the file that replaces it holds the
-    # questions still open and no longer asks the ones answered. Said
-    # only where the file named is the file about to be written, so a
-    # person who kept their answers somewhere else is not warned about
-    # a file synthtwin is not touching.
-    if (
-        answers_path is not None
-        and not questions_collides
-        # ...not where the one round handed its answers over from memory
-        # (lane Q-FLOW, step 2): they were typed, not read from a file.
-        and not _answers_held_in_memory(answers_path)
-        and profile.is_the_same_file(
-            questions_path,
-            pathlib.Path(
-                validate_local_path(answers_path, purpose="questions file")
-            ),
-        )
-    ):
-        _say(
-            f"\nYour answers were read from {shown_questions_path} and "
-            f"are recorded in the description. That file is about to be "
-            f"written again: it will hold the questions still open, will "
-            f"no longer ask the ones you have answered, and keeps every "
-            f"answer given so far under '{asking.ANSWERED_BEFORE}'."
-        )
-    # BOTH WARNINGS GO HERE, before the write, for the one reason (plan
-    # P1-D6): a person weighs what a file carries before it exists, not
-    # after they have been told where it is. The declared-word notice is
-    # printed first and the floor alarm last, because the floor alarm
-    # has a reminder line of its own after the "Written:" confirmation
-    # and reading the two in that order leaves the pointer beside the
-    # block it points at.
     # WHAT AN ANSWER REPLACED, to be taken out of the typed command (the
     # Codex review of lane R1, item 7).
     taken_out: "list[str]" = []
@@ -20199,181 +20826,254 @@ def _run_profile_body(
         safe_harbor_no + safe_harbor_yes + safe_harbor_dates_no + safe_harbor_dates_yes,
         list(identities_kept_answered) + units_kept + commas_kept + dates_kept, answered_month_first,
     )
-    # ...NOT IN A TWIN (lane FIX-C, the physician review of 40f, item 18): the
-    # twin's own last lines say its next run on this table and folder asks
-    # nothing, and this block taught options to add, "the questions file named
-    # in that line" and "a POSIX shell such as bash or zsh" between its reports.
-    if not _in_a_twin() and (answered or answers_were_handed_back or kept_stands or _persons_answered()) and (
-        counted
-        or forced_codes
-        or forced_identifiers
-        or forced_measurements
-        or forced_decimal_commas
-        or twelve_hours
-        or added_missing
-        or added_kept
-        or answered_day_first
-        or taken_out
-        or centuries
-        or date_columns
-        or clock_figures
-        or kept_stands
-    ):
-        _say(
-            _how_to_repeat(
-                forced_codes,
-                forced_identifiers,
-                forced_measurements,
-                tuple(forced_decimal_commas),
-                tuple(twelve_hours),
-                _counted_settings(counted),
-                answered_missing=tuple(added_missing),
-                answered_kept=tuple(added_kept),
-                answered_day_first=answered_day_first,
-                taken_out=tuple(taken_out),
-                centuries=tuple(
-                    (one_century, centuries[one_century])
-                    for one_century in sorted(centuries)
-                ),
-                date_columns=tuple(date_columns),
-                # -- lanes TR (P4-D473; its skeptic 1, item 3) and EZ-a
-                # (P4-D479): an answer of `clock-figures`, or an answer
-                # `_a_kept_answer_stands` names, which no option repeats, is
-                # repeated by the questions file this run writes.
-                answers_file=(
-                    f"--answers {_typed_path(questions_path)}"
-                    if (kept_stands or clock_figures) and not questions_collides else ""
-                ),
-            )
-        )
-    kept_of_yours = summary.words_of_your_own(published)
-    if kept_of_yours:
-        _warn(
-            _declared_words_notice(kept_of_yours, tuple(added_missing)),
-            caution=results.CAUTION_DECLARED_WORDS,
-        )
-    if floor_chosen and smallest_group < _NOTICE_LINE:
-        _warn(
-            _lowered_floor_warning(smallest_group),
-            caution=results.CAUTION_LOWERED_FLOOR,
-        )
-    # THE FLOOR THE DESCRIPTION IS WRITTEN AT, for the run's result.
-    _record_floor(settings.small_cell_floor, False)
-    _at(results.STEP_WRITING)
 
-    # The return value is the point of the call, not an afterthought:
-    # it is every working file still sitting in the output folder after
-    # an otherwise complete run. Discarding it left a real-derived file
-    # in the user's folder while the screen said the run had finished
-    # cleanly (review item P1-R6-F5).
-    #
-    # The DiskState is the other half of the same promise, for the
-    # failures the transaction cannot describe in its own words. It
-    # composes a message for every refusal it foresees; for anything
-    # else -- memory exhausted mid-write, a person pressing Ctrl-C -- it
-    # cleans up, writes what is at each name into this record, and lets
-    # the failure continue as itself so that the handler in `main` still
-    # recognizes it and still gives its own advice. Both halves are
-    # needed: one says what they are holding, the other says why it
-    # stopped (review item P1-R7-F1).
-    if not holding:
-        # THE LEDGER'S ENTRY IS WRITTEN FIRST, the description after it, so
-        # two runs can never both find no entry and both publish (contract
-        # 4.6b.4); behind the chain's switch alone.
-        if chain_state is not None and chain_state.entry is not None:
-            from synthtwin import installation
+    def said_and_written() -> None:
+        """Show the summary and the files about to be written, then write the description, its summary, the record's entry, the private model and the private report (lane FIXD1: the part of the run a question about a column left unanswered holds back). Raises what the writes raise."""
+        if not holding:
+            _say(text)
+        if questions_collides:
+            _say(
+                f"These two files will be written:\n"
+                f"  {shown_profile_path}\n  {shown_summary_path}"
+            )
+            _warn(
+                errors.questions_would_replace_a_file(
+                    shown_questions_path, questions_collides
+                ),
+                caution=results.CAUTION_QUESTIONS_WOULD_REPLACE,
+            )
+            _say(
+                "\nBoth are computed from your real data. Keep them "
+                "under the same rules your institution applies to the table "
+                "itself, and read the section above before moving them "
+                "anywhere."
+            )
+        else:
+            _say(
+                f"These three files will be written:\n"
+                f"  {shown_profile_path}\n  {shown_summary_path}\n"
+                f"  {shown_questions_path}"
+            )
+            _say(
+                "\nAll three are computed from your real data. Keep them "
+                "under the same rules your institution applies to the table "
+                "itself, and read the section above before moving them "
+                "anywhere."
+            )
+        # THE THIRD FILE IS WRITTEN AGAIN OVER THE ONE THAT WAS ANSWERED,
+        # and a person who has just spent ten minutes filling it in must be
+        # told that before it happens rather than after. It is not a loss:
+        # the answers are in the description, the options that repeat them
+        # are printed below, and the file that replaces it holds the
+        # questions still open and no longer asks the ones answered. Said
+        # only where the file named is the file about to be written, so a
+        # person who kept their answers somewhere else is not warned about
+        # a file synthtwin is not touching.
+        if (
+            answers_path is not None
+            and not questions_collides
+            # ...not where the one round handed its answers over from memory
+            # (lane Q-FLOW, step 2): they were typed, not read from a file.
+            and not _answers_held_in_memory(answers_path)
+            and profile.is_the_same_file(
+                questions_path,
+                pathlib.Path(
+                    validate_local_path(answers_path, purpose="questions file")
+                ),
+            )
+        ):
+            _say(
+                f"\nYour answers were read from {shown_questions_path} and "
+                f"are recorded in the description. That file is about to be "
+                f"written again: it will hold the questions still open, will "
+                f"no longer ask the ones you have answered, and keeps every "
+                f"answer given so far under '{asking.ANSWERED_BEFORE}'."
+            )
+        # BOTH WARNINGS GO HERE, before the write, for the one reason (plan
+        # P1-D6): a person weighs what a file carries before it exists, not
+        # after they have been told where it is. The declared-word notice is
+        # printed first and the floor alarm last, because the floor alarm
+        # has a reminder line of its own after the "Written:" confirmation
+        # and reading the two in that order leaves the pointer beside the
+        # block it points at.
+        # ...NOT IN A TWIN (lane FIX-C, the physician review of 40f, item 18): the
+        # twin's own last lines say its next run on this table and folder asks
+        # nothing, and this block taught options to add, "the questions file named
+        # in that line" and "a POSIX shell such as bash or zsh" between its reports.
+        if not _in_a_twin() and (answered or answers_were_handed_back or kept_stands or _persons_answered()) and (
+            counted
+            or forced_codes
+            or forced_identifiers
+            or forced_measurements
+            or forced_decimal_commas
+            or twelve_hours
+            or added_missing
+            or added_kept
+            or answered_day_first
+            or taken_out
+            or centuries
+            or date_columns
+            or clock_figures
+            or kept_stands
+        ):
+            _say(
+                _how_to_repeat(
+                    forced_codes,
+                    forced_identifiers,
+                    forced_measurements,
+                    tuple(forced_decimal_commas),
+                    tuple(twelve_hours),
+                    _counted_settings(counted),
+                    answered_missing=tuple(added_missing),
+                    answered_kept=tuple(added_kept),
+                    answered_day_first=answered_day_first,
+                    taken_out=tuple(taken_out),
+                    centuries=tuple(
+                        (one_century, centuries[one_century])
+                        for one_century in sorted(centuries)
+                    ),
+                    date_columns=tuple(date_columns),
+                    # -- lanes TR (P4-D473; its skeptic 1, item 3) and EZ-a
+                    # (P4-D479): an answer of `clock-figures`, or an answer
+                    # `_a_kept_answer_stands` names, which no option repeats, is
+                    # repeated by the questions file this run writes.
+                    answers_file=(
+                        f"--answers {_typed_path(questions_path)}"
+                        if (kept_stands or clock_figures) and not questions_collides else ""
+                    ),
+                )
+            )
+        kept_of_yours = summary.words_of_your_own(published)
+        if kept_of_yours:
+            _warn(
+                _declared_words_notice(kept_of_yours, tuple(added_missing)),
+                caution=results.CAUTION_DECLARED_WORDS,
+            )
+        if floor_chosen and smallest_group < _NOTICE_LINE:
+            _warn(
+                _lowered_floor_warning(smallest_group),
+                caution=results.CAUTION_LOWERED_FLOOR,
+            )
+        # THE FLOOR THE DESCRIPTION IS WRITTEN AT, for the run's result.
+        _record_floor(settings.small_cell_floor, False)
+        _at(results.STEP_WRITING)
 
-            # ...what stood for this table before the run, kept once a run, so a
-            # later round of it is judged against that (lane Q-FLOW, step 1).
-            _ledger_entry_before(chain_state.opened, chain_state.entry.content)
-            installation.record(chain_state.opened, chain_state.entry)
-            chain_state.recorded = True
-        state = profile.DiskState()
-        try:
-            left_behind = profile.write_both_files(
-                profile_path,
-                summary_path,
-                profile.serialize(published),
-                text,
-                state=state,
-            )
-        except BaseException:
-            if state.sentence:
-                _stopped_writing(_shown(state.sentence))
-            elif state.both_files_written:
-                if chain_state is not None:
-                    chain_state.described = True
-                _wrote(
-                    (results.FILE_DESCRIPTION, profile_path),
-                    (results.FILE_SUMMARY, summary_path),
+        # The return value is the point of the call, not an afterthought:
+        # it is every working file still sitting in the output folder after
+        # an otherwise complete run. Discarding it left a real-derived file
+        # in the user's folder while the screen said the run had finished
+        # cleanly (review item P1-R6-F5).
+        #
+        # The DiskState is the other half of the same promise, for the
+        # failures the transaction cannot describe in its own words. It
+        # composes a message for every refusal it foresees; for anything
+        # else -- memory exhausted mid-write, a person pressing Ctrl-C -- it
+        # cleans up, writes what is at each name into this record, and lets
+        # the failure continue as itself so that the handler in `main` still
+        # recognizes it and still gives its own advice. Both halves are
+        # needed: one says what they are holding, the other says why it
+        # stopped (review item P1-R7-F1).
+        if not holding:
+            # THE LEDGER'S ENTRY IS WRITTEN FIRST, the description after it, so
+            # two runs can never both find no entry and both publish (contract
+            # 4.6b.4); behind the chain's switch alone.
+            if chain_state is not None and chain_state.entry is not None:
+                from synthtwin import installation
+
+                # ...what stood for this table before the run, kept once a run, so a
+                # later round of it is judged against that (lane Q-FLOW, step 1).
+                _ledger_entry_before(chain_state.opened, chain_state.entry.content)
+                installation.record(chain_state.opened, chain_state.entry)
+                chain_state.recorded = True
+            state = profile.DiskState()
+            try:
+                left_behind = profile.write_both_files(
+                    profile_path,
+                    summary_path,
+                    profile.serialize(published),
+                    text,
+                    state=state,
                 )
-                # The other end of the same promise. Both renames finished
-                # and then the run stopped -- a person pressing Ctrl-C in
-                # that last instant -- so there is no failure of the write to
-                # report and nothing to put back. Saying nothing would leave
-                # them believing nothing was written while two complete
-                # real-derived files sat in their folder, and would keep the
-                # earlier profile's working name to ourselves (review item
-                # P1-R8-F1). The transaction leaves no sentence in this case
-                # precisely so that these words, the ones a finished run
-                # uses, are what they read.
-                _say(
-                    f"\nWritten:\n  {shown_profile_path}\n  {shown_summary_path}"
-                )
-                if state.left_behind:
-                    _left_behind([state.left_behind], _left_behind_note([state.left_behind]))
-            raise
-        if chain_state is not None:
-            chain_state.described = True
-        _wrote(
-            (results.FILE_DESCRIPTION, profile_path),
-            (results.FILE_SUMMARY, summary_path),
-        )
-        _described_carried(profile_path, chain_state is not None)
-        # THE INSIDE RECORD (lane IN-2, plan P4-D496): the table, still open, read
-        # into the record the twin is built from, once the description is written.
-        # ...a ZIP question answered `yes` keeping its column off its real layout (lane ZIPAGE-1).
-        _inside_record_written(read, published, profile_path, rows_described, settings.declared_missing_values,
-                               bool([subject for subject in final_subjects if subject not in person_columns]),
-                               tuple(name for name in five_held if name in five_figures),
-                               tuple(name for name in safe_harbor_yes if name in five_figures
-                                     and name not in harbor_reasons))
-        # THE TRAJECTORIES ZONE OF THE INSIDE RECORD (lane IN-3, plan P4-D498):
-        # where the patient layer stands in the description written, its
-        # patients' visits as a model, joining that record (Codex's review of
-        # batch 4w, item 14), never in the description.
-        if chain_state is not None and chain_state.grain is not None:
-            _inside_trajectories(read, published, profile_path)
-        # THE PRIVATE REPORT (lane ST, plan P4-D458), behind the chain's switch
-        # alone, once the ledger holds the run and the description is written.
-        if chain_state is not None:
-            # A list grown in place and frozen once (the quadratic-growth guard,
-            # tests/test_no_quadratic_list_growth.py), never a tuple copied.
-            places: "list[tuple[pathlib.Path, str]]" = [
-                (pathlib.Path(source), errors.INPUT_TABLE),
-                (profile_path, errors.INPUT_DESCRIPTION),
-                (summary_path, errors.INPUT_SUMMARY),
-                (questions_path, "questions file"),
-            ]
-            if answers_path is not None:
-                places += [(pathlib.Path(answers_path), "questions file you answered")]
-            # ...F10 naming each column of dates whose twin writes record
-            # numbers, read off the description written (Codex's review of batch
-            # 4q, item 3; `_dates_not_carried`).
-            _private_report(
-                chain_state, profile_path, settings.small_cell_floor, tuple(places), _dates_not_carried(published)
+            except BaseException:
+                if state.sentence:
+                    _stopped_writing(_shown(state.sentence))
+                elif state.both_files_written:
+                    if chain_state is not None:
+                        chain_state.described = True
+                    _wrote(
+                        (results.FILE_DESCRIPTION, profile_path),
+                        (results.FILE_SUMMARY, summary_path),
+                    )
+                    # The other end of the same promise. Both renames finished
+                    # and then the run stopped -- a person pressing Ctrl-C in
+                    # that last instant -- so there is no failure of the write to
+                    # report and nothing to put back. Saying nothing would leave
+                    # them believing nothing was written while two complete
+                    # real-derived files sat in their folder, and would keep the
+                    # earlier profile's working name to ourselves (review item
+                    # P1-R8-F1). The transaction leaves no sentence in this case
+                    # precisely so that these words, the ones a finished run
+                    # uses, are what they read.
+                    _say(
+                        f"\nWritten:\n  {shown_profile_path}\n  {shown_summary_path}"
+                    )
+                    if state.left_behind:
+                        _left_behind([state.left_behind], _left_behind_note([state.left_behind]))
+                raise
+            if chain_state is not None:
+                chain_state.described = True
+            _wrote(
+                (results.FILE_DESCRIPTION, profile_path),
+                (results.FILE_SUMMARY, summary_path),
             )
-        if left_behind:
-            # A caution, not a refusal. The profile is good, so the exit
-            # code stays 0; the reader is simply told what to delete.
-            #
-            # This goes out BEFORE the "Written:" confirmation on purpose.
-            # Both are ordinary prints and a stop can land between them; if
-            # only one of the two reaches the person, it must be the one
-            # naming a file that may hold text taken from their table, not
-            # the one confirming what already went well.
-            _left_behind(left_behind, _left_behind_note(left_behind))
-        _say(f"\nWritten:\n  {shown_profile_path}\n  {shown_summary_path}")
+            _described_carried(profile_path, chain_state is not None)
+            # THE INSIDE RECORD (lane IN-2, plan P4-D496): the table, still open, read
+            # into the record the twin is built from, once the description is written.
+            # ...a ZIP question answered `yes` keeping its column off its real layout (lane ZIPAGE-1).
+            _inside_record_written(read, published, profile_path, rows_described, settings.declared_missing_values,
+                                   bool([subject for subject in final_subjects if subject not in person_columns]),
+                                   tuple(name for name in five_held if name in five_figures),
+                                   tuple(name for name in safe_harbor_yes if name in five_figures
+                                         and name not in harbor_reasons))
+            # THE TRAJECTORIES ZONE OF THE INSIDE RECORD (lane IN-3, plan P4-D498):
+            # where the patient layer stands in the description written, its
+            # patients' visits as a model, joining that record (Codex's review of
+            # batch 4w, item 14), never in the description.
+            if chain_state is not None and chain_state.grain is not None:
+                _inside_trajectories(read, published, profile_path)
+            # THE PRIVATE REPORT (lane ST, plan P4-D458), behind the chain's switch
+            # alone, once the ledger holds the run and the description is written.
+            if chain_state is not None:
+                # A list grown in place and frozen once (the quadratic-growth guard,
+                # tests/test_no_quadratic_list_growth.py), never a tuple copied.
+                places: "list[tuple[pathlib.Path, str]]" = [
+                    (pathlib.Path(source), errors.INPUT_TABLE),
+                    (profile_path, errors.INPUT_DESCRIPTION),
+                    (summary_path, errors.INPUT_SUMMARY),
+                    (questions_path, "questions file"),
+                ]
+                if answers_path is not None:
+                    places += [(pathlib.Path(answers_path), "questions file you answered")]
+                # ...F10 naming each column of dates whose twin writes record
+                # numbers, read off the description written (Codex's review of batch
+                # 4q, item 3; `_dates_not_carried`).
+                _private_report(
+                    chain_state, profile_path, settings.small_cell_floor, tuple(places), _dates_not_carried(published)
+                )
+            if left_behind:
+                # A caution, not a refusal. The profile is good, so the exit
+                # code stays 0; the reader is simply told what to delete.
+                #
+                # This goes out BEFORE the "Written:" confirmation on purpose.
+                # Both are ordinary prints and a stop can land between them; if
+                # only one of the two reaches the person, it must be the one
+                # naming a file that may hold text taken from their table, not
+                # the one confirming what already went well.
+                _left_behind(left_behind, _left_behind_note(left_behind))
+            _say(f"\nWritten:\n  {shown_profile_path}\n  {shown_summary_path}")
+
+    if not gated:
+        said_and_written()
     # THE QUESTIONS FILE, AFTER THE PAIR AND OUTSIDE THEIR TRANSACTION
     # (amendment A-P4-58). The description and its summary are one
     # outcome because either alone is a failure state; nothing is built
@@ -20828,9 +21528,77 @@ def _run_profile_body(
         measurements_asked=asking.measurement_section(
             blocks_asked, measurement_answered, settings.small_cell_floor
         ),
+        # -- lane FIXD1: ...and `not sure` written back beside each question the person answered so, and every
+        # answer the file handed back gave a question put again here, beside it (`asking.offered_key`).
+        not_sure=not_sure_names,
+        echoed=_answers_echoed(handed_document),
     )
     if holding:
         return _held_for_the_round(questions_document, published, read, question_records)
+    if gated:
+        # NO QUESTION ABOUT A COLUMN IS ANSWERED BY THE TOOL ON ITS OWN (lane FIXD1; the owner's ruling of 2026-12-14,
+        # final). Every question about a column this run's questions file holds -- under `asked`, the checklist's,
+        # the subject question, a measurement asked on its own -- answered, the run goes on and writes as it always
+        # did; one left unanswered, it stops here: where the file handed in leaves it blank, nothing is written (the
+        # person answers in the file they hold); else the questions file alone is written -- the first run's, or
+        # one keeping every answer given beside the new questions those answers raised -- and nothing else.
+        open_records = _column_questions_open(
+            list(question_records), not_sure_names, tuple(identities_kept_answered),
+            # ...each answered by the answer the file this run writes shows beside THAT question (Codex's review of
+            # landing 40l, item 1): no answer of another question of the same column answers it.
+            _answered_shown(questions_document),
+        )
+        chained_entry = (
+            questions_document[asking.BETWEEN_COLUMNS] if asking.BETWEEN_COLUMNS in questions_document else None
+        )
+        subject_entry = (
+            chained_entry[asking.ROWS_PER_PERSON]
+            if isinstance(chained_entry, dict) and asking.ROWS_PER_PERSON in chained_entry
+            else None
+        )
+        subject_left = subject_entry if isinstance(subject_entry, dict) and _subject_open(subject_entry) else None
+        measured_section = (
+            questions_document[asking.MEASUREMENTS_ASKED] if asking.MEASUREMENTS_ASKED in questions_document else None
+        )
+        measured_listed = (
+            measured_section[asking.MEASUREMENTS_ENTRIES]
+            if isinstance(measured_section, dict) and asking.MEASUREMENTS_ENTRIES in measured_section
+            else []
+        )
+        measured_left: "list[dict[object, object]]" = [
+            entry for entry in (measured_listed if isinstance(measured_listed, list) else [])
+            if isinstance(entry, dict) and _subject_open(entry)
+        ]
+        if open_records or subject_left is not None or measured_left:
+            blank_there = _blank_in(handed_document)
+            # ...and each measurement asked on its own the file handed in leaves blank (Codex's review of landing
+            # 40l, item 4): a blank there is a question left unanswered in the file, never one the answers raised.
+            measured_blank = _measured_blank_in(handed_document)
+            left_in_the_file = bool(
+                [record for record in open_records if record.subject in blank_there]
+                or (subject_left is not None and asking.ROWS_PER_PERSON in blank_there)
+                or [
+                    entry for entry in measured_left
+                    if f"{entry['column']}" in blank_there
+                    or (f"{entry['column']}", f"{entry['measurement'] if 'measurement' in entry else ''}")
+                    in measured_blank
+                ]
+            )
+            case = "first" if answers_path is None else "blank" if left_in_the_file else "raised"
+            # ...what the description showed of its cautious readings dropped: none of them is applied.
+            _gate_screen_given_back(False)
+            if case != "blank" and not questions_collides:
+                _questions_file_alone(questions_path, canonical.serialize(questions_document), guarded_questions)
+            _warn(
+                _questions_need_a_person_said(
+                    case, open_records, subject_left, measured_left, questions_path,
+                    f"{answers_path}" if answers_path is not None else "",
+                ),
+                step=results.STEP_QUESTIONS,
+            )
+            return results.REFUSED
+        _gate_screen_given_back(True)
+        said_and_written()
     if questions_collides:
         # Said once, before the files existed. Repeating it here would
         # be the same sentence twice with the run's outcome between
@@ -21197,6 +21965,11 @@ def _twin_drawn(description: str, loaded: "typing.Any", record: "dict[str, objec
     # each member the record keeps is written as the real column writes it (`_members_written`).
     if record is not None:
         twin = _members_written(twin, loaded, record)
+    # THE VALUES FEW PEOPLE HOLD, NEVER WRITTEN AS THEY STAND, AFTER EVERY ZONE THAT WRITES A LABEL (lane FIXG1, plan
+    # P4-D602): each value of a label or text column the record's rare zone may hold is written again as a made-up
+    # spelling of its kind (`_rare_values_replaced`).
+    if record is not None and RARE_VALUES_GUARDED:
+        twin = _rare_values_replaced(twin, loaded, record)
     # THE BOUNDS BETWEEN TWO NUMBERS OF A ROW HELD ON THE FINISHED TWIN, LAST (lane GATE-1): the real range draws a cell
     # past a column's ends again, the text zone writes a measurement's real spellings by rank and the published top
     # category is held by its people, each column on its own, so a row the relations draw held can break its bound
@@ -21270,6 +22043,67 @@ def _top_coded_columns(loaded: "typing.Any") -> "set[str]":
                 or column.top_coded_band_values is not None):
             out |= {f"{column.name}"}
     return out
+
+
+# THE RARE ZONE'S SUB-SWITCH (lane FIXG1, plan P4-D602): on, the finished twin drawn from the inside record writes no
+# value of a label or text column that fewer than the description's smallest group of people hold in the real table
+# as it stands (the tool's own rule, said on its screens); off, as release 40k wrote it. A gate file sets it in place;
+# the product reads no environment. The flip is a ruling.
+RARE_VALUES_GUARDED = True
+
+
+def _rare_values_replaced(twin: "typing.Any", loaded: "typing.Any", record: "dict[str, object]") -> "typing.Any":
+    """The twin with each value of a label or text column that the record's rare zone may hold written again as a
+    made-up spelling of its kind (lane FIXG1, plan P4-D602; `inside_text.rare_values_replaced`): one value for one,
+    a level at a time, so every count of rows, of levels and of spellings stands, and no published spelling moves.
+
+    Each column so written carries `generation.INSIDE_RARE_NOTE`. A record
+    without the zone (written before it), a twin held as a workbook or a
+    zone that cannot be read leaves the twin as it stands. Deterministic: a
+    fixed function of the twin, the description and the record (no draw).
+    Raises nothing of its own.
+    """
+    from synthtwin import contract, generation, inside_text, twinstore
+
+    zones = record["zones"] if "zones" in record else None
+    zone = zones[inside_text.RARE_ZONE] if isinstance(zones, dict) and inside_text.RARE_ZONE in zones else None
+    if twin.held_columns is None or zone is None:
+        return twin
+    names = [f"{each}" for each in twin.names]
+    blocks: "dict[str, typing.Any]" = {}
+    for column in loaded.columns:
+        blocks[f"{column.name}"] = column
+    held = list(twin.held_columns)
+    outcomes = list(twin.outcomes)
+    added: "list[typing.Any]" = []
+    try:
+        guarded = inside_text.rare_columns(zone)
+        for at in range(len(names)):
+            name = names[at]
+            if name not in guarded or name not in blocks:
+                continue
+            published: "list[str]" = [f"{spelling}" for spelling in blocks[name].missing_by_source]
+            facts = blocks[name].facts
+            if isinstance(facts, contract.LabelFacts):
+                for level in facts.levels:
+                    published += [f"{level.label}"] + [f"{spelling}" for spelling in level.variants]
+            written = inside_text.rare_values_replaced(zone, name, twinstore.column_cells(held[at]), published)
+            if written is None:
+                continue
+            held[at] = twinstore.held_column(written)
+            remark = generation.Remark(column=name, subject=generation.INSIDE_DRAWN_SUBJECT, held="inside record",
+                                       note=generation.INSIDE_RARE_NOTE)
+            added += [remark]
+            if at < len(outcomes):
+                old = outcomes[at]
+                outcomes[at] = dataclasses.replace(old, remarks=old.remarks + (remark,))
+            del written
+    except (inside_text.TextError, KeyError, ValueError, IndexError, TypeError, ArithmeticError):
+        return twin
+    if not added:
+        return twin
+    return dataclasses.replace(twin, held_columns=tuple(held), outcomes=tuple(outcomes),
+                               remarks=tuple(twin.remarks) + tuple(added))
 
 
 def _members_written(twin: "typing.Any", loaded: "typing.Any", record: "dict[str, object]") -> "typing.Any":
@@ -23907,6 +24741,11 @@ def _twin_step(
     parent = _current()
     assert parent is not None
     step = _Session(parent.screen, ask)
+    # ...A STEP WITH NO READER IS A RUN NOBODY ANSWERS, whoever is at the twin's keyboard (lane FIXD1): the folder's
+    # own questions file handed back is read with nobody asked, so a question about a column left blank in it
+    # refuses the step (`_the_gate_stands`).
+    step.attended = ask is not None
+    step.questions_need_a_person = parent.questions_need_a_person
     step.twin_step = True
     step.before = before
     step.folder_to_make = folder_to_make
@@ -24419,6 +25258,8 @@ def _twin_ended(
     whether somebody was at the keyboard, and chooses only the words the
     line opens with.
     """
+    from synthtwin import profile
+
     # THE MOST SEVERE STEP, EACH COUNTED AS ITS OWN COMMAND COUNTS IT (lane
     # POLISH-1, `_step_counted`): the later of two alike, so where no step
     # missed or refused, the measure step decides, with its misses and tally.
@@ -24447,6 +25288,39 @@ def _twin_ended(
         session.refusal_words = [deciding.refusal.words]
         session.on_disk = deciding.refusal.on_disk
     first = session.steps[0]
+    if (
+        first.refusal is not None
+        and first.refusal.step == results.STEP_QUESTIONS
+        and session.questions_need_a_person
+        # (The twin's folder is made by its first step; a run refused before it has none, and no questions file.)
+        and pathlib.Path(f"{folder}").is_dir()
+        and profile.questions_output_path(pathlib.Path(table), f"{folder}").is_file()
+        and (
+            [one for one in first.files if one.kind == results.FILE_QUESTIONS]
+            or _BLANK_REFUSED_HEADING in first.refusal.words
+        )
+    ):
+        # ...THE QUESTIONS ABOUT A COLUMN NEEDING A PERSON (lane FIXD1; the owner's ruling of 2026-12-14, final): two
+        # lines. At a keyboard, the twin's own command handed the questions file (--answers) puts each question still
+        # unanswered on the screen; once each is answered in the file, the command with --replace alone hands the
+        # file back by itself, at a keyboard or with nobody there (a twin given its folder's own file asks nothing).
+        kept_questions = profile.questions_output_path(pathlib.Path(table), f"{folder}")
+        at_the_keyboard = _typed_words(
+            _twin_again(table, dataclasses.replace(options, replace=True, answers=f"{kept_questions}"))
+        )
+        line = _typed_words(
+            _next(
+                results.PURPOSE_TWIN, *_twin_again(table, dataclasses.replace(options, replace=True, answers=None))
+            ).words
+        )
+        written = "Only the questions file was written" if first.files else "Nothing was written"
+        _say(
+            f"\n{written}. To answer the questions at a keyboard, each put on the screen with its answers explained, "
+            f"run:\n  {at_the_keyboard}{_quoting_said(at_the_keyboard)}\n"
+            "Once every question about a column is answered in the questions file, run this line, at a keyboard or "
+            f"with nobody there:\n  {line}{_quoting_said(line)}"
+        )
+        return decided
     if first.refusal is not None and first.refusal.step == results.STEP_QUESTIONS:
         line = _typed_words(_next(results.PURPOSE_TWIN, *_twin_again(table, options)).words)
         _say(
@@ -24610,6 +25484,7 @@ def main(
     small_tables_refused: bool = True,
     internal_smallest_group: "int | None" = None,
     unswitched: bool = False,
+    questions_need_a_person: bool = True,
 ) -> int:
     """Run the `synthtwin` command.
 
@@ -24628,6 +25503,21 @@ def main(
       chain, the loader of S12 word for word -- for the tests that pin that
       path and the before-and-after proof alone. No command-line option
       and no environment variable sets it.
+    - `questions_need_a_person`, keyword only and INTERNAL (lane FIXD1; the
+      owner's ruling of 2026-12-14, final: "No question about a COLUMN may be
+      answered by the tool on its own. People must read the column and
+      choose."): True, the default and the only value a typed command ever
+      runs with, makes a `profile` or `twin` run with nobody to ask refuse
+      while any question about a column stands unanswered
+      (`_column_questions_open`): a first run writes the questions file
+      alone, a run handed a file that leaves such a question blank writes
+      nothing, and the end of input in a round after the files stops the
+      run there. False is for the suite's helpers and the measurement
+      drivers, which run first runs with nobody at the keyboard and hand
+      back partly answered files (as `small_tables_refused` is): each open
+      question then keeps the cautious reading it stands on, the reading the
+      written answer `not sure` keeps. No command-line option and no
+      environment variable sets it.
 
     Guarantees:
 
@@ -24788,6 +25678,7 @@ def main(
         small_tables_refused,
         internal_smallest_group,
         unswitched,
+        questions_need_a_person,
     )
     return results.exit_code(result)
 
@@ -24801,6 +25692,7 @@ def run(
     small_tables_refused: bool = True,
     internal_smallest_group: "int | None" = None,
     unswitched: bool = False,
+    questions_need_a_person: bool = True,
 ) -> results.Result:
     """Run one command line and return what it did, printing nothing (plan P4-D395 part 3).
 
@@ -24822,8 +25714,9 @@ def run(
       question is put and nothing is read. Both are data and never a
       function: the offline audit admits no call of a function a caller
       hands in (plan D6.2; plan P4-D437). ``chain``, ``small_tables_refused``,
-      ``internal_smallest_group`` and ``unswitched`` are `main`'s, with the
-      same meanings, and INTERNAL: no option or environment variable sets them.
+      ``internal_smallest_group``, ``unswitched`` and
+      ``questions_need_a_person`` (lane FIXD1) are `main`'s, with the same
+      meanings, and INTERNAL: no option or environment variable sets them.
     - Given neither ``screen`` nor ``ask``, nothing reaches standard
       output or the error stream by any route of this package -- a
       message, argparse's help or usage text -- nothing is read from
@@ -24846,7 +25739,8 @@ def run(
       after another, or in separate processes.
     """
     return _run(
-        argv, screen, ask, chain, small_tables_refused, internal_smallest_group, unswitched
+        argv, screen, ask, chain, small_tables_refused, internal_smallest_group, unswitched,
+        questions_need_a_person,
     )
 
 
@@ -24858,9 +25752,13 @@ def _run(
     small_tables_refused: bool,
     internal_smallest_group: "int | None",
     unswitched: bool = False,
+    questions_need_a_person: bool = True,
 ) -> results.Result:
     """The run `main` and `run` share: one session opened and closed, one result."""
     session = _Session(screen, ask)
+    # ...whether it was handed a reader, and the owner's rule of 2026-12-14 (lane FIXD1, `_the_gate_stands`).
+    session.attended = ask is not None
+    session.questions_need_a_person = bool(questions_need_a_person)
     _OPEN.sessions += [session]
     try:
         verdict = _dispatch(

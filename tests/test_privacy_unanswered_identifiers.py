@@ -356,13 +356,14 @@ def test_a_keep_under_an_answer_that_moves_the_columns_is_asked_again(
 
 
 def test_the_held_entry_says_what_a_blank_keeps(tmp_path: pathlib.Path) -> None:
-    """Rows still counted as rows; typing `identifier` declares, under the floor."""
+    """Rows still counted as rows; typing `identifier` declares, under the floor. What keeps the column held is the
+    written answer `not sure` (lane FIXD1, the owner's ruling of 2026-12-14: a blank answers nothing)."""
     shapes.run(tmp_path, "record", _ROWS)
     entry = _asked_of(tmp_path, "record")[0]
     said = f"{entry['what_synthtwin_saw']}"
     assert said.endswith(asking.HELD_BACK_SAID)
     assert "the rows are still counted as rows" in said
-    assert "Leaving the answer blank keeps it so" in said
+    assert "The answer `not sure` keeps it so" in said and "Leaving the answer blank" not in said
 
 
 def test_answering_code_on_the_fixed_width_question_gives_back_the_codes(
@@ -527,26 +528,34 @@ def test_a_question_about_dates_or_times_holds_nothing(
 def test_a_column_of_free_text_put_the_person_question_is_not_held(
     tmp_path: pathlib.Path,
 ) -> None:
-    """Free text publishes no value already; it is asked, and left as it is."""
+    """Free text publishes no value already; where its values could name a person (a visit's six figures) it is
+    asked, and left as it is.
+
+    SINCE LANE FIXG1 (plan P4-D602, round 3's class G9: free-text device
+    properties were asked "is this the patient number?"), free text whose
+    different values could name nobody (`asking._names_of_things`: common
+    words and small numbers) is not asked at all, and is left as it is too.
+    """
     words = ("pain", "fever", "cough", "rash", "nausea", "fatigue", "dizzy",
              "swelling", "itch", "chills")
-    remarks = [
-        f"patient reports {words[one % 10]} and {words[(one // 10) % 10]} "
-        f"since visit {one} and follow up advised in {one % 7 + 1} weeks"
-        for one in range(300)
-    ]
-    lines = ["remark,value"] + [
-        f"{remarks[row % 300]},{row % 9 + 1}" for row in range(_ROWS)
-    ]
-    code, document = _profile_rows(tmp_path, "remarks", lines)
-    assert code == 0
-    block = _block(document, "remark")
-    assert not asking.publishes_its_values(f"{block['role']}")
-    assert "remark" not in document["settings"]["forced_identifiers"]
-    asked = json.loads(
-        (tmp_path / "remarks-questions.json").read_text(encoding="utf-8")
-    )["asked"]
-    assert [entry for entry in asked if entry["column"] == "remark"], "still asked"
+    for name, first, put in (("remarks", 100_000, True), ("notes", 0, False)):
+        remarks = [
+            f"patient reports {words[one % 10]} and {words[(one // 10) % 10]} "
+            f"since visit {first + one} and follow up advised in {one % 7 + 1} weeks"
+            for one in range(300)
+        ]
+        lines = ["remark,value"] + [
+            f"{remarks[row % 300]},{row % 9 + 1}" for row in range(_ROWS)
+        ]
+        code, document = _profile_rows(tmp_path, name, lines)
+        assert code == 0
+        block = _block(document, "remark")
+        assert not asking.publishes_its_values(f"{block['role']}")
+        assert "remark" not in document["settings"]["forced_identifiers"]
+        asked = json.loads(
+            (tmp_path / f"{name}-questions.json").read_text(encoding="utf-8")
+        )["asked"]
+        assert bool([entry for entry in asked if entry["column"] == "remark"]) == put, name
 
 
 def test_a_declared_comma_is_an_answer(tmp_path: pathlib.Path) -> None:
@@ -895,7 +904,7 @@ def test_income_in_whole_thousands_is_held_and_keep_gives_back_the_count(
     asked = [entry for entry in questions["asked"] if entry["column"] == "income"]
     assert [
         [choice["answer"] for choice in entry["answers_you_can_give"]] for entry in asked
-    ] == [[asking.ANSWER_KEEP, asking.ANSWER_CODE, asking.ANSWER_IDENTIFIER, asking.ANSWER_RECORD]]
+    ] == [[asking.ANSWER_KEEP, asking.ANSWER_CODE, asking.ANSWER_IDENTIFIER, asking.ANSWER_RECORD, asking.ANSWER_NOT_SURE]]
     assert [entry["read_as_now"] for entry in asked] == [asking.ANSWER_IDENTIFIER]
 
     for entry in asked:
@@ -935,7 +944,8 @@ def test_an_answer_survives_the_file_it_wrote_handed_back(
     assert follows == (
         [
             (
-                [asking.ANSWER_SAFE_HARBOR_NO, asking.ANSWER_SAFE_HARBOR_YES],
+                # (`not sure` after `no` and `yes` since lane FIXD1: a Safe Harbor question offers it.)
+                [asking.ANSWER_SAFE_HARBOR_NO, asking.ANSWER_SAFE_HARBOR_YES, asking.ANSWER_NOT_SURE],
                 asking.ANSWER_KEEP,
             )
         ]
@@ -1328,7 +1338,8 @@ def test_a_list_of_three_figure_codes_is_held_by_the_person_question_alone(
     )["asked"]
     offered = [[choice["answer"] for choice in entry["answers_you_can_give"]]
                for entry in asked if entry["column"] == "codes"]
-    assert offered == [[asking.ANSWER_KEEP, asking.ANSWER_IDENTIFIER, asking.ANSWER_RECORD]]
+    # (`not sure` after the question's own answers since lane FIXD1: the answer that keeps the column held.)
+    assert offered == [[asking.ANSWER_KEEP, asking.ANSWER_IDENTIFIER, asking.ANSWER_RECORD, asking.ANSWER_NOT_SURE]]
     assert _block(document, "codes")["role"] == taxonomy.ROLE_IDENTIFIER
 
 
@@ -1818,9 +1829,15 @@ def test_one_word_undoes_no_route_of_the_list_hold(
     code, _document = _profile_rows(tmp_path, "route", lines)
     assert code == 0
     asked = json.loads((tmp_path / "route-questions.json").read_text(encoding="utf-8"))["asked"]
-    offered = [[choice["answer"] for choice in entry["answers_you_can_give"]]
-               for entry in asked if entry["column"] == "ids"]
+    entries = [entry for entry in asked if entry["column"] == "ids"]
+    offered = [[choice["answer"] for choice in entry["answers_you_can_give"] if choice["answer"] != asking.ANSWER_NOT_SURE]
+               for entry in entries]
     assert offered == [_LIST_ANSWERS]
+    # ...and `not sure` after them exactly where the question holds the column as ID numbers while it is open (lane
+    # FIXD1, the owner's ruling of 2026-12-14): at 20,000 rows, not at 600, where the list is read otherwise.
+    assert [asking.ANSWER_NOT_SURE in [choice["answer"] for choice in entry["answers_you_can_give"]] for entry in entries] == [
+        entry["read_as_now"] == asking.ANSWER_IDENTIFIER for entry in entries
+    ]
     assert _keys_found(keys, _texts_of(tmp_path, "route")) == []
     with shapes.nobody_at_the_keyboard():
         assert cli.main(["generate", f"{tmp_path / 'route-profile.json'}", "--out-dir",

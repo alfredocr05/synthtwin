@@ -290,7 +290,8 @@ def run_answered(
             continue
         choices = [choice["answer"] for choice in entry["answers_you_can_give"]]
         if entry["column"] == column:
-            offered += [choices]
+            # ...each question by its own answers: `not sure`, offered after them since lane FIXD1, is left out.
+            offered += [[choice for choice in choices if choice != "not sure"]]
         if entry["column"] in answers and answers[entry["column"]] in choices:
             entry["your_answer"] = answers[entry["column"]]
     questions_path.write_text(json.dumps(questions, indent=2), encoding="utf-8", newline="\n")
@@ -768,13 +769,43 @@ def _profiled_again(
     return code, block, answers
 
 
+def _refused_again(folder: pathlib.Path, path: pathlib.Path, kept: pathlib.Path, *typed: str) -> str:
+    """Profile `path` again with the kept file and `typed` set against its answer: refused (exit 2), nothing written in `folder`; the screen's words, on one line."""
+    before = sorted(one.name for one in folder.iterdir())
+    screen = io.StringIO()
+    with shapes.nobody_at_the_keyboard():
+        with contextlib.redirect_stdout(screen), contextlib.redirect_stderr(screen):
+            code = cli.main(["profile", f"{path}", "--out-dir", f"{folder}", "--replace", "--answers", f"{kept}", *typed])
+    assert code == 2, code
+    assert sorted(one.name for one in folder.iterdir()) == before
+    return " ".join(screen.getvalue().split())
+
+
+def _kept_clock_figures_taken_out(kept: pathlib.Path, folder: pathlib.Path) -> pathlib.Path:
+    """A copy of the kept file with chart_time's kept `clock-figures` taken out: a typed option then says nothing it says otherwise (landing 40l, plan P4-D606)."""
+    document = json.loads(kept.read_text(encoding="utf-8"))
+    document["answered_before"] = [
+        entry for entry in document["answered_before"]
+        if not (entry["column"] == "chart_time" and (entry["your_answer"] or entry["read_as_now"]) == "clock-figures")
+    ]
+    out = folder / "changed-questions.json"
+    out.write_text(json.dumps(document, indent=1) + "\n", encoding="utf-8", newline="\n")
+    return out
+
+
 def test_a_kept_clock_figures_answer_gives_way_to_a_later_code_or_identifier(tmp_path: pathlib.Path) -> None:
     """The lane's skeptic 1, item 4 (a): a kept `clock-figures` and a later answer of what the column holds never stand together.
 
     Answered `clock-figures` and kept, then `--code chart_time` (and,
-    apart, `--identifier chart_time`) typed on the next run, which is the
-    later statement: the file that run writes keeps only the later answer,
-    and the column is read as it says. Mutant: the pair taken off
+    apart, `--identifier chart_time`) typed on the next run: until
+    landing 40l the later statement, the file that run wrote keeping only
+    it. SINCE PLAN P4-D606 an option that says otherwise than an answer the
+    file holds is refused, nothing written, the words naming the column,
+    the kept answer and the option; the same change is made in the file --
+    the kept `clock-figures` taken out, since its question offers neither
+    codes nor record numbers to write beside it, and the option typed --
+    and the file that run writes keeps only the later answer, the column
+    read as it says. Mutant: the pair taken off
     `asking._CANNOT_STAND_TOGETHER` (V6): both kept, and the column said
     to be codes held as record numbers.
     """
@@ -785,7 +816,9 @@ def test_a_kept_clock_figures_answer_gives_way_to_a_later_code_or_identifier(tmp
     ):
         folder = tmp_path / option.strip("-")
         folder.mkdir()
-        code, block, answers = _profiled_again(folder, path, kept, option, "chart_time")
+        words = _refused_again(folder, path, kept, option, "chart_time")
+        assert f"'chart_time': the file says 'clock-figures', the command line types {option} chart_time" in words
+        code, block, answers = _profiled_again(folder, path, _kept_clock_figures_taken_out(kept, folder), option, "chart_time")
         assert code == 0
         assert answers == [("chart_time", answer)], (option, answers)
         assert block["role"] == role, (option, block["role"])
@@ -1274,9 +1307,13 @@ def test_a_newer_date_count_replaces_a_kept_clock_figures_answer_and_the_other_w
     """Codex's review of lane TR, item 4: a kept `clock-figures` and a newer counted-date reading never stand together.
 
     (a) Kept, then `--date-count chart_time seconds-since-1970` typed over
-    six-figure afternoon times: the file keeps the date count alone and the
-    column is read as those dates, where both were kept and the column held
-    as record numbers. (b) The other way, in one questions file: a kept date
+    six-figure afternoon times: refused since landing 40l (plan P4-D606),
+    nothing written, the words naming the column, the kept answer and the
+    option; the same change made in the file -- the kept `clock-figures`
+    taken out, its question offering no date count to write beside it, the
+    option typed -- and the file keeps the date count alone and the column
+    is read as those dates, where both were kept and the column held as
+    record numbers. (b) The other way, in one questions file: a kept date
     count and the column's question answered `clock-figures` -- the newer
     answer is read and the date count is not. (c) And `typed_over_kept`
     leaves a kept `clock-figures` out under a typed date count. Mutant:
@@ -1294,7 +1331,11 @@ def test_a_newer_date_count_replaces_a_kept_clock_figures_answer_and_the_other_w
                   f"{60 + index % 80}"]]
     folder = tmp_path / "counted"
     path = _write(folder, ["row_ref", "chart_time", "pulse"], rows)
-    code, block, answers = _profiled_again(folder, path, kept, "--date-count", "chart_time", "seconds-since-1970")
+    words = _refused_again(folder, path, kept, "--date-count", "chart_time", "seconds-since-1970")
+    assert ("'chart_time': the file says 'clock-figures', the command line types --date-count chart_time "
+            "seconds-since-1970") in words
+    changed = _kept_clock_figures_taken_out(kept, folder)
+    code, block, answers = _profiled_again(folder, path, changed, "--date-count", "chart_time", "seconds-since-1970")
     assert code == 0
     assert answers == [("chart_time", "seconds-since-1970")], answers
     assert block["role"] == "datetime", block["role"]

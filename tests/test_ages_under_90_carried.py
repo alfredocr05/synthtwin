@@ -165,19 +165,40 @@ def _drawn(cells: "list[str]", seed: int) -> "list[str]":
 
 
 def test_a_column_of_durations_keeps_its_long_tail_and_its_spread() -> None:
+    """The record carries every duration eleven rows or more hold, and since lane FIXG1 (plan P4-D602) no duration
+    fewer rows hold (each row its own person on a table naming none): the long tail, each of its durations on a few
+    rows, is the text zone's to write, in the column's template (`inside_text.MODE_TAIL`), so the twin keeps the
+    tail's durations of ten hours and more, its mean and its spread. A duration few rows hold is built wholly of hours
+    and minutes many rows write -- a combination of common parts, which the zone's filter of rare values does not
+    hold (rule (2) of P4-D602) -- so the tail may hold such a duration as a fresh draw would."""
+    from synthtwin import inside_text
+
     cells = _durations(20_000, 1)
+    counts: "dict[str, int]" = {}
+    for cell in cells:
+        counts[cell] = counts.get(cell, 0) + 1
+    published = sorted(cell for cell in counts if counts[cell] >= 11)
+    spec = inside_relations.ColumnSpec("iso_duration", 0, inside_relations.LABEL, 0, tuple(published), "")
+    carried = inside_holds.carried_spec(spec, {"name": "iso_duration", "role": "categorical"}, cells, None, 11)
+    assert set(carried.spellings) == set(published)
     written = _drawn(cells, 7)
-    assert len(written) == len(cells)
+    assert len(written) == len(cells) and set(written) <= set(published)
+    # ...the tail, written again by the text zone from the description's twin's stand-ins for it.
+    entry = inside_text.entry_of(cells, inside_text.MODE_TAIL, published, None, 11)
+    assert entry is not None
+    stand_ins = [cell if cell in counts and counts[cell] >= 11 else f"group-{counts[cell]}-{cell[2:]}" for cell in cells]
+    rewritten = inside_text.write_column(inside_text.zone_of({"iso_duration": entry}), "iso_duration", stand_ins, 7)
+    assert rewritten is not None
+    twin = [_minutes(cell) for cell in rewritten if cell[:2] == "PT"]
     real = [_minutes(cell) for cell in cells]
-    twin = [_minutes(cell) for cell in written]
+    assert len(twin) >= 0.99 * len(real)
     assert sum(1 for cell in cells if _ten_hours_and_minutes(cell)) >= 20
-    assert sum(1 for cell in written if _ten_hours_and_minutes(cell)) >= 10, max(twin)
+    assert sum(1 for cell in rewritten if _ten_hours_and_minutes(cell)) >= 10, max(twin)
     mean_real, mean_twin = sum(real) / len(real), sum(twin) / len(twin)
-    assert abs(mean_twin - mean_real) <= 0.03 * mean_real, (mean_twin, mean_real)
+    assert abs(mean_twin - mean_real) <= 0.05 * mean_real, (mean_twin, mean_real)
     spread_real = (sum((value - mean_real) ** 2 for value in real) / len(real)) ** 0.5
     spread_twin = (sum((value - mean_twin) ** 2 for value in twin) / len(twin)) ** 0.5
-    assert abs(spread_twin - spread_real) <= 0.05 * spread_real, (spread_twin, spread_real)
-    assert set(written) <= set(cells)
+    assert abs(spread_twin - spread_real) <= 0.10 * spread_real, (spread_twin, spread_real)
 
 
 def _ages_in_months(seed: int) -> "list[str]":
@@ -197,9 +218,9 @@ def test_an_age_column_written_with_its_unit_never_carries_an_age_past_89() -> N
     past = {cell for cell in counts if int(cell.split()[0]) >= 1080}
     assert past and all(counts[cell] < 11 for cell in past)
     assert not past & set(written)
-    # ...and the rare ages under 90 months, which hold no number at or past 90, are carried.
+    # ...and since lane FIXG1 (plan P4-D602) no rare age at all, under 90 years too: a value fewer than 11 rows hold.
     rare_under = {cell for cell in counts if counts[cell] < 11 and int(cell.split()[0]) < 90}
-    assert rare_under & set(written), sorted(rare_under)
+    assert rare_under and not rare_under & set(written), sorted(rare_under & set(written))
 
 
 def test_mutant_every_spelling_naming_an_age_held_loses_the_durations_tail(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -209,7 +230,12 @@ def test_mutant_every_spelling_naming_an_age_held_loses_the_durations_tail(monke
 
 
 def test_mutant_an_age_never_held_lets_a_rare_age_past_89_through(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The age screen is what holds an age past 89 that eleven rows or more hold (since lane FIXG1 the floor holds a
+    rarer one first): `1100 mo` on twelve rows is carried by the mutant and by no screen that holds it."""
+    cells = _ages_in_months(1)[:-12] + ["1100 mo"] * 12
+    spec = inside_relations.ColumnSpec("age_months", 0, inside_relations.LABEL, 0, (), "")
+    block = {"name": "age_months", "role": "categorical"}
+    assert "1100 mo" not in inside_holds.carried_spec(spec, block, cells, None, 11).spellings
     monkeypatch.setattr(taxonomy, "could_name_an_age_past_89", lambda _cell: False)
     assert not inside_holds.held_spelling("1100 mo")
-    written = _drawn(_ages_in_months(1), 11)
-    assert {cell for cell in written if int(cell.split()[0]) >= 1080}
+    assert "1100 mo" in inside_holds.carried_spec(spec, block, cells, None, 11).spellings

@@ -255,20 +255,24 @@ def test_a_few_valued_column_is_not_asked_as_the_person_and_keeps_its_values(tmp
 
 
 def test_a_money_name_keeps_its_values_that_read_as_dates(tmp_path: pathlib.Path) -> None:
-    """The cohort's `cost`: no question, its values read as written, and the twin's mean cost within 5% of the real (22% low when they were blanked).
+    """The cohort's `cost`: decision 5, which kept its values that read as dates as written with no question, is gone
+    (lane FIXD1; the owner's ruling of 2026-12-14, final: "No question about a COLUMN may be answered by the tool on
+    its own"): it is put on the list NUMBERS THAT MAY BE DATES OF PEOPLE, and its name typed there keeps its values --
+    the twin's mean cost within 5% of the real (22% low when they were blanked) -- said on the last screen as
+    released by the answer, never "because its name says money".
 
-    MUTANT: `_says_money` answering False -- cost is put the dated-values
-    question, Enter blanks its five-figure costs and the mean falls.
+    MUTANT: a money name answering the list again (decision 5 put back) -- the list never shows.
     """
     table = _cohort(tmp_path / "m")
-    result, said, _keyboard = _twin(table, {})
+    result, said, keyboard = _twin(table, {"NUMBERS THAT MAY BE DATES OF PEOPLE": "cost"})
     assert result.verdict in (results.NO_MISS, results.MISSED), said[-2000:]
-    assert "NUMBERS THAT MAY BE DATES OF PEOPLE" not in said
+    assert [one for one in keyboard.heads if "NUMBERS THAT MAY BE DATES OF PEOPLE" in one], keyboard.heads
     real = _numbers(table, "cost")
     twin = _numbers(_out(table, "-twin.csv"), "cost")
     assert abs(sum(twin) / len(twin) - sum(real) / len(real)) < 0.05 * (sum(real) / len(real))
-    # ...the last screen's lines cut short since the owner's first trial of 12-10, so read as words.
-    assert "because its name says money: cost" in " ".join(_section(said, "BEFORE ANYTHING IS WRITTEN").split())
+    last = " ".join(_section(said, "BEFORE ANYTHING IS WRITTEN").split())
+    assert "because its name says money" not in last
+    assert "released by your answers, its values read as they are written: cost" in last
     questions = _out(table, "-questions.json").read_text(encoding="utf-8")
     assert "585" not in questions and "of 20,000 values" not in questions
 
@@ -301,8 +305,8 @@ def test_a_date_named_count_of_days_is_read_as_dates_on_enter(tmp_path: pathlib.
 
 
 def test_the_rules_read_names_as_whole_words() -> None:
-    """Decision 5's money words and decision 4's date words are read as whole words of a column's name; decision 3 spares a key or a person name."""
-    assert cli._says_money("cost_in_total") and cli._says_money("ChargeAmount") and not cli._says_money("costume_code")
+    """Decision 4's date words are read as whole words of a column's name; decision 3 spares a key or a person name (decision 5's money words are gone with it, lane FIXD1)."""
+    assert not hasattr(cli, "_says_money")
     assert cli._says_date("case_date_serial") and cli._says_date("admitDt") and not cli._says_date("fu_days")
     question = asking.Question("ward", "categorical", asking.BECAUSE_REPEATS_AND_MANY, "", [asking.Choice(asking.ANSWER_KEEP, "", "")], asking.ANSWER_KEEP)
     assert cli._few_valued_not_the_person(question, {"ward": 12})
@@ -364,12 +368,16 @@ def test_a_length_of_time_is_an_answer_of_its_own(tmp_path: pathlib.Path) -> Non
 def test_a_question_answered_again_from_the_last_screen_replaces_its_answers(tmp_path: pathlib.Path) -> None:
     """`crp` released at the ages list, then question 2 put again from the last screen and answered with its [1] (Enter's answer until the owner's ruling of 2026-12-14): crp is capped again, and the second last screen no longer says it released.
 
+    Since lane FIXD1 (the owner's ruling of 2026-12-14: decision 5 gone) the cost column's values that read as
+    dates are put on the list NUMBERS THAT MAY BE DATES OF PEOPLE, question 3, where `cost` typed keeps them as
+    written, as the decision did.
+
     MUTANT: the last screen reading a question's number as nothing it
     knows -- crp stays released.
     """
     table = _cohort(tmp_path / "g")
     screen: "list[tuple[str, str]]" = []
-    result = cli.run(["twin", f"{table}"], screen=screen, ask=["3", "crp", "1", "2", "1", cli._GO_ON])
+    result = cli.run(["twin", f"{table}"], screen=screen, ask=["3", "crp", "cost", "1", "2", "1", cli._GO_ON])
     said = "".join(text for _stream, text in screen)
     assert result.verdict in (results.NO_MISS, results.MISSED), said[-2000:]
     assert said.count("BEFORE ANYTHING IS WRITTEN") == 2

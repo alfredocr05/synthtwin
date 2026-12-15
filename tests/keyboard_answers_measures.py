@@ -632,9 +632,9 @@ def typed_run(
     typist.questions = table.parent / f"{table.stem}-questions.json"
     real_asked, real_question = cli._asked, cli._the_question
 
-    def watched(question: object, place: int, total: int, held: bool = False) -> str:
+    def watched(question: object, place: int, total: int, held: bool = False, *said: str) -> str:
         typist.question = question
-        return real_question(question, place, total, held)  # type: ignore[arg-type]
+        return real_question(question, place, total, held, *said)  # type: ignore[arg-type]
 
     cli._asked = typist  # type: ignore[assignment]
     cli._the_question = watched  # type: ignore[assignment]

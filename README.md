@@ -212,9 +212,15 @@ an answer that keeps an ID-number column hidden takes it as an ID number
 once a column is named as the patient -- given before the patient is
 named, it waits for the patient's question -- so such a column, still
 made up, hides no other column (the owner's rulings of 2026-12-14). A
-run with nobody at the keyboard asks nothing: it takes the patient by
-its name only where no other column could be a record number, and keeps
-the short code lists hidden; where the answers are handed in by a
+run with nobody at the keyboard asks nothing, and **answers no question
+about a column for you** (the owner's ruling of 2026-12-14, final):
+where the table raises one, the first such run writes the questions
+file alone and stops, listing each question with its numbered answers;
+a questions file handed back with one left blank is refused with
+nothing written; once every question about a column is answered there
+(`not sure` is an answer wherever a question keeps a column hidden while
+it is open), every later run goes to the end with nobody at the
+keyboard. Where the answers are handed in by a
 program, a blank line among them stops the run, nothing written, with
 each question still unanswered listed and how to answer it. A column's
 reading is otherwise changed only by its name typed. A last screen says
@@ -243,12 +249,11 @@ that wrong either publishes identifiers or destroys a distribution the
 twin exists to reproduce. So no rule anywhere in synthtwin can reach
 that reading from the values in a column -- it comes from you, through
 `--identifier` and `--code` or your answer to a column's question, and
-both options are described below with the rest. One reading is taken
-from a column's name, and only where nobody is at the keyboard: a
-column whose name says it is the patient, and that holds at least 1,000
-patients, is taken as the patient (its numbers hidden) where no other
-column could be a record number; at a keyboard the screen says so and
-the answer is typed. Where
+both options are described below with the rest. No reading is taken
+from a column's name either (until the owner's ruling of 2026-12-14, a
+column whose name says it is the patient was taken as the patient with
+nobody at the keyboard); at a keyboard the screen says what the name
+says, and the answer is typed. Where
 synthtwin meets a column it cannot read on its own, it asks you rather
 than guessing.
 
@@ -323,8 +328,8 @@ synthtwin pools every group under eleven rows into a count that names
 none of them, so a label rarer than that is never named in the
 description; a twin built from the description alone writes made-up
 labels in its place, and a twin drawn from the private model kept on
-the protected computer can write it again in the column's own forms,
-where it can be one of your table's own rarer values. `--smallest-group` can raise that number -- `--smallest-group 20`
+the protected computer writes it again in the column's own forms, never
+as one of your table's own values fewer than eleven patients hold. `--smallest-group` can raise that number -- `--smallest-group 20`
 pools every group under twenty rows -- and never lower it: a number
 under eleven is refused and nothing is written. What a named value tells
 anybody is that somebody in your table had it -- between columns the
@@ -420,9 +425,10 @@ one round, grouped by kind, before anything is written (see above), and
 write the files once with your answers; the line that repeats the run
 names the questions file wherever an answer no option repeats stands (a
 Safe Harbor answer, a `keep`). Run with nobody at the keyboard -- from a
-script, or with `--answers` -- `profile` asks nothing and keeps every
-open question's cautious reading, but for the patient column taken by
-its name as described above.
+script, or with `--answers` -- `profile` asks nothing and answers no
+question about a column for you: it writes the questions file alone
+while one is unanswered, and nothing where the file handed back leaves
+one blank; a question about the file itself keeps its reading.
 
 `--identifier` names a column whose values are record numbers or codes
 rather than measurements, so that none of them are published anywhere in
@@ -729,6 +735,20 @@ drawn from it carries:
 - on a long table of one measurement a row, each kind of measurement
   with its own values, and a value only on the rows of the kinds that
   have one (a laboratory result by test);
+- on a table of several rows a person, each person's number of rows as
+  your table holds them, each person's values drawn knowing it (a sicker
+  patient holding more visits), and the person's own columns -- an age,
+  a gender, an insurance -- shaping each visit's wherever they stand in
+  the file (release 40l);
+- on a long table of one test a row, part of each test's tie to the
+  patient's facts (an outcome, a unit, a class) and to the patient's
+  other tests, a slowly drifting test starting where its patient
+  stands, and its course over the table's own time column -- minutes
+  since admission, elapsed hours -- stepping at an event the patient
+  carries on it (release 40l);
+- the order and spacing of a row's dates (out of the room after in, a
+  surgery inside its stay) in every spelling synthtwin reads,
+  `3/14/21 7:05` among them (release 40l);
 - a total that is the sum of the whole-number columns written beside
   it, such as a questionnaire's items, equal to that sum on every row;
 - in a long table of questions and answers whose answers include

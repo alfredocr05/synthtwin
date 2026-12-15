@@ -13,8 +13,11 @@ never data: no row, no person's dates, no list of real days. For each date
 column:
 
 * its reading (a member of the product's date vocabulary,
-  `parsing.DATE_FORMATS`, or a counting system of `date_counts.MEMBERS`
-  the person declared) and its spellings (the written forms, as shares);
+  `parsing.DATE_FORMATS`, one of the product's date layouts naming a day
+  -- `layout {M}/{D}/{YY} {H}:{MI}`, a two-figure year in its window --
+  the description read it under (`LAYOUTS_READ`, lane FIXF1), or a
+  counting system of `date_counts.MEMBERS` the person declared) and its
+  spellings (the written forms, as shares);
 * its CALENDAR: for each year, the shares of the 84 cells of month by
   weekday. Years, months, seasons and the weekday within each month are
   carried; the day of the month is not;
@@ -28,6 +31,11 @@ column:
   column where the gap is minutes or hours (a lag by route, a duration by
   service), by the reference's weekday where it is days (a stay ending on
   a weekday the real stays end on), and the joint presence of the two;
+  where it is days and both write a clock, the instants' gaps of the rows
+  ending on their reference's own day (`SAME_DAY_GAPS`, lane FIXF1);
+* its LINK where no chain ties it: the rank correlation of its instants
+  with the earlier date column of its row it correlates with most, per
+  million (`RANKS_LINKED`, lane FIXF1) -- a coefficient, no date;
 * with a person column and several rows a person, the TIMELINE: the
   census of each person's first date and the gaps between a person's
   consecutive dates; and the months fewer persons than the floor hold,
@@ -46,10 +54,19 @@ month, so the weekday shares come back exactly and the day falls on any of
 the month's days of that weekday. The time of day comes from the clock.
 A chained date is its reference plus a gap drawn from the chain's quantile
 function (days for a day-scale chain, the date's own clock then drawn from
-its census; seconds for a minute-scale one, minutes heaped on five-minute
-marks where the census heaps them). Where every real gap is at least
-nought, so is every twin gap: no later column precedes its reference and
-a person's dates come in order. A person whose last date would pass the
+its census -- on the reference's own day, one of the real same-day
+intervals where the zone keeps them; seconds for a minute-scale one,
+minutes heaped on five-minute marks where the census heaps them). Where
+every real gap is at least nought, so is every twin gap: no later column
+precedes its reference and a person's dates come in order. A column every
+present cell of which stands at midnight is a day and chains on the day
+scale, its midnight kept (`DAYS_AS_DAYS`); where an order no real row
+breaks is held by lifting a date, the dates chained to it move with it
+(`SPACING_KEPT`); an order of two columns' days a few real rows break is
+held by whole days, each time of day kept (`ORDERS_NEARLY`). A column standing alone with a link takes its dates
+from its own calendar and deals them among its rows by a score mixing its
+reference's rank with noise in the link's proportion (`RANKS_LINKED`).
+A person whose last date would pass the
 real calendar's last month is moved earlier by whole weeks, which keeps
 every weekday and every gap. Where the description does not publish a
 timeline's months at their counts, its persons are then moved, each
@@ -137,6 +154,72 @@ CHAIN_LEAST_SHARE = 0.5
 # rows' ends past it (into the year 9998 or beyond 9999 on that table), so it stands alone as before.
 ORDERED_CHAINS = True
 ORDERED_SPILL = 0.02
+# EVERY SPELLING OF DATES THE PRODUCT READS (lane FIXF1; class G1 of the third public-data round, on a perioperative
+# record). The zone read the named members of the date vocabulary alone, so a column written in one of the product's
+# LAYOUTS -- `3/14/21 7:05`, the layout `{M}/{D}/{YY} {H}:{MI}` (no named member writes a two-figure year beside a
+# clock), a SAS or an HL7 stamp -- was skipped and kept the description's own twin, each date column drawn alone:
+# measured on an invented operations table of 20,000 rows written so, the patient left the room before entering on
+# 50.2 per cent of twin rows (none real), the minutes in the room had a median of -4,229 (real 170), the discharge
+# came before the admission on 49.4 per cent and no in-room time fell on its surgery day, while the same table written
+# `2021-03-14 07:05:00` kept every one of those orders. A column read under a layout is now read, chained, ordered and
+# timed as every date column is, and written back by the layout's own writer (`parsing.written_layout_date`), its
+# flexible fields at the widths its cells show (`_layout_key`, `_layout_spelled`); a layout naming no day (a month, a
+# quarter) is not read (the marginals zone carries it). Off, the zone reads the named members alone, as release 40k.
+LAYOUTS_READ = True
+# A DAY WRITTEN AS A STAMP STAYS A DAY (lane FIXF1, the same table). A column whose every present cell stands at
+# midnight -- a surgery day written `3/14/21 0:00` or `2021-03-14 00:00:00` -- holds days, not instants: chained on the
+# minute scale to an admission written with its hour, it took that hour (0.4 per cent of the twin's surgery days at
+# midnight, every real one), so the in-room times chained to it fell on another day on 47.8 per cent of twin rows and
+# the surgery day came before the admission's day on 24.9 per cent (none real). It now chains on the day scale
+# (`_chain`), its clock its own census's, and a date drawn on its reference's day is lifted to the reference's time
+# only where the real INSTANTS never come before it (`_Chain.ordered`), not where only their days are ordered: the
+# surgery day's midnight stands before the admission's morning of the same day, as on every real row. Off, as 40k.
+DAYS_AS_DAYS = True
+# A DATE LIFTED TO HOLD AN ORDER CARRIES THE DATES CHAINED TO IT (lane FIXF1, the same table). Where the twin breaks an
+# order no real row breaks, the later column's date is lifted to the earlier's (`_ordered`); it was lifted alone, so the
+# dates chained to it stayed where they were and the intervals between them collapsed: 408 of the 20,000 twin stays in
+# the room fell under the real shortest (40 minutes), 216 of them of no minutes at all -- each an in-room time lifted to
+# its admission's hour, which the in-room time's own chain (to the surgery day) does not know, and the leaving time
+# lifted after it. The dates chained to a lifted one, at any depth, now move with it (`_carried`): by the same instant
+# on a minute-scale chain, by the same number of days on a day-scale one. Off, as release 40k.
+SPACING_KEPT = True
+# A DAY-SCALE CHAIN'S SAME-DAY ROWS KEEP THEIR REAL INTERVAL (lane FIXF1). A chain whose gaps run past a day is drawn as
+# a number of days and the column's own time of day; on a row drawn onto its reference's own day that clock was drawn
+# apart from the reference's and lifted to it where it fell before, so the interval of a same-day pair was anything
+# from none to the rest of the day: of 5,000 invented devices kept in place 2 hours to 30 days, 88 of the twin's were
+# removed the minute they were placed and 252 within 2 hours, in each of five layouts (none real). Where both
+# columns write a clock, the zone keeps the instants' gaps of the real rows ending on their reference's own day as a
+# quantile function (`same_day`, at least `SAME_DAY_LEAST` such rows), and a twin row drawn onto that day takes its
+# time from one of them (`_after`). Off, as release 40k.
+SAME_DAY_GAPS = True
+SAME_DAY_LEAST = 30
+# TWO DATES OF A ROW THAT NO CHAIN TIES KEEP THEIR RANK LINK (lane FIXF1; class 1 of the round's statistics diagnosis,
+# STATDIAG-1). A column whose gap to its nearest earlier column spreads more than half its own spread, and does not
+# follow it on every row, stands alone (`_chain`), so it was drawn with no regard to the dates beside it: measured on
+# the rounds' twins, a report's event date and its receipt date correlated 0.299 real and -0.005 twin, a therapy's
+# start and its event 0.717 and 0.046, a case's onset and its specimen 0.567 and 0.001. Such a column now keeps, as a
+# relation, the rank correlation with the earlier column of its row it correlates with most (`_link`: the correlation
+# itself, per million, where it reaches `LINK_LEAST`), and the twin deals the column's own drawn dates among its rows by
+# a score mixing the reference's rank with noise in that proportion (`_linked`): its calendar stands date for date, its
+# order to the reference follows the real correlation. No date, no gap and no person is kept; only the coefficient.
+# Off, as release 40k.
+RANKS_LINKED = True
+LINK_LEAST = 0.1
+LINK_PROBE = 20_000
+# AN ORDER A FEW REAL ROWS BREAK IS STILL AN ORDER, BY THE DAY (lane FIXF1, the perioperative record's surgeries). The
+# twin holds every order of two date columns no real row breaks (`orders`, `_ordered`); one real row that broke it
+# dropped it whole, so two dates chained apart to one reference were drawn with no regard to each other: on that
+# record 2 of 65,714 real surgeries were dated after their discharge (a typing slip), the order fell, and the twin put
+# the surgery day after the discharge on about one row in seven. Where one column's DAY is at or before another's on
+# all but `ORDER_EXCEPTIONS_SHARE` of the rows holding both (`orders_near`, `_days_nearly_before`), the twin holds that
+# order on every row by whole days: the later date is moved onto the earlier's day, its own time of day kept, and the
+# dates chained to it move with it; the stored durations and the ties keep a row's dates where a move would break it
+# by the day. Never by the minute: held at the instant, the same record's in-room times were lifted onto the very
+# minute of the admission on 15.7 per cent of twin rows (real 0.01), the in-room times between 07:00 and 09:59 fell
+# from 39 to 23 per cent (real 39), and the stays' lengths equalled their dates on 77 per cent of rows (real 100).
+# Off, as release 40k.
+ORDERS_NEARLY = True
+ORDER_EXCEPTIONS_SHARE = 0.001
 # A TIMELINE'S PERSONS PLACED IN THEIR COLUMN'S WINDOW, NOT ONLY ITS MONTHS (lane STATS-F; `_timeline_moments`).
 TIMELINE_IN_ROOM = True
 # A TIMELINE'S MONTHS HELD TO THE COLUMN'S OWN CALENDAR (lane MONTHS, 2026-12-07). A persons' timeline is drawn as a
@@ -551,6 +634,58 @@ def _from_canonical(canonical: object) -> "tuple[int, int] | None":
     return None
 
 
+def is_layout_reading(reading: Reading) -> bool:
+    """Whether a reading's member is one of the product's date layouts (`layout <text>`, `parsing.is_layout_name`),
+    read and written by the layout reader and writer (lane FIXF1). Raises TypeError for a member that is not text."""
+    return reading.kind != "count" and parsing.is_layout_name(reading.member)
+
+
+def layout_names_a_day(member: str) -> bool:
+    """Whether a layout format name reads a calendar day: it compiles (`parsing.layout_items`) and writes a day of the
+    month or of the year (`{D}`, `{DD}`, `{_D}`, `{DDD}`), so each cell it reads is a day this zone can count (lane
+    FIXF1). A layout of a month or a quarter alone names none. Raises TypeError for a member that is not text."""
+    items = parsing.layout_items(member) if parsing.is_layout_name(member) else None
+    if items is None:
+        return False
+    for kind, field in items:
+        bare = field[: len(field) - 1] if field[len(field) - 1: len(field)] == "?" else field
+        if kind == "f" and bare in ("D", "DD", "_D", "DDD"):
+            return True
+    return False
+
+
+def _layout_wall(text: str, member: str) -> "tuple[int, int, int, tuple[str, ...], str, str] | None":
+    """A layout cell read whole (`parsing.layout_reading`): its day as written, its time of day in ticks (-1 where the
+    layout writes no clock), its offset in seconds east of UTC, what its flexible fields showed, the figures of its
+    fraction as written and its offset in ISO's own spelling (`''`, `Z` or `+HH:MM`); None where it does not read so."""
+    items = parsing.layout_items(member)
+    if items is None:
+        return None
+    found = parsing.layout_reading(text, items)
+    if found is None:
+        return None
+    canonical = _from_canonical(found[0])
+    if canonical is None:
+        return None
+    day, second = canonical
+    if second < 0:
+        return day, -1, 0, found[2], found[3], ""
+    tick = second * TICKS + (_ticks_of(found[3]) if found[3] else 0)
+    return day, tick, _offset_seconds(found[1]), found[2], found[3], _text(found[1])
+
+
+def _layout_key(text: str, member: str) -> "list[object] | None":
+    """A layout cell's spelling key, in the form `spelling_of` keys a member's cell (lane FIXF1): the width word its
+    flexible fields show ('' where none shows one, `parsing.layout_width_word`), the product's default month-name
+    style, no mark and no clock form (the layout writes its own fields), the figures of its fraction and the offset it
+    writes; None where the cell does not read under the layout."""
+    laid = _layout_wall(text, member)
+    if laid is None:
+        return None
+    word = parsing.layout_width_word(laid[3])
+    return [word if word is not None else "", parsing.DEFAULT_NAME_STYLE, "", "", len(laid[4]), laid[5]]
+
+
 def _wall_of(cell: object, reading: Reading) -> "tuple[int, int, int] | None":
     """A cell's day as written, its time of day in ticks as written (-1 where it writes no clock) and the offset it
     writes in seconds east of UTC (0 where none), or None."""
@@ -560,6 +695,9 @@ def _wall_of(cell: object, reading: Reading) -> "tuple[int, int, int] | None":
     if reading.kind == "count":
         counted = _counted_moment(text, reading.member)
         return None if counted is None else (counted[0], counted[1], 0)
+    if is_layout_reading(reading):
+        laid = _layout_wall(text, reading.member)
+        return None if laid is None else (laid[0], laid[1], laid[2])
     if reading.member in _ISO_MEMBERS:
         fast = _iso_fast(text)
         if fast is not None:
@@ -628,11 +766,14 @@ def _spread_sample(cells: "list[str]", most: int) -> "list[str]":
 
 
 def reading_of(cells: "list[str]", declared: str = "") -> "Reading | None":
-    """The column's reading: the declared one (a member or a counting system), else the first member reading 95 per cent."""
+    """The column's reading: the declared one (a member, a layout naming a day where `LAYOUTS_READ`, or a counting
+    system), else the first member reading 95 per cent (a layout is only ever declared: the description names it)."""
     if declared:
         if declared in date_counts.MEMBERS:
             return Reading("count", declared)
         if declared in TEXT_MEMBERS:
+            return Reading("text", declared)
+        if LAYOUTS_READ and layout_names_a_day(declared):
             return Reading("text", declared)
         raise DatesError("A date column's declared reading names no member of synthtwin's date vocabulary.")
     sample = _spread_sample(cells, SAMPLE)
@@ -796,8 +937,11 @@ def _resolved_keys(pairs: "list[tuple[list[object] | None, str]]") -> "list[list
 
 
 def _spelling_shown(cell: object, reading: Reading) -> "tuple[list[object] | None, str]":
-    """`spelling_of`'s key and the hour width its clock shows (`_hour_shown`; "-" where the cell writes no clock)."""
+    """`spelling_of`'s key and the hour width its clock shows (`_hour_shown`; "-" where the cell writes no clock, and
+    for a layout cell, whose layout fixes its hour's width: `_layout_key`)."""
     text = _bare(cell)
+    if is_layout_reading(reading):
+        return _layout_key(text, reading.member), "-"
     found = _wall_of(text, reading)
     if found is None:
         return None, "-"
@@ -1441,6 +1585,126 @@ def _spilled(rows: "list[int]", days: "list[int]", seconds: "list[int]", referen
     return outside / count
 
 
+def _average_ranks(values: "list[int]") -> "list[float]":
+    """Each value's rank among `values` from nought, tied values sharing the mean of their ranks."""
+    order = [at for _value, at in sorted((values[at], at) for at in range(len(values)))]
+    ranks = [0.0] * len(values)
+    start = 0
+    while start < len(order):
+        end = start
+        while end + 1 < len(order) and values[order[end + 1]] == values[order[start]]:
+            end += 1
+        for at in range(start, end + 1):
+            ranks[order[at]] = (start + end) / 2.0
+        start = end + 1
+    return ranks
+
+
+def _rank_correlation(first: "list[int]", second: "list[int]") -> float:
+    """Spearman's correlation of two equal lists of whole numbers (their average ranks' Pearson correlation), 0 where
+    either holds one value only."""
+    count = len(first)
+    if count < 3:
+        return 0.0
+    one, two = _average_ranks(first), _average_ranks(second)
+    middle = (count - 1) / 2.0
+    cross = math.fsum([(a - middle) * (b - middle) for a, b in zip(one, two)])
+    spread_one = math.fsum([(a - middle) * (a - middle) for a in one])
+    spread_two = math.fsum([(b - middle) * (b - middle) for b in two])
+    if spread_one <= 0.0 or spread_two <= 0.0:
+        return 0.0
+    return cross / math.sqrt(spread_one * spread_two)
+
+
+# THE LINK'S PROBE TAKES ROWS NO PERIOD OF THE TABLE ALIASES (release 40l's outside review, item 7). Read on every k-th
+# row, a table whose rows repeat a kind every k rows had its link set by one kind alone: 100,000 reports, every fifth
+# received about two months after its event and the others against it, gave a stored link of 0.58 and a twin of +0.58
+# where the whole table's rank correlation is -0.008. A row now joins the probe by a hash of its number (`_scattered`,
+# the 64-bit mix of SplitMix64's finalizer: integers alone, no draw of the twin's stream), so every remainder of every
+# period is read alike; a column of `LINK_PROBE` dates or fewer is read whole, as before.
+_SCATTER_ADD = 0x9E3779B97F4A7C15
+_SCATTER_FIRST = 0xBF58476D1CE4E5B9
+_SCATTER_SECOND = 0x94D049BB133111EB
+_SCATTER_MASK = (1 << 64) - 1
+
+
+def _scattered(row: int) -> int:
+    """A row's number mixed to 64 bits (SplitMix64's finalizer): a fixed function of the number alone."""
+    mixed = (row + _SCATTER_ADD) & _SCATTER_MASK
+    mixed = ((mixed ^ (mixed >> 30)) * _SCATTER_FIRST) & _SCATTER_MASK
+    mixed = ((mixed ^ (mixed >> 27)) * _SCATTER_SECOND) & _SCATTER_MASK
+    return mixed ^ (mixed >> 31)
+
+
+def _scattered_rows(present: "list[int]", most: int) -> "list[int]":
+    """About ``most`` of ``present``, in their order: each row whose mixed number (`_scattered`) falls under the share
+    ``most`` of ``present`` takes of 2**64; all of them where they are ``most`` or fewer. A fixed function of the rows'
+    numbers; no draw."""
+    if len(present) <= most:
+        return list(present)
+    bound = (most << 64) // len(present)
+    return [row for row in present if _scattered(row) < bound]
+
+
+def _link(name: str, earlier: "list[str]", days_of: "dict[str, list[int]]",
+          seconds_of: "dict[str, list[int]]") -> "dict[str, object] | None":
+    """A column no chain ties: the earlier date column of its row whose instants its own rank-correlate with most, and
+    that correlation per million (`RANKS_LINKED`), read on about `LINK_PROBE` rows of the column's present ones taken
+    by a hash of their numbers (`_scattered_rows`: no period of the rows aliases it) where both hold a date; None
+    where none reaches `LINK_LEAST` or holds the column on `CHAIN_LEAST_SHARE` of them. A coefficient alone: no date,
+    no gap."""
+    days = days_of[name]
+    seconds = seconds_of[name]
+    present = [row for row in range(len(days)) if days[row] != _ABSENT]
+    if len(present) < 3 or not earlier:
+        return None
+    probe = present if len(present) <= LINK_PROBE else _scattered_rows(present, LINK_PROBE)
+    best, reference = 0.0, ""
+    for other in earlier:
+        other_days = days_of[other]
+        other_seconds = seconds_of[other]
+        both = [row for row in probe if other_days[row] != _ABSENT]
+        if len(both) < 3 or len(both) < CHAIN_LEAST_SHARE * len(probe):
+            continue
+        rho = _rank_correlation([_instant(days[row], max(seconds[row], 0)) for row in both],
+                                [_instant(other_days[row], max(other_seconds[row], 0)) for row in both])
+        if abs(rho) > abs(best):
+            best, reference = rho, other
+    if not reference or abs(best) < LINK_LEAST:
+        return None
+    return {"reference": reference, "rho": int(round(best * PER))}
+
+
+def _linked(days: "list[int]", seconds: "list[int]", dated: "list[int]",
+            reference: "tuple[list[int], list[int]]", rho: float, state: "list[int]") -> None:
+    """A standalone column's drawn dates dealt again among its rows that hold its reference's date too (`RANKS_LINKED`):
+    each row scored by its reference's rank, standardised, times `rho`, plus a normal noise (twelve uniforms less six)
+    times the rest of the unit; the earliest of the column's own dates to the lowest score, and so on. The column's
+    dates are the same dates; only which row holds each moves. In place; deterministic for one stream."""
+    reference_days, reference_seconds = reference
+    rows = [row for row in dated if reference_days[row] != _ABSENT]
+    count = len(rows)
+    if count < 3:
+        return
+    ranks = _average_ranks([_instant(reference_days[row], max(reference_seconds[row], 0)) for row in rows])
+    weight = max(-1.0, min(1.0, rho))
+    rest = math.sqrt(max(0.0, 1.0 - weight * weight))
+    root_twelve = math.sqrt(12.0)
+    scored: "list[tuple[float, int]]" = []
+    for at in range(count):
+        noise = -6.0
+        for _k in range(12):
+            noise += _uniform(state)
+        standard = ((ranks[at] + 0.5) / count - 0.5) * root_twelve
+        scored += [(weight * standard + rest * noise, rows[at])]
+    scored = sorted(scored)
+    own = sorted((_instant(days[row], seconds[row] if seconds[row] >= 0 else 0), days[row], seconds[row], row)
+                 for row in rows)
+    for at in range(count):
+        target = scored[at][1]
+        days[target], seconds[target] = own[at][1], own[at][2]
+
+
 def _chain(name: str, earlier: "list[str]", days_of: "dict[str, list[int]]", seconds_of: "dict[str, list[int]]",
            labels: "dict[str, CensusWords | list[str]]") -> "dict[str, object] | None":
     """The chain of a date column to its nearest earlier date column of the row, None where it stands alone."""
@@ -1471,6 +1735,9 @@ def _chain(name: str, earlier: "list[str]", days_of: "dict[str, list[int]]", sec
     reference_seconds = seconds_of[reference]
     rows = [row for row in present if reference_days[row] != _ABSENT]
     clocked = all(seconds[row] >= 0 and reference_seconds[row] >= 0 for row in rows)
+    # ...a column whose every present cell stands at midnight holds days, and chains on the day scale (`DAYS_AS_DAYS`).
+    if DAYS_AS_DAYS and clocked and all(seconds[row] == 0 for row in present):
+        clocked = False
     gaps = [_instant(days[row], seconds[row]) - _instant(reference_days[row], reference_seconds[row]) for row in rows]
     # ...a gap as wide as half the column's own spread stands alone, unless the column follows its reference on every
     # row both hold and its gaps carry another row's reference inside the column's own range (`ORDERED_CHAINS`).
@@ -1497,6 +1764,12 @@ def _chain(name: str, earlier: "list[str]", days_of: "dict[str, list[int]]", sec
     entry["day_ordered"] = bool(day_gaps) and min(day_gaps) >= 0
     entry["grid"] = _grid(day_gaps, GAP_GRID)
     entry["by"] = "weekday"
+    # ...and where both write a clock, the instants' gaps of the rows that end on their reference's own day
+    # (`SAME_DAY_GAPS`): a quantile function of intervals, no date.
+    if SAME_DAY_GAPS and clocked:
+        same_day = [gaps[at] for at in range(len(rows)) if day_gaps[at] == 0]
+        if len(same_day) >= SAME_DAY_LEAST:
+            entry["same_day"] = _grid(same_day, GAP_GRID)
     befores = [weekday(reference_days[row]) for row in rows]
     words = [f"{day}" for day in range(WEEK)]
     levels = [words[before] for before in befores]
@@ -2016,6 +2289,53 @@ def _always_before(first_days: "list[int]", first_seconds: "list[int]", second_d
             return False
         both += 1
     return both >= PARENT_LEAST_ROWS
+
+
+def _days_nearly_before(first_days: "list[int]", second_days: "list[int]") -> bool:
+    """Whether the first date's DAY is at or before the second's on all but at most `ORDER_EXCEPTIONS_SHARE` of the rows
+    holding both, and on at least the floor's rows (`ORDERS_NEARLY`): an order the twin holds by the day. Read in one
+    pass that stops once the breaks pass that share of every row (they can then pass no share of fewer), so two
+    columns in no order cost a few rows, as `_always_before` stops at the first break."""
+    both = 0
+    broken = 0
+    most = len(first_days) * ORDER_EXCEPTIONS_SHARE
+    for row in range(len(first_days)):
+        if first_days[row] == _ABSENT or second_days[row] == _ABSENT:
+            continue
+        both += 1
+        if first_days[row] > second_days[row]:
+            broken += 1
+            if broken > most:
+                return False
+    return both >= PARENT_LEAST_ROWS and broken <= both * ORDER_EXCEPTIONS_SHARE
+
+
+def _order_pairs(found: "dict[str, object]") -> "list[tuple[str, str, bool]]":
+    """The zone's orders as (earlier, later, by the day): every order no real row breaks, held at the instant, then
+    where `ORDERS_NEARLY` every order the real days nearly always keep (`orders_near`), held by the day."""
+    out: "list[tuple[str, str, bool]]" = []
+    for key, by_day in (("orders", False), ("orders_near", True)):
+        if key not in found or (by_day and not ORDERS_NEARLY):
+            continue
+        listed = found[key]
+        if not isinstance(listed, list):
+            raise DatesError("The dates zone is damaged: its orderings are no list.")
+        for pair in listed:
+            if not isinstance(pair, list) or len(pair) != 2:
+                raise DatesError("The dates zone is damaged: an ordering is no pair of columns.")
+            out += [(_word(pair[0]), _word(pair[1]), by_day)]
+    return out
+
+
+def _orders_read(found: "dict[str, object]") -> "list[tuple[str, str, bool]]":
+    """The zone's orders as `_order_pairs` gives them, a damaged pair passed over (as the ties and the stored durations
+    read them)."""
+    out: "list[tuple[str, str, bool]]" = []
+    for key in ("orders", "orders_near") if ORDERS_NEARLY else ("orders",):
+        for pair in typing.cast("list[list[object]]", found[key]) if key in found else []:
+            if isinstance(pair, list) and len(pair) == 2:
+                out += [(_word(pair[0]), _word(pair[1]), key == "orders_near")]
+    return out
 
 
 def _mixed_reading(cells: "list[str]", held: bool = False) -> "Reading | None":
@@ -2842,13 +3162,25 @@ def zone_of(gathered: Census) -> "dict[str, object]":
                                       if any(seconds[row] >= 0 for row in present) else None,
                                       "spellings": gathered.spelled[name],
                                       "chain": chain}
+        # ...and a column no chain ties, its rank link to the earlier column it correlates with most (`RANKS_LINKED`).
+        link = _link(name, order[:k], days_of, seconds_of) if RANKS_LINKED and chain is None else None
+        if link is not None:
+            entry["link"] = link
         entries[name] = entry
     orders: "list[list[str]]" = []
+    # ...and the orders of two columns' days a few real rows break (`ORDERS_NEARLY`): one way only, where no order no
+    # real row breaks ties the two already (two columns nearly always on one day each way are left to their chains).
+    near: "list[list[str]]" = []
     for k, later in enumerate(order):
         for earlier in order[:k]:
-            for first, second in ((earlier, later), (later, earlier)):
-                if _always_before(days_of[first], seconds_of[first], days_of[second], seconds_of[second]):
-                    orders += [[first, second]]
+            exact = [[first, second] for first, second in ((earlier, later), (later, earlier))
+                     if _always_before(days_of[first], seconds_of[first], days_of[second], seconds_of[second])]
+            orders += exact
+            if ORDERS_NEARLY and not exact:
+                nearly = [[first, second] for first, second in ((earlier, later), (later, earlier))
+                          if _days_nearly_before(days_of[first], days_of[second])]
+                if len(nearly) == 1:
+                    near += nearly
     timeline: "dict[str, object] | None" = None
     if person and person in columns and order:
         anchors = [name for name in order if typing.cast("dict[str, object]", entries[name])["chain"] is None]
@@ -2857,6 +3189,9 @@ def zone_of(gathered: Census) -> "dict[str, object]":
                                  cache, gathered.floor, nobody)
     built: "dict[str, object]" = {"version": VERSION, "rows": rows, "person": person, "order": order,
                                   "columns": entries, "orders": orders, "timeline": timeline, "mixed": gathered.mixed}
+    # ...the near orders written only where there are any, so a table with none keeps the zone it had.
+    if near:
+        built["orders_near"] = near
     # THE HELD DATES (lane DATES): the held columns read as every date column is, named; and each birth column's part,
     # its years alone (`_birth_entry`). Neither key is written where it would be empty, so a table with no held date
     # column keeps the zone it had.
@@ -3383,6 +3718,7 @@ class _Chain:
     gaps: _Gaps
     with_reference: float
     without_reference: float
+    same_day: "list[int] | None" = None
 
 
 def _prepared_chain(entry: object) -> "_Chain | None":
@@ -3395,10 +3731,12 @@ def _prepared_chain(entry: object) -> "_Chain | None":
     landings = found["landings"] if "landings" in found and not minute else None
     cell_landings = found["cell_landings"] if "cell_landings" in found and not minute else None
     landings_by = found["landings_by"] if "landings_by" in found and not minute else None
+    same_day = _numbers(found["same_day"]) if SAME_DAY_GAPS and "same_day" in found and not minute else None
     return _Chain(_word(found["reference"]), minute, found["ordered"] is True, day_ordered,
                   _word(found["by"]) if minute else "",
                   _prepared_gaps(found["grid"], found["cells"], landings, cell_landings, landings_by),
-                  presence[0] / max(1, presence[0] + presence[1]), presence[2] / max(1, presence[2] + presence[3]))
+                  presence[0] / max(1, presence[0] + presence[1]), presence[2] / max(1, presence[2] + presence[3]),
+                  same_day if same_day else None)
 
 
 def _after(reference: "tuple[int, int]", chain: _Chain, column: _Column, level: str, u: float, row: int,
@@ -3420,8 +3758,22 @@ def _after(reference: "tuple[int, int]", chain: _Chain, column: _Column, level: 
     clock = _clock_for(column, given, row)
     if clock is None:
         return day, -1
+    if day == reference_day and chain.same_day is not None and reference_second >= 0:
+        # ...ON ITS REFERENCE'S OWN DAY, THE REAL SAME-DAY INTERVAL (`SAME_DAY_GAPS`): its time is its reference's
+        # plus a gap of the real rows that end on their reference's day, never a clock drawn apart and lifted.
+        start = _instant(reference_day, reference_second)
+        moment = start + _quantile(chain.same_day, _uniform(state))
+        if column.minute_only:
+            moment = (moment // (60 * TICKS)) * (60 * TICKS)
+        if chain.ordered and moment < start:
+            moment = start
+        moved_day = moment // DAY_TICKS
+        return moved_day, moment - moved_day * DAY_TICKS
     second = _second_of(clock, day, state, column.fractions)
-    if day == reference_day and reference_second >= 0 and chain.day_ordered:
+    # ...lifted to its reference's time on the reference's day only where the real instants never come before it
+    # (`DAYS_AS_DAYS`): a day at midnight before the morning its reference names stays at midnight.
+    lifted = chain.ordered if DAYS_AS_DAYS else chain.day_ordered
+    if day == reference_day and reference_second >= 0 and lifted:
         tries = 0
         while second < reference_second and tries < REDRAWS:
             second = _second_of(clock, day, state, column.fractions)
@@ -3961,15 +4313,22 @@ def _width_written(word: str, fallback: str, month: int, date: int, member: str,
     them where none does), drawn from `state` in proportion to their weights, so a column written both ways keeps
     its share of each on the cells showing the same fields; with no `state`, the heaviest (ties to the first in
     sorted order). A one-field word chosen is given as the joint word that pads its field so (the other field is ten
-    or more there and shows nothing). Only the members with two numeric fields of either width are resolved.
+    or more there and shows nothing). Only the members with two numeric fields of either width are resolved, and the
+    layouts with two flexible fields (`{M}` and `{D}`, lane FIXF1), read in the layout's own order.
 
     Raises nothing; no I/O; deterministic (a function of its arguments and the stream's state, which it advances
     only where it draws among two words or more).
     """
     given = word or fallback
-    if pools is None or member not in parsing.VARIABLE_WIDTH_MEMBERS:
+    if pools is None:
         return given
-    values = (month, date) if member in parsing.MONTH_FIRST_MEMBERS else (date, month)
+    if member in parsing.VARIABLE_WIDTH_MEMBERS:
+        values = (month, date) if member in parsing.MONTH_FIRST_MEMBERS else (date, month)
+    elif parsing.is_layout_name(member) and parsing.layout_flexible(member) == 2:
+        # ...a layout's two flexible fields, its month and its day in the layout's own order (lane FIXF1).
+        values = _layout_flexible_values(member, month, date)
+    else:
+        return given
     shows = (values[0] < 10, values[1] < 10)
     if not shows[0] and not shows[1]:
         return given
@@ -4012,6 +4371,8 @@ def _spelled_text(day: int, tick: int, member: str, key: "list[object]", fallbac
     the spelling's step and its fraction of a second the moment's own, to the spelling's figures (cut, never rounded,
     so two moments in order are written in order); its fields at the width `_width_written` gives where `pools` (the
     column's widths, `_width_pools`) is given, its draws from `state` (the column's own width stream)."""
+    if parsing.is_layout_name(member):
+        return _layout_spelled(day, tick, member, key, fallback, pools, state)
     width, style, mark, form, figures, offset = key[0], key[1], key[2], key[3], key[4], key[5]
     written_offset = _word(offset)
     shift = _offset_seconds(written_offset) if tick >= 0 else 0
@@ -4030,6 +4391,42 @@ def _spelled_text(day: int, tick: int, member: str, key: "list[object]", fallbac
         nine = f"{tick % TICKS:09d}"
         clock = f"{clock}.{nine[:figures]}{'0' * max(0, figures - 9)}"
     return f"{half}{_word(mark)}{clock}{written_offset}"
+
+
+def _layout_flexible_values(member: str, month: int, date: int) -> "tuple[int, int]":
+    """The month and the day of a date as a layout's two flexible fields (`{M}`, `{D}`) stand, in the layout's order
+    (lane FIXF1): `(month, date)` for `{M}/{D}/{YY}`, `(date, month)` for `{D}.{M}.{YYYY}`."""
+    items = parsing.layout_items(member)
+    found: "list[int]" = []
+    for kind, field in items if items is not None else ():
+        bare = field[: len(field) - 1] if field[len(field) - 1: len(field)] == "?" else field
+        if kind == "f" and bare == "M":
+            found += [month]
+        elif kind == "f" and bare == "D":
+            found += [date]
+    return (found[0], found[1]) if len(found) == 2 else (month, date)
+
+
+def _layout_spelled(day: int, tick: int, member: str, key: "list[object]", fallback: str,
+                    pools: "dict[str, dict[str, int]] | None", state: "list[int] | None") -> str:
+    """A moment written in a layout column's own spelling (lane FIXF1): moved into the key's offset, its flexible
+    fields at the width `_width_written` gives, every other field as the layout writes it (`parsing.written_layout_date`:
+    the two-figure year in its window, the hour on its dial with its marker, the weekday the date's own, the fraction
+    as that writer writes it). A moment with no clock is written at the layout's midnight."""
+    width, figures, offset = key[0], key[4], key[5]
+    written_offset = _word(offset)
+    shift = _offset_seconds(written_offset) if tick >= 0 else 0
+    if shift:
+        moved = day * DAY_TICKS + tick + shift * TICKS
+        day, tick = moved // DAY_TICKS, moved % DAY_TICKS
+    year, month, date = parsing.civil_from_days(day)
+    word = _width_written(_word(width), fallback, month, date, member, pools, state)
+    canonical = f"{year:04d}-{month:02d}-{date:02d}"
+    if tick >= 0 and parsing.layout_has_clock(member):
+        second = tick // TICKS
+        canonical = f"{canonical} {second // 3600:02d}:{(second % 3600) // 60:02d}:{second % 60:02d}"
+    return parsing.written_layout_date(member, canonical, written_offset if tick >= 0 else "", _word(word) or fallback,
+                                       figures if isinstance(figures, int) and not isinstance(figures, bool) else 0)
 
 
 def _spelled_count(day: int, second: int, member: str, form: "dict[str, object]", state: "list[int]") -> str:
@@ -4052,27 +4449,69 @@ def _spelled_count(day: int, second: int, member: str, form: "dict[str, object]"
 
 
 def _ordered(zone: "dict[str, object]", moments: "dict[str, tuple[list[int], list[int]]]") -> None:
-    """Every ordering the real table never breaks (an earlier column at or before a later one) held in the twin."""
-    pairs = zone["orders"] if "orders" in zone else []
-    if not isinstance(pairs, list):
-        raise DatesError("The dates zone is damaged: its orderings are no list.")
-    for pair in pairs:
-        if not isinstance(pair, list) or len(pair) != 2:
-            raise DatesError("The dates zone is damaged: an ordering is no pair of columns.")
-        first, second = _word(pair[0]), _word(pair[1])
+    """Every ordering the real table never breaks (an earlier column at or before a later one) held in the twin, and
+    where `ORDERS_NEARLY` every order of two columns' days it nearly always keeps (`orders_near`), by the day.
+
+    The later column's date is lifted to the earlier's where the twin breaks it -- a near order's by whole days, its
+    time of day kept, and first, so an order no real row breaks has the last word; where `SPACING_KEPT`, the dates
+    chained to the lifted one move with it (`_carried`), so the intervals of the row's chains stand."""
+    pairs = _order_pairs(zone)
+    children: "dict[str, list[str]]" = {}
+    minute_scale: "dict[str, bool]" = {}
+    entries = zone["columns"] if SPACING_KEPT and "columns" in zone and "order" in zone else None
+    if isinstance(entries, dict):
+        order = [_word(name) for name in typing.cast("list[object]", zone["order"])]
+        _heads, children = _chains_of(entries, order)
+        for name in order:
+            chain = _object(entries[name])["chain"]
+            minute_scale[name] = isinstance(chain, dict) and chain["scale"] == "minute"
+    for first, second, by_day in [pair for pair in pairs if pair[2]] + [pair for pair in pairs if not pair[2]]:
         if first not in moments or second not in moments:
             continue
         first_days, first_seconds = moments[first]
         second_days, second_seconds = moments[second]
+        carries = second in children
         for row in range(len(first_days)):
             if first_days[row] == _ABSENT or second_days[row] == _ABSENT:
                 continue
-            if second_days[row] < first_days[row]:
+            was = (second_days[row], second_seconds[row])
+            if by_day:
+                # ...a near order by whole days: the later date onto the earlier's day, its own time of day kept.
+                if second_days[row] >= first_days[row]:
+                    continue
+                second_days[row] = first_days[row]
+            elif second_days[row] < first_days[row]:
                 second_days[row] = first_days[row]
                 if second_seconds[row] >= 0:
                     second_seconds[row] = max(second_seconds[row], first_seconds[row])
             elif second_days[row] == first_days[row] and 0 <= second_seconds[row] < first_seconds[row]:
                 second_seconds[row] = first_seconds[row]
+            else:
+                continue
+            if carries:
+                _carried(moments, children, minute_scale, second, row, was, (second_days[row], second_seconds[row]))
+
+
+def _carried(moments: "dict[str, tuple[list[int], list[int]]]", children: "dict[str, list[str]]",
+             minute_scale: "dict[str, bool]", name: str, row: int, was: "tuple[int, int]",
+             now: "tuple[int, int]") -> None:
+    """The dates chained to `name` (at any depth) moved on one row with its move from `was` to `now` (`SPACING_KEPT`):
+    by the same instant where a column's chain is minute-scale and the three write a clock, else by the same number of
+    days, its own time of day kept; each carrying its own chained dates in turn."""
+    for child in children[name] if name in children else []:
+        if child not in moments:
+            continue
+        days, ticks = moments[child]
+        if days[row] == _ABSENT:
+            continue
+        before = (days[row], ticks[row])
+        if minute_scale[child] and ticks[row] >= 0 and was[1] >= 0 and now[1] >= 0:
+            moved = _instant(days[row], ticks[row]) + _instant(now[0], now[1]) - _instant(was[0], was[1])
+            days[row], ticks[row] = moved // DAY_TICKS, moved % DAY_TICKS
+        else:
+            days[row] = days[row] + now[0] - was[0]
+        if (days[row], ticks[row]) != before:
+            _carried(moments, children, minute_scale, child, row, before, (days[row], ticks[row]))
 
 
 _WEEK = 7
@@ -5109,6 +5548,14 @@ def _date_moments(zone: "dict[str, object]", rows: int, people: "list[str] | Non
                 day, second = _anchored(column, _position(positions, row, state), row, held, state, cache)
                 days[row] = day
                 seconds[row] = second
+            # ...and its own dates dealt among its rows by its rank link to its reference (`RANKS_LINKED`).
+            entry_found = _object(entries[name])
+            link_found = entry_found["link"] if "link" in entry_found else None
+            if RANKS_LINKED and isinstance(link_found, dict) and _word(link_found["reference"]) in moments:
+                rho_found = link_found["rho"]
+                if isinstance(rho_found, int) and not isinstance(rho_found, bool):
+                    _linked(days, seconds, dated, moments[_word(link_found["reference"])], rho_found / PER,
+                            _stream(seed, name, "link"))
         moments[name] = (_shared_numbers(days), _shared_numbers(seconds))
         del days, seconds, dated, keys
     line_column = ""
@@ -6907,14 +7354,16 @@ def tie_dates(zone: "dict[str, object]") -> "list[str]":
             for each in (reference, name):
                 if each not in needed:
                     needed += [each]
-    # ...and every column an ordering of the real table ties to a moving one, so the orderings are read whole.
-    for pair in typing.cast("list[list[object]]", found["orders"]) if "orders" in found else []:
-        if isinstance(pair, list) and len(pair) == 2:
-            first, second = _word(pair[0]), _word(pair[1])
-            if first in moving and second not in needed:
-                needed += [second]
-            if second in moving and first not in needed:
-                needed += [first]
+    # ...and every column an ordering of the real table ties to a moving one, so the orderings are read whole (a near
+    # order's too, `ORDERS_NEARLY`).
+    for key in ("orders", "orders_near") if ORDERS_NEARLY else ("orders",):
+        for pair in typing.cast("list[list[object]]", found[key]) if key in found else []:
+            if isinstance(pair, list) and len(pair) == 2:
+                first, second = _word(pair[0]), _word(pair[1])
+                if first in moving and second not in needed:
+                    needed += [second]
+                if second in moving and first not in needed:
+                    needed += [first]
     return [name for name in order if name in needed]
 
 
@@ -7068,9 +7517,16 @@ def tied_again(zone: "dict[str, object]", cells: "dict[str, list[str]]", rows: i
         days, ticks = original[name]
         reference_days, reference_ticks = original[reference]
         now_days, now_ticks = current[reference] if moved_reference else original[reference]
+        # ...a day-scale chain's gaps dealt in days, each moved date keeping its own clock, as the writer draws such a
+        # chain (`_after`: a gap of days, the column's own time of day; `DAYS_AS_DAYS`): dealt as instants, a day at
+        # midnight took its reference's hour.
+        in_days = DAYS_AS_DAYS and chain["scale"] != "minute"
         gaps: "dict[int, int]" = {}
         for row in range(rows):
-            gap = _chain_gap(days, ticks, reference_days, reference_ticks, row)
+            if in_days:
+                gap = None if days[row] == _ABSENT or reference_days[row] == _ABSENT else days[row] - reference_days[row]
+            else:
+                gap = _chain_gap(days, ticks, reference_days, reference_ticks, row)
             if gap is not None:
                 gaps[row] = gap
         if tie is not None:
@@ -7109,7 +7565,7 @@ def tied_again(zone: "dict[str, object]", cells: "dict[str, list[str]]", rows: i
         for row in gaps:
             if now_days[row] == _ABSENT:
                 continue
-            if ticks[row] >= 0 and reference_ticks[row] >= 0 and now_ticks[row] >= 0:
+            if not in_days and ticks[row] >= 0 and reference_ticks[row] >= 0 and now_ticks[row] >= 0:
                 instant = _instant(now_days[row], now_ticks[row]) + gaps[row]
                 new_days[row] = instant // DAY_TICKS
                 new_ticks[row] = instant - new_days[row] * DAY_TICKS
@@ -7118,8 +7574,7 @@ def tied_again(zone: "dict[str, object]", cells: "dict[str, list[str]]", rows: i
         current[name] = (new_days, new_ticks)
     if not current:
         return {}
-    pairs = [(_word(pair[0]), _word(pair[1])) for pair in typing.cast("list[list[object]]", found["orders"])
-             if isinstance(pair, list) and len(pair) == 2] if "orders" in found else []
+    pairs = _orders_read(found)
     # ...and each moved column's real months (batch 4zz's fix round, the outside review's item 8: the deal rebuilt a
     # date from a gap dealt to another row, and a January start's end crossed into February, after lane IN-5's pass
     # kept every date inside): a row whose moved date would leave them keeps all its dates, as a broken order does.
@@ -7134,7 +7589,7 @@ def tied_again(zone: "dict[str, object]", cells: "dict[str, list[str]]", rows: i
             and not rooms[name][0] <= current[name][0][row] <= rooms[name][1]
             for name in current
         )
-        for first, second in pairs:
+        for first, second, by_day in pairs:
             if broken:
                 break
             if first not in original or second not in original:
@@ -7143,7 +7598,7 @@ def tied_again(zone: "dict[str, object]", cells: "dict[str, list[str]]", rows: i
             b = current[second] if second in current else original[second]
             if a[0][row] == _ABSENT or b[0][row] == _ABSENT:
                 continue
-            if _instant(a[0][row], a[1][row]) > _instant(b[0][row], b[1][row]):
+            if a[0][row] > b[0][row] if by_day else _instant(a[0][row], a[1][row]) > _instant(b[0][row], b[1][row]):
                 broken = True
                 break
         if broken:
@@ -7723,11 +8178,12 @@ def duration_columns(zone: "dict[str, object]") -> "list[str]":
             if name not in dated and _chain_reference(entries, name) in dated:
                 dated = dated | {name}
                 grew = True
-    for pair in typing.cast("list[list[object]]", found["orders"]) if "orders" in found else []:
-        if isinstance(pair, list) and len(pair) == 2:
-            first, second = _word(pair[0]), _word(pair[1])
-            if first in dated or second in dated:
-                dated = dated | {first, second}
+    for key in ("orders", "orders_near") if ORDERS_NEARLY else ("orders",):
+        for pair in typing.cast("list[list[object]]", found[key]) if key in found else []:
+            if isinstance(pair, list) and len(pair) == 2:
+                first, second = _word(pair[0]), _word(pair[1])
+                if first in dated or second in dated:
+                    dated = dated | {first, second}
     return out + [name for name in order if name in dated]
 
 
@@ -7801,8 +8257,7 @@ def durations_held(zone: "dict[str, object]", cells: "dict[str, list[str]]", row
     for name in original:
         current[name] = (list(original[name][0]), list(original[name][1])) if name in movable else original[name]
     rooms = _rooms(entries, list(original), windows)
-    pairs = [(_word(pair[0]), _word(pair[1])) for pair in typing.cast("list[list[object]]", found["orders"])
-             if isinstance(pair, list) and len(pair) == 2] if "orders" in found else []
+    pairs = _orders_read(found)
     for rule in rules:
         number = _word(rule["column"])
         start, end = _word(rule["start"]), _word(rule["end"])
@@ -7826,7 +8281,7 @@ def durations_held(zone: "dict[str, object]", cells: "dict[str, list[str]]", row
         moving = movers + [name for name, _mover in follows]
         if [name for name in moving if name in exclude]:
             continue
-        checked = [(first, second) for first, second in pairs
+        checked = [(first, second, by_day) for first, second, by_day in pairs
                    if (first in moving or second in moving) and first in current and second in current]
         unit = _unit_ticks(_word(rule["unit"]))
         share = int(typing.cast(int, rule["share"]))
@@ -7904,14 +8359,14 @@ def durations_held(zone: "dict[str, object]", cells: "dict[str, list[str]]", row
                 if not rooms[name][0] <= current[name][0][row] <= rooms[name][1]:
                     broken = True
                     break
-            for first, second in checked:
+            for first, second, by_day in checked:
                 if broken:
                     break
                 a_day, a_tick = current[first][0][row], current[first][1][row]
                 b_day, b_tick = current[second][0][row], current[second][1][row]
                 if a_day == _ABSENT or b_day == _ABSENT:
                     continue
-                if a_tick >= 0 and b_tick >= 0:
+                if a_tick >= 0 and b_tick >= 0 and not by_day:
                     broken = _instant(a_day, a_tick) > _instant(b_day, b_tick)
                 else:
                     broken = a_day > b_day

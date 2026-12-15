@@ -15,6 +15,17 @@ import csv
 import random
 import sys
 
+# WHAT EACH COLUMN TRULY IS, as a person answers synthtwin's questions about
+# it (lane FIXD1; the owner's ruling of 2026-12-14: no question about a
+# column is answered by synthtwin on its own, so the first run writes the
+# questions file alone): the ages are counted in years, and asked next
+# whether they are measurements or codes, measurements; the pressure is a
+# measurement; every row is a different person. Each column's answers in
+# order of preference, as tools/bundle/fill_answers.py takes them; the
+# bundle steps of ci.yml give the same on their command lines (the suite
+# holds the two equal), and rehearse_offline_install.py gives these.
+ANSWERS = {"age": ("years", "measurement"), "pressure": ("measurement",), "rows_per_person": ("one row each",)}
+
 
 def main(argv: "list[str] | None" = None) -> int:
     arguments = sys.argv[1:] if argv is None else argv

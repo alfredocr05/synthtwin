@@ -6124,6 +6124,23 @@ def _sub_table(
     )
 
 
+def _years_named(name: str) -> bool:
+    """Whether a key's name says years, an age's unit (a word of `taxonomy.AGE_UNIT_WORDS` standing for years:
+    `years`, `yrs`, `yr`, `y/o`): such a key block stays in the age reach whatever its numbers (release 40l's landing,
+    plan P4-D607). A fixed function of the name. Raises TypeError for a name that is not text. No I/O."""
+    for word in taxonomy.name_words(name):
+        if word in taxonomy.AGE_UNIT_WORDS and taxonomy.AGE_UNIT_WORDS[word] == "y":
+            return True
+    return False
+
+
+# A KEY BLOCK'S AGES READ BY THEIR EVIDENCE (lane FIXG1, plan P4-D602; round 3 of the public-data trials, class G6):
+# a key block puts no question, so the age reach caps its numbers at 90 only where its key's name says age, a cell
+# names an age by a word or a unit, or its numbers read as a people's ages (`taxonomy.ages_by_their_values`). One
+# switch: off, every block of numbers from 0 to 125 with one past 89 is capped, as release 40k capped it.
+KEY_BLOCK_AGES_BY_VALUES = True
+
+
 def _key_block(
     table: Table,
     settings: taxonomy.Settings,
@@ -6219,6 +6236,9 @@ def _key_block(
             long_table_dates=True,
             names_checked_only=(),
             people_whatever_their_number=True,
+            # ...its numbers read as ages only where its key's name, a cell's words or the numbers themselves say so,
+            # for a key block puts no question (lane FIXG1, plan P4-D602; `build_document`'s ``ages_by_values``).
+            ages_by_values=KEY_BLOCK_AGES_BY_VALUES,
             made_up_held=list(wider) if wider else None,
         )
 
@@ -7074,6 +7094,7 @@ def build_document(
     dates_answered: "tuple[str, ...]" = (),
     long_table_dates: bool = False,
     people_whatever_their_number: bool = False,
+    ages_by_values: bool = False,
     kept_spellings: "dict[int, taxonomy.KeptSpellings] | None" = None,
     rules_published: "dict[str, str] | None" = None,
     rare_named: "list[str] | None" = None,
@@ -8316,6 +8337,28 @@ def build_document(
             measured_name = name_read and not named_mark and taxonomy.named_as_a_measurement_of(
                 name, cells_as_written, name in declared_commas, frozenset(described.absent_spellings)
             )
+            # ...AND A KEY BLOCK, WHICH PUTS NO QUESTION, IS READ AS AGES ONLY WHERE SOMETHING SAYS SO (lane FIXG1,
+            # plan P4-D602; round 3 of the public-data trials, class G6): its key's name (`said_age`, a unit named or
+            # answered), a cell naming an age by a word or a unit (`words_named`; `taxonomy.ages_named_in_cells` in
+            # the reach), or numbers that read as a people's ages (`taxonomy.ages_by_their_values`, the owner's
+            # rulings of 2026-12-12 and 2026-12-14: "the same age check as `n_` names"). Before, every block of
+            # numbers from 0 to 125 with one past 89 was capped unasked: a perioperative laboratory table's chloride
+            # results, 95 to 112, were all written 90, and nine more of its tests were capped beside it.
+            # ...AND A KEY NAMED BY A UNIT OF YEARS STAYS IN THE REACH (release 40l's landing, plan P4-D607, found by
+            # its suite): a key block `years` of 95 and 110 read as no ages by its two numbers and published them,
+            # and its twin wrote ages past 89 (`_years_named`).
+            if (
+                ages_by_values
+                and not measured_name
+                and not said_age
+                and not named_mark
+                and not words_named
+                and not _years_named(name)
+                and not taxonomy.ages_by_their_values(
+                    cells_as_written, name in declared_commas, frozenset(described.absent_spellings)
+                )
+            ):
+                measured_name = True
             # ...AND A NAME THAT SAYS A YEAR, A TIME FROM AN EVENT, A CODE
             # SYSTEM OR AN AMOUNT keeps the column out of the ZIP reach (lane
             # PUBFIX-1; `taxonomy.named_as_no_zip`), read where the name is
@@ -9367,17 +9410,37 @@ def build_document(
                     taxonomy.LEVELS_READ_AS_CODES_AT_MOST,
                 )
             )
+            # ...AND CODES READ AS NUMBERS BESIDE LABELS (lane FIXF1, class G3
+            # of the third public-data round; `CODES_BESIDE_NUMBERS_POOLED`):
+            # a column of ICD-9 codes holding `V` and `E` codes beside `401.9`
+            # is read as numbers with labels, a reading this pool never took,
+            # so a diagnosis column a few patients hold some codes of was made
+            # up whole. Read as codes, as a whole-number column is, where the
+            # person released it (`code`, or `no` at its Safe Harbor question)
+            # or its name says a diagnosis; pooled only where so released or
+            # where the owner's ruling Q3 (b) reads every kept code as a
+            # diagnosis code (`diagnoses` below), never with no answer.
+            compound_codes = (
+                CODES_BESIDE_NUMBERS_POOLED
+                and described.role == taxonomy.ROLE_COMPOUND
+                and name not in declared_measurements
+                and (
+                    name in declared_codes
+                    or name in no_safe_harbor
+                    or taxonomy.names_a_diagnosis(name)
+                )
+            )
             if (
                 pooled is None
                 and held_by_people
                 and time_reading is None
                 and not declined
                 and not by_rows
-                and (described.role in _LEVELS_POOLED_ROLES or whole_codes)
+                and (described.role in _LEVELS_POOLED_ROLES or whole_codes or compound_codes)
             ):
                 levels_read = (
                     described_from(cells, None, False, None, "", None, True)
-                    if whole_codes
+                    if whole_codes or compound_codes
                     else described
                 )
                 kept_labels = _levels_many_people_hold(
@@ -9391,7 +9454,7 @@ def build_document(
                 # ...A FLAG JUDGED ON EVERY VALUE OBSERVED, BEFORE THE FLOOR HOLDS ANY
                 # BACK (lane FIX-A, the eighth outside review's item 1): a `U` on five
                 # rows, unpublished, had left the flag unread and its `N` made up.
-                plainly = not whole_codes and taxonomy.levels_read_as_codes(
+                plainly = not whole_codes and not compound_codes and taxonomy.levels_read_as_codes(
                     name,
                     list(kept_labels),
                     _levels_counted(levels_read),
@@ -9455,6 +9518,7 @@ def build_document(
                     and top_code
                     and not declarations_are_reconstructed
                     and not whole_codes
+                    and not compound_codes
                     and _pooled_unasked(
                         name, five_figures, harbor_reasons, ages_held,
                         bool(top_coded_here or year_here or held_first or dated_here or reached_by_name),
@@ -9480,7 +9544,7 @@ def build_document(
                 if screened and (released or any_labels):
                     in_levels = _described_with_pool(
                         described_from(
-                            cells, None, False, None, "", screened, whole_codes
+                            cells, None, False, None, "", screened, whole_codes or compound_codes
                         ),
                         cells,
                         counting,
@@ -11696,6 +11760,15 @@ def _mostly_could_name_a_person(cells: "list[str]", keys: "list[str]") -> bool:
             ):
                 return False
     return True
+
+
+def could_name_a_person(cell: str) -> bool:
+    """Whether one cell could name a person (`_could_name_a_person`, lane FIXB1's reading): the public name lane FIXG1's
+    reading of names of things asks it by (`asking._names_of_things`, plan P4-D602). Raises TypeError for a cell that is
+    not text."""
+    if not isinstance(cell, str):
+        raise TypeError("synthtwin reads a table's cells as text only.")
+    return _could_name_a_person(cell)
 
 
 def _could_name_a_person(cell: str) -> bool:
@@ -13998,10 +14071,41 @@ def _reads_as_text(cells: "list[str]", absent: "frozenset[str]") -> bool:
     return False
 
 
+# CODES WRITTEN AS NUMBERS BESIDE LABELS KEEP THEIR COMMON VALUES (lane FIXF1,
+# class G3 of the third public-data round, on a perioperative record). A
+# column of ICD-9 diagnosis codes holding `V` and `E` codes beside `401.9` reads
+# as numbers with labels, a reading no pool counted in people took, so where a
+# few patients held some of its codes the whole column was made up -- a past
+# history's and a visit's diagnosis codes, every condition 0 per cent of the
+# twin's patients, while 438 and 279 codes, 68 and 64 per cent of their rows,
+# were each held by 11 patients or more. Under a name that says a diagnosis, or
+# once the person answers `code` or `no` at its question, such a column is read
+# as codes for the pool (as a whole-number column of few values is) and pooled
+# where the person released it or the owner's ruling Q3 (b) of 2026-12-08 reads
+# every kept code as a diagnosis code: its codes the floor's people hold kept
+# with their counts, the rest pooled and never named (on that record the column
+# is then read value by name under an open keyed-measurement question of its
+# table, which this rule leaves as it is: lane FIXF1's report). Off, as 40k.
+CODES_BESIDE_NUMBERS_POOLED = True
+# A POOL'S STRAGGLERS PAID, NOT THE WHOLE COLUMN (lane FIXF1, the same round).
+# A pool counted in people was refused where its held-back cells held one
+# that reads as a number out of range or contradictory, and the column was
+# held whole: a billing record's procedure codes, 7,437 of them, had their
+# pool refused for 23 cells of five rare ICD-10-PCS codes (a figure, `E` and
+# five figures) that read as numbers too large to hold, though 688 codes held
+# by 11 patients or more covered two rows in three. Each such class now takes
+# a level of the pool, written as method G10.3 writes it (`1e999`, `(-1)`), so
+# the column's counts of such cells stand and its pool is made where nothing
+# else refuses it (`parsing.pool_straggler_split`); that record's column then
+# meets the rule on runs of figures (P4-D442), which still holds it: its rare
+# five-figure codes leave no number stand-in free (lane FIXF1's report).
+# Off, as release 40k.
+STRAGGLERS_POOLED = True
+
 # The readings whose levels a pool counted in people may hold (plan P4-D453).
 # A constant column has one level, so its only pool is a column too few people
 # fill (`_present_too_few`); numbers beside labels are a measurement's reading,
-# lane PS3's sibling.
+# lane PS3's sibling, unless they are codes (`CODES_BESIDE_NUMBERS_POOLED`).
 _LEVELS_POOLED_ROLES = (
     taxonomy.ROLE_BINARY,
     taxonomy.ROLE_CATEGORICAL,
@@ -14368,8 +14472,12 @@ def _described_with_pool(
     """A column's block with its pool counted in people, or None where it cannot be (P4-D453).
 
     None where the column's reading changed, where the pool holds a cell no
-    stand-in can pay (a number out of range or contradictory, or a fraction
-    beside whole numbers), where no start fits (one wider than
+    stand-in can pay (a fraction beside whole numbers; a number out of range
+    or contradictory only where the pool's levels cannot give its class a
+    level of its own, `parsing.pool_straggler_split`, since lane FIXF1's
+    `STRAGGLERS_POOLED`, or where its class has fewer free spellings than
+    the levels it takes, `_a_straggler_is_real`: release 40l's outside
+    review, item 9), where no start fits (one wider than
     `taxonomy.STAND_IN_FIGURES_AT_MOST` figures fits nowhere: lane PL's
     repair 2, Codex's item 2), or where the block so
     written still publishes a value fewer people than the floor hold (a
@@ -14418,15 +14526,31 @@ def _described_with_pool(
     pooled = candidate
     if wanted:
         owed = _pool_owes(candidate, decimal_comma)
+        # ...A FEW CELLS READING AS NUMBERS OUT OF RANGE OR CONTRADICTORY ARE
+        # PAID BY A LEVEL OF THEIR OWN (`STRAGGLERS_POOLED`, lane FIXF1): the
+        # pool no longer falls for them, and its numbers and words split the
+        # rest (`parsing.pool_straggler_split`, as the generator splits it).
+        straggling = owed[parsing.NUMBER_OUT_OF_RANGE] > 0 or owed[parsing.NUMBER_CONTRADICTORY] > 0
+        split = (
+            parsing.pool_straggler_split(
+                wanted, rows, owed[parsing.NUMBER], owed[parsing.NUMBER_OUT_OF_RANGE],
+                owed[parsing.NUMBER_CONTRADICTORY],
+            )
+            if STRAGGLERS_POOLED and straggling
+            else None
+        )
         if (
-            owed[parsing.NUMBER_OUT_OF_RANGE] > 0
-            or owed[parsing.NUMBER_CONTRADICTORY] > 0
+            (straggling and split is None)
+            or (split is not None and _a_straggler_is_real(split, published, cells))
             or _a_fraction_among_whole_numbers(
                 cells, published, absent, decimal_comma
             )
         ):
             return None
-        classes = parsing.pool_levels_split(wanted, rows, owed[parsing.NUMBER])
+        classes = (
+            (split[0], split[1]) if split is not None
+            else parsing.pool_levels_split(wanted, rows, owed[parsing.NUMBER])
+        )
         if after_no and "figure_openings" not in candidate.details:
             census = candidate.details["shape_forms"] if "shape_forms" in candidate.details else None
             labels: "list[object]" = []
@@ -14470,6 +14594,26 @@ def _described_with_pool(
     ):
         return None
     return pooled
+
+
+def _a_straggler_is_real(
+    split: "tuple[int, int, int, int, int, int]", published: "list[str]", cells: "list[str]"
+) -> bool:
+    """Whether a straggler class's spellings (`parsing.pool_straggler_spellings`, one a level, as the generator will
+    write them) hold one of the column's own real cells (lane FIXF1): `1e999` held back on five people's rows would be
+    written again on the twin's, so such a pool is refused and the column held, as a stand-in that is a person's key
+    holds it. AND WHERE A CLASS HAS FEWER FREE SPELLINGS THAN LEVELS (release 40l's outside review, item 9): every
+    one the method tries is a published level, and the pool would write its rows empty, so it is refused alike. A
+    function of the published levels and the cells; raises nothing."""
+    folded_published = frozenset(parsing.folded(label) for label in published)
+    real = frozenset(parsing.folded(cell) for cell in cells if parsing.folded(cell))
+    for out_of_range, levels in ((True, split[2]), (False, split[3])):
+        if not levels:
+            continue
+        spellings = parsing.pool_straggler_spellings(out_of_range, folded_published, levels)
+        if len(spellings) < levels or [one for one in spellings if parsing.folded(one) in real]:
+            return True
+    return False
 
 
 def _a_stand_in_is_a_key(

@@ -14628,6 +14628,8 @@ most its blank cells), whatever the real number, and its other cells blank; the
 twin's report names those cells beside `n_present` and no other recount. The
 oracle mirrors this section from its own words (A-P4-59).
 
+*Amended by lane FIXF1 and release 40l's landing (plans P4-D605 and P4-D607).* The cells the published counts of numbers out of range and contradictory leave owed are written as method G10.3 writes them, one class at a time, in as many of its first free spellings as the levels the split gives the class (`parsing.pool_straggler_split`, `parsing.pool_straggler_spellings`: `1e999`, `2e999`, ...; `(-1)`, `(-2)`, ...), its rows shared as evenly as they go, the earlier spelling taking the odd row; a pool owing none splits as above.
+
 ### G8.3f Values typed by a key
 
 *Lane KV, plan P4-D487; contract 6.3k, KV1 to KV4.* After every column and carried
@@ -14684,6 +14686,17 @@ cannot agree -- a class owing rows that no name reads as, a class owing fewer
 rows than its names, numbers owed past the pool -- are REFUSED when the
 description is read (contract 6.3, B4g), so every pooled row is written once and
 no more; the generator never writes a different total from the published one.
+
+*Amended by lane FIXG1 (plan P4-D602).* The allocation above is unchanged; the
+rows it gives a name are then written as that name's STAND-IN, never the name
+(`generation._names_stood_in`, switch `RARE_NAMES_STOOD_IN`): a value fewer
+than the floor's people hold is never written in the twin. A name's stand-in
+is the first spelling of its own walk (`parsing.stand_ins_from`) of the same
+number class that no published spelling, no other name and no other stand-in
+is; else, for a code of figures whose walk down has no room left, the first
+such code counting up at its width (`6` above a published `1` to `5` is `7`);
+else an ending added to it; else, for a name of a number class, a further ending of that class, then the first `held-back-N` no published spelling, name or stand-in is (release 40l's landing, the outside review's item 11, plan P4-D607); worn in the name's case, each spelling of one level kept apart from the others -- by the case of its own letters of the same rank, else by a pattern of capitals of its own, letters added after the stand-in where it has too few (the review's item 10). The names' classes,
+counts and order of rows are kept, the names themselves are not.
 
 ### G8.4 The order of `content`
 

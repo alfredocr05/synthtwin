@@ -155,7 +155,9 @@ def run(
         exits += [cli.main(["profile", f"{source}", "--out-dir", f"{folder}", "--replace"] + declared + list(typed))]
         for answer in answers:
             entries = _asked_of(questions, column)
-            put += [[[f"{one['answer']}" for one in entry.get("answers_you_can_give", [])] for entry in entries]]  # type: ignore[union-attr]
+            # (each question's own answers: `not sure`, offered after them since lane FIXD1, is left out.)
+            put += [[[f"{one['answer']}" for one in entry.get("answers_you_can_give", [])  # type: ignore[union-attr]
+                      if one["answer"] != "not sure"] for entry in entries]]
             document = json.loads(questions.read_text(encoding="utf-8"))
             for entry in document["asked"]:
                 if entry.get("column") == column and not f"{entry.get('your_answer') or ''}":
@@ -164,7 +166,8 @@ def run(
             given.write_text(json.dumps(document), encoding="utf-8", newline="\n")
             exits += [cli.main(["profile", f"{source}", "--out-dir", f"{folder}", "--replace", "--replace-description",
                                 "--answers", f"{given}"] + declared + list(typed))]
-        put += [[[f"{one['answer']}" for one in entry.get("answers_you_can_give", [])]  # type: ignore[union-attr]
+        put += [[[f"{one['answer']}" for one in entry.get("answers_you_can_give", [])  # type: ignore[union-attr]
+                  if one["answer"] != "not sure"]
                  for entry in _asked_of(questions, column) if not f"{entry.get('your_answer') or ''}"]]
         twin_folder = folder / "twin"
         twin_folder.mkdir(exist_ok=True)

@@ -1009,7 +1009,9 @@ def run(folder: pathlib.Path, kind: str, rows: int) -> "dict[str, object]":
         "evidence": block["detection_evidence"],
         "forced_identifiers": document["settings"]["forced_identifiers"],
         "person_columns": document["settings"]["person_columns"],
-        "asked": [[c["answer"] for c in entry["answers_you_can_give"]] for entry in asked],
+        # ...each question's own answers: `not sure`, which every question keeping its column held offers after
+        # them since lane FIXD1 (the owner's ruling of 2026-12-14), is left out, as the zoo's reader leaves it out.
+        "asked": [[c["answer"] for c in entry["answers_you_can_give"] if c["answer"] != "not sure"] for entry in asked],
         "read_as_now": [entry["read_as_now"] for entry in asked],
         "screen": screen.getvalue(),
         "twin_sample": sorted(set(written))[:3],
@@ -1634,7 +1636,9 @@ def run_safe_harbor(
         "validate_real_exit": seen["validate_real_exit"],
         "different": len(real), "role": block["role"],
         "top_coded": block["top_coded"] if "top_coded" in block else None,
-        "asked": [[c["answer"] for c in entry["answers_you_can_give"]] for entry in asked],
+        # ...each question's own answers: `not sure`, which every question keeping its column held offers after
+        # them since lane FIXD1 (the owner's ruling of 2026-12-14), is left out, as the zoo's reader leaves it out.
+        "asked": [[c["answer"] for c in entry["answers_you_can_give"] if c["answer"] != "not sure"] for entry in asked],
         "read_as_now": [entry["read_as_now"] for entry in asked],
         "screen": texts["screen"],
         "summary": texts[f"{kind}_long-profile.txt"],
@@ -2276,7 +2280,8 @@ def _sh2_answers(
         written = json.loads((folder / f"{kind}_long-questions.json").read_text(encoding="utf-8"))
         given = 0
         for entry in written["asked"]:
-            offered = [choice["answer"] for choice in entry["answers_you_can_give"]]
+            # (`not sure`, offered after a question's own answers since lane FIXD1, is never this helper's answer.)
+            offered = [choice["answer"] for choice in entry["answers_you_can_give"] if choice["answer"] != "not sure"]
             if entry["column"] != kind or entry.get("your_answer"):
                 continue
             if sorted(offered) == ["no", "yes"] and harbor:
@@ -2367,7 +2372,9 @@ def run_sh2(folder: pathlib.Path, kind: str, rows: int, harbor: str = "") -> "di
         "different": len(real), "role": block["role"],
         "top_coded_year": block["top_coded_year"] if "top_coded_year" in block else None,
         "cutoff": cutoff,
-        "asked": [[c["answer"] for c in entry["answers_you_can_give"]] for entry in asked],
+        # ...each question's own answers: `not sure`, which every question keeping its column held offers after
+        # them since lane FIXD1 (the owner's ruling of 2026-12-14), is left out, as the zoo's reader leaves it out.
+        "asked": [[c["answer"] for c in entry["answers_you_can_give"] if c["answer"] != "not sure"] for entry in asked],
         "read_as_now": [entry["read_as_now"] for entry in asked],
         "screen": texts["screen"], "summary": texts[f"{kind}_long-profile.txt"],
         "real_quality": texts["real-quality"],

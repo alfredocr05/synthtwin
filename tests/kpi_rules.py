@@ -741,6 +741,15 @@ def the_small_table_refusal_off() -> None:
     defaults = cli.main.__kwdefaults__
     if defaults is not None and "small_tables_refused" in defaults:
         defaults["small_tables_refused"] = False
+    # ...AND THE OWNER'S RULE THAT NO QUESTION ABOUT A COLUMN IS ANSWERED BY THE
+    # TOOL (lane FIXD1; his ruling of 2026-12-14, final), on `main` and `run`
+    # alike: the drivers run first runs with nobody at the keyboard and hand
+    # back partly answered files, as the suite's conftest lets its cases do,
+    # and measure the cautious readings the written answer `not sure` keeps.
+    for function in (cli.main, cli.run):
+        found = function.__kwdefaults__
+        if found is not None and "questions_need_a_person" in found:
+            found["questions_need_a_person"] = False
 
 
 # THE INSTALLATION'S DATA FOLDER, ONE OF THE RUN'S OWN (lane CHON's repair 2,

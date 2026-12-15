@@ -200,12 +200,19 @@ def _filter_maps(record: "dict[str, object]") -> "list[str]":
     for entry in columns.values():
         holders = [entry] + (list(entry["levels"].values()) if isinstance(entry, dict) and "levels" in entry else [])
         for each in holders:
-            for held in ("filter", "guard"):
+            # ...and since lane FIXG1 (plan P4-D602) the filter of a column's values few people hold (`rare`), sized
+            # for those values as a filter of keys is for the keys.
+            for held in ("filter", "guard", "rare"):
                 if isinstance(each, dict) and isinstance(each.get(held), dict):
                     found += [f"{each[held]['map']}"]
                     runs = each[held].get("runs")
                     if isinstance(runs, dict):
                         found += [f"{runs['map']}"]
+    # ...and the rare zone's filters, one a label or text column (lane FIXG1), sized the same way.
+    rare = zones["rare"] if "rare" in zones else {}
+    for filtered in (rare["columns"].values() if isinstance(rare, dict) and "columns" in rare else []):
+        if isinstance(filtered, dict) and "map" in filtered:
+            found += [f"{filtered['map']}"]
     return found
 
 
@@ -222,7 +229,8 @@ def test_the_whole_record_keeps_its_size_when_the_rows_double(two_sizes) -> None
     # this visits table stands sorted by its person, then its visit's date), column names alone, the same at any size;
     # and the bounds zone (lane CLOCK-1): at 40,000 rows its second number never above its first on any row, where
     # values drawn apart would cross on more than fifty -- an order of the rows, kept as two names, the same at any size.
-    assert sorted(zones) == ["bounds", "dates", "marginals", "order", "relations", "text", "trajectories"], sorted(zones)
+    # ...and the rare zone (lane FIXG1, plan P4-D602): a filter of each label or text column's values few people hold.
+    assert sorted(zones) == ["bounds", "dates", "marginals", "order", "rare", "relations", "text", "trajectories"], sorted(zones)
     # ...save the filters of real keys its record-number columns keep (lane CAT-C, release 38: 16 bits a key, a power of
     # two of bits, at most `inside_text.KEY_FILTER_MOST` a column), which grow as the different keys do and stop at
     # their cap: here the person's column and the code column, 131,072 hexadecimal figures each at 20,000 rows and

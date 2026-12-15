@@ -994,7 +994,10 @@ RUNNING_NAMES = ("exec", "eval", "compile", "runpy.run_path", "runpy.run_module"
 # 83 AFTER BATCH 4x (the Windows bundle workflow's fix): tests/test_inside_dates_widths.py loads the bundle's invented
 # table and its rehearsal, tools/bundle/invented_windows_table.py and tools/bundle/rehearse_windows.py, by their
 # committed paths, from one call.
-FILES_LOADED_AS_MODULES = 83
+# 84 AT RELEASE 40l'S LANDING (lane FIXD1, plan P4-D603): tests/test_ci_demo_steps.py loads the bundle's answering
+# tools, tools/bundle/fill_answers.py and tools/bundle/invented_table.py, by their committed paths, from one call
+# (`_bundle_tool`), to run CI's bundle steps' answered rounds.
+FILES_LOADED_AS_MODULES = 84
 
 
 def _files() -> "list[pathlib.Path]":

@@ -1020,7 +1020,9 @@ def test_a_later_round_takes_no_patient_the_person_left_open(tmp_path: pathlib.P
     elsewhere.mkdir()
     nobody = cli.run(["profile", f"{table}", "--out-dir", f"{elsewhere}", "--replace-description"], screen=said)
     assert nobody.verdict == results.NO_MISS, nobody.refusal
-    assert "SO THE PATIENT WAS TAKEN BY ITS NAME: 'patient_nbr'" in "".join(text for _stream, text in said)
+    # ...and, since lane FIXD1 (the owner's ruling of 2026-12-14, final), a run with nobody at the keyboard takes no
+    # patient by its name either (ruling Q1 is gone).
+    assert "SO THE PATIENT WAS TAKEN BY ITS NAME" not in "".join(text for _stream, text in said)
 
 
 def test_nobody_takes_no_patient_while_another_column_s_person_question_stays_open(tmp_path: pathlib.Path) -> None:
@@ -1048,15 +1050,17 @@ def test_nobody_takes_no_patient_while_another_column_s_person_question_stays_op
     assert [entry["column"] for entry in document["asked"]] == [reliability_tables.PERSON["T3"], "value"]
 
 
-def test_nobody_at_the_keyboard_takes_the_patient_where_no_other_person_question_stands(tmp_path: pathlib.Path) -> None:
-    """Ruling Q1 of 12-07: with nobody at the keyboard, the one column whose name says the patient, holding the
-    floor's people, is taken as the patient by its name where no other column is put a question offering
-    `identifier` -- the encounters extract without its encounter number and its three code columns. The screen says
-    so, the description names it, and no real patient number reaches the twin; with the encounter number beside it,
-    whose question offers `identifier` too, the patient is left to its question.
+def test_nobody_at_the_keyboard_takes_no_patient_by_its_name(tmp_path: pathlib.Path) -> None:
+    """Ruling Q1 of 12-07 is gone (lane FIXD1; the owner's ruling of 2026-12-14, final: "No question about a COLUMN
+    may be answered by the tool on its own"): with nobody at the keyboard, the one column whose name says the patient,
+    holding the floor's people, with no other column put a question offering `identifier` -- the encounters extract
+    without its encounter number and its three code columns -- is NOT taken as the patient by its name. Under the
+    owner's rule the run writes the questions file alone (tests/test_fixd1_column_questions_need_a_person.py); here,
+    the rule off as for the suite's other cases, its question stays open under its cautious reading: no patient named,
+    no real patient number in the twin.
 
-    MUTANTS: `cli._the_patient_unasked` returning ('', 0) -- no patient, its question left open; the other questions
-    offering `identifier` not read there -- the patient taken beside the encounter number.
+    MUTANT: ruling Q1 put back (`cli._the_patient_unasked`) -- "SO THE PATIENT WAS TAKEN BY ITS NAME", the patient
+    named in the description.
     """
     draw = random.Random(53)
     folder = tmp_path / "plain"
@@ -1073,35 +1077,14 @@ def test_nobody_at_the_keyboard_takes_the_patient_where_no_other_person_question
     result = cli.run(["twin", f"{path}"], screen=screen)
     said = "".join(text for _stream, text in screen)
     assert result.verdict in (results.NO_MISS, results.MISSED), said[-3000:]
-    assert "NOBODY WAS AT THE KEYBOARD, SO THE PATIENT WAS TAKEN BY ITS NAME: 'patient_nbr'" in said
-    # ...in a physician's words: no file to open, no stray word, the way back the run's last block gives (lane FIX-A,
-    # the coordinator's item of 12-09).
-    notice = " ".join(said[said.index("NOBODY WAS AT THE KEYBOARD"):].split())
-    ends = notice.find("that it is not the patient.")
-    assert ends > 0, notice[:900]
-    notice = notice[:ends]
-    assert "questions file" not in notice and "(a how alike" not in notice, notice
-    # ...the way back the line at the end of the run that starts again gives, which this computer's record does not
-    # refuse partway (lane FIX-C, the physician review of 40f, second review, item 13), and the end prints it.
-    assert (
-        "(how alike one patient's repeated values are is kept only in part). If it is not the patient, the line at "
-        "the end of this run that starts again asks every question again" in notice
-    ), notice
-    assert "\nTO START AGAIN, every question asked again:" in said, said[-2500:]
-    assert _settings_named(_described(path)) == ["patient_nbr"]
+    assert "TAKEN BY ITS NAME" not in said
+    assert _settings_named(_described(path)) == []
+    asked = json.loads((folder / "encounters-synthtwin" / "encounters-questions.json").read_text(encoding="utf-8"))
+    assert "patient_nbr" in [entry["column"] for entry in asked["asked"]]
     with open(folder / "encounters-synthtwin" / "encounters-twin.csv", encoding="utf-8", newline="") as handle:
         twin = list(csv.reader(handle))
     at = twin[0].index("patient_nbr")
     assert not {row[at] for row in twin[1:]} & set(patients)
-    beside = tmp_path / "beside"
-    beside.mkdir()
-    other = beside / "encounters.csv"
-    rows = path.read_text(encoding="utf-8").splitlines()
-    other.write_text("\n".join(["encounter_id," + rows[0]] + [f"{3000000 + at * 17}," + line for at, line in enumerate(rows[1:])])
-                     + "\n", encoding="utf-8", newline="\n")
-    said_beside: "list[tuple[str, str]]" = []
-    cli.run(["twin", f"{other}"], screen=said_beside)
-    assert "SO THE PATIENT WAS TAKEN BY ITS NAME" not in "".join(text for _stream, text in said_beside)
 
 
 def test_a_reader_set_aside_is_somebody_at_the_keyboard(monkeypatch: pytest.MonkeyPatch) -> None:

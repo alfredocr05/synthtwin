@@ -296,11 +296,17 @@ def test_a_blank_line_at_the_keyboard_is_asked_again_at_every_prompt(name: str) 
 
 @pytest.mark.usefixtures("_small_floors")
 def test_a_twin_at_the_keyboard_with_a_blank_at_every_prompt_describes_as_the_typed_answers_do(
-    tmp_path: pathlib.Path,
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The encounters extract at the terminal, a blank line first at every prompt: each prompt says an answer is
     needed and is answered after, and the description is the one the run typing every answer at once writes (the
     roles of every column, the person named, the answers kept).
+
+    The second run is a person's on another computer, with a data folder of its own: since lane FIXD1 (the owner's
+    ruling of 2026-12-14) the [1] of the number columns is the person's answer for each column, written into the
+    questions file and declared in the description, so on one computer its record of earlier summaries would hold
+    the first run's finished summary against the second's after its first questions alone -- the start-again rule
+    of release 40f (the physician review, second review, item 13), which is not what this case measures.
 
     MUTANT: the blank taken as the prompt's standing reading again (`_read_one_answer` returning ``standing``) -- the
     counts of blanks and of "An answer is needed" differ."""
@@ -317,6 +323,10 @@ def test_a_twin_at_the_keyboard_with_a_blank_at_every_prompt_describes_as_the_ty
     assert result.verdict in (results.NO_MISS, results.MISSED), said[-3000:]
     assert terminal.blanks >= 4 and said.count("An answer is needed here") == terminal.blanks, said[-3000:]
     second, _people = lane._encounters(tmp_path / "typed")
+    other = tmp_path / "another computer"
+    other.mkdir()
+    monkeypatch.setenv("XDG_DATA_HOME", f"{other}")
+    monkeypatch.setenv("LOCALAPPDATA", f"{other}")
     typed, typed_said, _keyboard = flow._twin(second, {})
     assert typed.verdict in (results.NO_MISS, results.MISSED), typed_said[-3000:]
 
@@ -450,7 +460,8 @@ def test_an_id_number_answered_with_no_patient_named_stays_hidden_its_question_o
     (not sure) at WHO IS EACH ROW ABOUT?: not refused. The claim number, each of whose numbers is on one row, is an ID
     number all the same (the typed answer, as it was taken at once before); the physician's number and the deductible,
     whose numbers repeat, are held, no value of theirs in the twin, their questions open in the file (a repeating ID
-    number declared with no patient named would be counted as the patients); the last screen says both, and the run's
+    number declared with no patient named would be counted as the patients), answered `not sure` in the file (lane
+    FIXD1: the typed answer written beside its question); the last screen says both, and the run's
     last block says the two kept hidden as answered at the list.
 
     MUTANTS: every waiting answer taken with no patient named (`cli._on_one_row_each` always true) -- refused
@@ -464,7 +475,10 @@ def test_an_id_number_answered_with_no_patient_named_stays_hidden_its_question_o
     for name in _IDS:
         assert roles[name] == taxonomy.ROLE_IDENTIFIER, (name, roles)
     assert before.get("claim_no") == "identifier" and "claim_no" not in asked, (asked, before)
-    assert asked.get("at_npi") == "" and asked.get("ddctbl_amt") == "", asked
+    # ...their questions answered in the file as the person typed them (lane FIXD1, the owner's ruling of 2026-12-14:
+    # every typed answer is written beside its question, so the file stays answered whole): `hide` is `not sure`,
+    # the answer that keeps them hidden, as `read_as_now` says, until another answer is given.
+    assert asked.get("at_npi") == "not sure" and asked.get("ddctbl_amt") == "not sure", asked
     assert fixa1._person_columns(document) == []
     screen = " ".join(flow._section(said, "BEFORE ANYTHING IS WRITTEN").split())
     once = screen[screen.index("ID numbers by your answer at their list, no column named as the patient:"):]

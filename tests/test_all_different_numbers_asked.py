@@ -146,8 +146,9 @@ def test_the_question_is_the_identifier_question_with_keep_first(ran) -> None:
     entries = _asked_of(folder, "refseq")
     assert len(entries) == 1
     entry = entries[0]
+    # ...and `not sure` after them, the answer that keeps the column held (lane FIXD1).
     assert [choice["answer"] for choice in entry["answers_you_can_give"]] == [
-        asking.ANSWER_KEEP, asking.ANSWER_CODE, asking.ANSWER_IDENTIFIER,
+        asking.ANSWER_KEEP, asking.ANSWER_CODE, asking.ANSWER_IDENTIFIER, asking.ANSWER_NOT_SURE,
     ]
     words = json.dumps(entry)
     assert "RPT" not in words and "3000" not in words
@@ -477,7 +478,8 @@ def _one_merged_question(folder: pathlib.Path, offered_too: str) -> None:
     entries = _asked_of_file(folder / "dated-questions.json", "lab")
     assert len(entries) == 1, entries
     offered = [choice["answer"] for choice in entries[0]["answers_you_can_give"]]
-    assert offered[-1] == asking.ANSWER_IDENTIFIER and offered_too in offered, offered
+    # (`not sure` after the question's own answers since lane FIXD1: the answer that keeps the column held.)
+    assert offered[-2:] == [asking.ANSWER_IDENTIFIER, asking.ANSWER_NOT_SURE] and offered_too in offered, offered
     assert _saw(entries[0], asking._EACH_ON_ONE_ROW_OPENING)
     published = (folder / "dated-profile.json").read_text(encoding="utf-8")
     block = [one for one in json.loads(published)["columns"] if one["name"] == "lab"][0]

@@ -1130,7 +1130,14 @@ jobs:
           # clean machine. The table is a battery of roles, not a twin
           # anybody analyses, so it is then described through the
           # installed package's own entry point with the internal
-          # `small_tables_refused` keyword off, which no command line reaches.
+          # `small_tables_refused` keyword off, which no command line reaches
+          # -- and the internal `questions_need_a_person` keyword off too
+          # (lane FIXD1): under the owner's rule of 2026-12-14 a first run
+          # with nobody at the keyboard writes the questions file alone, and
+          # this check reads the cautious readings the description is
+          # written under when the questions are left to the tool, as the
+          # suite's cases do. The bundle jobs below run that rule itself on
+          # the installed command, the questions answered round by round.
           set +e
           "$RUNNER_TEMP/fresh-env/bin/synthtwin" profile "$DEMO/table.csv" \
             --identifier record_code
@@ -1140,7 +1147,7 @@ jobs:
             echo "The installed command did not refuse a table under the table floor (exit $refused)."
             exit 1
           fi
-          "$RUNNER_TEMP/fresh-env/bin/python" -c 'import sys; from synthtwin import cli; sys.exit(cli.main(sys.argv[1:], small_tables_refused=False))' \
+          "$RUNNER_TEMP/fresh-env/bin/python" -c 'import sys; from synthtwin import cli; sys.exit(cli.main(sys.argv[1:], small_tables_refused=False, questions_need_a_person=False))' \
             profile "$DEMO/table.csv" --identifier record_code
           "$RUNNER_TEMP/fresh-env/bin/python" - <<'CHECK'
           import json
@@ -2070,7 +2077,14 @@ jobs:
           WORK="$RUNNER_TEMP/invented table"
           mkdir -p "$WORK"
           python tools/bundle/invented_table.py "$WORK/table.csv"
-          offline "$ST" profile "$WORK/table.csv"
+          # NO QUESTION ABOUT A COLUMN IS ANSWERED BY synthtwin ON ITS OWN (lane
+          # FIXD1; the owner's ruling of 2026-12-14): the first run, nobody at the
+          # keyboard, writes the questions file alone and stops (exit 1); the
+          # questions are answered in it as a person answers them (what each
+          # invented column truly is), and the run handed them goes on to the end.
+          # tools/bundle/fill_answers.py runs those rounds and refuses any other ending.
+          offline python tools/bundle/fill_answers.py rounds "$WORK/table.csv" \
+            age=years,measurement pressure=measurement "rows_per_person=one row each" -- "$ST"
           offline "$ST" generate "$WORK/table-profile.json" --seed 7
           offline "$ST" validate "$WORK/table-profile.json" --twin "$WORK/table-twin.csv"
       - name: Run the golden tests on the installed synthtwin, network denied
@@ -2207,7 +2221,14 @@ jobs:
           python3 "$GITHUB_WORKSPACE/tools/bundle/invented_table.py" "$WORK/table.csv"
           export XDG_DATA_HOME="$HOME/private first way"
           mkdir -p -m 700 "$XDG_DATA_HOME"
-          offline "$ST" profile "$WORK/table.csv"
+          # NO QUESTION ABOUT A COLUMN IS ANSWERED BY synthtwin ON ITS OWN (lane
+          # FIXD1; the owner's ruling of 2026-12-14): the first run, nobody at the
+          # keyboard, writes the questions file alone and stops (exit 1); the
+          # questions are answered in it as a person answers them (what each
+          # invented column truly is), and the run handed them goes on to the end.
+          # tools/bundle/fill_answers.py runs those rounds and refuses any other ending.
+          offline python3 "$GITHUB_WORKSPACE/tools/bundle/fill_answers.py" rounds "$WORK/table.csv" \
+            age=years,measurement pressure=measurement "rows_per_person=one row each" -- "$ST"
           offline "$ST" generate "$WORK/table-profile.json" --seed 7
           offline "$ST" validate "$WORK/table-profile.json" --twin "$WORK/table-twin.csv"
           cd "$GITHUB_WORKSPACE"
@@ -2262,7 +2283,14 @@ jobs:
           python3 "$GITHUB_WORKSPACE/tools/bundle/invented_table.py" "$WORK/table.csv"
           export XDG_DATA_HOME="$HOME/private second way"
           mkdir -p -m 700 "$XDG_DATA_HOME"
-          offline "$ST" profile "$WORK/table.csv"
+          # NO QUESTION ABOUT A COLUMN IS ANSWERED BY synthtwin ON ITS OWN (lane
+          # FIXD1; the owner's ruling of 2026-12-14): the first run, nobody at the
+          # keyboard, writes the questions file alone and stops (exit 1); the
+          # questions are answered in it as a person answers them (what each
+          # invented column truly is), and the run handed them goes on to the end.
+          # tools/bundle/fill_answers.py runs those rounds and refuses any other ending.
+          offline python3 "$GITHUB_WORKSPACE/tools/bundle/fill_answers.py" rounds "$WORK/table.csv" \
+            age=years,measurement pressure=measurement "rows_per_person=one row each" -- "$ST"
           offline "$ST" generate "$WORK/table-profile.json" --seed 7
           offline "$ST" validate "$WORK/table-profile.json" --twin "$WORK/table-twin.csv"
           cd "$GITHUB_WORKSPACE"
