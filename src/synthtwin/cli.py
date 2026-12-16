@@ -22454,15 +22454,20 @@ def _rare_values_replaced(twin: "typing.Any", loaded: "typing.Any", record: "dic
 
 # THE BANDS ZONE'S SUB-SWITCH (landing 40m, plan P4-D611): on, the finished twin drawn from the inside record writes no
 # value a column banded in people joined into a band in its description (fewer than the description's smallest group
-# of people hold it in the real table), each such cell written as the value its band is joined to; off, as release
-# 40l wrote it. A gate file sets it in place; the product reads no environment. The flip is a ruling.
+# of people hold it in the real table), each such value written as a band's value, in a column of bare numbers one
+# for one where band values are free (`inside_text.banded_values_replaced`); off, as release 40l wrote it. A gate file
+# sets it in place; the product reads no environment. The flip is a ruling.
 BANDED_VALUES_GUARDED = True
 
 
 def _banded_values_replaced(twin: "typing.Any", loaded: "typing.Any", record: "dict[str, object]") -> "typing.Any":
     """The twin with each cell of a column the description bands in people that holds a value the description joined
-    written as the value its band is written as (landing 40m, plan P4-D611; `inside_text.banded_values_replaced`), in
-    the cell's own form. A cell holding any other value stands.
+    written as a band's value (landing 40m, plan P4-D611; `inside_text.banded_values_replaced`), in the cell's own
+    form: its own band's value where the column holds it nowhere else, else, in a column of bare numbers, a band value
+    of its own sign and number of whole figures that the column does not hold, matched in the order of the values
+    within that class, so the column keeps its count of different values wherever enough band values are free
+    (release 40m's CI: written each as its own band's value, a weight's 155 different values fell to 125 and validate
+    missed its count). A cell holding any other value stands.
 
     Each column so written carries `generation.INSIDE_BANDED_NOTE`, and its
     outcome is measured again on its finished cells -- its counts and every

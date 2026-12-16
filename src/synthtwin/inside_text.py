@@ -6134,15 +6134,36 @@ def banded_columns(zone: object) -> "tuple[str, ...]":
 
 
 def banded_values_replaced(zone: object, name: str, cells: "list[str]") -> "list[str] | None":
-    """A finished twin column with each cell holding a value the bands zone joined written as the value its band is
-    joined to; None where the zone guards no such column or no cell holds one.
+    """A finished twin column with each cell holding a value the bands zone joined written as a band's value; in a
+    column of bare numbers one joined value for one band value wherever band values are free, so the column keeps its
+    count of different values; None where the zone guards no such column or no cell holds one.
+
+    WHICH BAND VALUE (`_band_targets`; release 40m's CI, the health zoo's table of day numbers drawn from the inside
+    record: written each as its own band's value, a weight's 91 joined values fell onto band values the twin already
+    held, its 155 different values -- the count its description publishes -- became 125, and the twin missed its own
+    description three times). Each joined value the column holds is written as the value its band is joined to where
+    the column holds that number nowhere else and no other joined value took it -- the lowest joined value of a band
+    first. In a column of bare numbers, the joined values left are matched, in the order of the values within each
+    class, to the band values the column neither holds nor gave: of the same sign and the same number of whole
+    figures (so the counts of negative numbers and of zeros, and the widths, stand), of no more decimals than the
+    fewest any of the joined value's cells write, and inside the column's own lowest and highest numbers; only where
+    too few such band values are free do the joined values farthest from them keep their own band's value, the column
+    then holding fewer different values. A number the column holds is read as the number its cell denotes
+    (`parsing.exact_of_spelling`: `5e0` holds 5), so a band value counts as free only where no cell denotes it.
+    Beside a unit, every joined value keeps its own band's value, as release 40m wrote it: the description's rule
+    admitted each band value as a value only in its own band's spellings, and a cell beside its unit is matched as
+    written by a spelling of nothing; a bare number is matched by the number it denotes, which the rule admitted in
+    any form (the outside review of this repair, item 1). Every value written is a band's value -- one at least the
+    description's smallest group of people hold in the column as described, never a joined value -- so no joined value
+    is written as it stands.
 
     The cell keeps its own form: the text either side of its number (a number beside its unit where the entry says
     the column writes one so), its decimal mark (a comma where the entry says so), and its decimals where the written
     value needs no more (a twin's `12.0` joined to `20` is written `20.0`; joined to `20.5`, `20.5`).
     A cell that holds no plain number, or a value the zone did not join (a made-up number no real cell holds), is left
-    as it stands. Determinism: a fixed function of the zone, the name and the cells (no draw). Raises `TextError` for a
-    zone of another version or a damaged entry; TypeError for a cell that is not text."""
+    as it stands. Determinism: a fixed function of the zone, the name and the cells (no draw), linear in the cells but
+    for a few sorts of the different values. Raises `TextError` for a zone of another version or a damaged entry;
+    TypeError for a cell that is not text."""
     entries = _bands_entries(zone)
     if name not in entries:
         return None
@@ -6154,24 +6175,190 @@ def banded_values_replaced(zone: object, name: str, cells: "list[str]") -> "list
         raise TextError("The inside record's bands zone is damaged; the twin keeps its cells.")
     written_as: "dict[str, str]" = {}
     for pair in pairs:
-        if not isinstance(pair, list) or len(pair) != 2 or not isinstance(pair[0], str) or not isinstance(pair[1], str):
+        if not isinstance(pair, list) or len(pair) != 2 or not isinstance(pair[0], str) or not isinstance(pair[1], str) \
+                or _band_plain(pair[0], False) is None or _band_plain(pair[1], False) is None:
             raise TextError("The inside record's bands zone is damaged; the twin keeps its cells.")
         written_as[pair[0]] = pair[1]
-    out = list(cells)
-    changed = False
+    # ...the column's numbers as they stand: the numbers its other cells denote, the fewest decimals each joined value
+    # is written with, and its lowest and highest plain numbers.
+    read: "list[tuple[int, tuple[str, str, str, bool, str], str]]" = []
+    held: "dict[object, bool]" = {}
+    joined: "dict[str, int]" = {}
+    denoted: "dict[str, object]" = {}
+    lowest: "int | None" = None
+    highest: "int | None" = None
     for row in range(len(cells)):
         cell = cells[row]
         if not isinstance(cell, str):
             raise TypeError("internal check: a twin cell is text")
         found = _band_cell(cell, comma, affixed)
-        if found is None:
+        if found is not None:
+            key = _band_key(found[1], found[2], found[3])
+            place = _band_order(key)
+            lowest = place if lowest is None or place < lowest else lowest
+            highest = place if highest is None or place > highest else highest
+            if key in written_as:
+                read += [(row, found, key)]
+                joined[key] = min(joined[key], len(found[2])) if key in joined else len(found[2])
+                continue
+            text = key
+        elif affixed:
             continue
-        key = _band_key(found[1], found[2], found[3])
-        if key not in written_as:
-            continue
-        whole, fraction, negative = _band_parts(written_as[key])
+        else:
+            text = parsing.trimmed(cell)
+            text = parsing.written_with_a_decimal_comma(text) if comma else text
+        if text not in denoted:
+            denoted[text] = _band_identity(text)
+        if denoted[text] is not None:
+            held[denoted[text]] = True
+    if not read or lowest is None or highest is None:
+        return None
+    target = _band_targets(written_as, joined, held, lowest, highest, not affixed)
+    out = list(cells)
+    for row, found, key in read:
+        whole, fraction, negative = _band_parts(target[key])
         fraction = fraction + "0" * max(0, len(found[2]) - len(fraction))
         number = ("-" if negative else "") + whole + (("," if comma else ".") + fraction if fraction else "")
         out[row] = found[0] + number + found[4]
-        changed = True
-    return out if changed else None
+    return out
+
+
+def _band_identity(text: str) -> object:
+    """The number a plain or written number denotes (`parsing.exact_of_spelling`), or, for a plain number this format
+    cannot hold, its own spelling; None for a text that denotes no number. Two texts give one identity exactly when
+    they denote one number. No I/O."""
+    exact = parsing.exact_of_spelling(text)
+    if exact is not None:
+        return exact
+    return ("plain", text) if _band_plain(text, False) is not None else None
+
+
+def _band_form(key: str) -> "tuple[int, int]":
+    """A value's sign (-1, 0 or 1) and its number of whole figures (`_band_key`'s spelling read back). No I/O."""
+    whole, fraction, negative = _band_parts(key)
+    sign = -1 if negative else (0 if whole == "0" and not fraction else 1)
+    return sign, len(whole)
+
+
+def _band_targets(written_as: "dict[str, str]", joined: "dict[str, int]", held: "dict[object, bool]", lowest: int,
+                  highest: int, across: bool) -> "dict[str, str]":
+    """The band value each joined value a column holds is written as (`banded_values_replaced`).
+
+    ``written_as``: each joined value's band value; ``joined``: the joined values the column holds, each with the
+    fewest decimals its cells write; ``held``: the numbers its other cells denote (`_band_identity`); ``lowest`` and
+    ``highest``: its extremes (`_band_order`); ``across``: whether a joined value may take another band's value (a
+    column of bare numbers). First, in the order of the values, each joined value takes its own band's value where the
+    column holds that number nowhere else and no lower joined value of the band took it. Then, ``across``, the joined
+    values left are matched to the band values the column neither holds nor gave, class by class -- a class is one
+    sign and one number of whole figures (`_band_form`), so no count of negative numbers or of zeros and no width
+    moves -- and inside a class IN ORDER, the lowest joined value to the lowest band value and so up (`_matched`), a
+    joined value taking no band value of more decimals than its fewest and none outside the lowest and highest: those
+    written with the fewest decimals first, each from what the ones before them left. Where the band values outnumber
+    the joined values, the band values farthest from every joined value are set aside first; where they are fewer,
+    the joined values farthest from every band value keep their own band's value, the column then holding fewer
+    different values. The order holds inside one class of form and decimals; a value matched there can pass one its
+    own band's value placed, or one of another class (measured on the health zoo's table of day numbers: the nearest
+    band value taken value by value from the lowest moved a weight's joined values 1.66 on average and up to 40.2, two
+    in three upward, and its upper quartile left its window; matched in order, 0.63 and 3.7, no drift). A fixed
+    function of its arguments (Python integers and exact numbers alone), a few sorts of the values. No I/O."""
+    ordered = [key for _place, key in sorted((_band_order(key), key) for key in joined)]
+    taken: "dict[object, bool]" = dict(held)
+    target: "dict[str, str]" = {}
+    for key in ordered:
+        band = written_as[key]
+        identity = _band_identity(band)
+        if identity not in taken:
+            taken[identity] = True
+            target[key] = band
+    if across:
+        # ...the band values left, inside the column's extremes, by their form and decimals; the joined values left,
+        # by their form and fewest decimals.
+        free: "dict[tuple[int, int], dict[int, list[tuple[int, str]]]]" = {}
+        for place, value in sorted((_band_order(value), value) for value in {written_as[key]: True for key in written_as}):
+            if _band_identity(value) in taken or not lowest <= place <= highest:
+                continue
+            form = _band_form(value)
+            decimals = len(_band_parts(value)[1])
+            if form not in free:
+                free[form] = {}
+            if decimals not in free[form]:
+                free[form][decimals] = []
+            free[form][decimals] += [(place, value)]
+        rest: "dict[tuple[int, int], dict[int, list[tuple[int, str]]]]" = {}
+        for key in ordered:
+            if key in target:
+                continue
+            form = _band_form(key)
+            if form not in rest:
+                rest[form] = {}
+            if joined[key] not in rest[form]:
+                rest[form][joined[key]] = []
+            rest[form][joined[key]] += [(_band_order(key), key)]
+        for form in sorted(rest):
+            pool: "list[tuple[int, str]]" = []
+            added: "dict[int, bool]" = {}
+            offered = free[form] if form in free else {}
+            for decimals in sorted(rest[form]):
+                for each in sorted(offered):
+                    if each <= decimals and each not in added:
+                        added[each] = True
+                        pool = sorted(pool + offered[each])
+                matched, pool = _matched(rest[form][decimals], pool)
+                for _place, key in rest[form][decimals]:
+                    if key in matched:
+                        target[key] = matched[key]
+    for key in ordered:
+        if key not in target:
+            target[key] = written_as[key]
+    return target
+
+
+def _matched(keys: "list[tuple[int, str]]", values: "list[tuple[int, str]]"
+             ) -> "tuple[dict[str, str], list[tuple[int, str]]]":
+    """``keys`` matched to ``values`` in order (each a list of (place, text) in order), and the values left over.
+
+    Where one list is the longer, its members farthest from every member of the other are set aside first (the higher
+    of two as far first, `_nearest_kept`) until the two are as long; then the k-th key takes the k-th value. A fixed
+    function of the two lists. No I/O."""
+    if len(values) > len(keys):
+        kept, left = _nearest_kept(values, keys, len(keys))
+        return {keys[at][1]: kept[at][1] for at in range(len(keys))}, left
+    kept, _left = _nearest_kept(keys, values, len(values))
+    return {kept[at][1]: values[at][1] for at in range(len(values))}, []
+
+
+def _nearest_kept(points: "list[tuple[int, str]]", others: "list[tuple[int, str]]", count: int
+                  ) -> "tuple[list[tuple[int, str]], list[tuple[int, str]]]":
+    """The ``count`` of ``points`` nearest the ``others`` (each a list of (place, text) in order), in order, and the
+    rest in order: each point's distance to its nearest other, the farthest set aside first, the higher of two as far
+    first. No I/O."""
+    if count >= len(points):
+        return list(points), []
+    ranked: "list[tuple[int, int, int]]" = []
+    for at in range(len(points)):
+        place = points[at][0]
+        found = _first_at_or_above(others, place)
+        distance: "int | None" = None
+        for near in (found - 1, found):
+            if 0 <= near < len(others):
+                apart = abs(others[near][0] - place)
+                distance = apart if distance is None or apart < distance else distance
+        ranked += [(-(distance if distance is not None else 0), -place, at)]
+    aside: "dict[int, bool]" = {}
+    for _distance, _place, at in sorted(ranked)[: len(points) - count]:
+        aside[at] = True
+    return ([points[at] for at in range(len(points)) if at not in aside],
+            [points[at] for at in range(len(points)) if at in aside])
+
+
+def _first_at_or_above(values: "list[tuple[int, str]]", place: int) -> int:
+    """The index of the first of ``values`` (in order) at or above ``place``; their count where none is. No I/O."""
+    low = 0
+    high = len(values)
+    while low < high:
+        middle = (low + high) // 2
+        if values[middle][0] < place:
+            low = middle + 1
+        else:
+            high = middle
+    return low

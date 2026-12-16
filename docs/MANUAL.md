@@ -447,14 +447,17 @@ billing codes, are no longer read as dates by chance. A column of
 numbers banded in people (release 40j) no longer has a value its bands
 joined written as it stands in a twin drawn from the private model:
 such a cell is written as its band's own value, as the summary writes
-the band (on the same record, a discharge code written in figures had
-kept the codes its bands join on 35 twin cells; on VitalDB's laboratory
-table, eight columns of numbers on 154,155 twin cells, none now). A
-value is counted by its content: the same words in another letter
-case, or with a space at an end, are one value, so the twin may write a
-spelling of a value 11 patients or more hold that few patients wrote
-that way, as the summary publishes it. **Describe your table again
-with this release, and make the twin again**, wherever a twin was made
+the band, or, in a column of numbers written without a unit where the
+twin already holds that value, as another band's value of the same sign
+and number of figures that it does not hold, so the column keeps its
+count of different values (on the same record, a discharge code written
+in figures had kept the codes its bands join on 35 twin cells; on
+VitalDB's laboratory table, eight columns of numbers on 154,155 twin
+cells, none now). A value is counted by its content: the same words in
+another letter case, or with a space at an end, are one value, so the
+twin may write a spelling of a value 11 patients or more hold that few
+patients wrote that way, as the summary publishes it. **Describe your
+table again with this release, and make the twin again**, wherever a twin was made
 by releases 40f to 40l from a table with a column of labels, codes or
 free text some of whose values fewer than 11 patients hold, a column of
 stays, visits or operations, a repeating ID-number column, a column of
@@ -1306,8 +1309,11 @@ What can differ between the two runs, and why:
   value that few patients wrote that way. In a column of numbers whose
   rare values the summary joins into bands, a twin drawn from the
   private model writes each joined value as its band's own value, as the
-  summary writes the band (release 40m); a twin made from the summary
-  alone can meet one by chance (section 10).
+  summary writes the band, or, in a column of numbers written without a
+  unit, as another band's value of the same sign and number of figures
+  that the twin does not yet hold, so the column keeps its count of
+  different values (release 40m); a twin made from the summary alone can
+  meet one by chance (section 10).
 - **Ages are capped.** A column read as an age holds 90 for every age
   from 90 up (for an age counted in months, weeks or days, 90 years in
   that unit), on the twin as in the description; a column of age groups
@@ -2150,7 +2156,15 @@ A column of numbers whose values few patients hold are joined into
 bands in the description (release 40j) no longer has a joined value
 written as it stands in a twin drawn from the private model (release
 40m): each such cell is written as its band's own value, as the summary
-writes the band. On VitalDB's perioperative laboratory table (111,016
+writes the band, or, in a column of numbers written without a unit
+where the twin already holds that value, as the value of another band
+of the same sign and number of figures that the twin does not hold,
+matched in the order of the values, so the column keeps the count of
+different values its summary publishes wherever enough band values are
+free (release 40m's correction of 2026-12-16: on a test table of 20,000
+rows, a weight's 155 different values had fallen to 125; beside a unit
+each value keeps its own band's value). On VitalDB's perioperative
+laboratory table (111,016
 rows), release 40l's twin wrote such values on 154,155 cells of eight
 columns -- the operation's start on 71,644, weight on 40,298, the
 operation's end on 19,002, stature on 13,006, the body-mass index on

@@ -77241,9 +77241,11 @@ INSIDE_RARE_NOTE = (
 INSIDE_BANDED_NOTE = (
     "Some values this column would have held are values its description joins into a band with the values beside "
     "them, because fewer than the description's smallest group of people hold each of them in the real table; the "
-    "twin never writes them as they stand: the inside record kept on this computer lists them, and each such cell is "
-    "written as the value its band is joined to, a value at least that many people hold, so the column keeps its "
-    "count of rows."
+    "twin never writes them as they stand: the inside record kept on this computer lists them, and each such value "
+    "is written as the value its band is joined to -- or, in a column of numbers written without a unit where the "
+    "twin already holds that value, as another band's value of the same sign and number of whole figures that the "
+    "twin does not hold -- each a value at least that many people hold, so the column keeps its count of rows and, "
+    "wherever enough band values are free, its count of different values."
 )
 INSIDE_MEMBERS_NOTE = (
     "Some rows of this column hold a placeholder the real column writes where it has no key -- a minus sign and at "

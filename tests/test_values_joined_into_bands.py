@@ -13,8 +13,10 @@ THE RULE. The inside record's bands zone keeps, for each column the description 
 joined and the value each band is written as -- read off the column's cells banded by the description's own rule
 (`profile.values_banded_in_people` in the person columns it banded in: the subjects, a value's attachment and rows,
 the band's value kept off every spelling of nothing; the outside review of release 40m, items 2 and 3). The finished
-twin's cells holding a joined value are written as that value in the cell's own form, after every step that writes a
-number of its own -- the rows within groups among them (item 4) -- and before every step that moves or places one
+twin's cells holding a joined value are written as a band's value in the cell's own form -- its own band's value
+where the column holds it nowhere else, else, in a column of bare numbers, a band value of its own sign and number of
+whole figures the column does not hold, matched in the order of the values within that class, so the column keeps its
+count of different values (release 40m's CI) -- after every step that writes a number of its own -- the rows within groups among them (item 4) -- and before every step that moves or places one
 (`cli._banded_values_replaced`, switch `cli.BANDED_VALUES_GUARDED`); the column's outcome is measured again on its
 finished cells (item 8, `generation.outcome_measured_again`).
 
@@ -126,6 +128,60 @@ def test_a_joined_value_is_written_as_its_band_s_value_in_the_cell_s_own_form() 
     assert inside_text.banded_values_replaced(zone, "other", ["9"]) is None
     with pytest.raises(inside_text.TextError):
         inside_text.banded_values_replaced({"version": 99, "columns": {}}, "code", ["9"])
+
+
+# Each joined value and its band's value: `w` and `v` columns of bare numbers, `dose` a number beside its unit.
+_ONE_FOR_ONE = {
+    "w": {"joined": [
+        ["10", "11"], ["12", "11"], ["14", "15"], ["16", "15"], ["17", "18"], ["19", "18"], ["21", "22"], ["23", "22"],
+        ["25", "26"], ["27", "26"], ["13.4", "13.5"], ["13.6", "13.5"], ["-5", "-6"], ["-7", "-6"], ["5", "6"],
+        ["7", "6"], ["1", "3"], ["2", "3"],
+    ], "comma": False, "affixed": False},
+    "v": {"joined": [["12", "13"], ["14", "13"], ["19", "20"], ["21", "20"], ["11", "10"], ["15", "16"], ["17", "16"]],
+          "comma": False, "affixed": False},
+    "dose": {"joined": [["1", "3"], ["8", "9"]], "comma": False, "affixed": True},
+}
+
+
+@pytest.mark.parametrize(("column", "cells", "written"), [
+    # `25` and `27` (band 26, which the column holds) take the two free band values of two figures nearest them, in
+    # order -- `11` and `15`, farther, are set aside -- so the column keeps its four different values
+    ("w", ["25", "27", "26", "8"], ["18", "22", "26", "8"]),
+    # `10` and `12` (band 11, held) take `15` and `18`, never `13.5`, a decimal neither cell writes
+    ("w", ["12", "12.0", "10", "11", "20"], ["18", "18.0", "15", "11", "20"]),
+    # each joined value takes its own band's value first, where the column does not hold it
+    ("w", ["19", "21", "29"], ["18", "22", "29"]),
+    # `14` and `19`: band values matched in order (`10`, `16`), not the nearest taken from the lowest (`16`, then `10`)
+    ("v", ["8", "13", "14", "19", "20", "22"], ["8", "13", "10", "16", "20", "22"]),
+    # a negative number takes no positive band value (`3`, `6`): it keeps its own band's value, one value fewer
+    ("w", ["-5", "-6", "8"], ["-6", "-6", "8"]),
+    # a number of two figures takes no band value of one (`6`): it keeps its own band's value
+    ("w", ["4", "11", "12", "13"], ["4", "11", "11", "13"]),
+    # `6e0` holds 6, so `7` (band 6) takes the free `3`
+    ("w", ["6e0", "7", "0"], ["6e0", "3", "0"]),
+    # beside its unit a joined value keeps its own band's value, never another band's (`9.0 mg`)
+    ("dose", ["1.0 mg", "3.0 mg", "10 mg"], ["3.0 mg", "3.0 mg", "10 mg"]),
+    # no free band value inside the column's own extremes (20 to 22): `21` keeps its band's value
+    ("w", ["20", "21", "22"], ["20", "22", "22"]),
+])
+def test_each_joined_value_takes_a_band_value_of_its_own_so_the_count_of_different_values_stands(
+    column: str, cells: "list[str]", written: "list[str]"
+) -> None:
+    """Release 40m's CI: written each as its own band's value, the health zoo's table of day numbers drawn from the
+    inside record had a weight's 91 joined values fall onto band values the twin already held -- 155 different values
+    (the count its description publishes) became 125, and validate missed the count three times on every platform.
+    Each joined value now takes its own band's value where the column holds that number nowhere else; in a column of
+    bare numbers the rest are matched in order to the band values the column neither holds nor gave, of their own sign
+    and number of whole figures, inside its extremes and of no more decimals than their cells; only where none is left
+    does one keep its band's value; beside a unit each keeps its own. MUTANTS (each red here): each written as its own
+    band's value (release 40m's rule); a band value's decimals unread; the extremes unread; the own band's value not
+    taken first; the nearest free band value taken from the lowest; no band value set aside; a joined value kept where
+    none is left; the sign unread; the figures unread; a held number read by its plain spelling alone (`6e0` unread);
+    another band's value given beside a unit (the outside review of this repair, items 1 to 3)."""
+    zone = inside_text.bands_zone_of(_ONE_FOR_ONE)
+    assert inside_text.banded_values_replaced(zone, column, cells) == written
+    joined = {parsing.exact_of_spelling(pair[0]) for pair in _ONE_FOR_ONE[column]["joined"]}  # type: ignore[index]
+    assert not [cell for cell in written if parsing.exact_of_spelling(parsing.trimmed(cell).removesuffix(" mg")) in joined]
 
 
 # -- 3. through the command: a code in figures read as a count, banded in people -------------------------------------
