@@ -134,7 +134,20 @@ that run and this table time. Release 40l's thirteen new files
 whole suite on the reference machine under Python 3.13, its own five files
 written after that suite by a run of their own (13 s, 101 s, 178 s, 833 s, 210 s,
 58 s, 12 s, 154 s, 5 s, 24 s, 29 s, 8 s, 12 s), scaled by 1.56, the median over the
-467 files both that run and this table time.
+467 files both that run and this table time. Release 40m's nine new files
+(`tests/test_fillers_and_codes.py`,
+`tests/test_landing_40m_seams.py`,
+`tests/test_links_kept_after_the_draw.py`,
+`tests/test_review_40m_clocks.py`,
+`tests/test_review_40m_dates_codes.py`,
+`tests/test_review_40m_relations.py`,
+`tests/test_stays_and_keys.py`,
+`tests/test_times_of_one_day.py`,
+`tests/test_values_joined_into_bands.py`) were timed by its landing's
+whole suite on the reference machine under Python 3.13, its own five files
+written after that suite by a run of their own (1 s, 260 s, 9 s, 6 s, 4 s,
+4 s, 426 s, 146 s, 25 s), scaled by 1.2, the median over the 500 files both
+that run and this table time.
 
 A FILE WITH NO ROW weighs `DEFAULT_SECONDS`. Only a file added since
 the last measurement has none: it is placed like an ordinary small file
@@ -215,6 +228,7 @@ SECONDS = {
     "tests/test_file_dialect_round_trip.py": 50.4,
     "tests/test_files_review_2026_09_18.py": 9.0,
     "tests/test_files_review_repairs.py": 18.3,
+    "tests/test_fillers_and_codes.py": 1.1,
     "tests/test_final_review_labels.py": 32.8,
     "tests/test_final_skeptic_repairs.py": 11.7,
     "tests/test_fixa1_count_names_and_enter_ids.py": 126.6,
@@ -333,6 +347,7 @@ SECONDS = {
     "tests/test_landing_2b8_labels_text_missing.py": 32.0,
     "tests/test_landing_40k_seams.py": 47.5,
     "tests/test_landing_40l_seams.py": 327.8,
+    "tests/test_landing_40m_seams.py": 311.5,
     "tests/test_lane_l1_codes_as_written.py": 491.8,
     "tests/test_lane_l2_spaced_meridiem.py": 85.4,
     "tests/test_lane_l3_stamp_forms.py": 149.9,
@@ -340,6 +355,7 @@ SECONDS = {
     "tests/test_layer_takes_kept_readings.py": 93.5,
     "tests/test_levels_few_people_hold.py": 60.9,
     "tests/test_lines_under_the_table.py": 1.6,
+    "tests/test_links_kept_after_the_draw.py": 10.2,
     "tests/test_lm1_numbers_as_written.py": 63.9,
     "tests/test_lone_figure_nought.py": 0.3,
     "tests/test_lone_pools_every_reader.py": 5.0,
@@ -593,6 +609,9 @@ SECONDS = {
     "tests/test_review_40l_long_tables.py": 37.5,
     "tests/test_review_40l_questions.py": 45.0,
     "tests/test_review_40l_rare_values.py": 13.2,
+    "tests/test_review_40m_clocks.py": 7.7,
+    "tests/test_review_40m_dates_codes.py": 4.3,
+    "tests/test_review_40m_relations.py": 4.6,
     "tests/test_review_4u_chain.py": 65.7,
     "tests/test_review_4u_keyboard.py": 160.2,
     "tests/test_review_4u_patient.py": 110.5,
@@ -706,6 +725,7 @@ SECONDS = {
     "tests/test_start_check_words.py": 2.9,
     "tests/test_statrev_pools.py": 17.4,
     "tests/test_statrev_relations.py": 237.0,
+    "tests/test_stays_and_keys.py": 511.2,
     "tests/test_summary_and_properties.py": 4.8,
     "tests/test_table_floor.py": 83.5,
     "tests/test_tail_back_solve_without_recursion.py": 12.9,
@@ -717,6 +737,7 @@ SECONDS = {
     "tests/test_text_zone_magnitudes.py": 5166.2,
     "tests/test_text_zone_real_values.py": 266.3,
     "tests/test_timeline_months_held.py": 120.3,
+    "tests/test_times_of_one_day.py": 175.1,
     "tests/test_top_category_held.py": 137.9,
     "tests/test_total_is_its_items_sum.py": 174.8,
     "tests/test_twice_written_push.py": 2.0,
@@ -733,6 +754,7 @@ SECONDS = {
     "tests/test_validation.py": 27.8,
     "tests/test_value_reader_residuals.py": 174.2,
     "tests/test_values_follow_their_key.py": 94.2,
+    "tests/test_values_joined_into_bands.py": 30.1,
     "tests/test_version_reach.py": 58.5,
     "tests/test_who_counts_as_people.py": 15.0,
     "tests/test_wide_fit.py": 158.3,

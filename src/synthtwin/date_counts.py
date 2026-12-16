@@ -3650,9 +3650,19 @@ def dated_values_blanked(
         counted = counted + (1 if found == 2 else 0)
     if held == 0:
         return None
+    # ...a date as text read by chance in a shape most of whose cells are no
+    # date is no date (`SHAPES_READ`, lane FIXI1), read only where one is held.
+    if SHAPES_READ and held > counted:
+        freed = _dates_by_chance(cells, absent, kinds)
+        if freed:
+            held = held - freed
+            if held == 0:
+                return None
     # ...the range read only where a five-figure count is held and no name
-    # frees it, so a column with none costs nothing more.
-    crossed = spans or (counted > 0 and _one_measurements_range(cells, absent, kinds))
+    # frees it, so a column with none costs nothing more; and five-figure
+    # numbers of one code system's width (`CODES_OF_ONE_WIDTH`, lane FIXI1).
+    crossed = spans or (counted > 0 and (_one_measurements_range(cells, absent, kinds)
+                                         or _codes_of_one_width(cells, absent)))
     blanked: "list[str]" = []
     kept_all = True
     for place, cell in enumerate(cells):
@@ -3710,6 +3720,203 @@ def _one_measurements_range(cells: "list[str]", absent: "frozenset[str]", kinds:
         and len(high) >= _RANGE_VALUES_AT_LEAST
         and _PAST_EVERY_DAY_PARTS * high_rows >= five_rows
     )
+
+
+# A CODE IS NO DATE BECAUSE A FEW OF ITS KIND READ AS ONE (lane FIXI1; class G9 of the third public-data round). The
+# rule above reads each cell alone, so a column of codes some of which happen to read as dates had those held and its
+# Safe Harbor question put about "values that read as dates": on the perioperative record, 7,209 laboratory codes of
+# the form `2028-9` (a code and its check figure, read as a year and a month; 14.4 per cent of the 50,094 codes
+# written with four figures, a dash and one) and 3,703 five-figure billing codes read as days counted from 1900. Two
+# general rules, measured on the public tables of rounds 1 to 3:
+#
+# * `SHAPES_READ`: a date as text whose SHAPE -- its runs of figures by width and the marks between them, `2028-9` is
+#   `4-1`, a mark among them -- is held only where at least `SHAPES_DATED_LEAST` of the column's cells of that shape
+#   read as dates. Every date column of the rounds' tables reads as dates on every cell of its shapes (100 per cent);
+#   the laboratory codes on 14.4. Figures alone (`20210314`, a count of seconds) are no shape here: a stamp or a count
+#   among record numbers stays held (HIPAA first; eight-figure stamps among a claims table's identifiers, 0.1 per cent
+#   of their shape, stay held).
+# * `CODES_OF_ONE_WIDTH`: five-figure numbers at least `CODES_OFF_BAND_LEAST` different ones of which no day band
+#   reads -- written with a leading nought, or from `DAY_BAND_END` on, past every day a count from 1900 reaches -- on
+#   at least one in `CODES_OFF_BAND_PARTS` of the column's five-figure cells, and which RECUR -- at most one different
+#   five-figure number in `CODES_RECUR_PARTS` of the five-figure cells, a vocabulary's codes written on many rows each
+#   -- are one code system's (procedure codes, a catalogue's numbers): none is held as a day count. A column of real
+#   day counts holds no such number: the rounds' day-count columns hold none, the billing codes 259 different on 65.5
+#   per cent of their five-figure cells (947 different numbers on 10,732 cells, one in eleven), a drug catalogue's
+#   numbers 28 on 8.9 per cent, the ICD-9 columns 110 to 429 on 14.7 to 49.7 per cent (already freed by their names).
+#   A measurement's or a record number's five-figure numbers are nearly one a cell -- a lab time in minutes either
+#   side of a stay (lane PUBFIX-1's case), a survey's sequence numbers (26,443 different on 26,443 cells) -- and stay
+#   held as on release 40l, unless a name frees them.
+SHAPES_READ = True
+SHAPES_DATED_LEAST = 0.5
+# * `SHAPE_CODES_READ` (the outside review of release 40m, item 1; HIPAA): a shape's other cells must read as a code
+#   system's before its dates are freed. 15,000 placeholders `0000-00-00` beside 5,000 real dates `2021-03-14` are a
+#   quarter of their shape, and the rule above freed every real date: the column read as two labels and the twin wrote
+#   them. A placeholder -- figures all nought, or one figure repeated (`0000-00-00`, `9999-99-99`) -- says nothing of
+#   what its column holds and is set aside; and a code system's other values are many different codes, each on about
+#   as many cells as the codes that read as dates. So the shape frees its dates only where, its placeholders aside,
+#   fewer than `SHAPES_DATED_LEAST` of its cells read as dates, its other cells hold `SHAPE_CODES_LEAST` different
+#   values or more, none on half of them or more (`SHAPE_ONE_CODE_MOST`), more different values than its dates, and
+#   its dates stand on their values at most `SHAPE_DENSER_MOST` times as densely as the others on theirs. The public
+#   record's laboratory codes (`4-1`: 17 codes that read as no date, the commonest on 0.15 of them, 3 that do, 2,403
+#   and 2,523 cells a code) stay freed; a date column beside placeholders, impossible dates, or a single real date
+#   crowded beside spread codes stays held. Off, as lane FIXI1 left it.
+SHAPE_CODES_READ = True
+SHAPE_CODES_LEAST = 10
+SHAPE_ONE_CODE_MOST = 0.5
+SHAPE_DENSER_MOST = 2
+CODES_OF_ONE_WIDTH = True
+CODES_OFF_BAND_LEAST = 10
+CODES_OFF_BAND_PARTS = 20
+CODES_RECUR_PARTS = 2
+DAY_BAND_END = 76_700
+_SHAPE_MARKS = "-/.: "
+
+
+def _shape_of(body: str) -> str:
+    """A trimmed cell's shape: each run of figures by its width, each mark of `_SHAPE_MARKS` as itself; "" for a cell
+    holding any other character or no mark (figures alone). Raises nothing."""
+    out = ""
+    run = 0
+    marked = False
+    for character in body:
+        if "0" <= character <= "9":
+            run += 1
+            continue
+        if run:
+            out = out + f"{run}"
+            run = 0
+        if character not in _SHAPE_MARKS:
+            return ""
+        out = out + character
+        marked = True
+    if run:
+        out = out + f"{run}"
+    return out if marked else ""
+
+
+def _dates_by_chance(cells: "list[str]", absent: "frozenset[str]", kinds: bytearray) -> int:
+    """How many cells read as dates as text (`kinds` 1) were freed (set to 0, in place) because fewer than
+    `SHAPES_DATED_LEAST` of the column's cells of their shape (`_shape_of`) read as dates (`SHAPES_READ`) and the
+    shape's other cells read as a code system's (`SHAPE_CODES_READ`, `_codes_of_the_shape`). A shape is asked once a
+    distinct cell while `_MEMO_AT_MOST` cells are remembered. Linear in the cells; the shapes judged are counted value
+    by value in a second pass. Raises nothing. No I/O."""
+    memo: "dict[str, str]" = {}
+    every: "dict[str, int]" = {}
+    dated: "dict[str, int]" = {}
+    shapes: "list[str]" = []
+    for place, cell in enumerate(cells):
+        body = parsing.trimmed(cell)
+        if not body or cell in absent or body in absent:
+            shapes += [""]
+            continue
+        shape = memo[body] if body in memo else _shape_of(body)
+        if len(memo) < _MEMO_AT_MOST:
+            memo[body] = shape
+        shapes += [shape]
+        if not shape:
+            continue
+        every[shape] = (every[shape] if shape in every else 0) + 1
+        if kinds[place] == 1:
+            dated[shape] = (dated[shape] if shape in dated else 0) + 1
+    chance: "set[str]" = set()
+    for shape in sorted(dated):
+        if dated[shape] < SHAPES_DATED_LEAST * every[shape]:
+            chance = chance | {shape}
+    if chance and SHAPE_CODES_READ:
+        chance = _codes_of_the_shape(cells, kinds, shapes, chance)
+    freed = 0
+    if chance:
+        for place in range(len(cells)):
+            if kinds[place] == 1 and shapes[place] in chance:
+                kinds[place] = 0
+                freed += 1
+    return freed
+
+
+def _a_placeholder(body: str) -> bool:
+    """Whether a trimmed cell's figures are all one figure (`0000-00-00`, `9999-99-99`, `00/00/0000`): a placeholder,
+    which says nothing of what its column holds (`SHAPE_CODES_READ`). Raises nothing. No I/O."""
+    first = ""
+    for character in body:
+        if "0" <= character <= "9":
+            if not first:
+                first = character
+            elif character != first:
+                return False
+    return bool(first)
+
+
+def _codes_of_the_shape(cells: "list[str]", kinds: bytearray, shapes: "list[str]", chance: "set[str]") -> "set[str]":
+    """The shapes of ``chance`` whose cells read as a code system's (`SHAPE_CODES_READ`): their placeholders
+    (`_a_placeholder`) set aside, fewer than `SHAPES_DATED_LEAST` of the rest read as dates (``kinds`` 1), those that
+    do not are `SHAPE_CODES_LEAST` different values or more, none on `SHAPE_ONE_CODE_MOST` of them or more, more
+    different values than the dates, and the dates stand on their values at most `SHAPE_DENSER_MOST` times as densely
+    as they on theirs. ``shapes`` is each cell's shape. One pass over the cells of the shapes judged, a count a
+    different value (memory grows with the different values, time with the rows). Raises nothing. No I/O."""
+    placeholders: "dict[str, int]" = {}
+    dated: "dict[str, dict[str, int]]" = {}
+    others: "dict[str, dict[str, int]]" = {}
+    for shape in chance:
+        placeholders[shape] = 0
+        dated[shape] = {}
+        others[shape] = {}
+    for place in range(len(cells)):
+        shape = shapes[place]
+        if shape not in chance:
+            continue
+        body = parsing.trimmed(cells[place])
+        if kinds[place] == 1:
+            held = dated[shape]
+        elif _a_placeholder(body):
+            placeholders[shape] += 1
+            continue
+        else:
+            held = others[shape]
+        held[body] = (held[body] if body in held else 0) + 1
+    out: "set[str]" = set()
+    for shape in sorted(chance):
+        dates = dated[shape]
+        rest = others[shape]
+        date_cells = sum(dates[value] for value in dates)
+        rest_cells = sum(rest[value] for value in rest)
+        if not rest or date_cells >= SHAPES_DATED_LEAST * (date_cells + rest_cells):
+            continue
+        commonest = max(rest[value] for value in rest)
+        if (len(rest) >= SHAPE_CODES_LEAST and commonest < SHAPE_ONE_CODE_MOST * rest_cells
+                and len(rest) > len(dates)
+                and date_cells * len(rest) <= SHAPE_DENSER_MOST * rest_cells * max(1, len(dates))):
+            out = out | {shape}
+    return out
+
+
+def _codes_of_one_width(cells: "list[str]", absent: "frozenset[str]") -> bool:
+    """Whether a column's five-figure numbers (five figures alone) are one code system's (`CODES_OF_ONE_WIDTH`): at least
+    `CODES_OFF_BAND_LEAST` different ones no day band reads (a leading nought, or `DAY_BAND_END` and above) on at least
+    one in `CODES_OFF_BAND_PARTS` of its five-figure cells, and at most one different five-figure number in
+    `CODES_RECUR_PARTS` of them (the codes recur). Memory: one byte for each five-figure number, whatever the column's
+    length. Raises nothing. No I/O."""
+    if not CODES_OF_ONE_WIDTH:
+        return False
+    five = 0
+    off_rows = 0
+    off: "dict[str, bool]" = {}
+    seen = bytearray(10**DAY_FIGURES)
+    different = 0
+    for cell in cells:
+        body = parsing.trimmed(cell)
+        if len(body) != DAY_FIGURES or cell in absent or body in absent or not parsing.is_digit_text(body):
+            continue
+        five += 1
+        number = int(body)
+        if not seen[number]:
+            seen[number] = 1
+            different += 1
+        if body[:1] == "0" or number >= DAY_BAND_END:
+            off_rows += 1
+            if len(off) < CODES_OFF_BAND_LEAST:
+                off[body] = True
+    return (len(off) >= CODES_OFF_BAND_LEAST and CODES_OFF_BAND_PARTS * off_rows >= five
+            and CODES_RECUR_PARTS * different <= five)
 
 
 def _whole_part(body: str) -> int:

@@ -65562,7 +65562,29 @@ def _respelled(room: _OffTheReal, cell: str) -> str:
         found = _next_off_the_real(room, widening, parts, False)
         if found is not None:
             return found[cell]
+    # ...AND WHERE NOTHING ABOVE IS LEFT, THE COLUMN'S OWN NAMED LAYOUTS (lane FIXH1). A value of a layout too rare to
+    # name (`(withheld)`) in a column whose room holds no spill had no template of its own, no widening (no spill's
+    # length to widen to) and no spill, and the twin stopped: under the patient layer a patient column's layouts are
+    # counted in patients, so the public operations table's two rare layouts (21 and 17 rows, 26 patients) were
+    # withheld once its false key no longer hid the layer, and its 16-character layout published no spill. Such a
+    # value takes the next free filling of each named layout in turn -- its excluded templates, then widened -- kept
+    # off the real as every spelling here is (`_next_off_the_real`). Reached only where "" was returned before.
+    if NAMED_LAYOUTS_LAST:
+        for named in _named_layouts(room.facts):
+            offered = [template for template in room.templates[named]] if named in room.templates else []
+            wide = _widened_template(room, named) if room.bound else ""
+            if wide:
+                offered += [wide]
+            for into in offered:
+                found = _next_off_the_real(room, into, parts, False)
+                if found is not None:
+                    return found[cell]
     return ""
+
+
+# The last resort above (lane FIXH1): a value of a withheld layout in a column with no spill takes a named layout's
+# free spelling. With it off, as before (the twin stops with "no spelling left").
+NAMED_LAYOUTS_LAST = True
 
 
 def _appended_off_the_real(
@@ -77216,6 +77238,13 @@ INSIDE_RARE_NOTE = (
     "filter of them, and each such value of this column is written as a made-up value of its kind, one for one, so "
     "every count of rows and of different values stands."
 )
+INSIDE_BANDED_NOTE = (
+    "Some values this column would have held are values its description joins into a band with the values beside "
+    "them, because fewer than the description's smallest group of people hold each of them in the real table; the "
+    "twin never writes them as they stand: the inside record kept on this computer lists them, and each such cell is "
+    "written as the value its band is joined to, a value at least that many people hold, so the column keeps its "
+    "count of rows."
+)
 INSIDE_MEMBERS_NOTE = (
     "Some rows of this column hold a placeholder the real column writes where it has no key -- a minus sign and at "
     "most three figures, such as a data warehouse's -1 for unknown -- which names no person. The inside record kept "
@@ -78017,6 +78046,53 @@ def _persons_recut_first(profile: contract.Profile, record: "dict[str, object]",
     return tuple(out)
 
 
+def _patients_over_stays(zone: "dict[str, object]", finished: "list[twinstore.HeldColumn]",
+                         places: "dict[str, int]") -> str:
+    """The twin's patient column laid over its stays (lane FIXH1, `inside_relations.nested_over`), written in place in
+    ``finished``, where the relations zone read a stay of the patient as its person; the patient column's name where
+    it was written, '' where the zone holds no such entry or the twin cannot be laid so (left as drawn). A fixed
+    function of its inputs; raises nothing."""
+    from synthtwin import inside_relations
+
+    outer = inside_relations.outer_of(zone)
+    stay = inside_relations.person_of(zone)
+    if outer is None or not stay or stay not in places:
+        return ""
+    column, census, fixed, close = outer
+    if column not in places or column == stay:
+        return ""
+    fixed_cells = [twinstore.column_cells(finished[places[name]]) for name in fixed if name in places]
+    close_cells = [twinstore.column_cells(finished[places[name]]) for name in close if name in places]
+    try:
+        laid = inside_relations.nested_over(twinstore.column_cells(finished[places[stay]]), census, fixed_cells,
+                                            twinstore.column_cells(finished[places[column]]), close_cells)
+    except (ValueError, ArithmeticError, IndexError, KeyError, TypeError):
+        laid = None
+    del fixed_cells, close_cells
+    if laid is None:
+        return ""
+    finished[places[column]] = twinstore.held_column(laid)
+    return column
+
+
+def _persons_of_once(zone: "dict[str, object]", name: str, finished: "list[twinstore.HeldColumn]",
+                     places: "dict[str, int]") -> "list[int] | None":
+    """Each row's person, where the relations zone draws ``name`` one value a person (its level `patient`) and a person
+    column stands in the twin (lane FIXH1); None otherwise. A fixed function of its inputs; raises nothing."""
+    from synthtwin import inside_relations
+
+    person = inside_relations.person_of(zone)
+    if not person or person not in places:
+        return None
+    columns = zone["columns"] if "columns" in zone else None
+    for entry in columns if isinstance(columns, list) else []:
+        if isinstance(entry, dict) and "name" in entry and entry["name"] == name:
+            if "level" in entry and entry["level"] == inside_relations.PATIENT_LEVEL:
+                return inside_relations.persons_of(twinstore.column_cells(finished[places[person]])).person
+            return None
+    return None
+
+
 def _one_cell_a_person(people: "list[str]", cells: "list[str]") -> bool:
     """Whether a column holds one cell a person on every person of the twin (lane FIXE1). A fixed function."""
     first: "dict[str, str]" = {}
@@ -78058,7 +78134,10 @@ def generate_inside(profile: contract.Profile, record: "dict[str, object]", seed
       date column; the missing-values zone (lane IN-7) moves a kept
       column's own cells onto the rows its model leaves filled (a date
       column's presence with them; that twin's all-empty records kept as
-      they stand), never a column the keyed zone writes;
+      they stand), never a column the keyed zone writes; where the
+      relations zone read a stay of the patient as its person (lane
+      FIXH1), the patient column is laid over whole stays right after its
+      draw (`_patients_over_stays`), before every other zone;
       where the file is sorted by a column written again or moved, the
       rows are sorted again (`_sorted_again`). A DRAWN
       COLUMN IS WRITTEN WITH ITS OWN CELLS in the description's twin
@@ -78151,6 +78230,21 @@ def generate_inside(profile: contract.Profile, record: "dict[str, object]", seed
             remarks=tuple([each for each in old.remarks] + [remark]),
         )
         del cells
+    # THE PATIENTS LAID OVER THEIR STAYS (lane FIXH1): where the relations zone read a stay of the patient as its
+    # person (`inside_relations.OUTER_KEY`), the twin's patient column is written again so each patient holds whole
+    # stays, by the census of stays a patient, the stays of one patient agreeing on the columns one value a patient;
+    # every zone after this one reads those patients.
+    outer_person = _patients_over_stays(zone, finished, places)
+    # ...and the dates zone, its births among them, reads the patients as the description's census did (lane FIXH1).
+    outer_entry = inside_relations.outer_of(zone)
+    dates_person = outer_entry[0] if outer_entry is not None else person
+    if outer_person:
+        place = places[outer_person]
+        cells = twinstore.column_cells(finished[place])
+        present, absent, different, folded = _recounted(cells, ())
+        outcomes[place] = dataclasses.replace(outcomes[place], n_present=present, n_missing=absent,
+                                              n_distinct=different, n_distinct_folded=folded)
+        del cells
     zones = record["zones"] if "zones" in record else {}
     # THE KEYED ZONE, STEP ONE (lane IN-4, plan P4-D499; lane IN-4b): on a
     # long table typed by a key, each row's key-level label cells (a unit, a
@@ -78223,7 +78317,7 @@ def generate_inside(profile: contract.Profile, record: "dict[str, object]", seed
             # cells are held once a value (a list of pointers), each date column
             # is held compactly as soon as it is spelled, and one date column at
             # a time is text again, for its recount.
-            people_cells = (_shared_cells(finished[places[person]]) if person and person in places
+            people_cells = (_shared_cells(finished[places[dates_person]]) if dates_person and dates_person in places
                             else None)
             dzone = typing.cast("dict[str, object]", zones["dates"])
             given_cells: "dict[str, list[str]]" = {}
@@ -78351,7 +78445,8 @@ def generate_inside(profile: contract.Profile, record: "dict[str, object]", seed
             if birth_names:
                 births = inside_dates.births_begun(
                     dzone_births, profile.n_rows,
-                    twinstore.column_cells(finished[places[person]]) if person and person in places else None,
+                    twinstore.column_cells(finished[places[dates_person]]) if dates_person and dates_person in places
+                    else None,
                     seeds[1])
                 # One column's text at a time: each birth column is held compactly as soon as it is written (the
                 # births' days stand in `births` for a later spelling of the same birth, `same_as`).
@@ -78540,8 +78635,10 @@ def generate_inside(profile: contract.Profile, record: "dict[str, object]", seed
                 # (`kept_by_its_age_mark`).
                 if kept_by_its_age_mark(profile.columns[place]):
                     continue
+                # ...A COLUMN THE RELATIONS ZONE DRAWS ONE VALUE A PERSON keeps one spelling a person (lane FIXH1,
+                # `inside_text.CENSUS_ONE_A_PERSON`).
                 rewritten = inside_text.write_column(text_zone, name, twinstore.column_cells(finished[place]),
-                                                     seeds[1])
+                                                     seeds[1], _persons_of_once(zone, name, finished, places))
                 if rewritten is None:
                     continue
                 # ...A COLUMN WHOSE YEARS THE DESCRIPTION TOP-CODES (lane HIPAAFIX-1) writes no year of a person aged 90
@@ -89144,6 +89241,70 @@ sorted_again = _sorted_again
 all_empty_rows = _all_empty_rows
 reader_reading = _reader_reading
 reader_edges = _reader_edges
+def outcome_measured_again(
+    profile: contract.Profile, outcome: ColumnOutcome, place: int, cells: "list[str]"
+) -> ColumnOutcome:
+    """One column's outcome measured again on the cells a finishing step wrote in place of others (landing 40m, the
+    outside review's item 8: the bands zone's rewrite, `cli._banded_values_replaced`, changed values and the report
+    kept the measurements of the cells before it).
+
+    The four counts are recounted from ``cells`` (`_recounted`, as every
+    finishing step recounts its columns), and every APPROXIMATED fact of the
+    column is measured on them again with the column's own plan built as
+    the run built it (`_plan_column`, layer L0's cut attached where the
+    chain cuts the column) and bounded as before (`_approximations`,
+    `_held_exactly`); the deviations a measurement of those facts raised
+    are replaced by the new measurement's (`_not_settled_by_a_bound`,
+    `_bound_notes`). The other notes and remarks stand: the step writes a
+    value in a cell's own form, so no form, width or layout of the column
+    moves. A column a carried rule computes is returned as it stands.
+    Guarantees: a fixed function of the description, the outcome, the
+    place and the cells; draws nothing; no I/O. Raises what the
+    generator's own measurement raises, which a caller keeps the outcome on.
+    """
+    column = profile.columns[place]
+    if column.computed_from:
+        return outcome
+    cut_columns = _l0_columns(profile)
+    if column.name in cut_columns:
+        cut = cut_columns[column.name][0]
+        if cut is not None:
+            column = _l0_attached(column, cut)
+    everywhere = _every_hole_spelling(profile)
+    line = max(profile.settings.small_cell_floor, profile.settings.long_tail_minimum_level)
+    comma = _declared_a_decimal_comma(column, profile)
+    plan = _plan_column(
+        column,
+        profile.n_rows,
+        profile.settings.small_cell_floor,
+        everywhere,
+        line,
+        comma,
+        _truth_cells(profile, place),
+        _date_system_of(profile, place),
+        profile.settings.declared_missing_values.built_in_dates,
+        profile.settings.minimum_parse_rate,
+        column.name in profile.settings.forced_codes,
+        _counted_holes(column, profile),
+    )
+    counted = _recounted(cells, _holes_reserved(column, everywhere), comma)
+    measured = _read_as_described(column, profile, cells)
+    view = _described_view(column, profile)
+    approximated = _held_exactly(_approximations(view, plan, measured))
+    facts = {each.fact for each in outcome.approximations} | {each.fact for each in approximated}
+    kept = [note for note in outcome.deviations if note.fact not in facts]
+    notes = _not_settled_by_a_bound(kept, approximated) + _bound_notes(approximated)
+    return dataclasses.replace(
+        outcome,
+        n_present=counted[0],
+        n_missing=counted[1],
+        n_distinct=counted[2],
+        n_distinct_folded=counted[3],
+        deviations=tuple(notes),
+        approximations=tuple(approximated),
+    )
+
+
 declared_a_decimal_comma = _declared_a_decimal_comma
 holes_reserved = _holes_reserved
 every_hole_spelling = _every_hole_spelling

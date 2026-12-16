@@ -597,7 +597,9 @@ def test_repeating_uids_are_put_q_id_and_held(tmp_path: pathlib.Path, n: int, ev
     cells = [REPEATING[every](k) for k in range(n)]
     header, rows = _uid_table(cells)
     seen = run(tmp_path / f"rep{every}", header, rows, "uid", validate=False)
-    assert seen["asked"] == [[asking.ANSWER_KEEP, asking.ANSWER_CODE, asking.ANSWER_IDENTIFIER]]
+    # ...and the stay of the patient after them (lane FIXH1, release 40m: a repeating column of ID numbers is offered
+    # `record`, which keeps it hidden as an ID number does).
+    assert seen["asked"] == [[asking.ANSWER_KEEP, asking.ANSWER_CODE, asking.ANSWER_IDENTIFIER, asking.ANSWER_RECORD]]
     assert seen["held"] is True
     assert _found_linear(sorted(set(cells)), seen["texts"], seen["cells"]) == (0, 0)
 

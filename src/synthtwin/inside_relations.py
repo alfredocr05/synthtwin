@@ -27,7 +27,11 @@ enters only where its score statistic passes the chi-square quantile of
 table does not show. Where a person column repeats (lane FIXE1), the
 columns held once a person are fitted first (`PATIENTS_FIRST`), and every
 fit is offered the persons' numbers of rows as a parent too (`SIZES`), read
-at the draw off the twin's own persons.
+at the draw off the twin's own persons. Where the person names a stay of
+the patient (lane FIXH1, `EPISODES`: a visit, an admission, an operation),
+the stay is the zone's person, and the zone keeps how many patients hold
+each number of stays (`OUTER_KEY`), by which the twin's patients are laid
+over whole stays (`nested_over`).
 
 WHAT IT HOLDS AND WHAT IT NEVER HOLDS. Each modelled number's quantile
 function on `GRID` points over ALL its rows (its exact shape), its written
@@ -63,7 +67,7 @@ import typing
 
 import numpy.random
 
-from synthtwin import arrays, chain_walk, contract, progress, twinstore
+from synthtwin import arrays, chain_walk, contract, parsing, progress, twinstore
 
 ZONE = "relations"
 ZONE_VERSION = 1
@@ -337,6 +341,8 @@ CHANCE_CORRECTED = True
 ROW, PATIENT, SEQUENCE = "row", "patient", "sequence"
 # The level of a number counting each person's rows, as a name other modules read (lane STATS-B).
 SEQUENCE_LEVEL = SEQUENCE
+# ...and of a column held once a person (lane FIXH1).
+PATIENT_LEVEL = PATIENT
 
 
 def _power(base: float, exponent: int) -> float:
@@ -885,6 +891,8 @@ def encode_number(spec: ColumnSpec, cells: "list[str]", rows: "list[int]") -> "E
     exponent_cells = 0
     forms: "dict[tuple[int, str, bool, int], int]" = {}
     wrapper = common_wrapper(cells)
+    fractional = False
+    shaped: "dict[str, int]" = {}
     for cell in cells:
         bare = _bare(cell)
         if not bare:
@@ -893,6 +901,9 @@ def encode_number(spec: ColumnSpec, cells: "list[str]", rows: "list[int]") -> "E
         value = _number(bare)
         if value is not None:
             positions += [value]
+            fractional = fractional or value != int(value)
+            if FILLERS_KEPT and parsing.filler_figures(bare):
+                shaped[bare] = (shaped[bare] if bare in shaped else 0) + 1
             places = _decimals(bare)
             decimals[places] = (decimals[places] if places in decimals else 0) + 1
             written = _exponent_form(bare) if ("e" in bare or "E" in bare) else None
@@ -913,6 +924,7 @@ def encode_number(spec: ColumnSpec, cells: "list[str]", rows: "list[int]") -> "E
             inner = _number(found[1])
             if inner is not None:
                 positions += [inner]
+                fractional = fractional or inner != int(inner)
                 places = _decimals(found[1])
                 decimals[places] = (decimals[places] if places in decimals else 0) + 1
                 continue
@@ -921,6 +933,13 @@ def encode_number(spec: ColumnSpec, cells: "list[str]", rows: "list[int]") -> "E
         return None
     ordered = sorted(positions)
     del positions
+    # ...its fillers set apart (`FILLERS_KEPT`): out of its quantile function, kept as spellings where enough rows hold
+    # them, their rows present either way.
+    fill, filled = _fillers_of(shaped, ordered)
+    if filled:
+        ordered = [place for place in ordered if place not in filled]
+        if len(ordered) < MIN_ROWS or len(set(ordered)) < 3:
+            return None
     spikes: "list[object]" = [None, None]
     low_end, high_end = ordered[0], ordered[len(ordered) - 1]
     at_low = len([place for place in ordered if place == low_end])
@@ -936,7 +955,7 @@ def encode_number(spec: ColumnSpec, cells: "list[str]", rows: "list[int]") -> "E
     del ordered
     counts[LOW] = at_low if lowest is not None else 0
     counts[HIGH] = at_high if highest is not None else 0
-    counts[PRESENT] = len(middle)
+    counts[PRESENT] = len(middle) + sum(shaped[cell] for cell in shaped if _number(cell) in filled)
     if len(set(middle)) < 3:
         return None
     kept_atoms: "list[list[object]]" = []
@@ -952,6 +971,12 @@ def encode_number(spec: ColumnSpec, cells: "list[str]", rows: "list[int]") -> "E
         "name": spec.name, "place": spec.place, "kind": NUMBER, "grid": _grid_of(middle),
         "decimals": places_mode, "atoms": kept_atoms, "spikes": spikes, "top": spec.top, "states": counts,
     }
+    # ...and where every number it writes is whole, whatever its decimals (`2.0`, a count a program wrote as a float):
+    # its drawn numbers are written whole too (`WHOLE_KEPT`). Written only where so, so another column's entry stands.
+    if WHOLE_KEPT and not fractional:
+        entry[WHOLE] = True
+    if fill:
+        entry[FILL] = fill
     if exponent_cells > fixed_cells:
         # A column most of whose numbers are written with an exponent writes its twin so: its commonest form
         # (the mantissa's places, the mark, a plus shown, the power's figures), so `1.234e-6` stays `1.234e-6`.
@@ -1058,7 +1083,28 @@ def encode(spec: ColumnSpec, cells: "list[str]", rows: "list[int]", persons: "Pe
         found.entry["level"] = level
         found.fixed = spec.fixed and level == PATIENT
         found.sized = spec.sized
+        # ...and, for a carried label of the rows, how often a person's rows repeat an earlier row's SPELLING (lane
+        # FIXJ1, `REPEAT_SPELT_KEY`): the level-wise share counts the rest's many spellings as one level.
+        if (REPEATS and SPILL_REPEATS and spec.kind == LABEL and level == ROW and persons is not None
+                and persons.repeats and "others" in found.entry):
+            spelt = spelling_repeat_share(cells, persons.person, rows)
+            if spelt is not None:
+                found.entry[REPEAT_SPELT_KEY] = spelt
     return found
+
+
+def spelling_repeat_share(cells: "list[str]", owners: "list[int]", rows: "list[int]") -> "float | None":
+    """The share of the given rows, each after the first of its person, whose spelling an earlier given row of the
+    same person writes (lane FIXJ1, `REPEAT_SPELT_KEY`); None where fewer than `MIN_ROWS` rows follow a person's first.
+    Counts only -- a share, never a spelling; a fixed function of its arguments; raises nothing."""
+    number_of: "dict[str, int]" = {}
+    spelt: "list[int]" = [0 for _row in range(len(cells))]
+    for row in rows:
+        cell = cells[row]
+        if cell not in number_of:
+            number_of[cell] = len(number_of)
+        spelt[row] = number_of[cell]
+    return repeat_share(spelt, owners, sorted(rows))
 
 
 # A FEW-VALUED NUMBER READ AS A LABEL OF ITS SPELLINGS (lane GATE-1). A number column holding fewer than three values
@@ -4507,6 +4553,501 @@ CENSUS_KEY = "census"
 PATIENTS_FIRST = True
 
 
+# THE PATIENTS LAID OVER THEIR STAYS (lane FIXH1, STATDIAG-1's class 2). A table of medication orders holds rows of a
+# stay of a patient: each stay's facts (its unit, its admission weight, its severity score, its outcome) on every row
+# of the stay, the orders varying, and a patient holding one stay or several (the public intensive-care orders table:
+# 1,372 patients, 1,857 stays, 311 patients of two stays or more, 1 to 314 orders a stay). Read by the patient, a
+# stay's facts change between a patient's stays, so they were read as row columns (drawn on every row apart, and a
+# stay's rows disagreed on its outcome) and the census of rows was a patient's, not a stay's. Where the person names a
+# stay column (`record`: a stay, a visit, an operation of the patient) nested in the patient, the record writer reads
+# the stays as the zone's persons (`cli._episode_of`) and keeps here, under `OUTER_KEY`, the patient column, how many
+# patients hold each number of stays (`census`, counts only) and the modelled columns one value a patient (`fixed`);
+# the generate step then lays the twin's patients over whole stays (`nested_over`). With `EPISODES` off, the
+# patient as before.
+EPISODES = True
+OUTER_KEY = "outer"
+# A record column is read as a stay of its patient only where at most this share of its values stand under two
+# patients or more (a key nested in the person) ...
+EPISODE_MIXED_SHARE = 0.01
+# ...and where at least this many patients hold two of its values or more (else a stay is its patient).
+EPISODE_SEVERAL_LEAST = 20
+# The groups of stays sharing the cells of the columns one value a patient, at most (the twin's patients are laid
+# over the stays of one group): past it the last such columns are let go, so the dealing grows with the stays.
+EPISODE_GROUPS_MOST = 4096
+
+
+# A PERSON'S LABEL REPEATED ON ITS ROWS (lane FIXH1). A label written on every row of a stay -- an order's drug, a
+# result's test -- repeats inside the stay far more than draws made row by row apart repeat it: on the public
+# intensive-care orders table 61.7 per cent of a stay's orders name a medicine an earlier order of the stay named
+# (15.6 medicines a stay), against 41.2 per cent on release 40l's twin (23.9 medicines a stay), so the twin's stays
+# held most medicines more often (insulin on 45 per cent of the stays, real 28). The zone keeps, for a label varying by row where persons
+# repeat, the share of a person's rows after its first that repeat a level an earlier row of the person holds
+# (`REPEAT_KEY`, a share of the fit's rows); the draw then writes, on each row after a person's first, the level of
+# one of the person's earlier rows at the chance that brings the twin's share to the kept one (`_repeated`), the
+# other rows as the fit draws them. A label whose fit reads another label varying by row (a drug that follows its
+# order's mixture) copies only an earlier row of the person holding the same cells of those labels, so what the fit
+# drew on them stands. With `REPEATS` off, as before.
+REPEATS = True
+REPEAT_KEY = "repeat"
+# The chance of a row's copy, at most (a share a fit cannot meet by copying is left short of it).
+REPEAT_CHANCE_MOST = 0.95
+_LANE_REPEAT, _LANE_REPEAT_PICK = 5, 6
+
+
+def repeat_share(codes: "bytes | list[int]", owners: "list[int]", rows: "list[int]") -> "float | None":
+    """The share of the given rows, each after the first of its person, whose level an earlier given row of the same
+    person holds (``rows`` in table order; ``owners`` each row's person); None where fewer than `MIN_ROWS` rows follow
+    a person's first. Counts only; a fixed function of its arguments; raises nothing."""
+    seen: "dict[int, set[int]]" = {}
+    after = 0
+    repeated = 0
+    for row in rows:
+        owner = owners[row]
+        code = codes[row]
+        if owner in seen:
+            after += 1
+            if code in seen[owner]:
+                repeated += 1
+            seen[owner] |= {code}
+        else:
+            seen[owner] = {code}
+    if after < MIN_ROWS:
+        return None
+    return repeated / after
+
+
+def _repeats_of(codes: "list[int]", rows_of: "list[list[int]]") -> "tuple[int, int]":
+    """How many rows after their person's first hold a level an earlier row of the person holds, and how many rows
+    follow a person's first. A fixed function of its arguments; raises nothing."""
+    after = 0
+    repeated = 0
+    for rows in rows_of:
+        seen: "set[int]" = set()
+        for at in range(len(rows)):
+            if at > 0:
+                after += 1
+                if codes[rows[at]] in seen:
+                    repeated += 1
+            seen |= {codes[rows[at]]}
+    return repeated, after
+
+
+def _copied(codes: "list[int]", rows_of: "list[list[int]]", chance: float, salt: int,
+            context: "list[int] | None") -> "list[int]":
+    """The codes, each row after its person's first taking, at ``chance`` by a fixed hash of the salt and the row, the
+    level of one of the person's earlier rows of its own ``context`` class (`_repeated`). A fixed function of its
+    arguments; raises nothing."""
+    out = [code for code in codes]
+    for rows in rows_of:
+        earlier_of: "dict[int, list[int]]" = {}
+        for row in rows:
+            kind = context[row] if context is not None else 0
+            if kind not in earlier_of:
+                earlier_of[kind] = [row]
+                continue
+            earlier = earlier_of[kind]
+            if _salted(salt, row, _LANE_REPEAT) < chance:
+                out[row] = out[earlier[min(len(earlier) - 1, int(_salted(salt, row, _LANE_REPEAT_PICK) * len(earlier)))]]
+            earlier += [row]
+    return out
+
+
+# How many times the chance of a copy is set again from the share the copies reached (`_repeated`): the rows left as
+# drawn repeat less often among copies than among draws, so the first chance falls short of the share.
+REPEAT_ROUNDS = 3
+
+
+def _repeated(codes: "list[int]", rows_of: "list[list[int]]", share: float, salt: int,
+              context: "list[int] | None" = None) -> "list[int]":
+    """Each row after its person's first takes the level of one of the person's earlier rows, by a fixed hash of the
+    column's salt and the row, at the chance that brings the share of such rows repeating an earlier level to
+    ``share`` from the share the codes hold (`REPEAT_CHANCE_MOST` at most), the chance set again from the share each
+    round of copies reached (`REPEAT_ROUNDS`); the codes as they stand where they already repeat as often.
+    ``context`` (each row's class of the labels varying by row the fit reads): a row copies only an earlier row of
+    its own class, and keeps its drawn level where the person holds none. A fixed function of its arguments; raises
+    nothing."""
+    repeated, after = _repeats_of(codes, rows_of)
+    if after == 0 or repeated >= share * after or repeated >= after:
+        return codes
+    held = repeated / after
+    chance = min(REPEAT_CHANCE_MOST, (share - held) / (1.0 - held))
+    out = _copied(codes, rows_of, chance, salt, context)
+    for _round in range(REPEAT_ROUNDS):
+        now = _repeats_of(out, rows_of)[0] / after
+        if abs(now - share) < 0.005 or (now < share and chance >= REPEAT_CHANCE_MOST):
+            break
+        # ...the rows left as drawn repeat, among the copies, at `left`; the chance that brings the share to `share`.
+        left = min(share, max(0.0, (now - chance) / (1.0 - chance)))
+        chance = min(REPEAT_CHANCE_MOST, max(0.0, (share - left) / (1.0 - left)))
+        out = _copied(codes, rows_of, chance, salt, context)
+    return out
+
+
+# A LABEL THE DESCRIPTION PUBLISHES NOTHING OF REPEATS INSIDE ITS PERSONS TOO (lane FIXJ1). The patient layer empties
+# the blocks of the labels it holds, so the relations zone draws them row by row from the record's fit (`draw_label`'s
+# spill) and no person's rows repeated a level or a spelling: on the public visits table (5.3 rows a patient) the
+# diagnosis's name, settled on the record's counts, held its diabetes rows on 1.18 rows a diabetic patient against 2.27
+# real, so 7.4 % of the twin's patients had diabetes against 3.4 %. The spill draw now repeats a person's earlier rows
+# as lane FIXH1's `REPEATS` repeats a described label's, at the record's own share (`REPEAT_KEY`), a row copying an
+# earlier row of its person holding the same labels its fit reads -- its level and, in the rest, the place that names
+# its spelling, so a copied rest row writes the same spelling -- once the counts are settled, the other rows settled
+# again around the copies. With `SPILL_REPEATS` off, the spill draw repeats nothing, as before.
+SPILL_REPEATS = True
+# ...a carried label repeating its SPELLINGS: the level-wise share (`REPEAT_KEY`) counts the rest's many spellings as
+# one level (on the visits table the rest held 0.89 of the rows), so it was met by the rest alone and nothing was
+# copied; the record also keeps, for a carried label of the rows, how often a person's rows repeat an earlier row's
+# spelling (`spelling_repeat_share`: 0.54 on the visits table's diagnosis names), and the spill draw copies to reach it.
+REPEAT_SPELT_KEY = "repeat_spelt"
+
+
+# THE COPIES TAKE ONLY WHAT THE CENSUS AND THE FIT ADMIT (Codex's review of release 40m, item 5). The spill draw's
+# repeats copied an earlier row of the person whatever its class and whatever the row's own parents said, and the
+# settle that followed kept the copies and gave up where they had filled a class past its count. Measured on 20,000
+# rows of 1,000 persons, a sequence 1 to 20 and a label `start` on each person's first row (its fit reading the
+# sequence, the chance of `start` 1.0 at the first row and nought after): 1,000 `start` rows with the repeats off,
+# 17,498 with them on -- the opening label copied down every person, the census lost. Now a row copies an earlier
+# row's class only while that class's copies stay within its settled count (`CopyRoom.room`), and, where the fit holds
+# its counts (the settle's floor above nought), only where its own fitted chance of that class reaches the class's
+# floor (`spill_floors`), as the settle lets a row into a class: a numeric parent the fit reads (the sequence, a time,
+# a dose) constrains a copy as it constrains the settle. A fit read as holding no rule (`SPILL_TRUSTED`, settled with
+# no floor) constrains no copy. With `COPIES_ADMITTED` off, every copy is taken, as release 40l's lane FIXJ1 took them.
+COPIES_ADMITTED = True
+
+
+@dataclasses.dataclass
+class CopyRoom:
+    """What the spill draw's copies may take (Codex's review of release 40m, item 5): each row's settled class
+    (``levels``), each class's settled count (``room``: the census the settle after the copies keeps), and, where the
+    fit holds its counts, each class's log odds at every row (``etas``, `_etas`) with each class's floor (``floors``,
+    `spill_floors`); ``etas`` None constrains no copy by the fit."""
+
+    levels: "list[int]"
+    room: "list[int]"
+    etas: "list[list[float]] | None" = None
+    floors: "list[float] | None" = None
+
+
+def _chance_of(etas: "list[list[float]]", row: int, kind: int, classes: int,
+               totals: "dict[int, tuple[float, float]]") -> float:
+    """A class's fitted chance at a row, `_chances_at`'s own arithmetic for one class, each row's top and total kept
+    in ``totals`` as they are first read. A fixed function of its arguments; raises nothing."""
+    if row in totals:
+        top, total = totals[row]
+    else:
+        ups = [_share_at(etas, [], row, other) for other in range(classes)]
+        top = max(ups)
+        total = math.fsum([chain_walk.exponential(max(_FAR, up - top)) for up in ups])
+        totals[row] = (top, total)
+    return chain_walk.exponential(max(_FAR, _share_at(etas, [], row, kind) - top)) / total
+
+
+def _copy_admitted(room: CopyRoom, taken: "list[int]", row: int, picked: int,
+                   totals: "dict[int, tuple[float, float]]") -> bool:
+    """Whether a row may copy the class of row ``picked`` (`CopyRoom`): the class's copies so far (``taken``) under its
+    settled count, and, where the room keeps the fit's log odds, the row's chance of the class at its floor or above;
+    an admitted copy is counted. A fixed function of its arguments; raises nothing."""
+    kind = room.levels[picked]
+    if not 0 <= kind < len(room.room) or taken[kind] >= room.room[kind]:
+        return False
+    if room.etas is not None and room.floors is not None and kind < len(room.floors):
+        if _chance_of(room.etas, row, kind, len(room.room), totals) < room.floors[kind]:
+            return False
+    taken[kind] += 1
+    return True
+
+
+def _copied_sources(codes: "list[int]", rows_of: "list[list[int]]", chance: float, salt: int,
+                    context: "list[int] | None", room: "CopyRoom | None" = None,
+                    totals: "dict[int, tuple[float, float]] | None" = None) -> "list[int]":
+    """Each row's source row under `_copied`'s draws (itself where it copies nothing; a copy of a copy reads the first
+    row): `_copied`'s codes are ``[codes[source[row]] ...]``. With ``room`` (`COPIES_ADMITTED`), a drawn copy the
+    census or the fit does not admit (`_copy_admitted`) is not taken, and the row stays itself. A fixed function of
+    its arguments; raises nothing."""
+    source = list(range(len(codes)))
+    taken = [0 for _class in room.room] if room is not None else []
+    seen: "dict[int, tuple[float, float]]" = totals if totals is not None else {}
+    for rows in rows_of:
+        earlier_of: "dict[int, list[int]]" = {}
+        for row in rows:
+            kind = context[row] if context is not None else 0
+            if kind not in earlier_of:
+                earlier_of[kind] = [row]
+                continue
+            earlier = earlier_of[kind]
+            if _salted(salt, row, _LANE_REPEAT) < chance:
+                picked = source[earlier[min(len(earlier) - 1, int(_salted(salt, row, _LANE_REPEAT_PICK) * len(earlier)))]]
+                if room is None or _copy_admitted(room, taken, row, picked, seen):
+                    source[row] = picked
+            earlier += [row]
+    return source
+
+
+def repeated_sources(codes: "list[int]", rows_of: "list[list[int]]", share: float, salt: int,
+                     context: "list[int] | None" = None, room: "CopyRoom | None" = None) -> "list[int]":
+    """`_repeated`'s copies as each row's source row (lane FIXJ1, `SPILL_REPEATS`): the same chance, rounds and rows, so
+    ``[codes[source[row]] ...]`` are `_repeated`'s codes, and a caller copies anything else of the row (a rest row's
+    place) from the same source. The identity where the codes already repeat as often. ``room`` (Codex's review of
+    release 40m, item 5): only the copies the settled census and the fit admit are taken (`CopyRoom`), so a share the
+    admitted copies cannot reach is left short of it. A fixed function of its arguments; raises nothing."""
+    rows = len(codes)
+    repeated, after = _repeats_of(codes, rows_of)
+    if after == 0 or repeated >= share * after or repeated >= after:
+        return list(range(rows))
+    held = repeated / after
+    chance = min(REPEAT_CHANCE_MOST, (share - held) / (1.0 - held))
+    totals: "dict[int, tuple[float, float]]" = {}
+    source = _copied_sources(codes, rows_of, chance, salt, context, room, totals)
+    for _round in range(REPEAT_ROUNDS):
+        now = _repeats_of([codes[source[row]] for row in range(rows)], rows_of)[0] / after
+        if abs(now - share) < 0.005 or (now < share and chance >= REPEAT_CHANCE_MOST):
+            break
+        left = min(share, max(0.0, (now - chance) / (1.0 - chance)))
+        chance = min(REPEAT_CHANCE_MOST, max(0.0, (share - left) / (1.0 - left)))
+        source = _copied_sources(codes, rows_of, chance, salt, context, room, totals)
+    return source
+
+
+def _contexts(columns: "list[twinstore.HeldColumn]", rows: int) -> "list[int]":
+    """Each row's class of the given drawn columns' cells (the rows of one class hold the same cell in each): a number
+    a row. One column's cells read back at a time (`twinstore.column_cells`), each different cell numbered as it is
+    first met and folded into the row's class. A fixed function of its arguments; raises nothing."""
+    out = [0 for _row in range(rows)]
+    for column in columns:
+        cells = twinstore.column_cells(column)
+        number_of: "dict[str, int]" = {}
+        for row in range(min(rows, len(cells))):
+            if cells[row] not in number_of:
+                number_of[cells[row]] = len(number_of)
+        width = len(number_of) + 1
+        for row in range(min(rows, len(cells))):
+            out[row] = out[row] * width + number_of[cells[row]]
+        del cells
+    return out
+
+
+def nested_census(units: "list[int]", owners: "list[int]") -> "tuple[dict[str, object], int] | None":
+    """How many persons hold each number of units, where ``units`` (each row's unit) nests inside ``owners`` (each
+    row's person): `({"counts": [[units, persons], ...]}, the persons of two units or more)`, units ascending -- the
+    form `census_of` keeps; None where more than `EPISODE_MIXED_SHARE` of the units stand under two persons or more.
+    A unit counts under the person of its first row. Counts only; a fixed function of its arguments; raises nothing."""
+    first_owner: "dict[int, int]" = {}
+    mixed: "dict[int, bool]" = {}
+    for row in range(len(units)):
+        unit = units[row]
+        if unit in first_owner:
+            if first_owner[unit] != owners[row]:
+                mixed[unit] = True
+        else:
+            first_owner[unit] = owners[row]
+    if not first_owner or len(mixed) > EPISODE_MIXED_SHARE * len(first_owner):
+        return None
+    held: "dict[int, int]" = {}
+    for unit in first_owner:
+        owner = first_owner[unit]
+        held[owner] = (held[owner] if owner in held else 0) + 1
+    sizes: "dict[int, int]" = {}
+    for owner in held:
+        sizes[held[owner]] = (sizes[held[owner]] if held[owner] in sizes else 0) + 1
+    several = len([owner for owner in held if held[owner] >= 2])
+    return {"counts": [[size, sizes[size]] for size in sorted(sizes)]}, several
+
+
+# A number of the stay whose values a patient's stays share closely -- its spread inside the patients at most this
+# share of its whole spread, over the patients of two stays or more (an age at admission) -- orders the stays the twin
+# lays one patient over, so a patient's stays stand near each other in it (`OUTER_KEY`'s `close`).
+EPISODE_CLOSE_SHARE = 0.1
+
+
+def close_share(cells: "list[str]", units: "list[int]", owners: "list[int]") -> "float | None":
+    """The share of a number's spread over the stays (one value a stay, its first row's) that lies inside the patients,
+    over the patients of two stays or more; None where fewer than `MIN_ROWS` such patients hold a number. Model
+    results only; a fixed function of its arguments (sums by `math.fsum`); raises nothing."""
+    first: "dict[int, int]" = {}
+    for row in range(len(units)):
+        if units[row] not in first:
+            first[units[row]] = row
+    by: "dict[int, list[float]]" = {}
+    for unit in first:
+        value = _number(cells[first[unit]])
+        if value is not None and math.isfinite(value):
+            owner = owners[first[unit]]
+            # ...each stay's value added to its patient's list in place (Codex's review of release 40m, item 10: the
+            # list copied at every stay, and each patient's mean summed again for every value twice, made the work grow
+            # with the square of a patient's stays).
+            if owner in by:
+                by[owner] += [value]
+            else:
+                by[owner] = [value]
+    groups = [by[owner] for owner in by if len(by[owner]) >= 2]
+    if len(groups) < MIN_ROWS:
+        return None
+    every = [value for values in groups for value in values]
+    mean = math.fsum(every) / len(every)
+    whole = math.fsum([(value - mean) * (value - mean) for value in every])
+    if whole <= 0.0:
+        return None
+    spreads: "list[float]" = []
+    for values in groups:
+        own = math.fsum(values) / len(values)
+        spreads += [math.fsum([(value - own) * (value - own) for value in values])]
+    inside = math.fsum(spreads)
+    return inside / whole
+
+
+def outer_of(zone: "dict[str, object]") -> "tuple[str, list[list[int]], list[str], list[str]] | None":
+    """The patients laid over the zone's stays (`OUTER_KEY`): the patient column, the census of stays a patient as
+    `[[stays, patients], ...]`, the modelled columns one value a patient and the numbers a patient's stays share
+    closely (`close`, `EPISODE_CLOSE_SHARE`); None where the zone holds none or one this version cannot read. A fixed
+    function of the zone; raises nothing."""
+    entry = zone[OUTER_KEY] if OUTER_KEY in zone else None
+    if not isinstance(entry, dict) or "column" not in entry or "census" not in entry:
+        return None
+    column = entry["column"]
+    census = entry["census"]
+    counts = census["counts"] if isinstance(census, dict) and "counts" in census else None
+    fixed = entry["fixed"] if "fixed" in entry else []
+    if not isinstance(column, str) or not column or not isinstance(counts, list) or not isinstance(fixed, list):
+        return None
+    close = entry["close"] if "close" in entry else []
+    if not isinstance(close, list):
+        return None
+    pairs: "list[list[int]]" = []
+    for pair in counts:
+        if (not isinstance(pair, list) or len(pair) != 2 or not all(isinstance(one, int) and not isinstance(one, bool)
+                                                                   for one in pair) or pair[0] < 1 or pair[1] < 0):
+            return None
+        pairs += [[pair[0], pair[1]]]
+    return column, pairs, [name for name in fixed if isinstance(name, str)], [name for name in close
+                                                                               if isinstance(name, str)]
+
+
+def nested_over(units: "list[str]", census: "list[list[int]]", fixed: "list[list[str]]",
+                given: "list[str]", close: "list[list[str]] | None" = None) -> "list[str] | None":
+    """The twin's patient column laid over its stays (`OUTER_KEY`): each twin patient holds whole stays, as many as
+    ``census`` deals (`[[stays, patients], ...]`, scaled to the twin's stays by largest remainders where the counts
+    differ), the stays of one patient sharing the cells of every column of ``fixed`` (each column's cells, a row a
+    cell) where the twin's stays allow it; each patient takes one value of ``given`` (the description's twin's own
+    patient numbers, made up, in the order they first stand), every row of its stays written with it. ``units``
+    holds each row's stay as the twin writes it (a blank one a stay of its own row). Returns None where the twin holds
+    fewer different patient numbers than the census deals patients (the patient column is then left as drawn). Deterministic:
+    a fixed function of its arguments, no draw; raises nothing.
+
+    THE STAYS DEALT TO PATIENTS. The patients' numbers of stays, largest
+    first, each taken from the group of stays sharing one cell of every
+    ``fixed`` column that holds the most stays not yet dealt (the first such
+    group on a tie), its stays in the order of the numbers of ``close``
+    (each column's cells; a stay's first row's number, the first column
+    first, a stay holding none last) and then in the order they stand, so
+    one patient's stays stand near each other in them; where no group holds
+    enough, the patient takes the stays of the largest groups in turn.
+    """
+    first: "dict[str, int]" = {}
+    order: "list[str]" = []
+    keys_of: "list[str]" = []
+    for row in range(len(units)):
+        # ...a blank stay a stay of its own row, as `persons_of` reads it.
+        unit_key = units[row] if _bare(units[row]) else "\x00" + f"{row}"
+        keys_of += [unit_key]
+        if unit_key not in first:
+            first[unit_key] = row
+            order += [unit_key]
+    stays = len(order)
+    wanted = [[pair[0], pair[1]] for pair in census if pair[1] > 0]
+    total = sum([pair[0] * pair[1] for pair in wanted])
+    if stays == 0 or total == 0:
+        return None
+    if total != stays:
+        # ...scaled to the twin's stays: each size's patients by largest remainders of size x patients x stays / total,
+        # the rest of the stays as patients of one stay each.
+        shares = [pair[0] * pair[1] * stays for pair in wanted]
+        held = [share // total for share in shares]
+        left = stays - sum(held)
+        remainders = [place for _rest, place in sorted((-(shares[place] % total), place) for place in range(len(wanted)))]
+        for place in remainders:
+            if left <= 0:
+                break
+            held[place] += 1
+            left -= 1
+        wanted = [[wanted[place][0], held[place] // wanted[place][0]] for place in range(len(wanted))]
+        dealt = sum([pair[0] * pair[1] for pair in wanted])
+        if dealt < stays:
+            wanted = [[1, stays - dealt]] + wanted
+    sizes: "list[int]" = []
+    for _negative, size, patients in sorted((-pair[0], pair[0], pair[1]) for pair in wanted):
+        sizes += [size for _patient in range(patients)]
+    values: "list[str]" = []
+    seen: "dict[str, bool]" = {}
+    for cell in given:
+        if _bare(cell) and cell not in seen:
+            seen[cell] = True
+            values += [cell]
+    if len(values) < len(sizes):
+        return None
+    groups: "dict[tuple[str, ...], list[str]]" = {}
+    keys: "list[tuple[str, ...]]" = []
+    reading = len(fixed)
+    while True:
+        groups, keys = {}, []
+        for stay in order:
+            key = tuple(column[first[stay]] for column in fixed[:reading])
+            if key not in groups:
+                groups[key] = []
+                keys += [key]
+            groups[key] += [stay]
+        # ...at most `EPISODE_GROUPS_MOST` groups: the last fixed columns let go first.
+        if len(keys) <= EPISODE_GROUPS_MOST or reading == 0:
+            break
+        reading -= 1
+    if close:
+        place_of: "dict[str, int]" = {}
+        for place, stay in enumerate(order):
+            place_of[stay] = place
+        for key in keys:
+            placed: "list[tuple[tuple[float, ...], int, str]]" = []
+            for stay in groups[key]:
+                numbers: "list[float]" = []
+                for column in close:
+                    value = _number(column[first[stay]])
+                    numbers += [value if value is not None and math.isfinite(value) else _INFINITY]
+                placed += [(tuple(numbers), place_of[stay], stay)]
+            groups[key] = [stay for _numbers, _place, stay in sorted(placed)]
+    taken: "dict[tuple[str, ...], int]" = {}
+    for key in keys:
+        taken[key] = 0
+    patient_of: "dict[str, int]" = {}
+    patient = 0
+    while patient < len(sizes) and sizes[patient] >= 2:
+        need = sizes[patient]
+        while need > 0:
+            best: "tuple[str, ...] | None" = None
+            for key in keys:
+                left = len(groups[key]) - taken[key]
+                if left >= need and (best is None or left > len(groups[best]) - taken[best]):
+                    best = key
+            if best is None:
+                for key in keys:
+                    left = len(groups[key]) - taken[key]
+                    if left > 0 and (best is None or left > len(groups[best]) - taken[best]):
+                        best = key
+            if best is None:
+                return None
+            while need > 0 and taken[best] < len(groups[best]):
+                patient_of[groups[best][taken[best]]] = patient
+                taken[best] += 1
+                need -= 1
+        patient += 1
+    # ...and each patient of one stay the next stay not yet dealt, in the order the stays stand: no column to agree.
+    for stay in order:
+        if stay not in patient_of:
+            if patient >= len(sizes):
+                return None
+            patient_of[stay] = patient
+            patient += 1
+    if len(patient_of) != stays:
+        return None
+    return [values[patient_of[keys_of[row]]] for row in range(len(units))]
+
+
 def size_scores(owners: "list[int]") -> "list[float]":
     """Each row's normal score of its person's number of rows (`owners` gives each row's person), mid-ranks over the
     rows as `normal_scores` reads a number: a fixed function of `owners`; raises nothing."""
@@ -4721,6 +5262,11 @@ def fit_zone(encoded: "list[Encoded]", sample: int, rows: int, owners: "list[int
             target = Target(LABEL, [], fitted, column.codes, levels)
             entry["value"] = fit_label(target, candidates, frames, sample, kept, _key_of(["label", held_word, own]),
                                        kept_keys)
+            # ...and how often a person's rows repeat a level of the person's earlier rows (lane FIXH1, `REPEATS`).
+            if REPEATS and owners is not None and not held_once:
+                repeated = repeat_share(column.codes, owners, fitted)
+                if repeated is not None:
+                    entry[REPEAT_KEY] = repeated
             frames[name] = fit_frame(LABEL, [], [], column.codes)
         main_of[name] = _main_block(name, frames[name])
         if held_once:
@@ -4811,6 +5357,110 @@ def _grid_value(grid: "list[float]", share: float) -> float:
     if low >= GRID - 1:
         return grid[GRID - 1]
     return grid[low] + (at - low) * (grid[low + 1] - grid[low])
+
+
+# A COLUMN OF WHOLE NUMBERS STAYS WHOLE (lane FIXI1; the perioperative record's stays). A number is drawn from its
+# quantile function by reading between two of its points (`_grid_value`), so where the points stand more than one apart
+# -- a stay's long tail, 30 days and more -- the draw fell between two whole numbers and was written at the column's
+# decimals: a stay the source writes `34.0` on every row came back `34.6` on 54 per cent of the twin's stays of 30 days
+# or more (5.7 per cent of all), so code that counts days or reads a stay against its dates met numbers the real column
+# never holds, and a stored stay could not be placed on its dates. A number entry whose every number is whole says so
+# (`WHOLE`, `encode_number`), and its drawn numbers are rounded to the nearest whole one before they are written (a
+# censoring atom first keeps its spelling). Off, or an entry written before it, as release 40l.
+WHOLE_KEPT = True
+WHOLE = "whole"
+# A FILLER NUMBER IS KEPT AS IT IS WRITTEN (lane FIXI1), as the keyed zone keeps it (`inside_keyed.FILLERS_KEPT`, its
+# account of the defect): a number written as `parsing.filler_figures` reads it and standing at least `FILLER_IQRS`
+# interquartile ranges past the quartiles of the column's other numbers, and past all of them, is a filler -- out of
+# the quantile function, its rows present, and written as its own spelling on its share of the present rows, rows
+# taken by a hash of their places (no draw: a filler says nothing of the row's number) where at least
+# `FILLER_ROWS_LEAST` rows hold it, numbers drawn on its rows otherwise. A filler at the column's end that rows enough
+# hold to be a spike stays a spike, written on the rows the presence model draws, as before. Off, as release 40l.
+FILLERS_KEPT = True
+FILLER_IQRS = 20.0
+FILLER_ROWS_LEAST = 11
+FILL = "fill"
+
+
+def _fillers_of(shaped: "dict[str, int]", ordered: "list[float]") -> "tuple[list[list[object]], set[float]]":
+    """The fillers among `shaped` (spellings `parsing.filler_figures` reads, with their counts) of a number column whose
+    every number is `ordered` (sorted): the kept ones as `[spelling, count]` (at least `FILLER_ROWS_LEAST` rows, in
+    the order of their numbers) and the numbers of all of them. A filler stands at least `FILLER_IQRS` interquartile
+    ranges past the quartiles of the column's other numbers (four or more) and past every one of them; one at the
+    column's end that would be a spike (`SPIKE_SHARE`) is left a number. A fixed function of its inputs."""
+    if not FILLERS_KEPT or not shaped:
+        return [], set()
+    values: "dict[str, float]" = {}
+    for cell in sorted(shaped):
+        value = _number(cell)
+        if value is not None:
+            values[cell] = value
+    shaped_values: "set[float]" = set()
+    for cell in sorted(values):
+        shaped_values = shaped_values | {values[cell]}
+    others = [place for place in ordered if place not in shaped_values]
+    if len(others) < 4:
+        return [], set()
+    lower = others[len(others) // 4]
+    upper = others[(3 * len(others)) // 4]
+    reach = FILLER_IQRS * max(upper - lower, 0.0)
+    low_end, high_end = ordered[0], ordered[len(ordered) - 1]
+    held_at: "dict[float, int]" = {}
+    for cell in sorted(values):
+        held_at[values[cell]] = (held_at[values[cell]] if values[cell] in held_at else 0) + shaped[cell]
+    filled: "set[float]" = set()
+    for cell in sorted(values):
+        value = values[cell]
+        if not ((value > upper + reach and value > others[len(others) - 1])
+                or (value < lower - reach and value < others[0])):
+            continue
+        if (value == low_end or value == high_end) and held_at[value] >= MIN_ROWS \
+                and held_at[value] >= SPIKE_SHARE * len(ordered):
+            continue
+        filled = filled | {value}
+    kept: "list[list[object]]" = []
+    for _value, cell in sorted((values[cell], cell) for cell in values):
+        if values[cell] in filled and shaped[cell] >= FILLER_ROWS_LEAST:
+            kept += [[cell, shaped[cell]]]
+    return kept, filled
+
+
+def _fills_written(entry: "dict[str, object]", cells: "list[str | None]", positions: "list[float]",
+                   present: "list[int]", counted: int, salt: int) -> None:
+    """Each kept filler of a number entry (`FILL`) written as its spelling on its share of the drawn present rows (its
+    count over `counted`, the present rows the record counted), rows taken in the order of a hash of their places and
+    `salt` (`_mix`: no draw), its place its number. In place.
+
+    UNDER A TOP CODE (the outside review of release 40m, item 11): a column the description top-codes (an age's 90,
+    the entry's `top`) writes no value past its mark, a filler included -- the description read `7777` in an age
+    column as 90 -- so a filler past the mark is written as the mark, in the column's own decimals and wrapper (what
+    `draw_number` writes for any value past it), its place the mark."""
+    if not FILLERS_KEPT or FILL not in entry or not present or counted <= 0:
+        return
+    fills = [(_text(_list(pair)[0]), _int(_list(pair)[1])) for pair in _list(entry[FILL])]
+    taken = [row for _key, row in sorted((_mix(row ^ salt), row) for row in present)]
+    top = _int(_get(entry, "top"))
+    at = 0
+    for spelling, count in fills:
+        wanted = (count * len(present) + counted // 2) // counted
+        value = _number(spelling)
+        if top > 0 and value is not None and value > top - 1:
+            worn = _list(entry["wrapper"]) if "wrapper" in entry else ["", ""]
+            spelling = _text(worn[0]) + _written(float(top), _int(_get(entry, "decimals")), top,
+                                                 _exponent_of(entry)) + _text(worn[1])
+            value = float(top)
+        for row in taken[at:at + wanted]:
+            cells[row] = spelling
+            positions[row] = value if value is not None else positions[row]
+        at += wanted
+
+
+def _kept_whole(entry: "dict[str, object]", place: float) -> float:
+    """A drawn number on its column's whole numbers where its entry holds only whole ones (`WHOLE_KEPT`), else as
+    drawn."""
+    if WHOLE_KEPT and WHOLE in entry and entry[WHOLE] is True:
+        return float(int(place + 0.5)) if place >= 0.0 else -float(int(0.5 - place))
+    return place
 
 
 def _written(value: float, places: int, top: int, form: "list[object] | None" = None) -> str:
@@ -5184,10 +5834,15 @@ def draw_number(entry: "dict[str, object]", frames: "dict[str, Frame]", rows: in
             cells[row] = _aged(atoms[place], places, top)
             positions[row] = place
             continue
+        place = _kept_whole(entry, place)
         text = _written(place, places, top, form)
         cells[row] = prefix + text + suffix if prefix or suffix else text
         value = _number(text)
         positions[row] = value if value is not None else place
+    # ...and its fillers (`FILLERS_KEPT`) on their share of those rows, as the source spells them.
+    if FILLERS_KEPT and FILL in entry:
+        _fills_written(entry, cells, positions, [order[rank][1] for rank in range(count)], counts[PRESENT],
+                       _mix(_int(_get(entry, "place"))))
     del order
     for row in range(rows):
         if states[row] == EMPTY:
@@ -5232,10 +5887,57 @@ SPILL_SETTLED = True
 # record of lane STATREV-1): a floor of one in a thousand still broke the rule on 593 stays against 384 unsettled, one
 # in a hundred on 424, one in twenty on 377; the readmission's three counts came exact at each.
 SPILL_FLOOR = 0.05
+# ...BUT ONLY WHERE THE FIT HOLDS ITS COUNTS ON THE TWIN'S ROWS (lane FIXJ1). The floor trusts the fit's chances to say
+# which rows a rule decides; a fit whose coefficients ran away (a label of many levels with parents that separate some
+# of them: the public operations table's name of the operation, its coefficients past 3,000 on the log odds) decides
+# every row on the twin's parents. On a part of that table of 20,500 rows the draw put one modelled name on 0.81 of
+# the rows where the record counts 0.02 and the rest class on 0.03 where it counts 0.72, and no row could move; on the
+# whole table the twin's operations held one name on 0.54 of the rows and 620 names where the table holds 1,769,
+# operations through a scope or by robot on 0.69 of the rows against 0.14, of the spine on 0.002 against 0.041 (every
+# share of a kind of operation lost), and its disposition 5 words where the table holds 37, none of them 'Expired'
+# (those who died and the death model lost). Where the draw puts a class the record or the draw holds on at least
+# `SPILL_TRUST_CLASS` of the rows under `SPILL_TRUST_RATIO` of its count or over that many times it, the fit is read as
+# holding no rule on these rows and the column is settled with no floor, as a column the description publishes is
+# (`redeal_label`). The diabetes medicines' flag, drawn on 0.98 of its count, keeps its floor. With `SPILL_TRUSTED`
+# off, the floor binds every column, as before.
+SPILL_TRUSTED = True
+SPILL_TRUST_CLASS = 0.05
+SPILL_TRUST_RATIO = 4.0
+
+
+def spill_floors(targets: "list[int]", floor: float) -> "list[float]":
+    """Each class's floor in the spill settle (lane FIXJ1): ``floor`` (`SPILL_FLOOR`), or half the class's own share of
+    the counts where that is smaller. A class of a label of many levels holds a fitted chance under one in twenty on
+    every row however well its fit holds (a calibrated fit gives each row about the class's share), so the floor alone
+    let no row into it and its count stayed as drawn; a row now moves into such a class where its chance is at least
+    half the class's share -- where its parents do not make it far less likely than the average row. A class of a tenth
+    of the rows or more (a two-level flag's) keeps the floor of one in twenty. A fixed function of its arguments;
+    raises nothing."""
+    total = float(max(1, sum(targets)))
+    return [min(floor, 0.5 * target / total) for target in targets]
+
+
+def spill_fit_holds(codes: "list[int]", members: "list[int]", targets: "list[int]") -> bool:
+    """Whether a drawn label's codes stand near enough the record's counts for its fit to decide rows (lane FIXJ1,
+    `SPILL_TRUSTED`): False where a class held on at least `SPILL_TRUST_CLASS` of ``members`` by the record or by the
+    draw is drawn under its count over `SPILL_TRUST_RATIO` or over that many times it. Counts only; a fixed function
+    of its arguments; raises nothing."""
+    drawn = [0 for _class in range(len(targets))]
+    for row in members:
+        if 0 <= codes[row] < len(drawn):
+            drawn[codes[row]] += 1
+    least = SPILL_TRUST_CLASS * max(1, len(members))
+    for kind in range(len(targets)):
+        if targets[kind] < least and drawn[kind] < least:
+            continue
+        if drawn[kind] * SPILL_TRUST_RATIO < targets[kind] or drawn[kind] > SPILL_TRUST_RATIO * targets[kind]:
+            return False
+    return True
 
 
 def _spill_settled(entry: "dict[str, object]", frames: "dict[str, Frame]", rows: int, words: "list[int] | bytearray",
-                   count: int, codes: "list[int]", places: "list[float] | None", owners: "list[int] | None") -> None:
+                   count: int, codes: "list[int]", places: "list[float] | None", owners: "list[int] | None",
+                   copies: "list[int] | None" = None, least_given: "float | None" = None) -> float:
     """The drawn codes of a label the description publishes nothing of, settled in place on the record's counts.
 
     The targets are the entry's `counts` and, where it holds a rest, its
@@ -5245,34 +5947,81 @@ def _spill_settled(entry: "dict[str, object]", frames: "dict[str, Frame]", rows:
     nothing moves. A row moves only
     into a class its fitted chance puts at `SPILL_FLOOR` or more, so the
     counts may stay short of their targets where the other rows cannot
-    make them up. A row moved into
-    the rest takes a place for its spelling from a fixed hash of the
+    make them up -- where the fit holds its counts on these rows
+    (`spill_fit_holds`); a fit that does not is settled with no floor, so
+    the counts are the record's (lane FIXJ1, `SPILL_TRUSTED`). A row moved
+    into the rest takes a place for its spelling from a fixed hash of the
     column's first word and the row (`_salted`). A fixed function of its
     arguments; the draws are hashes, no word of the stream is read anew.
+
+    THE SETTLE AGAIN AFTER THE REPEATS (lane FIXJ1, `SPILL_REPEATS`):
+    ``copies`` names the rows a person's repeats copied (each row a copy
+    of an earlier row, or itself): those rows stay, and the others are
+    settled on the counts the copies leave, at ``least_given`` (the first
+    settle's). Returns the floor the settle ran at (nought where nothing
+    was settled).
     """
     # ...AN ENTRY WITH NO COUNTS IS DRAWN AS BEFORE (lane STATREV-2): lane LEDGER's own cases hand `draw_label` a
     # carried label of levels and a rest alone, and the settle raised the record's "describe the table again" there.
     if "counts" not in entry or "rest" not in entry:
-        return
+        return 0.0
     counts = [_int(each) for each in _list(_get(entry, "counts"))]
     rest = _int(_get(entry, "rest"))
     targets = counts + ([rest] if rest > 0 else [])
     members = [row for row in range(rows) if owners is None or owners[row] == row]
     if len(targets) != count or sum(targets) != len(members):
-        return
+        return 0.0
+    if copies is not None:
+        # ...the copied rows stand while their class keeps room; the others take the counts the copies leave. A copy
+        # past its class's count is settled as any other row (Codex's review of release 40m, item 5: the settle gave
+        # up where copies filled a class past its count, and the twin kept the copies' counts).
+        left = list(targets)
+        free: "list[int]" = []
+        for row in members:
+            if copies[row] != row and 0 <= codes[row] < len(left) and left[codes[row]] > 0:
+                left[codes[row]] -= 1
+            else:
+                free += [row]
+        targets = left
+        members = free
     etas = _etas(_dict(_get(entry, "value")), frames, rows, count)
     salt = _word(words, 0) if _word_count(words) else 0
     before = [codes[row] for row in members] if places is not None else []
-    _settled(codes, members, targets, etas, [], salt, SPILL_FLOOR)
+    if least_given is not None:
+        floor = least_given
+    else:
+        floor = SPILL_FLOOR if not SPILL_TRUSTED or spill_fit_holds(codes, members, targets) else 0.0
+    _settled(codes, members, targets, etas, [], salt, floor,
+             spill_floors(targets, floor) if SPILL_TRUSTED and floor > 0.0 else None)
     if places is not None:
         for at in range(len(members)):
             row = members[at]
             if codes[row] != before[at] and codes[row] == len(counts):
                 places[row] = _salted(salt, row, _LANE_PICK)
+    return floor
+
+
+def _copy_room(entry: "dict[str, object]", frames: "dict[str, Frame]", rows: int, count: int, codes: "list[int]",
+               floor: float) -> "CopyRoom | None":
+    """The room the spill draw's copies may take (`CopyRoom`, `COPIES_ADMITTED`): the settled codes and the record's
+    counts over every row, and, where the first settle ran at a floor (the fit holds its counts), the fit's log odds
+    and each class's floor as the settle reads them; None where the switch is off or the entry keeps no census of these
+    rows (nothing is settled there). A fixed function of its arguments; raises nothing of its own."""
+    if not COPIES_ADMITTED or "counts" not in entry or "rest" not in entry:
+        return None
+    rest = _int(_get(entry, "rest"))
+    targets = [_int(each) for each in _list(_get(entry, "counts"))] + ([rest] if rest > 0 else [])
+    if len(targets) != count or sum(targets) != rows or len(codes) != rows:
+        return None
+    if floor <= 0.0:
+        return CopyRoom(list(codes), targets)
+    floors = spill_floors(targets, floor) if SPILL_TRUSTED else [floor for _class in targets]
+    return CopyRoom(list(codes), targets, _etas(_dict(_get(entry, "value")), frames, rows, count), floors)
 
 
 def draw_label(entry: "dict[str, object]", frames: "dict[str, Frame]", rows: int, words: "list[int] | bytearray",
-               allowed: "set[str]", owners: "list[int] | None" = None, spill: bool = False) -> Drawn:
+               allowed: "set[str]", owners: "list[int] | None" = None, spill: bool = False,
+               persons_rows: "list[list[int]] | None" = None, context: "list[int] | None" = None) -> Drawn:
     """A label column: each row's level by its fitted log odds; a level the description does not publish, and the rest, filled later.
 
     `owners` draws a column held once a person, as `draw_number` does.
@@ -5281,6 +6030,12 @@ def draw_label(entry: "dict[str, object]", frames: "dict[str, Frame]", rows: int
     spellings as one of them, the overflow spread over the listed rows by
     their counts, so no such row is left empty where the real column held
     a value; without it such a row is None (filled later), as before.
+    ``persons_rows`` with `spill` (lane FIXJ1, `SPILL_REPEATS`): each twin
+    person's rows, for a column varying by row whose entry keeps how often
+    a person's rows repeat a level (`REPEAT_KEY`): the drawn rows repeat
+    inside the persons as often, a row copying an earlier row of its
+    ``context`` with its place in the rest (`repeated_sources`), before the
+    counts are settled.
     """
     levels = _list(_get(entry, "levels"))
     rest = _int(_get(entry, "rest"))
@@ -5296,8 +6051,27 @@ def draw_label(entry: "dict[str, object]", frames: "dict[str, Frame]", rows: int
             listed += _int(_list(pair)[1])
     places: "list[float] | None" = [] if others else None
     codes = _draw_label(_dict(_get(entry, "value")), frames, rows, words, count, places)
-    if spill and SPILL_SETTLED:
-        _spill_settled(entry, frames, rows, words, count, codes, places, owners)
+    floor = _spill_settled(entry, frames, rows, words, count, codes, places, owners) if spill and SPILL_SETTLED else 0.0
+    if (spill and REPEATS and SPILL_REPEATS and persons_rows is not None and owners is None
+            and REPEAT_KEY in entry):
+        # ...each row's spelling where the record keeps the spelling-wise share (a modelled level, or the rest spelling
+        # its place names), else its level; the repeats copied once the counts are settled, the copies standing while
+        # the other rows are settled again on the counts they leave (copied before the settle, a runaway fit's rows
+        # were nearly all moved by it, and every copy with them: the visits table's names repeated 0.12 of a person's
+        # later rows by their spelling against 0.54 real, 0.40 now).
+        spelt = places is not None and REPEAT_SPELT_KEY in entry
+        keys = _spelling_keys(codes, places, len(levels), others, rest, listed) if spelt and places is not None else codes
+        source = repeated_sources(keys, persons_rows, _float(entry[REPEAT_SPELT_KEY if spelt else REPEAT_KEY]),
+                                  _word(words, 0) if _word_count(words) else 0, context,
+                                  _copy_room(entry, frames, rows, count, codes, floor) if spill and SPILL_SETTLED
+                                  else None)
+        del keys
+        codes = [codes[source[row]] for row in range(len(codes))]
+        if places is not None:
+            places = [places[source[row]] for row in range(len(places))]
+        if spill and SPILL_SETTLED:
+            _spill_settled(entry, frames, rows, words, count, codes, places, owners, source, floor)
+        del source
     if owners is not None:
         codes = [codes[owners[row]] for row in range(rows)]
         if places is not None:
@@ -5323,6 +6097,42 @@ def draw_label(entry: "dict[str, object]", frames: "dict[str, Frame]", rows: int
         else:
             cells += [None]
     return Drawn(cells, Frame(LABEL, [], [], codes))
+
+
+def _spelling_keys(codes: "list[int]", places: "list[float]", levels: int, others: "list[tuple[str, int]]",
+                   rest: int, listed: int) -> "list[int]":
+    """Each drawn row's spelling as a number (lane FIXJ1, `REPEAT_SPELT_KEY`): a modelled level's code; past them the
+    rest spelling the row's place names, as `draw_label` writes it (`_other_of`; the overflow spread over the listed
+    rows); the rest itself where no listed spelling is named. The listed spelling found by halving over the running
+    counts, so a row costs the logarithm of the listed spellings. A fixed function of its arguments; raises nothing."""
+    running: "list[int]" = []
+    total = 0
+    for _text, held in others:
+        total += held
+        running += [total]
+
+    def first_over(at: float) -> int:
+        low, high = 0, len(running)
+        while low < high:
+            middle = (low + high) // 2
+            if at < running[middle]:
+                high = middle
+            else:
+                low = middle + 1
+        return low if low < len(running) else -1
+
+    out: "list[int]" = []
+    for row in range(len(codes)):
+        code = codes[row]
+        if code < levels:
+            out += [code]
+            continue
+        found = first_over(places[row] * max(1, rest))
+        if found < 0 and 0 < listed < rest:
+            over = (places[row] * rest - listed) / (rest - listed)
+            found = first_over(min(max(over, 0.0), 1.0 - 1e-12) * max(1, listed))
+        out += [levels + 1 + found if found >= 0 else levels]
+    return out
 
 
 def _other_of(others: "list[tuple[str, int]]", rest: int, share: float) -> "str | None":
@@ -5391,7 +6201,8 @@ def _chances_at(etas: "list[list[float]] | None", constant: "list[float]", row: 
 
 
 def _settled(codes: "list[int]", members: "list[int]", targets: "list[int]", etas: "list[list[float]] | None",
-             constant: "list[float]", salt: int, least_chance: float = 0.0) -> int:
+             constant: "list[float]", salt: int, least_chance: float = 0.0,
+             least_chances: "list[float] | None" = None) -> int:
     """Move the fewest of `members`' codes so each class holds exactly its target; the number of rows moved.
 
     A class holding more members than its target releases its surplus,
@@ -5415,7 +6226,9 @@ def _settled(codes: "list[int]", members: "list[int]", targets: "list[int]", eta
     8,400 and 7,399 against 4,200, 8,400 and 7,400, where rows that could
     take the short class stood unread). The counts then come as near their
     targets as such rows allow, and the number of rows moved may be fewer
-    than the surplus. At nought, as before, byte for byte.
+    than the surplus. At nought, as before, byte for byte. ``least_chances``, where
+    given with a ``least_chance`` above nought, is each class's own floor in
+    its place (lane FIXJ1, `spill_floors`).
     """
     classes = len(targets)
     by_class: "list[list[int]]" = [[] for _class in range(classes)]
@@ -5434,7 +6247,8 @@ def _settled(codes: "list[int]", members: "list[int]", targets: "list[int]", eta
         for row in by_class[kind]:
             if least_chance > 0.0:
                 chances = _chances_at(etas, constant, row, classes)
-                if max([chances[other] for other in under]) < least_chance:
+                if not [other for other in under
+                        if chances[other] >= (least_chances[other] if least_chances is not None else least_chance)]:
                     continue
             ups = [_share_at(etas, constant, row, other) for other in under]
             top = max(ups)
@@ -5449,7 +6263,7 @@ def _settled(codes: "list[int]", members: "list[int]", targets: "list[int]", eta
     left = [surplus[kind] if surplus[kind] > 0 else 0 for kind in range(classes)]
     moved = 0
     for _share, row in sorted((_salted(salt, row, _LANE_ORDER), row) for row in released):
-        chosen = _settled_class(row, under, room, etas, constant, salt, least_chance, classes)
+        chosen = _settled_class(row, under, room, etas, constant, salt, least_chance, classes, least_chances)
         if chosen < 0:
             continue
         left[codes[row]] -= 1
@@ -5465,7 +6279,7 @@ def _settled(codes: "list[int]", members: "list[int]", targets: "list[int]", eta
                     break
                 if codes[row] != kind:
                     continue
-                chosen = _settled_class(row, under, room, etas, constant, salt, least_chance, classes)
+                chosen = _settled_class(row, under, room, etas, constant, salt, least_chance, classes, least_chances)
                 if chosen < 0:
                     continue
                 left[kind] -= 1
@@ -5476,14 +6290,16 @@ def _settled(codes: "list[int]", members: "list[int]", targets: "list[int]", eta
 
 
 def _settled_class(row: int, under: "list[int]", room: "list[int]", etas: "list[list[float]] | None",
-                   constant: "list[float]", salt: int, least_chance: float, classes: int) -> int:
+                   constant: "list[float]", salt: int, least_chance: float, classes: int,
+                   least_chances: "list[float] | None" = None) -> int:
     """The under-filled class with room a released row takes (`_settled`), drawn by those classes' shares at its row;
     with a ``least_chance`` above nought only a class with at least that fitted chance at it; -1 where none may take it. A
     fixed function of its inputs (a hash of `salt` and the row). Raises nothing."""
     open_classes = [kind for kind in under if room[kind] > 0]
     if least_chance > 0.0:
         chances = _chances_at(etas, constant, row, classes)
-        open_classes = [kind for kind in open_classes if chances[kind] >= least_chance]
+        open_classes = [kind for kind in open_classes
+                        if chances[kind] >= (least_chances[kind] if least_chances is not None else least_chance)]
     if not open_classes:
         return -1
     ups = [_share_at(etas, constant, row, kind) for kind in open_classes]
@@ -5734,7 +6550,7 @@ def _persons_valued(entry: "dict[str, object]", cells: "list[str | None]", rows_
             if place in atoms:
                 text = _aged(atoms[place], places, top)
             else:
-                text = prefix + _written(place, places, top, form) + suffix
+                text = prefix + _written(_kept_whole(entry, place), places, top, form) + suffix
         for row in rows_of[person]:
             cells[row] = text
         taken += size
@@ -5770,7 +6586,8 @@ def _rows_valued(entry: "dict[str, object]", cells: "list[str | None]", rows: "l
     count = len(rows)
     for rank in range(count):
         place = _grid_value(grid, (rank + 0.5) / count)
-        cells[rows[rank]] = _aged(atoms[place], places, top) if place in atoms else _written(place, places, top, form)
+        cells[rows[rank]] = (_aged(atoms[place], places, top) if place in atoms
+                             else _written(_kept_whole(entry, place), places, top, form))
 
 
 def _spellings_dealt(cells: "list[str | None]", rows_of: "list[list[int]]", persons: "list[int]",
@@ -5969,7 +6786,8 @@ def redeal_number(entry: "dict[str, object]", frames: "dict[str, Frame]", words:
 
 
 def redeal_label(entry: "dict[str, object]", frames: "dict[str, Frame]", words: "list[int] | bytearray", strict: "list[str]",
-                 dealing: Dealing) -> Drawn:
+                 dealing: Dealing, persons_rows: "list[list[int]] | None" = None,
+                 context: "list[int] | None" = None) -> Drawn:
     """A label column drawn from the zone and written with the description's twin's own cells for it.
 
     Each row's level is drawn by its fitted log odds as `draw_label` draws
@@ -5980,7 +6798,12 @@ def redeal_label(entry: "dict[str, object]", frames: "dict[str, Frame]", words: 
     draws at each person's first row and settles by moving whole persons
     (`_person_settled`); a person of a modelled spelling writes it on all
     its rows, one of the rest a cell of the rest, so the modelled
-    spellings' counts over rows stand exactly.
+    spellings' counts over rows stand exactly. ``persons_rows`` (lane
+    FIXH1, `REPEATS`): each twin person's rows, for a column varying by
+    row whose entry keeps how often a person's rows repeat a level
+    (`REPEAT_KEY`): the drawn levels repeat inside the persons as often
+    (`_repeated`, a row copying an earlier row of its ``context``) before
+    they are settled on the counts.
     """
     rows = dealing.rows
     if len(strict) != rows:
@@ -5995,6 +6818,8 @@ def redeal_label(entry: "dict[str, object]", frames: "dict[str, Frame]", words: 
     etas = _etas(_dict(_get(entry, "value")), frames, rows, modelled)
     codes = _codes_of(etas, rows, words)
     salt = _word(words, 0) if _word_count(words) else 0
+    if REPEATS and persons_rows is not None and dealing.rows_of is None and REPEAT_KEY in entry:
+        codes = _repeated(codes, persons_rows, _float(entry[REPEAT_KEY]), salt, context)
     cells: "list[str | None]" = [None for _row in range(rows)]
     rows_of = dealing.rows_of
     targets = [0 for _class in range(rest + 1)]
@@ -6209,11 +7034,25 @@ def draw_columns(zone: "dict[str, object]", profile: contract.Profile, held: "di
                     allowed: "set[str]" = set()
                     for modelled in _list(_get(entry, "levels")):
                         allowed = allowed | {_text(modelled)}
-                    drawn = draw_label(entry, frames, rows, words, allowed, owners if held_once else None, spill=True)
+                    # ...repeated inside the twin's persons as a described label is (lane FIXJ1, `SPILL_REPEATS`).
+                    spilled = _repeat_rows(entry, entries, by_person) if not held_once else None
+                    spilled_context = (_contexts([out[parent] for parent in spilled[1] if parent in out], rows)
+                                       if spilled is not None and spilled[1] else None)
+                    drawn = draw_label(entry, frames, rows, words, allowed, owners if held_once else None, spill=True,
+                                       persons_rows=spilled[0] if spilled is not None else None,
+                                       context=spilled_context)
+                    del spilled_context
             elif kind == NUMBER:
                 drawn = redeal_number(entry, frames, words, strict, dealing, owners if split else None)
             else:
-                drawn = redeal_label(entry, frames, words, strict, dealing)
+                # ...a label varying by row repeated inside the twin's persons as the real persons repeat it (lane
+                # FIXH1, `REPEATS`), each row copying only an earlier row holding the same labels its fit reads.
+                repeat = _repeat_rows(entry, entries, by_person) if not held_once else None
+                context = (_contexts([out[parent] for parent in repeat[1] if parent in out], rows)
+                           if repeat is not None and repeat[1] else None)
+                drawn = redeal_label(entry, frames, words, strict, dealing, repeat[0] if repeat is not None else None,
+                                     context)
+                del context
             del strict
             del words
             if kind == NUMBER and not held_once and name in partners_of:
@@ -6234,6 +7073,24 @@ def draw_columns(zone: "dict[str, object]", profile: contract.Profile, held: "di
                 # Given back as the lists a term reads (`term_values` reads no held frame).
                 frames_out[name] = frame_rows(frames[name], 0, rows)
     return out
+
+
+def _repeat_rows(entry: "dict[str, object]", entries: "list[object]",
+                 dealing: "Dealing | None") -> "tuple[list[list[int]], list[str]] | None":
+    """The twin's persons' rows for a label's repeats (lane FIXH1, `REPEATS`), with the labels varying by row its fit
+    reads (a row copies only an earlier row of the person holding the same cells of them, `_repeated`'s context), or
+    None: where the entry keeps no share (`REPEAT_KEY`) or the twin's persons do not repeat. A fixed function of its
+    arguments; raises nothing."""
+    if not REPEATS or REPEAT_KEY not in entry or dealing is None or dealing.rows_of is None:
+        return None
+    model = entry["value"] if "value" in entry and isinstance(entry["value"], dict) else {}
+    parents = set(_parents_of(model))
+    read: "list[str]" = []
+    for other in entries:
+        if (isinstance(other, dict) and "name" in other and other["name"] in parents and "kind" in other
+                and other["kind"] == LABEL and ("level" not in other or other["level"] == ROW)):
+            read += [_text(other["name"])]
+    return dealing.rows_of, read
 
 
 def _cells_once(cells: "list[str]") -> "list[str]":

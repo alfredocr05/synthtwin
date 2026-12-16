@@ -211,7 +211,13 @@ written without their point such as `4280` or `25001`, or named like
 an answer that keeps an ID-number column hidden takes it as an ID number
 once a column is named as the patient -- given before the patient is
 named, it waits for the patient's question -- so such a column, still
-made up, hides no other column (the owner's rulings of 2026-12-14). A
+made up, hides no other column (the owner's rulings of 2026-12-14).
+Where a repeating column of ID numbers numbers a stay, a visit or an
+operation of the patient, say so -- its name and `stay` at the list of
+ID numbers, `record` in the questions file, or, once the patient is
+named, the numbered answer its own question adds for it -- and the twin
+keeps each stay's rows together inside its patient, the stay's own
+facts once a stay (release 40m); nothing answers it for you. A
 run with nobody at the keyboard asks nothing, and **answers no question
 about a column for you** (the owner's ruling of 2026-12-14, final):
 where the table raises one, the first such run writes the questions
@@ -329,8 +335,14 @@ none of them, so a label rarer than that is never named in the
 description; a twin built from the description alone writes made-up
 labels in its place, and a twin drawn from the private model kept on
 the protected computer writes it again in the column's own forms, never
-as one of your table's own values fewer than eleven patients hold. `--smallest-group` can raise that number -- `--smallest-group 20`
-pools every group under twenty rows -- and never lower it: a number
+as one of your table's own values fewer than eleven patients hold (a
+value counted by its content: the same words in another letter case,
+or with a space at an end, are one value). Where a column of numbers
+has its rare values joined into bands in the description, a twin drawn
+from the private model writes each joined value as its band's own value,
+as the summary writes the band (release 40m). `--smallest-group` can
+raise that number -- `--smallest-group 20` pools every group under
+twenty rows -- and never lower it: a number
 under eleven is refused and nothing is written. What a named value tells
 anybody is that somebody in your table had it -- between columns the
 description publishes only tables of counts over bands of two or more
@@ -617,7 +629,12 @@ floor it was made at.
 synthtwin would otherwise read it as "no value" -- a region genuinely
 coded `NA`, or `-999` as a real reading. `--missing-value` is the
 opposite: a value synthtwin would keep that your table means as "no
-value". A value that reads as a number is matched as a number, so `-999`
+value". (A "not reported" filler made of nines, such as `9999999`, is
+written by a twin drawn from the private model as your table writes it
+where 11 rows or more hold it, and kept out of the column's numbers,
+since release 40m; `--missing-value 9999999` is still needed for a
+column or a laboratory test whose every value is the filler, and for a
+twin built from the description alone.) A value that reads as a number is matched as a number, so `-999`
 also covers `-999.00`; anything else is matched as text, ignoring
 surrounding spaces and capitals. The profile records how many values you
 named each way and the rule that matched them. Where the value you named
@@ -749,6 +766,21 @@ drawn from it carries:
 - the order and spacing of a row's dates (out of the room after in, a
   surgery inside its stay) in every spelling synthtwin reads,
   `3/14/21 7:05` among them (release 40l);
+- where you answer that a column numbers a stay, a visit or an
+  operation of the patient, each stay's rows together inside its
+  patient: the stay's own facts -- a weight, a severity score, an
+  outcome -- one value a stay, the number of rows a stay following its
+  severity, and a patient's stays agreeing on the patient's own facts
+  (release 40m);
+- a label the patient layer leaves to the inside record at its real
+  counts, repeated inside each patient as the real patients repeat it,
+  and a column the gap between two of a row's dates barely moves (an age
+  beside a stay's length) kept as the relations draw it (release 40m);
+- two clocked times of one day at their real interval (admission
+  before entering the operating room, discharge after leaving it), a
+  stored length of stay placed on its dates and written whole, and a
+  filler made of nines (`9999999`) written as your table writes it
+  where 11 rows or more hold it (release 40m);
 - a total that is the sum of the whole-number columns written beside
   it, such as a questionnaire's items, equal to that sum on every row;
 - in a long table of questions and answers whose answers include
@@ -763,7 +795,15 @@ Every date it draws keeps the real month, weekday and time of day, with
 the day of the month made up. Record numbers, names, places and the
 other Safe Harbor identifiers are made up and carry no relation to
 anything. The report beside the twin opens by naming the columns drawn
-from the record.
+from the record. A rule a release adds to the inside record acts only
+on a table described again with that release: where a twin was made by
+releases 40f to 40l from a table with a column of labels, codes or free
+text some of whose values fewer than 11 patients hold, a column of
+stays, visits or operations, a repeating ID-number column, a column of
+numbers banded in people, clocked times of one day or a filler of
+nines, describe the
+table again with release 40m and make the twin again (`synthtwin twin`
+does both).
 
 **How well, measured.** On invented test tables of 20,000 rows, never on
 real data (release 40, and the same figures again on release 40e): 405

@@ -20,7 +20,7 @@ import json
 import pathlib
 import random
 
-from synthtwin import cli, inside, installation
+from synthtwin import cli, inside, installation, parsing
 
 ROWS = 20_000
 PEOPLE = 1_250
@@ -222,7 +222,13 @@ def run(folder: pathlib.Path, shape: "tuple[list[str], list[list[str]], dict[str
 def rare_cells(result: "dict[str, object]", column: str) -> "tuple[int, int, int]":
     """For one column: its twin cells holding a real value fewer than `FLOOR` people hold (each row its own person
     where the table names none), the different such values, and its twin cells holding a real value `FLOOR` people or
-    more hold."""
+    more hold.
+
+    A VALUE IS COUNTED AS THE RULE COUNTS IT (landing 40m): its level, letter case and the spaces at its ends folded
+    (`parsing.folded`), as the description counts one and as the rare zone's filter reads it
+    (`inside_text.rare_values_entry`). A spelling of a value the floor's people hold -- in another case, or with a
+    space at an end -- is a spelling of a common value, which the description publishes as a variant of its level; it
+    was counted rare when cells were matched as written (the public rerun of release 40l: 30, 55 and 692 such cells)."""
     header = result["header"]
     real = result["real"]
     twin = result["twin"]
@@ -234,10 +240,10 @@ def rare_cells(result: "dict[str, object]", column: str) -> "tuple[int, int, int
     for at, row in enumerate(real):
         value = row[place]
         if value.strip():
-            held.setdefault(value, set()).add(row[header.index(person)] if person else at)
+            held.setdefault(parsing.folded(value), set()).add(row[header.index(person)] if person else at)
     few = {value for value in held if len(held[value]) < FLOOR}
     twin_place = twin[0].index(column)
-    cells = [row[twin_place] for row in twin[1:]]
+    cells = [parsing.folded(row[twin_place]) for row in twin[1:]]
     hits = [cell for cell in cells if cell in few]
     common = sum(1 for cell in cells if cell in held and cell not in few)
     return len(hits), len(set(hits)), common

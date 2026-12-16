@@ -564,7 +564,9 @@ def test_a_one_figure_clock_keeps_its_colon_question(tmp_path: pathlib.Path) -> 
     asked = [entry for entry in questions["asked"] if entry["column"] == "seen_at"]
     assert len(asked) == 1
     offered = [choice["answer"] for choice in asked[0]["answers_you_can_give"]]
-    assert offered == ["keep", "joined", "code", "identifier"]
+    # ...the stay of the patient after them (lane FIXH1, release 40m: two numbers joined, repeating, are offered
+    # `record`, one more answer a person reads past).
+    assert offered == ["keep", "joined", "code", "identifier", "record"]
     assert asked[0]["read_as_now"] == "keep"
     # ...and a two-figure clock that passes twelve raises none, as before.
     _block, _profile, questions = _described(tmp_path / "control", spellings.cells("control_clock", ROWS))
@@ -1166,9 +1168,10 @@ def test_a_key_the_question_did_not_offer_is_asked_again(
     assert document["settings"]["forced_twelve_hour_clocks"] == []
     assert document["settings"]["forced_decimal_commas"] == []
     assert "--twelve-hour" not in said
-    # ...`5`, a decimal comma, is asked again the same way, and a key the
-    # question offers is taken at once.
-    code, said, document = _typed_at_the_terminal(tmp_path / "five", cells, ["5", "2"], monkeypatch)
+    # ...`8`, which no answer of this question offers, is asked again the same way (landing 40m: lane FIXH1's
+    # `record` is this padded column's fourth answer and `not sure` its fifth, so `5`, a decimal comma elsewhere, is
+    # offered here now), and a key the question offers is taken at once.
+    code, said, document = _typed_at_the_terminal(tmp_path / "five", cells, ["8", "2"], monkeypatch)
     assert code == 0, said[-2000:]
     assert said.count("Please type one of the numbers offered") == 1
     assert document["settings"]["forced_decimal_commas"] == []

@@ -2347,7 +2347,8 @@ def needed_columns(zone_given: object) -> "list[str]":
 
 def applied(zone_given: object, names: "list[str]", cells_of: "dict[str, list[str]]", seed: int, *,
             timing: bool = True, dealing: bool = True, dates_kept: bool = False,
-            kept: "typing.Collection[str]" = (), taken: bool = False) -> Applied:
+            kept: "typing.Collection[str]" = (), taken: bool = False,
+            grouping: "typing.Collection[str]" = ()) -> Applied:
     """The twin's columns rewritten by a trajectories zone (see the module's text).
 
     `cells_of` holds at least the columns `needed_columns` names, in the
@@ -2366,7 +2367,11 @@ def applied(zone_given: object, names: "list[str]", cells_of: "dict[str, list[st
     `twin_with_zone`: the twin's dates are the dates zone's, with the day of
     the month made up, never the real calendar's days this zone holds).
     The dealing step deals no column `kept` names (lane W5-PL): each such
-    cell stays on its row, with the row's dates.
+    cell stays on its row, with the row's dates; and a row's content moves
+    only among rows holding the same cells of each label `grouping` names
+    that the zone reads (lane FIXJ1, `KEYED_BY_KEPT_LABELS`: the labels kept
+    on their rows), so a kept label and the content beside it stay as the
+    relations zone drew them.
 
     THE CELLS TAKEN (lane W5-2M): with `taken`, each handed column's list
     is taken out of `cells_of` (its name removed from it) and worked on in
@@ -2423,13 +2428,26 @@ def applied(zone_given: object, names: "list[str]", cells_of: "dict[str, list[st
         _numbers_dealt(zone, work, members, fixed, anchor_name, seed, held)
         _binaries_dealt(zone, work, members, anchor_name, seed, held)
         # (6) each key's values, with the content of their rows, on a keyed long table.
-        _keys_dealt(zone, work, members, anchor_name, seed, held)
+        _keys_dealt(zone, work, members, anchor_name, seed, held, tuple(sorted(set(grouping))))
     return Applied(work, layout, [])
 
 
+# A ROW'S CONTENT MOVES ONLY AMONG ROWS HOLDING ITS KEPT LABELS (lane FIXJ1). The dealing keeps on its row each label the
+# dates zone's clocks are drawn by (lane W5-PL) and moves the rest of the row's content with the key's value, so every
+# relation between such a label and the content was dealt apart: on the public operations table, keyed by the
+# disposition's code (which fixes its words), the name of the admission's class stayed on its row while its group moved
+# (one name one group on 1.000 of the real rows, 0.632 on the twin's), and the intensive-care flag stayed while the
+# anaesthesia moved (the flag's share 0.46 under general anaesthesia and 0.35 under the others, 0.43 and 0.46 dealt:
+# the anaesthesia's effect on the stay lost). The content now moves only among rows holding the same cells of each
+# kept label the zone reads, as it moves only among rows of the same patient's fixed labels (`KEYED_BY_FIXED_LABELS`):
+# the key level's trajectory still decides which of those rows holds which content. With `KEYED_BY_KEPT_LABELS` off,
+# the kept labels group nothing, as before.
+KEYED_BY_KEPT_LABELS = True
+
+
 def _keys_dealt(zone: "dict[str, object]", work: "dict[str, list[str]]", members: "list[list[int]]", anchor_name: str,
-                seed: int, held: "frozenset[str]" = frozenset()) -> None:
-    """Each key level's rows: their latent scores under the level's trajectory, and the rows' content (the value and every cell that stands with it) dealt to them in that order, inside each group of the level's scale label and of the patient's fixed labels.
+                seed: int, held: "frozenset[str]" = frozenset(), grouping: "tuple[str, ...]" = ()) -> None:
+    """Each key level's rows: their latent scores under the level's trajectory, and the rows' content (the value and every cell that stands with it) dealt to them in that order, inside each group of the level's scale label, of the patient's fixed labels and of the kept labels ``grouping`` names (lane FIXJ1, `KEYED_BY_KEPT_LABELS`).
 
     THE PATIENT'S FIXED COLUMNS (lane STATS-H, `KEYED_BY_FIXED_LABELS`): a
     row's content moves only among rows whose patients hold the same fixed
@@ -2453,6 +2471,8 @@ def _keys_dealt(zone: "dict[str, object]", work: "dict[str, list[str]]", members
     if not isinstance(entries, list) or not isinstance(key, str) or not isinstance(bundle, list) or key not in work:
         return
     content = [name for name in bundle if isinstance(name, str) and name in work and name not in held]
+    # ...and each kept label the zone reads groups the rows a content moves among (lane FIXJ1, `KEYED_BY_KEPT_LABELS`).
+    kept_labels = [label for label in grouping if label in work] if KEYED_BY_KEPT_LABELS else []
     patient_columns = _patient_columns_of(zone)
     patient_cells = _patient_cells(patient_columns, work, members)
     rows_scores = mid_scores([float(len(rows_of)) for rows_of in members])
@@ -2493,7 +2513,8 @@ def _keys_dealt(zone: "dict[str, object]", work: "dict[str, list[str]]", members
             for row in members[p]:
                 if row not in latent:
                     continue
-                group = tuple([_bare(work[unit][row]) if unit else ""] + list(fixed_groups[p]))
+                group = tuple([_bare(work[unit][row]) if unit else ""] + list(fixed_groups[p])
+                              + [work[label][row] for label in kept_labels])
                 if group not in groups:
                     groups[group] = []
                 groups[group] += [row]
@@ -3685,8 +3706,11 @@ def twin_with_zone(twin: "typing.Any", profile: "typing.Any", zone: "dict[str, o
         # values, a charting table's device flag left the rows it is entered at once and charted on the minute
         # (rows entered at once 1.0 to 0.66, the five-minute difference 0.63 to 0.18 against the real 1.0 and
         # 0.63), and a universal clock left its local one (six hours apart on every row to 52 in 100).
-        stay = list(rewritten) + [label for label in _dates_labels(dates) if label in place_of]
-        got = Applied(applied(zone, needed, middle, seed, timing=False, kept=stay, taken=True).columns, first_order, [])
+        labels = [label for label in _dates_labels(dates) if label in place_of]
+        stay = list(rewritten) + labels
+        # ...and the content moves only among rows holding those labels' own cells (lane FIXJ1, `KEYED_BY_KEPT_LABELS`).
+        got = Applied(applied(zone, needed, middle, seed, timing=False, kept=stay, taken=True, grouping=labels).columns,
+                      first_order, [])
     if not got.columns:
         return twin
     every_hole = generation.every_hole_spelling(profile)

@@ -16212,3 +16212,8 @@ def questions_output_path(
     return path
 
 
+# THE BANDS THE INSIDE RECORD READS (landing 40m, plan P4-D611): the description's own rule and its subjects' readings,
+# named for the command's record writer, which bands a column as the description banded it.
+values_banded_in_people = _values_banded_in_people
+repeats_as_keys = _repeats
+reaches_the_floor = _reaches_the_floor

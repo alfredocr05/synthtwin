@@ -1271,6 +1271,14 @@ class _Session:
     #     the patient (the owner's rulings of 2026-12-14, `_ids_taken_once_named`),
     #     else left open, which keeps the column hidden.
     ids_waiting: "list[tuple[str, str, str]]" = dataclasses.field(default_factory=list)
+    #     ...and the columns `stay` was typed for at the list, the patient named
+    #     (lane FIXH1): each a stay of the patient, read as the switched run
+    #     reads a `record` answer of the questions file (`_ChainState.records_said`).
+    records_typed: "list[str]" = dataclasses.field(default_factory=list)
+    #     ...and whether this run offers the stay at all (a switched run, lane
+    #     FIXH1): the list's word `stay`, and the person question's answer after
+    #     its hidden one once another column is named the patient (`_stay_said`).
+    stays_offered: bool = False
     #     ...whether a notice sent the person to the twin made again from the
     #     start, whose line the twin's end then prints (`_from_the_start`), and
     #     the typed person a notice said another column may stand for, with
@@ -3845,6 +3853,9 @@ def _column_answer(question: asking.Question, held: bool = False) -> "str | None
     listed = list(_keys_of(question))
     if _not_sure_said(question, held) is not None:
         listed += [(f"{len(question.choices) + 1}", _LEFT_OPEN)]
+        # ...and the stay of the patient after it (lane FIXH1, `_stay_said`).
+        if _stay_said(question) is not None:
+            listed += [(f"{len(question.choices) + 2}", asking.ANSWER_RECORD)]
     keys = tuple(listed)
     if session is None:
         return _read_one_answer(_LEFT_OPEN, False, keys)
@@ -4119,6 +4130,28 @@ def _not_sure_said(question: asking.Question, held: bool) -> "tuple[str, str] | 
     return None
 
 
+def _stay_said(question: asking.Question) -> "tuple[str, str] | None":
+    """THE STAY OF THE PATIENT AT ANOTHER PERSON QUESTION (lane FIXH1): once another column is named the patient, the
+    person question of a repeating column takes one more answer after `_not_sure_said`'s -- the column numbers a stay,
+    a visit or an operation of the patient (`asking.ANSWER_RECORD`, in `asking.RECORD_STAY_MEANS`'s words): its numbers
+    hidden as an ID number's, and its rows read a stay at a time inside the patient (`_Session.records_typed`). Only
+    where the run offers the stay (`_Session.stays_offered`, a switched run's one round); its meaning and what the twin
+    then does, or None. Names no value. Raises nothing."""
+    session = _current()
+    if (session is None or not session.stays_offered or not session.one_round
+            or question.reason != asking.BECAUSE_REPEATS_AND_MANY):
+        return None
+    named = [one for one in _persons_said_now() + _persons_typed_now() if one != question.name]
+    if not named:
+        return None
+    return (
+        asking.RECORD_STAY_MEANS,
+        f"the twin writes made-up numbers here, as for an ID number, and keeps each stay's rows together inside its "
+        f"patient ('{_shown(named[0])}' is the patient): the rows a stay, the stay's own facts once a stay, and its "
+        "rows' values following them",
+    )
+
+
 def _question_options(question: asking.Question, held: bool) -> str:
     """A column's question's answers as the screen lists them, each with what it does to the twin and what it shows under HIPAA, then the line that says the numbers to type (the owner's ruling of 2026-12-14).
 
@@ -4136,6 +4169,11 @@ def _question_options(question: asking.Question, held: bool) -> str:
     if extra is not None:
         offered += [(f"{len(question.choices) + 1}", extra[0], extra[1])]
         hipaa += [_SHOWS_NOTHING]
+        # ...and the stay of the patient after it (lane FIXH1, `_stay_said`).
+        stay = _stay_said(question)
+        if stay is not None:
+            offered += [(f"{len(question.choices) + 2}", stay[0], stay[1])]
+            hipaa += [_SHOWS_NOTHING]
     keys = [key for key, _means, _twin in offered]
     return (
         f"{_answers_listed(offered, '', hipaa)}\n\n"
@@ -6183,6 +6221,13 @@ def _answer_taken(
         # about", says the person (lane EZ-a, plan P4-D479).
         if question.reason == asking.BECAUSE_REPEATS_AND_MANY:
             _person_said(question.name)
+    elif answer == asking.ANSWER_RECORD:
+        # ...a stay of the patient typed at the list or at another person question, the patient named (lane FIXH1):
+        # an ID number, held and joining nobody, and the stay the inside record reads the rows by
+        # (`_Session.records_typed`).
+        identifiers += [question.name]
+        if session is not None and question.name not in session.records_typed:
+            session.records_typed += [question.name]
     elif answer == asking.ANSWER_JOINED or (
         answer == asking.ANSWER_MEASUREMENT and both
     ):
@@ -6427,6 +6472,8 @@ _RECORD_NUMBER_WORDS = {
     "record numbers": asking.ANSWER_IDENTIFIER,
     # ...and the word the screen offers for it (the owner's rule of 12-08).
     "hide": asking.ANSWER_IDENTIFIER,
+    # ...and the stay of the patient, where the column's question offers it (lane FIXH1, `asking.RECORD_STAY_MEANS`).
+    "stay": asking.ANSWER_RECORD,
 }
 
 
@@ -6536,6 +6583,11 @@ def _put_the_record_numbers(
             else "\n      synthtwin reads it as: an ID number of something other than the patient, kept hidden."
         ) + (
             "\n" + _short_lines(f"If it holds {change}.", "      ") if change else ""
+        ) + (
+            # ...the stay of the patient, where its question offers it (lane FIXH1).
+            "\n" + _short_lines("If it numbers a stay, a visit or an operation of the patient: type its name, then "
+                                 "stay.", "      ")
+            if asking.ANSWER_RECORD in offered_here else ""
         )
     # WHAT EACH WORD TYPED DOES, SAID ONCE BELOW THE COLUMNS (the owner's first
     # trial of 12-10), at the smallest group in force, counted in the patients
@@ -6569,6 +6621,14 @@ def _put_the_record_numbers(
                 "measurement",
                 asking.twin_under(asking.ANSWER_MEASUREMENT, role_of, floor_here),
                 _hipaa_said(asking.ANSWER_MEASUREMENT, role_of),
+            )
+        ]
+    if asking.ANSWER_RECORD in every_offered:
+        legend += [
+            (
+                "stay",
+                asking.twin_under(asking.ANSWER_RECORD, role_of, floor_here),
+                _SHOWS_NOTHING,
             )
         ]
     words_listed = "What each word does:"
@@ -6641,7 +6701,9 @@ def _put_the_record_numbers(
             hidden_under + "   ",
         )
         + "\n" + _short_lines(
-            "type a column's name and a word (hide, code or measurement) for each column you answer otherwise, a "
+            "type a column's name and a word ("
+            + ("hide, code, measurement or stay" if asking.ANSWER_RECORD in every_offered else "hide, code or measurement")
+            + ") for each column you answer otherwise, a "
             f"comma between them. Every column needs an answer: type {as_read_key} or {all_hidden_key} first for the "
             "columns you do not name"
             # ...NO COLUMN OF THE LIST GIVEN AS AN EXAMPLE OF `code` (lane ASKFIX, the physician's second reading of
@@ -6686,6 +6748,8 @@ def _put_the_record_numbers(
     )
     _options_put("\n" + words_listed + answers_said, heading)
     typed = "hide, code or measurement" if coded else "hide, measurement or code"
+    if asking.ANSWER_RECORD in every_offered:
+        typed = "hide, code, measurement or stay" if coded else "hide, measurement, code or stay"
     keys = (as_read_key, all_hidden_key)
     while True:
         # ...the list's two keys read as a column's name is (`_names_typed`), no column being named so (`_free_key`).
@@ -6747,7 +6811,7 @@ def _put_the_record_numbers(
             # same line typed again stands; `hide` keeps the column hidden.
             for name in list(found):
                 word = _identifying_word(name)
-                if not word or found[name] == asking.ANSWER_IDENTIFIER:
+                if not word or found[name] in (asking.ANSWER_IDENTIFIER, asking.ANSWER_RECORD):
                     continue
                 # ...at the smallest group in force, counted in the patients where they
                 # are named and in rows where not (lane FIX-A, the review I40F's item 9).
@@ -7051,6 +7115,15 @@ def _put_the_questions_on_screen(
         # ...THE ANSWER THAT KEEPS ANOTHER PERSON QUESTION'S COLUMN HIDDEN, THE
         # PATIENT BEING NAMED, MAKES IT A RECORD NUMBER (ruling Q5), said on the
         # last screen.
+        # ...A STAY OF THE PATIENT TYPED THERE (lane FIXH1, `_stay_said`): an ID number, held and joining nobody, and
+        # the stay the inside record reads the rows by.
+        if named_now and answer == asking.ANSWER_RECORD:
+            _answer_taken(
+                asking.ANSWER_RECORD, first, False, codes, identifiers, measurements, commas, twelve, counted,
+                left_open, figures,
+            )
+            placed[0] = place
+            return True
         if named_now and answer == _LEFT_OPEN:
             # (the list `_put_the_questions` returns, grown in place)
             identifiers[len(identifiers):] = [first.name]
@@ -7145,6 +7218,10 @@ def _put_the_questions_on_screen(
                 if session is not None:
                     session.codes_at_enter += [question.name]
                 continue
+            # ...`stay` typed (lane FIXH1) reads a stay of the patient once the patient is named; before that it
+            # hides the column as an ID number, as `hide` typed does, so no stay is read with no patient to hold it.
+            if listed_answer == asking.ANSWER_RECORD and not named_patient:
+                listed_answer = asking.ANSWER_IDENTIFIER
             hides = listed_answer in (_AS_READ, asking.ANSWER_IDENTIFIER)
             # ...A KEY PUT THE PERSON QUESTION, KEPT HIDDEN, NEVER AS THE PERSON
             # (lane FIX-A, the outside review I40F's item 6): through
@@ -8402,6 +8479,10 @@ class _ChainState:
     # (`_keyed_zone_stands`, read before the chain); the layer then leaves
     # the table alone (batch 4y's fix round).
     keyed_zone_stands: bool = False
+    # ...and whether its rows are read a stay of the patient at a time
+    # (`_stay_stands`, lane FIXH1): the layer, whose trajectories read the
+    # patient, leaves that table alone too.
+    stay_stands: bool = False
 
 
 def _subject_named(chain_state: "_ChainState | None") -> "list[str]":
@@ -9101,7 +9182,7 @@ def _chained_description(
                 # and never on a table the inside record's keyed zone models
                 # (batch 4y's fix round, `_keyed_zone_stands`).
                 patient_layer=(run.patient_layer and not (run.layer_at_the_floor and chain_state.below_the_floor)
-                               and not chain_state.keyed_zone_stands),
+                               and not chain_state.keyed_zone_stands and not chain_state.stay_stands),
                 columns_at_most=sized.drawn if sized.degraded else 0,
                 every_partner=sized.every_partner,
             ),
@@ -9992,10 +10073,64 @@ def _row_sequences_of(published: "dict[str, object]") -> "tuple[str, ...]":
     return tuple(found)
 
 
+def _repeating_columns(published: object) -> "frozenset[str]":
+    """The columns a description says hold more cells than different values (lane FIXH1: a column of ID numbers that
+    repeats may be the number of a stay of the patient, `asking.with_the_record_answer`). Counts only; raises
+    nothing."""
+    columns = published["columns"] if isinstance(published, dict) and "columns" in published else None
+    found: "list[str]" = []
+    for block in columns if isinstance(columns, list) else []:
+        if not isinstance(block, dict) or "name" not in block or not isinstance(block["name"], str):
+            continue
+        present = block["n_present"] if "n_present" in block else None
+        different = block["n_distinct"] if "n_distinct" in block else None
+        if (isinstance(present, int) and isinstance(different, int) and not isinstance(present, bool)
+                and not isinstance(different, bool) and 0 < different < present):
+            found += [block["name"]]
+    return frozenset(found)
+
+
+def _layer_stands(published: "dict[str, object]") -> bool:
+    """Whether the description holds the patient layer (its `relationships.grain`), whose trajectories zone reads the
+    patient as its person (lane FIXH1: a stay is then not read as the record's unit). Raises nothing."""
+    relationships = published["relationships"] if "relationships" in published else None
+    return isinstance(relationships, dict) and "grain" in relationships and relationships["grain"] is not None
+
+
+def _episode_of(read: object, specs: "list[typing.Any]", persons: "typing.Any", person: str,
+                records: "tuple[str, ...]") -> "tuple[str, typing.Any, dict[str, object]] | None":
+    """The stay of the patient the inside record reads its rows by (lane FIXH1), or None: a column the person
+    answered `record` (``records``), held as record numbers, repeating, nested inside the patient column ``person``
+    (`inside_relations.nested_census`) and held two or more times by at least `inside_relations.EPISODE_SEVERAL_LEAST`
+    patients; of several, the one of fewest values (the stay, not an order inside it). Returns its name, its
+    `inside_relations.Persons` and the patients' entry (`inside_relations.OUTER_KEY`: the patient column and how many
+    patients hold each number of stays, counts only). Reads the table's columns; raises what
+    `reading.column_values` raises."""
+    from synthtwin import inside_relations, reading
+
+    if not inside_relations.EPISODES or persons is None or not isinstance(read, reading.Table):
+        return None
+    best: "tuple[str, typing.Any, dict[str, object]] | None" = None
+    for place in range(len(specs)):
+        name = specs[place].name
+        if name == person or name not in records or specs[place].why_kept not in inside_relations.RECORD_NUMBERS:
+            continue
+        found = inside_relations.persons_of(reading.column_values(read, place))
+        if not found.repeats:
+            continue
+        nested = inside_relations.nested_census(found.person, persons.person)
+        if nested is None or nested[1] < inside_relations.EPISODE_SEVERAL_LEAST:
+            continue
+        if best is None or len(found.rows_of) < len(best[1].rows_of):
+            best = (name, found, {"column": person, "census": nested[0]})
+    return best
+
+
 def _inside_record_written(read: object, published: "dict[str, object]", written: pathlib.Path,
                            rows_described: "dict[str, object] | None" = None,
                            absent: "tuple[str, ...]" = (), counted_in_others: bool = False,
-                           zip_held: "tuple[str, ...]" = (), zip_answered: "tuple[str, ...]" = ()) -> None:
+                           zip_held: "tuple[str, ...]" = (), zip_answered: "tuple[str, ...]" = (),
+                           records: "tuple[str, ...]" = (), settings_read: "typing.Any" = None) -> None:
     """Write the inside record of a table just described (lane IN-2, plan P4-D496): its marginals and its relations.
 
     THE TWIN IS BUILT FROM IT. Once the description is written, the table
@@ -10027,7 +10162,14 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
     held for their ZIP-shaped numbers whose ZIP question was answered
     `yes`, kept off their real layout as a column named for its ZIP codes
     is (`_layout_allowed`; lane ZIPAGE-1, the owner's ruling A of
-    2026-12-12).
+    2026-12-12). ``records``: the columns the person answered `record` (a
+    stay, a visit, an operation of the patient); one nested in the patient
+    is the unit the record's zones read the rows by (`_episode_of`, lane
+    FIXH1), every count a floor reads still counted in the patients.
+    ``settings_read``: the settings the description was written under
+    (`taxonomy.Settings`), by which the bands zone bands a number column as
+    the description banded it (landing 40m, plan P4-D611); None writes no
+    bands zone.
 
     Where the guard refuses the private folder, the record is not written
     and the twin is built from the description alone; the refusal is said
@@ -10081,6 +10223,18 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
                 persons, person = found_persons, specs[place].name
     if persons is not None and len(persons.rows_of) < parsing.TABLE_PEOPLE_FLOOR:
         return
+    # THE STAY INSIDE THE PERSON (lane FIXH1, STATDIAG-1's class 2): a column the person answered `record` (a stay, a
+    # visit, an operation of the patient), nested inside the person and repeating, is the unit every zone of the
+    # record reads its rows by -- the census of rows a stay, the stay's own facts fitted once a stay and first, the
+    # rows drawn knowing them -- while every count a floor reads stays counted in the patients (`persons`), and the
+    # twin lays its patients over whole stays again (`inside_relations.OUTER_KEY`). Where no such column stands, or a
+    # patient layer stands in the description (its own trajectories read the patient), the patient as before.
+    unit, unit_column = persons, person
+    outer: "dict[str, object] | None" = None
+    if persons is not None and records and not _layer_stands(published):
+        found_episode = _episode_of(read, specs, persons, person, records)
+        if found_episode is not None:
+            unit_column, unit, outer = found_episode
     # THE LINKED TABLE'S KEY (lane W5-F14): the column that names the person,
     # whether or not it repeats, read below with the others and kept for the
     # links zone where `--linked-to` named the study's other table.
@@ -10091,7 +10245,9 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
         if linking and not link_key and specs[place].why_kept == inside_relations.NAMES_THE_PERSON:
             link_key = specs[place].name
     key_cells: "list[str]" = []
-    sample = inside_relations.sample_rows(rows, persons=persons)
+    outer_fixed: "list[str]" = []
+    outer_close: "list[tuple[float, str]]" = []
+    sample = inside_relations.sample_rows(rows, persons=unit)
     marginals: "dict[str, object]" = {}
     encoded: "list[inside_relations.Encoded]" = []
     names: "list[str]" = []
@@ -10144,6 +10300,11 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
     text_entries: "dict[str, dict[str, object]]" = {}
     # ...and the rare zone (lane FIXG1, plan P4-D602): each label or text column's filter of its values few people hold.
     rare_entries: "dict[str, dict[str, object]]" = {}
+    # ...and the bands zone (landing 40m, plan P4-D611): each number column the description bands in people, its values
+    # the description joined and the value each is joined to, banded by the description's own rule in the person
+    # columns it banded in (`_banding_subjects`).
+    band_entries: "dict[str, dict[str, object]]" = {}
+    band_subjects = _banding_subjects(read, blocks, settings_read)
     text_floor = _text_zone_floor(settings_block)
     text_held = _inside_dated_held(published)
     text_keys = _keys_of_keyed_columns(blocks)
@@ -10158,14 +10319,14 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
     from synthtwin import inside_order
 
     order_finder = (
-        inside_order.Finder(person, _row_sequences_of(published)) if _publishes_no_row_order(published) else None
+        inside_order.Finder(unit_column, _row_sequences_of(published)) if _publishes_no_row_order(published) else None
     )
     # THE ROWS WITHIN GROUPS (lane ROWS-1, `inside_groups`), read in the same pass on the relations fit's rows (whole
     # persons): a key nested inside the person, a group's line numbers, its one flagged row, a pointer to the same
     # person's previous row; rules and counts, never a value.
     from synthtwin import inside_groups
 
-    groups_finder = inside_groups.finder(person, [persons.person[row] for row in sample]) if persons is not None else None
+    groups_finder = inside_groups.finder(unit_column, [unit.person[row] for row in sample]) if unit is not None else None
     try:
         for place, name in enumerate(read.column_names):
             if specs[place].name != name:
@@ -10213,9 +10374,19 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
             if (specs[place].why_kept in inside_relations.RECORD_NUMBERS
                     or block_role in (contract.ROLE_TEXT, contract.ROLE_IDENTIFIER)):
                 numbered_cells[name] = inside_dates.tie_cells(cells, tie_at)
-            found = inside_relations.encode(spec, cells, sample, persons)
+            found = inside_relations.encode(spec, cells, sample, unit)
             if found is not None:
                 encoded += [found]
+                # ...a column one value a patient, kept one a patient when the twin lays its patients over the stays;
+                # and a number of the stay a patient's stays share closely, by which they stand near each other.
+                if outer is not None and persons is not None and unit is not None:
+                    if inside_relations.level_of(spec, cells, persons) == inside_relations.PATIENT_LEVEL:
+                        outer_fixed += [name]
+                    elif found.entry["kind"] == inside_relations.NUMBER and "level" in found.entry and \
+                            found.entry["level"] == inside_relations.PATIENT_LEVEL:
+                        closeness = inside_relations.close_share(cells, unit.person, persons.person)
+                        if closeness is not None and closeness <= inside_relations.EPISODE_CLOSE_SHARE:
+                            outer_close += [(closeness, name)]
                 tie_entry = found.entry
                 if "level" not in tie_entry or tie_entry["level"] != inside_relations.SEQUENCE_LEVEL:
                     numbered = tie_entry["kind"] == inside_relations.NUMBER
@@ -10227,7 +10398,7 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
                         inside_dates.tie_grid([float(point) for point in typing.cast("list[float]", grid)]),
                         [str(level) for level in typing.cast("list[str]", levels)], place)]
             else:
-                missing = inside_missing.kept_column(spec, block, cells, sample, persons)
+                missing = inside_missing.kept_column(spec, block, cells, sample, unit)
                 if missing is not None:
                     kept += [missing]
             if gathered is not None:
@@ -10304,9 +10475,24 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
                         text_floor, not _numbers_among_labels(block))
                 except (ValueError, ArithmeticError, IndexError, KeyError, TypeError, MemoryError):
                     pass
+            # THE VALUES A DESCRIPTION JOINS INTO BANDS (landing 40m, plan P4-D611): a number column the description
+            # bands in people keeps, here, which real values it joined and the value each is joined to; the finished
+            # twin writes none of them as it stands (`_banded_values_replaced`). Counted as the rare zone counts.
+            banding = _banding_of(block, settings_block) if band_subjects is not None else None
+            if banding is not None and band_subjects is not None:
+                try:
+                    banded = _banded_as_described(cells, block, name, banding, band_subjects, absent, text_floor,
+                                                  settings_read)
+                    found_bands = inside_text.banded_values_entry(cells, banded, banding[0], banding[1]) \
+                        if banded is not None else None
+                    if found_bands is not None:
+                        band_entries[name] = found_bands
+                    del banded
+                except (ValueError, ArithmeticError, IndexError, KeyError, TypeError, MemoryError):
+                    pass
             del cells, text_cells
         key_cells_kept = {}
-        owners = [persons.person[row] for row in sample] if persons is not None else None
+        owners = [unit.person[row] for row in sample] if unit is not None else None
         # THE FITS KEPT FROM THE LAST ROUND (lane SPEED-2M): a fit whose every input is the same is taken, not made.
         kept_fits = _fits_kept_read(target)
         # ...said at a terminal before the longest step (lane ASKFIX, lane PUBDATA's D19).
@@ -10318,8 +10504,15 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
         )
         # ...the census of the persons' numbers of rows counted on every row's person, never on the fit's sample (the
         # outside review of release 40l, item 5).
-        zone = inside_relations.fit_zone(encoded, len(sample), rows, owners, person, frames, kept_fits,
-                                         census_owners=persons.person if persons is not None else None)
+        zone = inside_relations.fit_zone(encoded, len(sample), rows, owners, unit_column, frames, kept_fits,
+                                         census_owners=unit.person if unit is not None else None)
+        # ...and the patients laid over the stays (lane FIXH1): the stays a patient holds, counts only, and the
+        # columns one value a patient.
+        if outer is not None and "person" in zone and zone["person"] == unit_column:
+            outer["fixed"] = [name for name in outer_fixed if name in inside_relations.modelled_names(zone)]
+            outer["close"] = [name for _share, name in sorted(outer_close)
+                              if name in inside_relations.modelled_names(zone)][:2]
+            zone[inside_relations.OUTER_KEY] = outer
     except (ValueError, ArithmeticError, IndexError, KeyError, TypeError):
         # The description is written: a fit that stops leaves it and the exit
         # code as they are, and the twin is built from the description alone.
@@ -10332,7 +10525,7 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
         return
     # THE KEYED ZONE'S ROWS (lane SPEED-2M), taken while the persons are held: every row up to its bound, else
     # whole persons hashed under it (`_keyed_rows_of`).
-    keyed_rows = _keyed_rows_of(rows, persons)
+    keyed_rows = _keyed_rows_of(rows, unit)
     persons = None
     # THE BOUNDS BETWEEN TWO NUMBERS OF A ROW (lane GATE-1, `inside_relations.bounds_of`), read on the ties' rows from
     # the values the ties' sources hold (the fit let its own go): an addition, so a read that stops leaves the zone
@@ -10452,7 +10645,7 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
     # written only where its own sub-switch is on (`_keyed_zone_switched_on`,
     # on for the shipped route since lane IN-4b, plan P4-D504).
     keyed_zone: "dict[str, object] | None" = None
-    if person and _keyed_zone_switched_on():
+    if unit_column and _keyed_zone_switched_on():
         whole: "dict[str, list[str]] | None" = None
         try:
             from synthtwin import inside_keyed
@@ -10460,11 +10653,11 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
             dated = (tuple(str(each) for each in typing.cast("list[object]", dates_zone["order"]))
                      if dates_zone is not None else ())
             # THE KEY FROM THE SAMPLE FIRST (lane W5-302): a table holding no key is never read whole as text.
-            if _keyed_sample_holds_a_key(read, person, skipped + inside_keyed.kept_by_description(holding), dated,
+            if _keyed_sample_holds_a_key(read, unit_column, skipped + inside_keyed.kept_by_description(holding), dated,
                                          keyed_rows):
                 whole = _keyed_columns(read, keyed_rows)
                 tops, held = inside_keyed.key_blocks_of(holding)
-                keyed_zone = inside_keyed.build_zone(whole, person,
+                keyed_zone = inside_keyed.build_zone(whole, unit_column,
                                                      skipped + inside_keyed.kept_by_description(holding), dated, tops,
                                                      held, inside_keyed.typed_of(holding))
         except (ValueError, ArithmeticError, IndexError, KeyError, TypeError, MemoryError):
@@ -10490,6 +10683,9 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
     if rare_entries:
         record["zones"][inside_text.RARE_ZONE] = inside_text.rare_zone_of(rare_entries)  # type: ignore[index]
     rare_entries = {}
+    if band_entries:
+        record["zones"][inside_text.BANDS_ZONE] = inside_text.bands_zone_of(band_entries)  # type: ignore[index]
+    band_entries = {}
     if missing_zone is not None and inside_missing.carried(missing_zone):
         record["zones"][inside_missing.ZONE] = missing_zone  # type: ignore[index]
     if keyed_zone is not None:
@@ -10558,6 +10754,35 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
             f"as the two tables do, build that table's twin first, then this one with  --linked-to  and that "
             f"table's description, at the same --seed."
         )
+
+
+def _stay_stands(read: object, published: "dict[str, object]", records: "tuple[str, ...]") -> bool:
+    """Whether the inside record of this table will read its rows a stay of the patient at a time (lane FIXH1,
+    `_episode_of`): the patient layer, whose trajectories zone reads the patient and re-cuts each patient's rows after
+    every other zone, then leaves the table alone, as it leaves a keyed table (`_keyed_zone_stands`). Read before the
+    chain, on the description as the run wrote it before the layer, with the conditions `_inside_record_written`
+    reads the stay on: the record's switch on, a table at the row floor whose person column repeats over the people
+    floor or more, and a column answered `record` nested in it. Reads the table's columns; writes nothing. Raises
+    nothing: a reading that fails answers False."""
+    from synthtwin import inside_relations, reading
+
+    if not records or not isinstance(read, reading.Table) or not _inside_record_switched_on():
+        return False
+    if read.n_rows < parsing.TABLE_ROW_FLOOR:
+        return False
+    try:
+        specs = inside_relations.specs_of(published)
+        if len(specs) != len(read.column_names):
+            return False
+        for place in range(len(specs)):
+            if specs[place].why_kept == inside_relations.NAMES_THE_PERSON:
+                found = inside_relations.persons_of(reading.column_values(read, place))
+                if found.repeats and len(found.rows_of) >= parsing.TABLE_PEOPLE_FLOOR:
+                    return _episode_of(read, specs, found, specs[place].name, records) is not None
+                return False
+    except (ValueError, ArithmeticError, IndexError, KeyError, TypeError, MemoryError):
+        return False
+    return False
 
 
 def _keyed_zone_stands(read: object, published: "dict[str, object]") -> bool:
@@ -11040,6 +11265,92 @@ def _numbers_among_labels(block: object) -> bool:
     `inside_text.rare_values_entry`). Raises nothing; no I/O."""
     counted = block["n_numeric"] if isinstance(block, dict) and "n_numeric" in block else 0
     return isinstance(counted, int) and counted > 0
+
+
+# The roles a description bands in people (lane MULTIROW-1, contract NF141; `profile._BANDED_ROLES`), which the bands
+# zone guards (landing 40m, plan P4-D611).
+_BANDED_GUARDED_ROLES = ("continuous", "count", "affixed_number")
+
+
+def _banding_of(block: object, settings_block: object) -> "tuple[bool, bool, int] | None":
+    """How the bands zone reads a column the description bands in people (landing 40m, plan P4-D611): its decimal comma
+    as declared, whether its numbers stand beside a unit, and a top code's mark (an age's 90; 0 for none); None for any
+    other column -- one of another role or evidence, or one a year's top code, ages in words or banded ends describe,
+    whose own rules write it. A fixed function of the block and the settings. Raises nothing; no I/O."""
+    from synthtwin import taxonomy as banding
+
+    if not isinstance(block, dict) or "role" not in block or block["role"] not in _BANDED_GUARDED_ROLES:
+        return None
+    evidence = block["detection_evidence"] if "detection_evidence" in block else None
+    if evidence != banding.rendered(banding.EVIDENCE_BANDED_IN_PEOPLE, ()):
+        return None
+    for key in ("top_coded_year", "top_coded_words", "top_coded_ends", "top_coded_band_values"):
+        if key in block and block[key] not in (None, False, 0):
+            return None
+    mark = block["top_coded"] if "top_coded" in block else 0
+    if isinstance(mark, bool) or not isinstance(mark, int) or mark < 0:
+        return None
+    commas = settings_block["forced_decimal_commas"] if isinstance(settings_block, dict) and \
+        "forced_decimal_commas" in settings_block else None
+    comma = isinstance(commas, list) and block["name"] in commas if "name" in block else False
+    return comma, block["role"] == "affixed_number", mark
+
+
+def _banding_subjects(read: "typing.Any", blocks: "list[object]", settings_read: "typing.Any"
+                      ) -> "tuple[list[str], list[list[str]], list[bool]] | None":
+    """The person columns a description bands its numbers in, read as it reads them (landing 40m, plan P4-D611): each
+    person column named or answered (`settings.person_columns`) that repeats, its cells read as `profile.subject_keys`
+    reads them and whether it holds the floor's values (`profile._reaches_the_floor`) -- the same reading
+    `profile.build_document` makes before it bands (lane MULTIROW-1) -- as (names, keys, enough); None where no
+    column of the description is banded in people or no such person column is found. Reads the open table's person
+    columns once; raises what `reading.column_values` raises."""
+    from synthtwin import profile, reading
+
+    if settings_read is None or not any(_banding_of(block, None) is not None for block in blocks):
+        return None
+    people = settings_read.person_columns
+    declared = settings_read.declared_missing_values
+    floor = settings_read.small_cell_floor
+    names_read = read.column_names
+    if not isinstance(people, tuple) or not isinstance(floor, int):
+        return None
+    names: "list[str]" = []
+    keys: "list[list[str]]" = []
+    enough: "list[bool]" = []
+    for person in people:
+        if person in names:
+            continue
+        for place in range(len(names_read)):
+            if names_read[place] != person:
+                continue
+            read_keys = profile.subject_keys(reading.column_values(read, place), declared)
+            if profile.repeats_as_keys(read_keys):
+                names += [person]
+                keys += [read_keys]
+                enough += [profile.reaches_the_floor(read_keys, floor)]
+            break
+    return (names, keys, enough) if names else None
+
+
+def _banded_as_described(cells: "list[str]", block: "typing.Any", name: str, banding: "tuple[bool, bool, int]",
+                         subjects: "tuple[list[str], list[list[str]], list[bool]]", absent: "tuple[str, ...]",
+                         floor: int, settings_read: "typing.Any") -> "list[str] | None":
+    """A column's cells banded by the description's own rule (`profile._values_banded_in_people`, lane MULTIROW-1)
+    in its person columns but itself, its spellings of nothing (its own missing spellings and those `--missing-value`
+    declared) never read and never a band's value, its decimal comma, its unit beside the number, a top code's mark
+    and the settings' readings of no value: the same bands the description drew. None where the rule draws none.
+    A fixed function of its arguments; no I/O."""
+    from synthtwin import profile
+
+    missing = block["missing_by_source"] if isinstance(block, dict) and "missing_by_source" in block else None
+    spellings = [f"{each}" for each in missing] if isinstance(missing, dict) else []
+    people = [subjects[1][at] for at in range(len(subjects[0])) if subjects[0][at] != name]
+    enough = [subjects[2][at] for at in range(len(subjects[0])) if subjects[0][at] != name]
+    if not people:
+        return None
+    return profile.values_banded_in_people(
+        cells, frozenset(spellings + list(absent)), banding[0], people, enough, floor, banding[2] or None, banding[1],
+        settings_read)
 
 
 # ...and the measurement roles whose spellings it deals from the real census (`inside_text.MODE_CENSUS`).
@@ -13742,6 +14053,9 @@ def _unanswered_listed(after_files: bool) -> "list[str]":
             extra = _not_sure_said(question, question.name in session.first_held)
             if extra is not None:
                 pairs += [(f"{len(question.choices) + 1}", extra[0])]
+                stay = _stay_said(question)
+                if stay is not None:
+                    pairs += [(f"{len(question.choices) + 2}", stay[0])]
             said += [f"'{_shown(question.name)}' (what it holds): {_answers_in_words(pairs)}"]
         if listed:
             # ...each key as the list's prompt allots it (`_put_the_record_numbers`; landing 40k, the outside review's
@@ -15156,8 +15470,9 @@ _PERSON_TWIN_SAID = {
         "part)"
     ),
     asking.ANSWER_RECORD: (
-        "the twin writes made-up numbers in it; no column then says who the patient is, so the twin keeps no "
-        "patient's rows together"
+        "the twin writes made-up numbers in it; once another column names the patient, each record's rows are kept "
+        "together inside its patient -- a stay at a time, the stay's own facts once a stay -- and until "
+        "then no column says who the patient is, so the twin keeps no patient's rows together"
     ),
 }
 
@@ -19624,6 +19939,13 @@ def _run_profile_body(
     asked_about = _units_not_asked_again(
         first_questions.asked, units_kept + commas_kept, identities_kept_answered
     )
+    # ...and, behind the chain's switch, a repeating column of ID numbers offering the stay of the patient at the
+    # keyboard's list as in the questions file (lane FIXH1, `asking.with_the_stay_answer`).
+    if chain_state is not None:
+        asked_about = asking.with_the_stay_answer(asked_about, _repeating_columns(document))
+        offering_session = _current()
+        if offering_session is not None:
+            offering_session.stays_offered = True
     # THE PEOPLE'S QUESTION OF A KEY BESIDE A PERSON IS ITS OWN (lane
     # ID-ROOM4, plan P4-D489; skeptic 1's item 1, the orchestrator's LANE
     # ID-ROOM4 RULINGS 4, item 1): a `keep` given to another question --
@@ -20687,6 +21009,13 @@ def _run_profile_body(
         rows_described = published
         # A table the inside record's keyed zone will model draws no patient layer (`_keyed_zone_stands`).
         chain_state.keyed_zone_stands = _keyed_zone_stands(read, published)
+        # ...nor a table whose rows the record reads a stay of the patient at a time (lane FIXH1, `_stay_stands`):
+        # the stays the questions file answered `record` and those `stay` was typed for at the keyboard.
+        stays_typed = _current()
+        if stays_typed is not None and stays_typed.records_typed:
+            chain_state.records_said = tuple(sorted(
+                (set(chain_state.records_said) | set(stays_typed.records_typed)) - set(chain_state.persons_said)))
+        chain_state.stay_stands = _stay_stands(read, published, chain_state.records_said)
         published = _chained_description(
             chain_state,
             pathlib.Path(table),
@@ -21034,7 +21363,9 @@ def _run_profile_body(
                                    bool([subject for subject in final_subjects if subject not in person_columns]),
                                    tuple(name for name in five_held if name in five_figures),
                                    tuple(name for name in safe_harbor_yes if name in five_figures
-                                         and name not in harbor_reasons))
+                                         and name not in harbor_reasons),
+                                   chain_state.records_said if chain_state is not None else (),
+                                   settings_read=settings)
             # THE TRAJECTORIES ZONE OF THE INSIDE RECORD (lane IN-3, plan P4-D498):
             # where the patient layer stands in the description written, its
             # patients' visits as a model, joining that record (Codex's review of
@@ -21394,7 +21725,7 @@ def _run_profile_body(
     # ...and, behind the chain's switch alone, the person question's
     # `identifier` answer split in two (lane GRa, RULINGS 1 (1)).
     if chain_state is not None:
-        asked_about = asking.with_the_record_answer(asked_about)
+        asked_about = asking.with_the_record_answer(asked_about, _repeating_columns(published))
     question_records = asking.question_records(
         # -- P4-D401: a column held back is read as record
         # numbers until answered, and its entry says so (lane SH's
@@ -21886,10 +22217,15 @@ def _twin_drawn(description: str, loaded: "typing.Any", record: "dict[str, objec
 
     THE FINISHING ORDER, one and fixed (release 40; pinned by
     tests/test_review_40.py): after the draw and the trajectories zone,
-    the rows within groups (`_groups_held`), the dates zone's ties
+    the rows within groups (`_groups_held`), the values a description
+    joins into bands written as the value each is joined to
+    (`_banded_values_replaced`, landing 40m: after every step that writes
+    a number of its own, before every step that moves or places one),
+    the dates zone's ties
     (`_gaps_tied_again`), the identities (`_identities_held`), the bounds
     zone's orders and cuts (`_bounds_held`), the stored durations
-    (`_durations_placed`), the published top category, the placeholder
+    (`_durations_placed`), the clock links (`_clocks_linked`, lane FIXI1:
+    after every step that moves a date), the published top category, the placeholder
     members (`_members_written`) and, last, the relations zone's bounds
     held once more on the finished twin (`_relation_bounds_held`). Every
     hold of an order between numbers runs after the ties, which deal a
@@ -21943,6 +22279,13 @@ def _twin_drawn(description: str, loaded: "typing.Any", record: "dict[str, objec
         # THE ROWS WITHIN GROUPS (lane ROWS-1), after every zone that moves a person's rows, before the ties and the
         # identities read the rows as they then stand.
         twin = _groups_held(twin, loaded, record, seed)
+        # THE VALUES A DESCRIPTION JOINS INTO BANDS, NEVER WRITTEN AS THEY STAND (landing 40m, plan P4-D611): after
+        # every step that writes a number of its own -- the draw, the trajectories zone and the rows within groups,
+        # whose line numbers can write a joined value again (the outside review of release 40m, item 4) -- and before
+        # every step that only moves or places one, so the ties, the bounds and the stored durations work from the
+        # values written.
+        if BANDED_VALUES_GUARDED:
+            twin = _banded_values_replaced(twin, loaded, record)
         twin = _gaps_tied_again(twin, loaded, record, seed)
         if _identities_switched_on():
             twin = _identities_held(twin, loaded, record)
@@ -21954,6 +22297,9 @@ def _twin_drawn(description: str, loaded: "typing.Any", record: "dict[str, objec
         # dates holds it on the twin, the later date placed by the twin's own number as the bounds left it (release
         # 40's outside review, item 8: a number exchanged after its date was placed broke the gap).
         twin = _durations_placed(twin, loaded, record, seed)
+        # ...THEN THE CLOCK LINKS (lane FIXI1): two clocked times of one day keep their real interval, after every step
+        # that moves a date, each date's day as those steps left it.
+        twin = _clocks_linked(twin, loaded, record, seed)
     # THE PUBLISHED TOP CATEGORY HELD BY ITS FLOOR'S PEOPLE, LAST (lane LEDGER): after every zone that writes or moves
     # a column's cells or its people, so validate's description of the twin keeps a top-coded column's published mark
     # (`generation.top_category_held`; the 2,000,000-row proof's two columns one value short).
@@ -22104,6 +22450,77 @@ def _rare_values_replaced(twin: "typing.Any", loaded: "typing.Any", record: "dic
         return twin
     return dataclasses.replace(twin, held_columns=tuple(held), outcomes=tuple(outcomes),
                                remarks=tuple(twin.remarks) + tuple(added))
+
+
+# THE BANDS ZONE'S SUB-SWITCH (landing 40m, plan P4-D611): on, the finished twin drawn from the inside record writes no
+# value a column banded in people joined into a band in its description (fewer than the description's smallest group
+# of people hold it in the real table), each such cell written as the value its band is joined to; off, as release
+# 40l wrote it. A gate file sets it in place; the product reads no environment. The flip is a ruling.
+BANDED_VALUES_GUARDED = True
+
+
+def _banded_values_replaced(twin: "typing.Any", loaded: "typing.Any", record: "dict[str, object]") -> "typing.Any":
+    """The twin with each cell of a column the description bands in people that holds a value the description joined
+    written as the value its band is written as (landing 40m, plan P4-D611; `inside_text.banded_values_replaced`), in
+    the cell's own form. A cell holding any other value stands.
+
+    Each column so written carries `generation.INSIDE_BANDED_NOTE`, and its
+    outcome is measured again on its finished cells -- its counts and every
+    approximated fact (`generation.outcome_measured_again`; the outside
+    review of release 40m, item 8), the outcome left as it stood where the
+    measurement cannot be made. A record without the zone (written before
+    it), a twin held as a workbook or a zone that cannot be read leaves the
+    twin as it stands. Deterministic: a fixed function of the twin, the
+    description and the record (no draw). Raises nothing of its own.
+    """
+    from synthtwin import generation, inside_text, twinstore
+
+    zones = record["zones"] if "zones" in record else None
+    zone = zones[inside_text.BANDS_ZONE] if isinstance(zones, dict) and inside_text.BANDS_ZONE in zones else None
+    if twin.held_columns is None or zone is None:
+        return twin
+    names = [f"{each}" for each in twin.names]
+    held = list(twin.held_columns)
+    outcomes = list(twin.outcomes)
+    added: "list[typing.Any]" = []
+    try:
+        guarded = inside_text.banded_columns(zone)
+        for at in range(len(names)):
+            name = names[at]
+            if name not in guarded:
+                continue
+            written = inside_text.banded_values_replaced(zone, name, twinstore.column_cells(held[at]))
+            if written is None:
+                continue
+            held[at] = twinstore.held_column(written)
+            remark = generation.Remark(column=name, subject=generation.INSIDE_DRAWN_SUBJECT, held="inside record",
+                                       note=generation.INSIDE_BANDED_NOTE)
+            added += [remark]
+            if at < len(outcomes):
+                old = outcomes[at]
+                place = _place_in_description(loaded, name)
+                if place is not None:
+                    try:
+                        old = generation.outcome_measured_again(loaded, old, place, written)
+                    except (ValueError, ArithmeticError, IndexError, KeyError, TypeError):
+                        pass
+                outcomes[at] = dataclasses.replace(old, remarks=old.remarks + (remark,))
+            del written
+    except (inside_text.TextError, KeyError, ValueError, IndexError, TypeError, ArithmeticError):
+        return twin
+    if not added:
+        return twin
+    return dataclasses.replace(twin, held_columns=tuple(held), outcomes=tuple(outcomes),
+                               remarks=tuple(twin.remarks) + tuple(added))
+
+
+def _place_in_description(loaded: "typing.Any", name: str) -> "int | None":
+    """A column's place among the loaded description's columns, or None. No I/O."""
+    columns = loaded.columns
+    for place in range(len(columns)):
+        if f"{columns[place].name}" == name:
+            return place
+    return None
 
 
 def _members_written(twin: "typing.Any", loaded: "typing.Any", record: "dict[str, object]") -> "typing.Any":
@@ -22500,6 +22917,82 @@ def _gaps_tied_again(twin: "typing.Any", loaded: "typing.Any", record: "dict[str
     # back with 8,987 adjacent pairs out of order; its rows move whole to their places by that column again, as the
     # draw sorts them (`generation.sorted_again`: the all-empty records kept where they stand, a row-sequence column
     # written again in row order).
+    order = loaded.source.dialect.row_order
+    if order.column and order.column <= len(held) and names[order.column - 1] in moved:
+        held = generation.sorted_again(held, order, generation.all_empty_rows(tuple(held), int(twin.n_rows)), loaded)
+    return dataclasses.replace(twin, held_columns=tuple(held), outcomes=tuple(outcomes))
+
+
+def _clocks_linked(twin: "typing.Any", loaded: "typing.Any", record: "dict[str, object]", seed: int) -> "typing.Any":
+    """The twin with each clock link of the dates zone held (`inside_dates.clocks_linked`, lane FIXI1): on a row where a
+    column of its own clock and its partner fall on one day, its time is its partner's plus a real interval.
+
+    Only the date columns a link moves are written again, each with its
+    counts taken again from its cells, as the stored durations are
+    (`_durations_placed`); a record without a clock link, a twin held as a
+    workbook, or a zone that cannot be read leaves the twin as it stands.
+    No day changes, so the rows' order by a date column stands, a time of
+    day aside: where a moved column is the one the real rows are sorted by,
+    the rows are sorted again. Deterministic: a fixed function of the twin,
+    the record and the seed. Raises nothing of its own.
+    """
+    from synthtwin import generation, inside_dates, twinstore
+
+    zones = record["zones"] if "zones" in record else None
+    dates_zone = zones["dates"] if isinstance(zones, dict) and "dates" in zones else None
+    if twin.held_columns is None or not isinstance(dates_zone, dict):
+        return twin
+    zone = typing.cast("dict[str, object]", dates_zone)
+    try:
+        wanted = inside_dates.clock_link_columns(zone)
+    except (inside_dates.DatesError, ArithmeticError, IndexError, KeyError, TypeError, ValueError):
+        return twin
+    if not wanted:
+        return twin
+    names = list(twin.names)
+    place_of: "dict[str, int]" = {}
+    for at in range(len(names)):
+        place_of[names[at]] = at
+    cells: "dict[str, list[str]]" = {}
+    for name in wanted:
+        if name in place_of and name not in cells:
+            cells[name] = twinstore.column_cells(twin.held_columns[place_of[name]])
+    # ...and the zone's person column, read, never written: the rows holding one date of a column for one person take
+    # one time (the outside review of release 40m, item 7: a stay's date written on each of its rows stays one date).
+    person = zone["person"] if "person" in zone and isinstance(zone["person"], str) else ""
+    if person and person in place_of and person not in cells:
+        cells[person] = twinstore.column_cells(twin.held_columns[place_of[person]])
+    every_hole_first = generation.every_hole_spelling(loaded)
+    holes_of: "dict[str, tuple[str, ...]]" = {}
+    for dated_block in loaded.columns:
+        if f"{dated_block.name}" in cells and f"{dated_block.name}" != person:
+            holes_of[f"{dated_block.name}"] = tuple(generation.holes_reserved(dated_block, every_hole_first))
+    # ...never a date another zone writes by its own rule (a keyed table's clocks, a trajectory's fixed fields), as the
+    # ties and the stored durations leave them.
+    exclude = _written_by_other_zones(record, set(place_of)) | _top_coded_columns(loaded)
+    try:
+        moved = inside_dates.clocks_linked(zone, cells, int(twin.n_rows), seed, holes_of, exclude)
+    except (inside_dates.DatesError, ArithmeticError, IndexError, KeyError, TypeError, ValueError):
+        return twin
+    cells = {}
+    if not moved:
+        return twin
+    blocks: "dict[str, typing.Any]" = {}
+    for column in loaded.columns:
+        blocks[f"{column.name}"] = column
+    held = list(twin.held_columns)
+    outcomes = list(twin.outcomes)
+    for name in moved:
+        at = place_of[name]
+        written = moved[name]
+        held[at] = twinstore.held_column(written)
+        if name in blocks and at < len(outcomes):
+            counted = generation.recounted(
+                written, tuple(generation.holes_reserved(blocks[name], every_hole_first)),
+                generation.declared_a_decimal_comma(blocks[name], loaded),
+            )
+            outcomes[at] = dataclasses.replace(outcomes[at], n_present=counted[0], n_missing=counted[1],
+                                               n_distinct=counted[2], n_distinct_folded=counted[3])
     order = loaded.source.dialect.row_order
     if order.column and order.column <= len(held) and names[order.column - 1] in moved:
         held = generation.sorted_again(held, order, generation.all_empty_rows(tuple(held), int(twin.n_rows)), loaded)

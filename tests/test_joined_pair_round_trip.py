@@ -359,8 +359,9 @@ def test_a_column_read_as_pairs_from_its_values_is_always_asked(
     assert f"'{spacing}'" in saw
     assert ("are not" in saw) == unclear
     answers = [choice["answer"] for choice in asked[0]["answers_you_can_give"]]
-    # ...and `not sure` after them, the answer that keeps the column held (lane FIXD1, the owner's ruling of 2026-12-14).
-    assert answers == ["keep", "code", "identifier", "not sure"]
+    # ...and `not sure` after them, the answer that keeps the column held (lane FIXD1, the owner's ruling of 2026-12-14),
+    # after the stay of the patient (lane FIXH1, release 40m: two numbers joined, repeating, are offered `record`).
+    assert answers == ["keep", "code", "identifier", "record", "not sure"]
 
 
 def test_a_pair_too_large_for_this_format_is_not_admitted_as_a_pair(

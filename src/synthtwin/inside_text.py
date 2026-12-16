@@ -2797,7 +2797,19 @@ def _key_written(key: int, before: int, after: int, letter: str, exponent_sign: 
     return f"{mantissa}{letter}{marked}{abs(exponent):0{width}d}", exponent
 
 
-def _census_dealt(entry: "dict[str, object]", cells: "list[str]") -> "list[str] | None":
+# ONE SPELLING A PERSON (lane FIXH1). A column the relations zone draws one value a person (a stay's admission
+# weight, read a stay of the patient at a time) was dealt its census row by row, each tie by its row: a person's
+# rows, holding one drawn value, took the spellings of the places they fell on, and a block of the census ending
+# among them split the person -- on an invented table of orders of stays, the stay's weight one value a stay on 0.29
+# of the stays (real 1.0). Where the caller names each row's person, each person takes the one spelling at the middle
+# of the block of the census its rows cover (as `inside_relations._persons_valued` deals a number), the persons in
+# the order of their value; the counts of the census then stand as nearly as one spelling a person allows. With
+# `CENSUS_ONE_A_PERSON` off, row by row as before.
+CENSUS_ONE_A_PERSON = True
+
+
+def _census_dealt(entry: "dict[str, object]", cells: "list[str]",
+                  persons: "list[int] | None" = None) -> "list[str] | None":
     """The twin's value cells dealt the real census in order: the least value the least spelling, so their order stands.
 
     The description's twin's cells of a measurement column are sorted by
@@ -2808,7 +2820,9 @@ def _census_dealt(entry: "dict[str, object]", cells: "list[str]") -> "list[str] 
     spellings at the real column's own counts, and a row that held a
     larger number than another still does (the relations the inside record
     drew between columns stand). Blank cells and the kept spellings (the
-    missing ones) stay where they are.
+    missing ones) stay where they are. ``persons`` (each row's person,
+    `CENSUS_ONE_A_PERSON`): one spelling a person, at the middle of the
+    block its rows cover.
     """
     keep = _spellings_of(entry["keep"])
     census = typing.cast("list[list[object]]", entry["census"])
@@ -2827,8 +2841,24 @@ def _census_dealt(entry: "dict[str, object]", cells: "list[str]") -> "list[str] 
     dealt: "list[str]" = []
     for at in range(len(census)):
         dealt += [f"{census[at][0]}"] * shares[at]
-    ranked = sorted((_sort_value(cells[row]), row) for row in places)
     written = [cell for cell in cells]
+    if persons is not None and CENSUS_ONE_A_PERSON and len(persons) == len(cells):
+        rows_of: "dict[int, list[int]]" = {}
+        for row in places:
+            if persons[row] in rows_of:
+                rows_of[persons[row]] += [row]
+            else:
+                rows_of[persons[row]] = [row]
+        taken = 0
+        for _value, _first, owner in sorted((_sort_value(cells[rows_of[each][0]]), rows_of[each][0], each)
+                                            for each in rows_of):
+            size = len(rows_of[owner])
+            spelling = dealt[min(len(dealt) - 1, taken + (size - 1) // 2)]
+            for row in rows_of[owner]:
+                written[row] = spelling
+            taken += size
+        return written
+    ranked = sorted((_sort_value(cells[row]), row) for row in places)
     for place in range(len(ranked)):
         written[ranked[place][1]] = dealt[place]
     return written
@@ -4752,7 +4782,8 @@ def _detail_written(writer: _Writer, counts: "dict[str, int]") -> "dict[str, str
     return renamed
 
 
-def write_column(zone: object, name: str, cells: "list[str]", seed: int) -> "list[str] | None":
+def write_column(zone: object, name: str, cells: "list[str]", seed: int,
+                 persons: "list[int] | None" = None) -> "list[str] | None":
     """A column of the description's twin written again in the real column's templates; None where the zone leaves it.
 
     ``cells`` are the description's twin's cells of the column. Each
@@ -4766,9 +4797,12 @@ def write_column(zone: object, name: str, cells: "list[str]", seed: int) -> "lis
     template and its rules (`_already_written`). A held column
     (`MODE_HELD`) has as many blank cells filled as the real column
     held. A column of a person's details (`MODE_DETAIL`) has each value
-    written at its own length (`_detail_written`). Determinism: a function of the zone, the name, the cells and
-    the seed. Raises `TextError` for a zone of another version; nothing
-    else.
+    written at its own length (`_detail_written`). ``persons`` (lane
+    FIXH1), where given, is each row's person for a column the relations
+    zone holds one value a person: its census is dealt one spelling a
+    person (`_census_dealt`). Determinism: a function of the zone, the
+    name, the cells, the persons and the seed. Raises `TextError` for a
+    zone of another version; nothing else.
     """
     entries = _entries(zone)
     if name not in entries:
@@ -4777,7 +4811,7 @@ def write_column(zone: object, name: str, cells: "list[str]", seed: int) -> "lis
     if not isinstance(entry, dict) or "mode" not in entry or entry["mode"] not in MODES or entry["mode"] == MODE_KEYED:
         return None
     if entry["mode"] == MODE_CENSUS:
-        return _census_dealt(entry, cells)
+        return _census_dealt(entry, cells) if persons is None else _census_dealt(entry, cells, persons)
     if entry["mode"] == MODE_MAGNITUDE:
         return _magnitude_written(entry, cells, name, seed)
     # A COLUMN OF RECORD NUMBERS WHOSE ENTRY KEEPS THE FILTER OF ITS REAL KEYS (lane CAT-C) is written in its real
@@ -5910,3 +5944,234 @@ def _last_stand_in(first: str, numbered: bool, start: int, taken: "set[str]", fi
         if parsing.folded(tried) not in taken and not _rare_held(filtered, tried):
             return tried
     raise TextError("The inside record's rare zone found no made-up spelling free of the column's values.")
+
+
+# -- the values a description joins into bands, never written as they stand (landing 40m, plan P4-D611) ---------------
+#
+# WHY. A column of numbers beside a person column whose values fewer than the floor's people hold is described with
+# each such value joined to the values beside it into a band the floor's people hold (lane MULTIROW-1, contract NF141):
+# the description says so in its evidence, and its summary names no such value. The twin drawn from the inside record
+# wrote them all the same. Release 40l's rerun of the public perioperative record measured it on the surgeries' table:
+# a discharge code written in figures and read as a count (no question offered `code` for it) kept its 10 codes that 1
+# to 10 patients hold on 52 twin cells -- every real row of them, dealt again from the real census by a long table's
+# keyed zone a false key had opened; with that key gone (lane FIXH1) the description's twin's cells, dealt by the
+# relations zone, held 4 of those codes on 1,967 cells. The rare zone above guards labels and text only (a number is no
+# label, the owner's ruling of 2026-11-15), so no zone stood guard over a value the description itself had joined.
+# THIS ZONE IS THAT GUARD, beside the rare zone: for a number column the description bands in people, the values the
+# description joined and, for each, the value its band is written as -- read off the column's cells banded by the
+# description's own rule (`profile._values_banded_in_people`, its subjects and floor, a value's attachment and rows,
+# the band's value kept off every spelling of nothing: the outside review of release 40m, items 2 and 3) -- and the
+# finished twin's cells holding a joined value are written as that value, in the cell's own form. A value no real cell
+# holds (a made-up number) is left as it stands; a cell past a top code's mark is that rule's.
+
+BANDS_ZONE = "bands"
+BANDS_VERSION = 1
+
+
+def _band_plain(text: str, comma: bool) -> "tuple[str, str, bool] | None":
+    """A trimmed text written as a plain decimal number (an optional minus, figures with no leading nought but a lone
+    one, an optional point -- a comma where ``comma`` -- with a figure or more after it), as its whole figures, its
+    fraction's figures and its sign; None for any other text, the description's own reading of a banded cell
+    (`profile._plain_figures`). No I/O."""
+    negative = text[:1] == "-"
+    mark = "," if comma else "."
+    whole = ""
+    fraction = ""
+    found = False
+    nought = True
+    for at in range(1 if negative else 0, len(text)):
+        character = text[at]
+        if character == mark and not found:
+            found = True
+            continue
+        if not "0" <= character <= "9":
+            return None
+        nought = nought and character == "0"
+        if found:
+            fraction = fraction + character
+        else:
+            whole = whole + character
+    if not whole or (len(whole) > 1 and whole[0] == "0") or (found and not fraction) or (negative and nought):
+        return None
+    return whole, fraction, negative
+
+
+def _band_cell(cell: str, comma: bool, affixed: bool) -> "tuple[str, str, str, bool, str] | None":
+    """A cell holding a plain number, as (the text before it, its whole figures, its fraction's figures, its sign, the
+    text after it): the whole trimmed cell, or, for a number beside its unit (``affixed``), the core the affixed reading
+    splits off (`taxonomy.affixed_split`), the cell's own spaces kept either side. None for any other cell. No I/O."""
+    trimmed = parsing.trimmed(cell)
+    if not trimmed:
+        return None
+    outer = _leading_space(cell)
+    found = _band_plain(trimmed, comma)
+    if found is not None:
+        return cell[:outer], found[0], found[1], found[2], cell[outer + len(trimmed):]
+    if not affixed:
+        return None
+    from synthtwin import taxonomy
+
+    parts = taxonomy.affixed_split(cell, comma)
+    if parts is None:
+        return None
+    prefix, middle, suffix = f"{parts[0]}", f"{parts[1]}", f"{parts[2]}"
+    if prefix + middle + suffix != trimmed:
+        return None
+    core = parsing.trimmed(middle)
+    inner = _band_plain(core, comma)
+    if inner is None:
+        return None
+    lead = _leading_space(middle)
+    before = cell[:outer] + prefix + middle[:lead]
+    after = middle[lead + len(core):] + suffix + cell[outer + len(trimmed):]
+    return before, inner[0], inner[1], inner[2], after
+
+
+def _leading_space(text: str) -> int:
+    """How many characters of space the reader trims open ``text`` (`parsing.trimmed`). No I/O."""
+    at = 0
+    while at < len(text) and not parsing.trimmed(text[at:at + 1]):
+        at = at + 1
+    return at
+
+
+def _band_key(whole: str, fraction: str, negative: bool) -> str:
+    """The value of a plain number, one spelling for each value: `15`, `15.0` and `15.00` are `15`; `-0.50` is `-0.5`."""
+    end = len(fraction)
+    while end > 0 and fraction[end - 1] == "0":
+        end = end - 1
+    start = 0
+    while start < len(whole) - 1 and whole[start] == "0":
+        start = start + 1
+    text = whole[start:] + ("." + fraction[:end] if end else "")
+    return ("-" + text) if negative and text != "0" else text
+
+
+def _band_parts(key: str) -> "tuple[str, str, bool]":
+    """A value's whole figures, its fraction's figures and its sign (`_band_key`'s spelling read back). No I/O."""
+    negative = key[:1] == "-"
+    whole = ""
+    fraction = ""
+    found = False
+    for at in range(1 if negative else 0, len(key)):
+        if key[at] == "." and not found:
+            found = True
+        elif found:
+            fraction = fraction + key[at]
+        else:
+            whole = whole + key[at]
+    return whole, fraction, negative
+
+
+def _band_order(key: str) -> int:
+    """A value's place among the others, in Python integers: its figures scaled to `_BAND_PLACES` decimals."""
+    whole, fraction, negative = _band_parts(key)
+    scaled: int = int(whole) * _BAND_SCALE + int((fraction + "0" * _BAND_PLACES)[:_BAND_PLACES])
+    return -scaled if negative else scaled
+
+
+# The decimals a value's place is read at (the description reads a banded cell of at most 12), and their scale.
+_BAND_PLACES = 12
+_BAND_SCALE = 1_000_000_000_000
+
+
+def banded_values_entry(cells: "list[str]", banded: "list[str]", comma: bool = False,
+                        affixed: bool = False) -> "dict[str, object] | None":
+    """One column's entry of the bands zone: each real value the description joined into a band and the value that
+    band is written as, read off the column's cells and the same cells as the description banded them
+    (``banded``: `profile._values_banded_in_people`, the description's own rule -- the subjects it counts, a value's
+    attachment to them and its rows, the band's written value kept off every spelling of nothing); None where no
+    value was joined.
+
+    A value is a plain number (`_band_cell`, the description's own reading of a banded cell; ``affixed`` a number
+    beside its unit) read at its value (`15` and `15.0` are one); a row whose two cells are the same, or either of
+    which holds no plain number, is left out. The real cells are read here, inside, and only the pairs of values are
+    returned, with how the column writes a number: `{"joined": [[value, written as], ...], "comma": ...,
+    "affixed": ...}`, the pairs in the order of the values, each value once (its first row's band, as a band holds a
+    value whole). Raises TypeError for a cell that is not text, ValueError where the two lists differ in length;
+    no I/O."""
+    if len(cells) != len(banded):
+        raise ValueError("internal check: a column and its banded cells differ in length")
+    written_as: "dict[str, str]" = {}
+    for row in range(len(cells)):
+        cell = cells[row]
+        band = banded[row]
+        if not isinstance(cell, str) or not isinstance(band, str):
+            raise TypeError("internal check: a cell was not text")
+        if cell == band:
+            continue
+        found = _band_cell(cell, comma, affixed)
+        joined = _band_cell(band, comma, affixed)
+        if found is None or joined is None:
+            continue
+        key = _band_key(found[1], found[2], found[3])
+        value = _band_key(joined[1], joined[2], joined[3])
+        if key != value and key not in written_as:
+            written_as[key] = value
+    if not written_as:
+        return None
+    ordered = [key for _place, key in sorted((_band_order(key), key) for key in written_as)]
+    return {"joined": [[key, written_as[key]] for key in ordered], "comma": comma, "affixed": affixed}
+
+
+def bands_zone_of(entries: "dict[str, dict[str, object]]") -> "dict[str, object]":
+    """The bands zone of a record: its version and each column's joined values."""
+    return {"version": BANDS_VERSION, "columns": entries}
+
+
+def _bands_entries(zone: object) -> "dict[str, dict[str, object]]":
+    if not isinstance(zone, dict) or "version" not in zone or zone["version"] != BANDS_VERSION or "columns" not in zone:
+        raise TextError("The inside record's bands zone is of another version; the twin keeps its cells.")
+    columns = zone["columns"]
+    if not isinstance(columns, dict):
+        raise TextError("The inside record's bands zone is damaged; the twin keeps its cells.")
+    return typing.cast("dict[str, dict[str, object]]", columns)
+
+
+def banded_columns(zone: object) -> "tuple[str, ...]":
+    """The columns the bands zone guards, in name order. Raises `TextError` for a zone of another version."""
+    return tuple(sorted(_bands_entries(zone)))
+
+
+def banded_values_replaced(zone: object, name: str, cells: "list[str]") -> "list[str] | None":
+    """A finished twin column with each cell holding a value the bands zone joined written as the value its band is
+    joined to; None where the zone guards no such column or no cell holds one.
+
+    The cell keeps its own form: the text either side of its number (a number beside its unit where the entry says
+    the column writes one so), its decimal mark (a comma where the entry says so), and its decimals where the written
+    value needs no more (a twin's `12.0` joined to `20` is written `20.0`; joined to `20.5`, `20.5`).
+    A cell that holds no plain number, or a value the zone did not join (a made-up number no real cell holds), is left
+    as it stands. Determinism: a fixed function of the zone, the name and the cells (no draw). Raises `TextError` for a
+    zone of another version or a damaged entry; TypeError for a cell that is not text."""
+    entries = _bands_entries(zone)
+    if name not in entries:
+        return None
+    entry = entries[name]
+    pairs = entry["joined"] if isinstance(entry, dict) and "joined" in entry else None
+    comma = entry["comma"] if isinstance(entry, dict) and "comma" in entry else None
+    affixed = entry["affixed"] if isinstance(entry, dict) and "affixed" in entry else None
+    if not isinstance(pairs, list) or not isinstance(comma, bool) or not isinstance(affixed, bool):
+        raise TextError("The inside record's bands zone is damaged; the twin keeps its cells.")
+    written_as: "dict[str, str]" = {}
+    for pair in pairs:
+        if not isinstance(pair, list) or len(pair) != 2 or not isinstance(pair[0], str) or not isinstance(pair[1], str):
+            raise TextError("The inside record's bands zone is damaged; the twin keeps its cells.")
+        written_as[pair[0]] = pair[1]
+    out = list(cells)
+    changed = False
+    for row in range(len(cells)):
+        cell = cells[row]
+        if not isinstance(cell, str):
+            raise TypeError("internal check: a twin cell is text")
+        found = _band_cell(cell, comma, affixed)
+        if found is None:
+            continue
+        key = _band_key(found[1], found[2], found[3])
+        if key not in written_as:
+            continue
+        whole, fraction, negative = _band_parts(written_as[key])
+        fraction = fraction + "0" * max(0, len(found[2]) - len(fraction))
+        number = ("-" if negative else "") + whole + (("," if comma else ".") + fraction if fraction else "")
+        out[row] = found[0] + number + found[4]
+        changed = True
+    return out if changed else None

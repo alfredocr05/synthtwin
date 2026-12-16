@@ -102,6 +102,44 @@ MISSING_TEXTS_EXACT = ("NaT",)
 # in taxonomy.py, and every candidate's fate is reported either way.
 NUMERIC_SENTINELS = (-9999.0, -999.0, 9999.0)
 
+# THE FIGURES A FILLER NUMBER IS WRITTEN IN (lane FIXI1), read by the
+# inside record's number zones and never by the description, whose
+# stand-in numbers stay the three above (its contract's): a source writes
+# "no value" as a run of one of these figures (`9999999`, `88888`) or as
+# nines ending in one of them, a survey's reserve codes (`9997` refused,
+# `99998` not ascertained, `9999` don't know).
+FILLER_FIGURES = "789"
+FILLER_FIGURES_LEAST = 4
+
+
+def filler_figures(text: str) -> bool:
+    """Whether a cell is written as a filler number's figures: its sign,
+    surrounding spaces and a fraction of noughts aside, at least
+    `FILLER_FIGURES_LEAST` figures, all one of `FILLER_FIGURES` repeated
+    or nines ending in one of them (`7777`, `9999999`, `-99999`, `9998`,
+    `99997.0`). Whether such a number is a filler in its column is the
+    caller's question (it must stand far outside the column's other
+    numbers). Guarantees: a fixed function of the text; raises TypeError
+    for anything but text. No I/O of any kind."""
+    if not isinstance(text, str):
+        raise TypeError(_NOT_TEXT)
+    body = text.strip()
+    if body[:1] in ("-", "+"):
+        body = body[1:]
+    point = body.find(".")
+    if point >= 0:
+        fraction = body[point + 1:]
+        if fraction and (not is_digit_text(fraction) or fraction.strip("0")):
+            return False
+        body = body[:point]
+    if len(body) < FILLER_FIGURES_LEAST or not is_digit_text(body):
+        return False
+    last = body[len(body) - 1]
+    if last not in FILLER_FIGURES:
+        return False
+    head = body[:len(body) - 1]
+    return head == last * len(head) or head == "9" * len(head)
+
 # Dates conventionally used to mean "no value" -- the placeholder a
 # person types into an open-ended row. They count as missing only when
 # they are also distribution outliers, by the same rule the numbers

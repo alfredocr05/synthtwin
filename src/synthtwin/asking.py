@@ -887,7 +887,14 @@ def twin_under(answer: str, role: str, floor: int, named: bool = False) -> str:
     which "none of your words" had denied. Guarantees: a fixed function of
     the four; raises nothing; no I/O.
     """
-    if answer == ANSWER_IDENTIFIER or answer == ANSWER_RECORD or answer == ANSWER_SAFE_HARBOR_YES:
+    if answer == ANSWER_RECORD:
+        # ...a stay of the patient (lane FIXH1): its rows kept together, a stay at a time, inside the patient.
+        return (
+            "the twin shows none of its values and writes made-up ones of the same length and shape; once a column "
+            "names the patient, each stay's rows are kept together inside its patient -- the rows a stay, the stay's "
+            "own facts once a stay, and its rows' values following them"
+        )
+    if answer == ANSWER_IDENTIFIER or answer == ANSWER_SAFE_HARBOR_YES:
         return "the twin shows none of its values and writes made-up ones of the same length and shape"
     if answer == ANSWER_MEASUREMENT:
         return "the twin keeps its average, its spread and how it moves with the other columns"
@@ -7588,6 +7595,35 @@ def offers_identifier(question: "Question") -> bool:
     return False
 
 
+def offers_record(question: "Question") -> bool:
+    """Whether a question offers the answer `record` (lane FIXH1)."""
+    for choice in question.choices:
+        if choice.answer == ANSWER_RECORD:
+            return True
+    return False
+
+
+def _offers_the_stay(entry: object) -> bool:
+    """Whether a questions file's entry offers `record` in `RECORD_STAY_MEANS`'s words (lane FIXH1). Raises nothing."""
+    choices = entry["answers_you_can_give"] if isinstance(entry, dict) and "answers_you_can_give" in entry else None
+    for choice in choices if isinstance(choices, list) else []:
+        if (isinstance(choice, dict) and "answer" in choice and choice["answer"] == ANSWER_RECORD
+                and "means" in choice and choice["means"] == RECORD_STAY_MEANS):
+            return True
+    return False
+
+
+def identifier_says_the_person(entry: object) -> bool:
+    """Whether a questions file's entry is the person question (lane FIXH1): its `identifier` answer means the person
+    (`PERSON_ANSWER_MEANS`), not an ID number beside a stay (`RECORD_STAY_MEANS`). Raises nothing."""
+    choices = entry["answers_you_can_give"] if isinstance(entry, dict) and "answers_you_can_give" in entry else None
+    for choice in choices if isinstance(choices, list) else []:
+        if (isinstance(choice, dict) and "answer" in choice and choice["answer"] == ANSWER_IDENTIFIER
+                and "means" in choice and choice["means"] == PERSON_ANSWER_MEANS):
+            return True
+    return False
+
+
 def unanswered_identities(
     asked: "list[Question]",
     document: "dict[str, object]",
@@ -11036,9 +11072,23 @@ PERSON_ANSWER_MEANS = (
     "should publish"
 )
 RECORD_ANSWER_MEANS = (
-    "identifies a record of the person -- an encounter, an order, an account "
-    "-- so rows sharing a value of it are one record and one person may hold "
-    "several; it is a key nothing should publish"
+    "identifies a record of the person -- a stay, a visit, an operation, an "
+    "order, an account -- so rows sharing a value of it are one record and "
+    "one person may hold several; it is a key nothing should publish"
+)
+# THE STAY OF THE PATIENT, NAMED AT ITS OWN QUESTION (lane FIXH1, STATDIAG-1's
+# class 2). A repeating column of ID numbers asked what it holds offered no
+# answer saying "a stay of the patient": on the public intensive-care orders
+# table the stay was answered an ID number, the patient was named, and the twin
+# kept no stay's rows together (the stays made-up blocks of 40 or 41 orders, a
+# stay's rows disagreeing on its outcome). Such a question now offers `record`
+# beside `identifier` (`with_the_record_answer`), in these words; the
+# description holds the column exactly as `identifier` does, and the inside
+# record reads its rows a stay at a time inside the patient.
+RECORD_STAY_MEANS = (
+    "the number of a stay, a visit or an operation of the patient -- rows "
+    "sharing a value of it are one stay of one patient, and a patient may "
+    "hold several; its numbers are never shown"
 )
 # The key under the chain's entry that carries both readings between rounds:
 # the kept answers of `answered_before` read `identifier` for either.
@@ -11109,16 +11159,51 @@ def names_a_person(name: str) -> bool:
     return any(word in PERSON_WORDS for word in words) and all(word in PERSON_WORDS or word in PERSON_KEY_WORDS or _all_figures(word) for word in words)
 
 
-def with_the_record_answer(asked: "list[Question]") -> "list[Question]":
+# The answers a question of ID numbers may offer beside the stay of the patient (lane FIXH1): a question offering any
+# other -- a count of days, an Excel serial, a unit -- reads a column that may be dates or amounts, never a stay's
+# number, and is left as it stands.
+_BESIDE_THE_STAY = frozenset(("keep", "joined", "measurement", "code", "identifier", "not sure"))
+# ...and only where the question reads ONE key a cell, by its shape (a padded, fixed-width or grouped number, two
+# numbers joined, numbers joined by points): a cell holding several record numbers (`BECAUSE_LISTED_RECORD_NUMBERS`)
+# is a list of records, never one stay.
+_STAY_SHAPES = frozenset(("padded", "fixed-width", "two-numbers", "grouped-fixed-width",
+                          "whole-numbers-joined-by-points", "whole-numbers-each-on-one-row-or-in-sequence"))
+
+
+def with_the_stay_answer(asked: "list[Question]", repeating: "frozenset[str] | set[str]") -> "list[Question]":
+    """THE STAY OF THE PATIENT (lane FIXH1): a question of ID numbers that offers `identifier` about a column whose
+    values repeat (``repeating``: the description's columns holding more cells than different values), read as one
+    key a cell by its shape (`_STAY_SHAPES`), offers `record` after it, in `RECORD_STAY_MEANS`'s words, publishing
+    what `identifier` publishes; every other question as it stands (the person question among them). Put at the
+    keyboard's list of ID numbers as the word `stay`, and in the questions file. Guarantees: a fixed function of its
+    arguments; the same questions in the same order; no value of the table."""
+    out: "list[Question]" = []
+    for question in asked:
+        if (question.reason != BECAUSE_REPEATS_AND_MANY and offers_identifier(question)
+                and question.name in repeating and not offers_record(question) and question.reason in _STAY_SHAPES
+                and all(choice.answer in _BESIDE_THE_STAY for choice in question.choices)):
+            stay_choices: "list[Choice]" = []
+            for choice in question.choices:
+                stay_choices += [choice]
+                if choice.answer == ANSWER_IDENTIFIER:
+                    stay_choices += [dataclasses.replace(choice, answer=ANSWER_RECORD, means=RECORD_STAY_MEANS)]
+            out += [dataclasses.replace(question, choices=stay_choices)]
+            continue
+        out += [question]
+    return out
+
+
+def with_the_record_answer(asked: "list[Question]", repeating: "frozenset[str] | set[str]" = frozenset()) -> "list[Question]":
     """The person questions of a switched run, their `identifier` answer split in two; every other question as it stands.
 
+    ...AND THE STAY OF THE PATIENT (lane FIXH1, `with_the_stay_answer`).
     Guarantees: a fixed function of the list; the same questions in the
     same order; no value of the table. Only a switched run calls it: every
     shipped run since plan P4-D464, so every shipped file offers `record`
     where the person question is put.
     """
     out: "list[Question]" = []
-    for question in asked:
+    for question in with_the_stay_answer(asked, repeating):
         if question.reason != BECAUSE_REPEATS_AND_MANY or not offers_identifier(question):
             out += [question]
             continue
@@ -12241,8 +12326,11 @@ def answers_in(document: object, shown: str) -> Answers:
         elif written == ANSWER_IDENTIFIER:
             identifiers += [name]
             # A question that also offers `record` is the person question
-            # as a switched run writes it: `identifier` says the person.
-            if ANSWER_RECORD in offered:
+            # as a switched run writes it: `identifier` says the person --
+            # unless its `identifier` names an ID number beside the stay a
+            # column's own question offers (lane FIXH1, `RECORD_STAY_MEANS`).
+            if ANSWER_RECORD in offered and (identifier_says_the_person(entry)
+                                             or not _offers_the_stay(entry)):
                 persons_said += [name]
         elif written == ANSWER_RECORD:
             identifiers += [name]

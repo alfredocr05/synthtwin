@@ -48,10 +48,19 @@ rows in order with their dates as one timeline, each person's number of
 rows with the person's values drawn knowing it, and part of their
 repeated readings' own level and slope -- on a table of one test a row,
 part of each test's tie to the person's facts and other tests, over the
-table's own time column (plan P4-D604); each date it draws, in any
+table's own time column (plan P4-D604); where a person answers that a
+column numbers a stay, a visit or an operation of the patient, each
+stay's rows together inside its patient, the stay's own facts one value
+a stay (plan P4-D608); a label whose description the patient layer
+empties kept at its real counts and repeated inside each patient as the
+real patients repeat it (plan P4-D609); each date it draws, in any
 spelling the tool reads, keeps the real month, weekday and time of day
 and its order and spacing within the row, with the day of the month
-made up (plan P4-D605). Identifiers
+made up (plan P4-D605), two clocked times of one day keep their real
+interval and a stored length of stay is placed on its dates where the
+drawn dates leave room; and a number column's filler (`9999999` for
+"not reported") is written as the source writes it where 11 rows or
+more hold it (plan P4-D610). Identifiers
 are made up and carry no relation. The relations are approximate and
 the twin can show one the real table does not have, so any effect the
 twin shows is checked on the real table. A twin built from the

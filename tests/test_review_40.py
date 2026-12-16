@@ -31,7 +31,7 @@ import pytest
 from synthtwin import cli, generation
 
 FINISHING = [
-    "_groups_held", "_gaps_tied_again", "_identities_held", "_bounds_held", "_durations_placed",
+    "_groups_held", "_banded_values_replaced", "_gaps_tied_again", "_identities_held", "_bounds_held", "_durations_placed", "_clocks_linked",
     "top_category_held", "_members_written", "_relation_bounds_held",
 ]
 

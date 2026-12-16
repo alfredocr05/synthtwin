@@ -586,6 +586,49 @@ def _constant_within(cells: "list[str]", owners: "list[int]") -> bool:
     return bool(several) and len(several) - len(broken) >= CONSTANT_SHARE * len(several)
 
 
+def _fixed_by_levels(places: "list[tuple[str, list[int]]]", cells: "list[str]") -> bool:
+    """Whether a column holds one written spelling a level of a key (`_places_by_level`'s ``places``) on
+    `FIXED_SHARE` of its written cells, the levels pooled (lane FIXH1): the key's own code or name written beside it.
+    ``cells`` are bare. A fixed function of its arguments; raises nothing."""
+    written = 0
+    held = 0
+    for _level, rows in places:
+        counts: "dict[str, int]" = {}
+        for row in rows:
+            cell = cells[row]
+            if cell:
+                counts[cell] = (counts[cell] if cell in counts else 0) + 1
+        most = 0
+        for cell in counts:
+            written += counts[cell]
+            most = max(most, counts[cell])
+        held += most
+    return written > 0 and held >= FIXED_SHARE * written
+
+
+# A KEY'S OWN CODE TYPES NOTHING (lane FIXH1). A label types a value where the value's reading or its size is set by
+# the label's level; but a column holding ONE value a level -- the label's own code written beside its name, a class
+# group beside its class -- is set by the level whatever the table is, so every label written beside its code
+# "typed" a value. On the public perioperative record's table of operations (one row an operation, 65,728 rows) the
+# anaesthesia class's name typed its own code, so the class was read as the key of a long table: the keyed zone
+# dealt 8 of the 12 modelled columns again key by key after the relations zone drew them, and on the wide outcome
+# table 34 of 65 -- a disposition code with its words, real Cramer's V 0.997, came back 0.03; the class of the
+# admission with its group 1.000 against 0.07; two anti-nausea medicines given together 0.85 against 0.23 -- and the
+# patient layer was left out of both tables because a keyed zone stood. Such a column now types nothing
+# (`_fixed_by_levels`): a long table's value differs within a key level (a test's results, a medicine's amounts), so a
+# true key is still found by its values.
+# With `ALIASES_TYPE_NOTHING` off, as before.
+ALIASES_TYPE_NOTHING = True
+# ...AND NEITHER DOES A PERSON'S OWN FACT (lane FIXH1). A column one value a person (`_constant_within`: a stay's
+# predicted mortality, its unit) is set by the person, not by a key that moves within the person; but where a
+# fact's presence differs between the persons who hold a level and those who do not, the level "typed" it: on the
+# public intensive-care orders table, read a stay at a time, the route of an order typed the stay's predicted
+# mortality (written for some hospitals' stays alone), and the route was taken for a long table's key -- whose
+# zone would deal the orders' medicines again by route, apart from the stay's outcome. Such a column types nothing.
+# With `FACTS_TYPE_NOTHING` off, as before.
+FACTS_TYPE_NOTHING = True
+
+
 def key_of(columns: "dict[str, list[str]]", content: "list[str]", owners: "list[int]") -> str:
     """The key of a long table: the content label of `KEY_LEVELS_LEAST` to `KEY_LEVELS_MOST` levels, moving within persons, that types a value (`_typed_by`) and moves the most other content columns (`_moved_by`); '' where none does.
 
@@ -597,9 +640,13 @@ def key_of(columns: "dict[str, list[str]]", content: "list[str]", owners: "list[
     took a clock or a code for one. A label that types no column is no
     key, and the columns it moves are not counted (the count decides
     only between labels that type one), so a wide table spends one pass
-    a label instead of two. Guarantees: a fixed function of the columns'
-    cells on `key_sample_rows` and their persons; reads nothing else;
-    raises nothing but what its helpers raise on a cell that is not text.
+    a label instead of two. A column holding one value a level of the
+    label (`_fixed_by_levels`: its code, its group) types nothing, nor
+    one holding one value a person (`_constant_within`) (lane FIXH1,
+    `ALIASES_TYPE_NOTHING`, `FACTS_TYPE_NOTHING`). Guarantees: a fixed function of the
+    columns' cells on `key_sample_rows` and their persons; reads nothing
+    else; raises nothing but what its helpers raise on a cell that is not
+    text.
     """
     rows = len(owners)
     sample = _spread_rows(rows, KEY_SAMPLE)
@@ -611,6 +658,7 @@ def key_of(columns: "dict[str, list[str]]", content: "list[str]", owners: "list[
     # Each column's cells read once (`_Read`), not once a label (lane W5-302): the typing of a column by every label
     # is then a pass over row places.
     readings: "dict[str, _Read]" = {}
+    facts_of: "dict[str, bool]" = {}
     best, best_score = "", 0
     for key in content:
         cells = cut[key]
@@ -626,9 +674,18 @@ def key_of(columns: "dict[str, list[str]]", content: "list[str]", owners: "list[
                 continue
             if other not in readings:
                 readings[other] = _read(cut[other])
-            if _typed_by_read(places, readings[other], TYPED_WRITTEN_LEAST):
-                typed = True
-                break
+            if not _typed_by_read(places, readings[other], TYPED_WRITTEN_LEAST):
+                continue
+            # ...read only once a column reads as typed, so a column the label types nothing of costs what it did.
+            if ALIASES_TYPE_NOTHING and _fixed_by_levels(places, cut[other]):
+                continue
+            if FACTS_TYPE_NOTHING:
+                if other not in facts_of:
+                    facts_of[other] = _constant_within(cut[other], cut_owners)
+                if facts_of[other]:
+                    continue
+            typed = True
+            break
         if not typed:
             continue
         score = 0
@@ -982,8 +1039,65 @@ def _grid(values: "list[float]") -> "list[float]":
     return out
 
 
+# A FILLER NUMBER IS KEPT AS IT IS WRITTEN (lane FIXI1; class G6 of the third public-data round). A source writes "no
+# value" as a number of nines -- the perioperative record's laboratory results `9999999` ("not reported"), a survey's
+# `9999`, `99999` and its reserve codes `9997` ("refused"), `99998` ("not ascertained") -- and the description, whose
+# stand-in numbers are its contract's three (-9999, -999, 9999, judged only where frequent), reads every other one as a
+# number of the column's tail. Drawn from a quantile function reaching from the column's own values to it, the twin
+# wrote numbers in the millions in its place: 583 laboratory results between 2,388 and 9,999,999 where the real
+# table holds none, a hemoglobin of 9.2 million. A number whose figures, its sign and a nought fraction aside, are four
+# or more of one of `FILLER_FIGURES` repeated, or nines ending in one of them (`parsing.filler_figures`), and that
+# stands at least `FILLER_IQRS` interquartile ranges past the quartiles of the column's other numbers, is a filler:
+# kept out of the numbers' table and quantile function, and written by the twin as its own spelling on its share of
+# the rows (`fill`), dealt like a word, never at a number's place -- where at least `FILLER_ROWS_LEAST` rows hold it;
+# a filler fewer rows hold is left out, its rows taking numbers. The description is unchanged (its contract's
+# stand-ins stay its three); the private record gains the spellings and counts. Off, as release 40l.
+FILLERS_KEPT = True
+FILLER_IQRS = 20.0
+FILLER_ROWS_LEAST = 11
+FILL = "fill"
+# A NUMBER WHOSE EVERY VALUE IS WHOLE IS DEALT WHOLE (lane FIXI1; the relations zone's `WHOLE_KEPT` says why): a
+# level's quantile function read between two points far apart wrote a stay the source writes `34.0` as `34.6`; on the
+# perioperative record's surgeries, whose stay this zone deals again by the anesthesia class, 3,728 stays (5.7 per
+# cent; 54 per cent of those of 30 days or more). A marginal whose plain numbers are all whole says so (`WHOLE`), and
+# a value read off its grid is rounded to the nearest whole number. Off, or a marginal written before, as release 40l.
+WHOLE_KEPT = True
+WHOLE = "whole"
+
+
+def _fillers(plain: "dict[str, int]") -> "set[str]":
+    """The spellings of `plain` (a number spelling and its count) that are fillers (`FILLERS_KEPT`): written as
+    `parsing.filler_figures` reads them and standing at least `FILLER_IQRS` interquartile ranges past the quartiles of
+    the other numbers (at least four of them). A fixed function of its input."""
+    if not FILLERS_KEPT:
+        return set()
+    shaped = [cell for cell in sorted(plain) if parsing.filler_figures(cell)]
+    if not shaped:
+        return set()
+    others: "list[float]" = []
+    for cell in sorted(plain):
+        if cell in shaped:
+            continue
+        value = plain_number(cell)
+        if value is not None:
+            others += [value for _count in range(plain[cell])]
+    if len(others) < 4:
+        return set()
+    others = sorted(others)
+    lower = others[len(others) // 4]
+    upper = others[(3 * len(others)) // 4]
+    reach = FILLER_IQRS * max(upper - lower, 0.0)
+    out: "set[str]" = set()
+    for cell in shaped:
+        value = plain_number(cell)
+        if value is not None and (value > upper + reach or value < lower - reach) and (value > others[-1] or value < others[0]):
+            out = out | {cell}
+    return out
+
+
 def _marginal(cells: "list[str]") -> "dict[str, object]":
-    """A number column's marginal over its cells: atoms, and plain numbers as a value table or a quantile function with their form."""
+    """A number column's marginal over its cells: atoms, fillers (`FILLERS_KEPT`), and plain numbers as a value table or
+    a quantile function with their form."""
     low: "dict[str, int]" = {}
     high: "dict[str, int]" = {}
     plain: "dict[str, int]" = {}
@@ -993,17 +1107,28 @@ def _marginal(cells: "list[str]") -> "dict[str, object]":
         value = plain_number(text)
         if value is not None:
             plain[text] = (plain[text] if text in plain else 0) + 1
-            values += [value]
             continue
         atom = atom_of(text)
         if atom is not None:
             side = low if atom[0] == "<" else high
             side[text] = (side[text] if text in side else 0) + 1
+    # ...its fillers set apart: kept as spellings where enough rows hold them, out of the numbers either way.
+    fillers = _fillers(plain)
+    fill = [[cell, plain[cell]] for _place, cell in sorted((_position(cell), cell) for cell in fillers)
+            if plain[cell] >= FILLER_ROWS_LEAST]
+    for cell in fillers:
+        del plain[cell]
+    for cell in sorted(plain):
+        value = plain_number(cell)
+        if value is not None:
+            values += [value for _count in range(plain[cell])]
     entry: "dict[str, object]" = {
         "low": [[cell, low[cell]] for _place, cell in sorted((_position(cell), cell) for cell in low)],
         "high": [[cell, high[cell]] for _place, cell in sorted((_position(cell), cell) for cell in high)],
         "plain": len(values),
     }
+    if fill:
+        entry[FILL] = fill
     places: "dict[float, list[list[object]]]" = {}
     for cell in sorted(plain):
         value = plain_number(cell)
@@ -1015,6 +1140,10 @@ def _marginal(cells: "list[str]") -> "dict[str, object]":
     if len(places) <= TABLE_MOST:
         entry["table"] = [[value, places[value]] for value in sorted(places)]
         return entry
+    # ...and where every plain number is whole, whatever its decimals (`2.0`), its grid is read on whole numbers
+    # (`WHOLE_KEPT`), so a value read between two points far apart is no fraction the column never writes.
+    if WHOLE_KEPT and values and all(value == int(value) for value in values):
+        entry[WHOLE] = True
     figures = 0
     for cell in plain:
         figures = max(figures, decimals_of(cell))
@@ -2919,6 +3048,8 @@ class _Drawn:
     decimals: "list[tuple[int, int]]"
     dotted: int
     total: int
+    fill: "list[tuple[str, int]]" = dataclasses.field(default_factory=list)
+    whole: bool = False
 
 
 def _drawn_of(entry: "dict[str, typing.Any]") -> _Drawn:
@@ -2938,7 +3069,11 @@ def _drawn_of(entry: "dict[str, typing.Any]") -> _Drawn:
         decimals = [(int(_list(pair)[0]), int(_list(pair)[1])) for pair in _list(entry["decimals"])]
         dotted = int(entry["dotted"])
     total = sum(count for _cell, count in low) + plain + sum(count for _cell, count in high)
-    return _Drawn(low, high, plain, table, grid, decimals, dotted, total)
+    # ...and its fillers (`FILLERS_KEPT`), dealt as words beside the marginal, never on its line.
+    fill = ([(_text(_list(pair)[0]), int(_list(pair)[1])) for pair in _list(entry[FILL])]
+            if FILLERS_KEPT and FILL in entry else [])
+    whole = WHOLE_KEPT and WHOLE in entry and entry[WHOLE] is True
+    return _Drawn(low, high, plain, table, grid, decimals, dotted, total, fill, whole)
 
 
 def _place_of(cell: str) -> float:
@@ -2947,7 +3082,8 @@ def _place_of(cell: str) -> float:
 
 
 def _plain_value(drawn: _Drawn, share: float) -> float:
-    """The plain part's value at `share` of it (its value table by counts, or its grid read between points)."""
+    """The plain part's value at `share` of it (its value table by counts, or its grid read between points, rounded to
+    a whole number where every plain number of the marginal is whole: `WHOLE_KEPT`)."""
     if drawn.table:
         total = 0
         for _value, spellings in drawn.table:
@@ -2964,7 +3100,10 @@ def _plain_value(drawn: _Drawn, share: float) -> float:
     place = min(max(share, 0.0), 1.0) * (len(drawn.grid) - 1)
     low = int(place)
     high = low + 1 if low + 1 < len(drawn.grid) else low
-    return drawn.grid[low] + (drawn.grid[high] - drawn.grid[low]) * (place - low)
+    value = drawn.grid[low] + (drawn.grid[high] - drawn.grid[low]) * (place - low)
+    if drawn.whole:
+        return float(int(value + 0.5)) if value >= 0.0 else -float(int(0.5 - value))
+    return value
 
 
 def _target(drawn: _Drawn, share: float) -> float:
@@ -3178,6 +3317,7 @@ class _Want:
     written: bool
     cap: int
     share: float
+    filler: "str | None" = None
 
 
 def _number_wants(body: "dict[str, typing.Any]", model: "dict[str, typing.Any]", rows_k: "list[int]",
@@ -3205,17 +3345,22 @@ def _number_wants(body: "dict[str, typing.Any]", model: "dict[str, typing.Any]",
         drawn = _drawn_of(_object(part["marginal"]))
         states = [(_text(_list(pair)[0]), int(_list(pair)[1])) for pair in _list(part["states"])]
         rows_g = groups_of[group]
-        plan = _plan([count for _cell, count in states] + [drawn.total], len(rows_g), state)
+        # ...its fillers (`FILLERS_KEPT`) planned in exact shares beside its states and its numbers, as a word is.
+        plan = _plan([count for _cell, count in states] + [count for _cell, count in drawn.fill] + [drawn.total],
+                     len(rows_g), state)
         stated: "dict[int, str]" = {}
+        filled: "dict[int, str]" = {}
         for at in range(len(rows_g)):
             if plan[at] < len(states):
                 stated[rows_g[at]] = states[plan[at]][0]
+            elif plan[at] < len(states) + len(drawn.fill):
+                filled[rows_g[at]] = drawn.fill[plan[at] - len(states)][0]
         ranked = [row for _latent, row in sorted((latents[row], row) for row in rows_g)]
         for place in range(len(ranked)):
             row = ranked[place]
             share = (place + 0.5) / len(ranked)
             out += [_Want(row, stated[row] if row in stated else None, _target(drawn, share), latents[row], drawn,
-                          written, cap, share)]
+                          written, cap, share, filled[row] if row in filled else None)]
     return out
 
 
@@ -3292,6 +3437,14 @@ def _numbers_dealt(wants: "list[_Want]", have: "list[str]", rank: "dict[int, int
         if want.written:
             cell = _carried(cell, _plain_value(want.drawn, _plain_share(want.drawn, want.share)), want.cap, want.drawn)
         out[want.row] = cell
+    # ...and a row planned a filler (`FILLERS_KEPT`) writes it as the source spells it, whatever number it was dealt --
+    # past a top code's mark as the mark (the outside review of release 40m, item 11: a key block of ages the description
+    # top-codes at 90 wrote its twenty `7777` as they stand, ages past 89; the description read them as 90).
+    for want in wants:
+        if want.filler is not None and want.row in out and _cell_place(out[want.row]) is not None:
+            filler_value = plain_number(want.filler)
+            out[want.row] = (_capped(want.filler, filler_value, want.cap) if filler_value is not None
+                             else want.filler)
     return out
 
 

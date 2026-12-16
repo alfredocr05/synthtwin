@@ -220,6 +220,53 @@ LINK_PROBE = 20_000
 # Off, as release 40k.
 ORDERS_NEARLY = True
 ORDER_EXCEPTIONS_SHARE = 0.001
+# TWO CLOCKED TIMES OF ONE DAY KEEP THEIR REAL INTERVAL (lane FIXI1; class G1 of the third public-data round, lane
+# FIXF1's carried items 4 and 10). A column whose time of day is drawn from its own clock census -- one heading its own
+# chain (an admission), or chained to another by whole days (a discharge, chained to its admission) -- was drawn with
+# no regard to the times of the other columns of its row that fall on its day: an order of two times a few real rows
+# break is held by the day only (`ORDERS_NEARLY`), so on the perioperative record's surgeries the twin put 26.8 per cent
+# of its in-room times before their admission's time on the same day (real 0.02) and 15.6 per cent of its discharges
+# before their patient left the room (real 0.15), and lifting the later time onto the earlier's minute had put 15.7 per
+# cent of its in-room times on their admission's very minute. The zone now keeps, for such a column, the other clocked
+# columns of its row whose times on a shared day keep one order on at least `LINK_ORDER_SHARE` of the real rows sharing
+# the day (at least `SAME_DAY_LEAST` of them), the tightest intervals first, at most `LINK_PARTNERS_MOST`: each partner
+# and the real intervals between the two on those rows, as a quantile function (`clock_links`, `_clock_links`). On
+# every twin row where the column and a partner fall on one day, its time is that partner's plus an interval drawn from
+# them, inside that day and on the right side of every other time it keeps an order with (`clocks_linked`, after every
+# step that moves a date): the day of every date stays as it was drawn,
+# so every order by the day, every stored count of days and every month stands. No date, no day of the month and no
+# person is kept; only intervals of time. Off, the twin's dates as release 40l.
+CLOCKS_LINKED = True
+LINK_ORDER_SHARE = 0.99
+LINK_PARTNERS_MOST = 4
+# ...AND ON A DAY NO PARTNER SHARES, THE CLOCK OF SUCH DAYS (`LINK_APART_CLOCK`): the column's own clock mixes the hours
+# of the days it shares with a partner (a same-day admission early in the morning) with the others (an admission days
+# before the operation, at any hour), so the twin's rows on a day no partner shares took the mixture: measured on the
+# perioperative record's dates zone, admissions before 07:00 39.1 per cent with the links (real 35.6). The link keeps
+# the clock of the real rows on a day no partner shares (the census every clock is, at least `SAME_DAY_LEAST` rows),
+# and such a twin row's time is drawn from it.
+LINK_APART_CLOCK = True
+# A DATE WHOSE REFERENCE IS BLANK ON A ROW IS PLACED BY ANOTHER OF ITS ROW (lane FIXI1). A chained column's row whose
+# reference is blank was drawn from the column's own calendar and clock, with no regard to any other date of its row:
+# on the perioperative record's surgeries, on the 1,202 twin anesthesias whose two room times are blank (real 1,243),
+# the anesthesia stop fell on a day of its own -- a median of 458 minutes after the start, a tenth of them more than
+# 470 days after, 19 per cent at or before it (real: a median of 121 minutes, none past a day, none at or before).
+# Where at least `SAME_DAY_LEAST` real rows hold the column and not its reference, the zone keeps a second
+# chain measured on those rows alone (`alone`, `_alone_chain`): the earlier column `_chain` reads as their nearest,
+# the primary reference aside, and the real gaps to it there. A twin row whose reference is blank and that second
+# reference present is placed by it (`_date_moments`); with neither, by the column's own calendar and clock, as
+# before. Only gaps of time are kept, as every chain's. Off, as release 40l.
+CHAINS_ALONE = True
+# A PERSON'S DAYS WRITTEN AS STAMPS STAY DAYS (lane FIXI1; the perioperative record's medication orders). The persons'
+# timeline reads a column on the minute scale wherever a person's dates fall on one day more often than not (the middle
+# gap nought), even where every real cell stands at midnight (a day written `2019-05-10 00:00:00`): scaling a person's
+# dates onto the span its band's persons cover put them at any time of day, so 42 per cent of the twin's order days
+# stood at a clock time no real row writes, and the start days written at midnight fell before them on the same day on
+# 41.2 per cent of the rows (real none). Such a column's timeline says so (`days_only`) and its dates are written at
+# midnight on the days the timeline draws. (Read on the day scale instead, the timeline spread a person's orders more
+# than the real ones: persons whose orders fall on one day 51.5 per cent, real 59.1, the minute scale's 63.0.) Off, as
+# release 40l.
+TIMELINE_DAYS = True
 # A TIMELINE'S PERSONS PLACED IN THEIR COLUMN'S WINDOW, NOT ONLY ITS MONTHS (lane STATS-F; `_timeline_moments`).
 TIMELINE_IN_ROOM = True
 # A TIMELINE'S MONTHS HELD TO THE COLUMN'S OWN CALENDAR (lane MONTHS, 2026-12-07). A persons' timeline is drawn as a
@@ -1705,6 +1752,168 @@ def _linked(days: "list[int]", seconds: "list[int]", dated: "list[int]",
         days[target], seconds[target] = own[at][1], own[at][2]
 
 
+def _minute_below(name: str, other: str, entries: "dict[str, object]") -> bool:
+    """Whether `name` is chained to `other` through minute-scale chains alone (its time is `other`'s plus gaps)."""
+    at = name
+    seen: "set[str]" = set()
+    while at not in seen:
+        seen = seen | {at}
+        chain = _object(entries[at])["chain"]
+        if not isinstance(chain, dict) or chain["scale"] != "minute":
+            return False
+        at = _word(chain["reference"])
+        if at == other:
+            return True
+        if at not in entries:
+            return False
+    return False
+
+
+def _same_day_gaps(days: "list[int]", seconds: "list[int]", other_days: "list[int]", other_seconds: "list[int]",
+                   rows: "list[int]") -> "list[int]":
+    """The instants' gaps (ticks, the first column's less the second's) of the given rows on which both columns write
+    a clock and stand on one day."""
+    out: "list[int]" = []
+    for row in rows:
+        day = days[row]
+        if day == _ABSENT or day != other_days[row] or seconds[row] < 0 or other_seconds[row] < 0:
+            continue
+        out += [seconds[row] - other_seconds[row]]
+    return out
+
+
+def _middle_spread(gaps: "list[int]") -> int:
+    """How far the middle eight tenths of the gaps spread (the ninth tenth's point less the first's)."""
+    ordered = sorted(gaps)
+    return ordered[(9 * len(ordered)) // 10] - ordered[len(ordered) // 10] if ordered else 0
+
+
+def _one_way(gaps: "list[int]") -> bool:
+    """Whether the gaps keep one order (each at least nought, or each at most nought) on at least `LINK_ORDER_SHARE` of
+    them."""
+    after = 0
+    before = 0
+    for gap in gaps:
+        if gap >= 0:
+            after += 1
+        if gap <= 0:
+            before += 1
+    return max(after, before) >= LINK_ORDER_SHARE * len(gaps)
+
+
+def _clock_links(order: "list[str]", entries: "dict[str, object]", days_of: "dict[str, list[int]]",
+                 seconds_of: "dict[str, list[int]]") -> "list[list[object]]":
+    """Each column whose time of day is its own clock's (no chain, or a chain of whole days) and that writes a clock
+    not always at midnight, with the clocked columns of its row it is linked to on a shared day (`CLOCKS_LINKED`), the
+    real intervals between it and each there, and the columns whose times on a shared day it keeps one order with:
+    `[column, [[partner, grid], ...], bounds]`, in the zone's order, each bound `[column, 1]` (after it) or
+    `[column, -1]` (before it).
+
+    The partners are chosen among the other clocked columns that are neither the column's reference nor chained to
+    it, nor chained to it through minute-scale chains, nor a column of its own clock later in the zone's order (so no
+    two columns place each other): read on about `LINK_PROBE` of the column's rows taken by a hash of their numbers,
+    the two must share a day on at least `SAME_DAY_LEAST` rows and keep one order on at least `LINK_ORDER_SHARE` of
+    them; they are ranked by how little their intervals spread over the middle eight tenths (`_middle_spread`; the
+    zone's order on a tie), at most `LINK_PARTNERS_MOST` of them. Each partner's grid is the quantile function
+    (`GAP_GRID` points) of the column's instants less the partner's on every row of the table where both write a clock
+    on one day, kept where those rows still number at least `SAME_DAY_LEAST` and keep the order so. The bounds are
+    every such column and the column's reference that keeps one order with it so on the probe: the twin's draw keeps
+    the column on the right side of each on a day they share. Intervals and names alone: no date, no day and no
+    person. A fixed function of its inputs; raises nothing of its own."""
+    if not CLOCKS_LINKED:
+        return []
+    clocked: "dict[str, bool]" = {}
+    own_clock: "dict[str, bool]" = {}
+    for name in order:
+        days, seconds = days_of[name], seconds_of[name]
+        written = False
+        for row in range(len(days)):
+            if days[row] != _ABSENT and seconds[row] > 0:
+                written = True
+                break
+        clocked[name] = written
+        chain = _object(entries[name])["chain"]
+        own_clock[name] = written and not (isinstance(chain, dict) and chain["scale"] == "minute")
+    out: "list[list[object]]" = []
+    for k in range(len(order)):
+        name = order[k]
+        if not own_clock[name]:
+            continue
+        chain = _object(entries[name])["chain"]
+        reference = _word(chain["reference"]) if isinstance(chain, dict) else ""
+        days, seconds = days_of[name], seconds_of[name]
+        present = [row for row in range(len(days)) if days[row] != _ABSENT and seconds[row] >= 0]
+        probe = _scattered_rows(present, LINK_PROBE)
+        ways: "list[tuple[str, int]]" = []
+        spreads: "list[tuple[int, int, str]]" = []
+        for at in range(len(order)):
+            other = order[at]
+            if other == name or not clocked[other] or (own_clock[other] and at > k):
+                continue
+            other_chain = _object(entries[other])["chain"]
+            if isinstance(other_chain, dict) and _word(other_chain["reference"]) == name:
+                continue
+            if _minute_below(other, name, entries):
+                continue
+            gaps = _same_day_gaps(days, seconds, days_of[other], seconds_of[other], probe)
+            if len(gaps) < SAME_DAY_LEAST or not _one_way(gaps):
+                continue
+            after = 0
+            for gap in gaps:
+                after += 1 if gap >= 0 else 0
+            ways += [(other, 1 if after >= LINK_ORDER_SHARE * len(gaps) else -1)]
+            if other != reference:
+                spreads += [(_middle_spread(gaps), at, other)]
+        # ...the partners ranked by how little their intervals spread over the middle eight tenths of the shared days
+        # (the zone's order on a tie): a row where the first is missing or on another day is linked to the next (an
+        # anesthesia's stop missing, its leaving the room present).
+        partners: "list[list[object]]" = []
+        for _spread, _at, partner in sorted(spreads):
+            if len(partners) >= LINK_PARTNERS_MOST:
+                break
+            gaps = _same_day_gaps(days, seconds, days_of[partner], seconds_of[partner], present)
+            if len(gaps) >= SAME_DAY_LEAST and _one_way(gaps):
+                partners += [[partner, _grid(gaps, GAP_GRID)]]
+        if not partners:
+            continue
+        link: "list[object]" = [name, partners, [[other, way] for other, way in ways]]
+        # ...and, where `LINK_APART_CLOCK`, the clock of the real rows on a day no partner shares (the census every clock
+        # is: shares, pulled toward their pooled shape), at least `SAME_DAY_LEAST` of them.
+        if LINK_APART_CLOCK:
+            partner_names = [_word(pair[0]) for pair in partners]
+            apart = [row for row in present
+                     if not [other for other in partner_names
+                             if days_of[other][row] == days[row] and seconds_of[other][row] >= 0]]
+            if len(apart) >= SAME_DAY_LEAST:
+                link += [_clock([days[row] for row in apart], [seconds[row] for row in apart])]
+        out += [link]
+    return out
+
+
+def _alone_chain(name: str, earlier: "list[str]", reference: str, days_of: "dict[str, list[int]]",
+                 seconds_of: "dict[str, list[int]]",
+                 labels: "dict[str, CensusWords | list[str]]") -> "dict[str, object] | None":
+    """A chained column's second chain (`CHAINS_ALONE`): `_chain` read on the real rows that hold the column and not its
+    `reference` alone (at least `SAME_DAY_LEAST` of them), among the earlier columns but that reference; None where they
+    are fewer or no earlier column chains them. Memory: two lists of the table's length a call. Raises nothing of its
+    own."""
+    days, seconds = days_of[name], seconds_of[name]
+    reference_days = days_of[reference]
+    alone = [row for row in range(len(days)) if days[row] != _ABSENT and reference_days[row] == _ABSENT]
+    if len(alone) < SAME_DAY_LEAST:
+        return None
+    only_days = [_ABSENT] * len(days)
+    only_seconds = [-1] * len(days)
+    for row in alone:
+        only_days[row] = days[row]
+        only_seconds[row] = seconds[row]
+    view_days = dict(days_of)
+    view_days[name] = only_days
+    view_seconds = dict(seconds_of)
+    view_seconds[name] = only_seconds
+    return _chain(name, [other for other in earlier if other != reference], view_days, view_seconds, labels)
+
+
 def _chain(name: str, earlier: "list[str]", days_of: "dict[str, list[int]]", seconds_of: "dict[str, list[int]]",
            labels: "dict[str, CensusWords | list[str]]") -> "dict[str, object] | None":
     """The chain of a date column to its nearest earlier date column of the row, None where it stands alone."""
@@ -2033,6 +2242,10 @@ def _timeline(person: str, column: str, columns: "dict[str, list[str]]", days: "
     entry["spans"] = _longest_spans(by_person)
     middle = sorted(gaps)[len(gaps) // 2]
     minute = clocked and middle < DAY_TICKS
+    # ...A PERSON'S DAYS WRITTEN AS STAMPS STAY DAYS (`TIMELINE_DAYS`): a column every present cell of which stands at
+    # midnight says so, and its dates are written at midnight (written only where so, so another zone stands).
+    if TIMELINE_DAYS and clocked and all(seconds[row] == 0 for row in range(len(days)) if days[row] != _ABSENT):
+        entry["days_only"] = True
     values = gaps if minute else day_gaps
     keys = previous_blocks if minute else previous_weekdays
     entry["scale"] = "minute" if minute else "day"
@@ -3166,6 +3379,12 @@ def zone_of(gathered: Census) -> "dict[str, object]":
         link = _link(name, order[:k], days_of, seconds_of) if RANKS_LINKED and chain is None else None
         if link is not None:
             entry["link"] = link
+        # ...and a chained column's second chain, for its rows whose reference is blank (`CHAINS_ALONE`), written only
+        # where there is one, so a table with none keeps the zone it had.
+        alone = (_alone_chain(name, order[:k], _word(chain["reference"]), days_of, seconds_of, labels)
+                 if CHAINS_ALONE and chain is not None else None)
+        if alone is not None:
+            entry["alone"] = alone
         entries[name] = entry
     orders: "list[list[str]]" = []
     # ...and the orders of two columns' days a few real rows break (`ORDERS_NEARLY`): one way only, where no order no
@@ -3192,6 +3411,11 @@ def zone_of(gathered: Census) -> "dict[str, object]":
     # ...the near orders written only where there are any, so a table with none keeps the zone it had.
     if near:
         built["orders_near"] = near
+    # ...and each column of its own clock linked to the clocked column it shares a day with (`CLOCKS_LINKED`), written
+    # only where there is one, so a table with none keeps the zone it had.
+    links = _clock_links(order, entries, days_of, seconds_of)
+    if links:
+        built["clock_links"] = links
     # THE HELD DATES (lane DATES): the held columns read as every date column is, named; and each birth column's part,
     # its years alone (`_birth_entry`). Neither key is written where it would be empty, so a table with no held date
     # column keeps the zone it had.
@@ -4448,13 +4672,17 @@ def _spelled_count(day: int, second: int, member: str, form: "dict[str, object]"
     return written if written is not None else ""
 
 
-def _ordered(zone: "dict[str, object]", moments: "dict[str, tuple[list[int], list[int]]]") -> None:
+def _ordered(zone: "dict[str, object]", moments: "dict[str, tuple[list[int], list[int]]]",
+             seed: "int | None" = None, people: "list[str] | None" = None) -> None:
     """Every ordering the real table never breaks (an earlier column at or before a later one) held in the twin, and
     where `ORDERS_NEARLY` every order of two columns' days it nearly always keeps (`orders_near`), by the day.
 
     The later column's date is lifted to the earlier's where the twin breaks it -- a near order's by whole days, its
     time of day kept, and first, so an order no real row breaks has the last word; where `SPACING_KEPT`, the dates
-    chained to the lifted one move with it (`_carried`), so the intervals of the row's chains stand."""
+    chained to the lifted one move with it (`_carried`), so the intervals of the row's chains stand. Where `seed` is
+    given and the zone holds clock links (`CLOCKS_LINKED`), they are held between the two (`_links_applied`, one time
+    for the rows holding one date of a column for one person of `people`): a time linked to its partner's day stands
+    on the right side of it before an order no real row breaks would lift the partner onto its minute."""
     pairs = _order_pairs(zone)
     children: "dict[str, list[str]]" = {}
     minute_scale: "dict[str, bool]" = {}
@@ -4465,16 +4693,63 @@ def _ordered(zone: "dict[str, object]", moments: "dict[str, tuple[list[int], lis
         for name in order:
             chain = _object(entries[name])["chain"]
             minute_scale[name] = isinstance(chain, dict) and chain["scale"] == "minute"
-    for first, second, by_day in [pair for pair in pairs if pair[2]] + [pair for pair in pairs if not pair[2]]:
+    _pairs_held([pair for pair in pairs if pair[2]], moments, children, minute_scale)
+    if seed is not None and CLOCKS_LINKED and "clock_links" in zone and "columns" in zone and "order" in zone:
+        _links_applied(zone, moments, seed, people=people)
+    _pairs_held([pair for pair in pairs if not pair[2]], moments, children, minute_scale,
+                entries if isinstance(entries, dict) else None, seed)
+
+
+# AN ORDER NO REAL ROW BREAKS IS HELD BY A REAL GAP, NOT A SHARED MINUTE (lane FIXI1; lane FIXF1's carried item 9).
+# Where the twin breaks such an order, the later date was lifted onto the earlier's very minute: an anesthesia's stop,
+# chained to the patient's leaving the room, lifted onto its start, chained to the entering, so 0.49 per cent of the
+# perioperative record's twin anesthesias lasted no minute (real none). Where the later column is chained to its
+# reference by minutes, the writer now draws its gap again from its chain's real gaps, truncated to those that put it
+# after the earlier date (`_link_drawn`, one draw a broken row of a stream of the seed and the column's name), its own
+# chained dates moving with it; only where no real gap does is it lifted, as before. Off, as release 40l.
+ORDERS_DRAWN = True
+
+
+def _pairs_held(pairs: "list[tuple[str, str, bool]]", moments: "dict[str, tuple[list[int], list[int]]]",
+                children: "dict[str, list[str]]", minute_scale: "dict[str, bool]",
+                entries: "dict[str, object] | None" = None, seed: "int | None" = None) -> None:
+    """`_ordered`'s lift over the given orders, in their order (in place); where `entries` and `seed` are given
+    (`ORDERS_DRAWN`), an order no real row breaks whose later column is chained by minutes is held by a gap of that
+    chain drawn after the earlier date where one is."""
+    for first, second, by_day in pairs:
         if first not in moments or second not in moments:
             continue
         first_days, first_seconds = moments[first]
         second_days, second_seconds = moments[second]
         carries = second in children
+        grid: "list[int]" = []
+        reference = ""
+        state: "list[int]" = []
+        if (ORDERS_DRAWN and entries is not None and seed is not None and not by_day and second in minute_scale
+                and minute_scale[second]):
+            chain = _object(_object(entries[second])["chain"])
+            reference = _word(chain["reference"])
+            if reference in moments:
+                grid = _numbers(chain["grid"])
+                state = _stream(seed, second, "order")
         for row in range(len(first_days)):
             if first_days[row] == _ABSENT or second_days[row] == _ABSENT:
                 continue
             was = (second_days[row], second_seconds[row])
+            if grid and second_seconds[row] >= 0 and first_seconds[row] >= 0 and _instant(
+                    second_days[row], second_seconds[row]) < _instant(first_days[row], first_seconds[row]):
+                reference_day, reference_tick = moments[reference][0][row], moments[reference][1][row]
+                if reference_day != _ABSENT and reference_tick >= 0:
+                    start = _instant(reference_day, reference_tick)
+                    gap = _link_drawn(grid, _instant(first_days[row], first_seconds[row]) - start + 1, grid[-1],
+                                      _uniform(state))
+                    if gap is not None:
+                        moved = start + gap
+                        second_days[row], second_seconds[row] = moved // DAY_TICKS, moved % DAY_TICKS
+                        if carries:
+                            _carried(moments, children, minute_scale, second, row, was,
+                                     (second_days[row], second_seconds[row]))
+                        continue
             if by_day:
                 # ...a near order by whole days: the later date onto the earlier's day, its own time of day kept.
                 if second_days[row] >= first_days[row]:
@@ -5495,6 +5770,10 @@ def _date_moments(zone: "dict[str, object]", rows: int, people: "list[str] | Non
         line = _prepared_line(typing.cast("dict[str, object]", timeline), columns[name])
         days, seconds = _timeline_moments(line, columns[name], people, rows, held, tied, seed, cache,
                                           _rooms(entries, [name], windows)[name] if TIMELINE_IN_ROOM else None)
+        # ...a column of days written as stamps written at midnight (`TIMELINE_DAYS`), each date on the day drawn.
+        line_entry = _object(timeline)
+        if TIMELINE_DAYS and "days_only" in line_entry and line_entry["days_only"] is True:
+            seconds = [0 if second >= 0 else second for second in seconds]
         state = _stream(seed, name, "present")
         for row in range(rows):
             if not _is_present(columns[name], holds, row, state):
@@ -5505,6 +5784,12 @@ def _date_moments(zone: "dict[str, object]", rows: int, people: "list[str] | Non
             continue
         column = columns[name]
         link = _prepared_chain(_object(entries[name])["chain"])
+        # ...and its second chain, for a row whose reference is blank (`CHAINS_ALONE`), its reference drawn already.
+        entry_here = _object(entries[name])
+        alone_link = (_prepared_chain(entry_here["alone"])
+                      if CHAINS_ALONE and link is not None and "alone" in entry_here else None)
+        if alone_link is not None and alone_link.reference not in moments:
+            alone_link = None
         state = _stream(seed, name, "dates")
         days = [_ABSENT] * rows
         seconds = [-1] * rows
@@ -5528,10 +5813,16 @@ def _date_moments(zone: "dict[str, object]", rows: int, people: "list[str] | Non
                 else:
                     keys += [f"{weekday(reference_days[row])}"]
             positions = _cell_positions(tied, name, dated, keys, state)
+            alone_days, alone_ticks = moments[alone_link.reference] if alone_link is not None else ([], [])
             for row, key in zip(dated, keys):
                 u = _position(positions, row, state)
                 if key == "(alone)":
-                    day, second = _anchored(column, u, row, held, state, cache)
+                    if (alone_link is not None and alone_days[row] != _ABSENT
+                            and (alone_ticks[row] >= 0 or not alone_link.minute)):
+                        day, second = _after((alone_days[row], alone_ticks[row]), alone_link, column,
+                                             _level(held, alone_link.by, row), u, row, held, state)
+                    else:
+                        day, second = _anchored(column, u, row, held, state, cache)
                 else:
                     day, second = _after((reference_days[row], reference_seconds[row]), link, column,
                                          _level(held, link.by, row), u, row, held, state)
@@ -5577,12 +5868,12 @@ def _date_moments(zone: "dict[str, object]", rows: int, people: "list[str] | Non
                   if months_calendar and isinstance(timeline, dict) else None)
         _held_months(entries, order, line_column, moments, months, cache_days, groups, months_held, windows,
                      months_calendar, blocks)
-    _ordered(found, moments)
+    _ordered(found, moments, seed, people)
     # Every date in its column's real months (lane IN-5, batch 4zz), and in its description's window (lane STATS-E):
     # what the draw or an ordering still leaves outside moves in with its person or its row's chain, and the
-    # orderings are held again over what moved.
+    # orderings are held again over what moved (the clock links with them, `CLOCKS_LINKED`).
     if _kept_inside(entries, order, line_column, moments, groups, windows):
-        _ordered(found, moments)
+        _ordered(found, moments, seed, people)
     return entries, order, moments
 
 
@@ -7393,13 +7684,54 @@ def _dealt_by(latent: "dict[int, float]", cells: "list[str]") -> "list[str]":
     return out
 
 
+# A GAP THAT PLACES LESS THAN A SMALL EFFECT PLACES NOTHING (lane FIXJ1). A dependent is dealt again on the twin's
+# gaps by its own fit -- the gap's two terms and the few of the row's columns the fit kept -- and a residual, so every
+# relation it holds with the row's other columns is drawn again from that fit alone. A gap that moves the column by a
+# fraction of its spread therefore dealt it at random: on the public operations table the age at the operation, placed
+# by the stay's length at 0.09 of its spread (a rank correlation of 0.00 between the two in the real table), was dealt
+# twice, and its tie with the anaesthesia class went from 0.35 to 0.02 and women's age from a year below men's to
+# above it (the death model, the class by age and the age of women against men lost). A dependent is dealt only where one of
+# its gap terms reaches `DEPENDENT_LEAST_EFFECT` on a standard scale: a number's coefficient on its normal scores, a
+# two-level label's coefficient on the log odds over the logistic's own spread; a smaller one leaves the column as the
+# relations zone drew it. The critical-care stay a case's hours place (0.42 on that scale, lane STATS-B's case) is
+# still dealt. With `DEPENDENTS_SMALL_LEFT` off, every dependent is dealt, as before.
+DEPENDENTS_SMALL_LEFT = True
+DEPENDENT_LEAST_EFFECT = 0.1
+
+
+# The standard logistic's variance, pi squared over three, written out (landing 40m: the offline scanner admits from
+# math only frexp, fsum, isfinite, ldexp and sqrt; lane FIXJ1 had read `math.pi`).
+_LOGISTIC_VARIANCE = 3.289868133696453
+
+
+def dependent_effect(entry: "dict[str, object]") -> float:
+    """A dependent's largest gap effect on a standard scale (lane FIXJ1, `DEPENDENT_LEAST_EFFECT`): the largest
+    absolute coefficient of its gap terms, a number's as fitted (on its normal scores), a label's over the logistic's
+    spread, |b| / sqrt(b * b + pi * pi / 3); 0.0 where it keeps none. A fixed function of the entry; raises nothing."""
+    terms = entry["terms"] if "terms" in entry and isinstance(entry["terms"], list) else []
+    coefficients = entry["coefficients"] if "coefficients" in entry and isinstance(entry["coefficients"], list) else []
+    number = "kind" in entry and entry["kind"] == "number"
+    largest = 0.0
+    for at in range(len(terms)):
+        term = terms[at]
+        if not isinstance(term, list) or len(term) < 2 or term[1] not in (_GAP_VALUE, _GAP_SCORE):
+            continue
+        if at + 1 >= len(coefficients) or not isinstance(coefficients[at + 1], (int, float)):
+            continue
+        size = abs(float(coefficients[at + 1]))
+        effect = size if number else size / math.sqrt(size * size + _LOGISTIC_VARIANCE)
+        largest = max(largest, effect)
+    return largest
+
+
 def _dependents_dealt(dependents: "list[object]", gaps: "dict[int, int]", keys: "dict[int, str]",
                       cells: "dict[str, list[str]]", exclude: "typing.Collection[str]", seed: int, name: str,
                       out: "dict[str, list[str]]") -> None:
     """Each dependent of a tied chain (`_dependents_of`) dealt again by its fit on the twin's row, the twin's own gap
     among its terms: a number's cells among its rows holding a number by the fit plus a residual, a two-level label's
     two levels among its rows holding either by the fit plus a logistic draw. Each dealt column is written into
-    `out` and `cells` (a later dependent reads it)."""
+    `out` and `cells` (a later dependent reads it). A dependent whose gap effect is under `DEPENDENT_LEAST_EFFECT`
+    (`dependent_effect`) is left as it stands (lane FIXJ1, `DEPENDENTS_SMALL_LEFT`)."""
     rows_with = sorted(gaps)
     for dependent in dependents:
         entry = _object(dependent)
@@ -7407,6 +7739,8 @@ def _dependents_dealt(dependents: "list[object]", gaps: "dict[int, int]", keys: 
         terms = typing.cast("list[list[object]]", entry["terms"])
         if column in exclude or column not in cells or not all(
                 (not _word(term[0])) or _word(term[0]) in cells for term in terms):
+            continue
+        if DEPENDENTS_SMALL_LEFT and dependent_effect(entry) < DEPENDENT_LEAST_EFFECT:
             continue
         coefficients = [float(typing.cast(float, value)) for value in typing.cast("list[object]", entry["coefficients"])]
         if len(coefficients) != len(terms) + 1:
@@ -8153,10 +8487,425 @@ def _duration_gaps(gaps: "list[int]", needed: int, rule: "dict[str, object]") ->
     return out
 
 
+# A DATE THAT BLOCKS A STORED DURATION YIELDS (lane FIXI1; lane FIXF1's carried item 4). The rule above kept a row's
+# dates where the placed date would break an order: on the perioperative record's surgeries the twin's surgery day fell
+# past its admission plus the twin's own stay on 7.8 per cent of rows (the stay drawn by the relations zone, the
+# surgery's gap by the dates zone, each on its own), so the discharge could not be placed without putting the surgery
+# after it, and the stay agreed with its dates on 85.2 per cent of rows (real 100). Where an order breaks between a
+# placed date and a date the rule does not move, that date's chain -- the column chained below the rule's own dates
+# that heads it, with every date chained to it -- now moves instead, by a gap of its own chain drawn from the real gaps
+# inside the room the orders, its column's months and the description's window leave it (the real conditional: a
+# surgery somewhere inside the stay the twin's number gives, as the real gaps of surgery after admission fall), and
+# where no gap fits the row keeps its dates as before. And a count of calendar days places its date's time of day on
+# the right side of every date an order no real row breaks puts on that day (a same-day stay's discharge was kept off
+# its dates where its own time of day fell before the admission's). Off, as release 40l.
+DURATIONS_YIELD = True
+
+
+def _broken_order(a: "tuple[int, int]", b: "tuple[int, int]", by_day: bool) -> bool:
+    """Whether the date `a` stands after `b` where an order puts it at or before (by the day, or at the instant where
+    both write a clock)."""
+    if by_day or a[1] < 0 or b[1] < 0:
+        return a[0] > b[0]
+    return _instant(a[0], a[1]) > _instant(b[0], b[1])
+
+
+def _most_shift(a: "tuple[int, int]", b: "tuple[int, int]", by_day: bool, minute: bool) -> int:
+    """The largest shift of the date `a` (whole days, or ticks where `minute`) that keeps it at or before `b`."""
+    if minute:
+        if by_day or a[1] < 0 or b[1] < 0:
+            return (b[0] + 1) * DAY_TICKS - 1 - _instant(a[0], max(a[1], 0))
+        return _instant(b[0], b[1]) - _instant(a[0], a[1])
+    if by_day or a[1] < 0 or b[1] < 0:
+        return b[0] - a[0]
+    return (_instant(b[0], b[1]) - _instant(a[0], a[1])) // DAY_TICKS
+
+
+def _least_shift(a: "tuple[int, int]", b: "tuple[int, int]", by_day: bool, minute: bool) -> int:
+    """The smallest shift of the date `b` (whole days, or ticks where `minute`) that keeps `a` at or before it."""
+    if minute:
+        if by_day or a[1] < 0 or b[1] < 0:
+            return a[0] * DAY_TICKS - _instant(b[0], max(b[1], 0))
+        return _instant(a[0], a[1]) - _instant(b[0], b[1])
+    if by_day or a[1] < 0 or b[1] < 0:
+        return a[0] - b[0]
+    return -((_instant(b[0], b[1]) - _instant(a[0], a[1])) // DAY_TICKS)
+
+
+@dataclasses.dataclass
+class _Yield:
+    """What a stored duration's yielding reads on every row (`DURATIONS_YIELD`): the zone's entries and chains, its
+    orders, the dates as they stand and as read, each column's months, the rule's own dates (`fixed`), the columns
+    another zone writes (`exclude`), the rule's dates whose time of day it leaves free (`flexible`: a count of calendar
+    days' start, then its placed date) and its moving dates (`moving`)."""
+
+    entries: "dict[str, object]"
+    children: "dict[str, list[str]]"
+    pairs: "list[tuple[str, str, bool]]"
+    current: "dict[str, tuple[list[int], list[int]]]"
+    original: "dict[str, tuple[list[int], list[int]]]"
+    rooms: "dict[str, tuple[int, int]]"
+    fixed: "set[str]"
+    exclude: "typing.Collection[str]"
+    flexible: "tuple[str, ...]"
+    moving: "list[str]"
+
+
+def _blocking_heads(y: _Yield, row: int) -> "list[str] | None":
+    """The heads of the chains that block the row's orders: each date an order breaks against a date of `y.fixed`,
+    followed up its chain to the column whose reference is one of them; None where a break has no such head (both
+    dates fixed or neither, a chain head standing alone, a reference not read)."""
+    heads: "list[str]" = []
+    for first, second, by_day in y.pairs:
+        if first not in y.current or second not in y.current:
+            continue
+        a = (y.current[first][0][row], y.current[first][1][row])
+        b = (y.current[second][0][row], y.current[second][1][row])
+        if a[0] == _ABSENT or b[0] == _ABSENT or not _broken_order(a, b, by_day):
+            continue
+        if (first in y.fixed) == (second in y.fixed):
+            return None
+        head = second if first in y.fixed else first
+        while True:
+            reference = _chain_reference(y.entries, head)
+            if not reference or reference not in y.current:
+                return None
+            if reference in y.fixed:
+                break
+            head = reference
+        if head not in heads:
+            heads += [head]
+    return heads
+
+
+def _group_room(y: _Yield, head: str, row: int) -> "tuple[list[str], bool, int, int, int] | None":
+    """A head's group (it and every date chained to it), whether its chain is minute-scale, its gap to its reference
+    on the row (whole days, or ticks), and the least and most shifts of the group that keep every order of `y.pairs`
+    with a date outside it and every member inside its months (an order with a date of `y.flexible` read by the day);
+    None where a member is missing, excluded or fixed, or the head or its reference holds no date."""
+    group = [head] + _descendants(head, y.children)
+    if [name for name in group if name not in y.current or name in y.exclude or name in y.fixed]:
+        return None
+    chain = _object(_object(y.entries[head])["chain"])
+    minute = chain["scale"] == "minute"
+    members = set(group)
+    low, high = -_FAR, _FAR
+    for first, second, by_day in y.pairs:
+        if (first in members) == (second in members) or first not in y.current or second not in y.current:
+            continue
+        a = (y.current[first][0][row], y.current[first][1][row])
+        b = (y.current[second][0][row], y.current[second][1][row])
+        if a[0] == _ABSENT or b[0] == _ABSENT:
+            continue
+        loose = by_day or first in y.flexible or second in y.flexible
+        if first in members:
+            high = min(high, _most_shift(a, b, loose, minute))
+        else:
+            low = max(low, _least_shift(a, b, loose, minute))
+    for name in group:
+        day, tick = y.current[name][0][row], y.current[name][1][row]
+        if day == _ABSENT or name not in y.rooms:
+            continue
+        first_day, last_day = y.rooms[name]
+        if minute:
+            instant = _instant(day, max(tick, 0))
+            low = max(low, first_day * DAY_TICKS - instant)
+            high = min(high, (last_day + 1) * DAY_TICKS - 1 - instant)
+        else:
+            low = max(low, first_day - day)
+            high = min(high, last_day - day)
+    reference = _chain_reference(y.entries, head)
+    head_day, head_tick = y.current[head][0][row], y.current[head][1][row]
+    reference_day, reference_tick = y.current[reference][0][row], y.current[reference][1][row]
+    if head_day == _ABSENT or reference_day == _ABSENT:
+        return None
+    if minute:
+        gap = _instant(head_day, max(head_tick, 0)) - _instant(reference_day, max(reference_tick, 0))
+    else:
+        gap = head_day - reference_day
+    return group, minute, gap, low, high
+
+
+def _writable(y: _Yield, name: str) -> "tuple[list[int], list[int]]":
+    """A column's lists as they stand, copied first where they are still the ones read (`y.original`)."""
+    days, ticks = y.current[name]
+    if days is y.original[name][0]:
+        days = list(days)
+        ticks = list(ticks)
+        y.current[name] = (days, ticks)
+    return days, ticks
+
+
+def _group_shifted(y: _Yield, group: "list[str]", minute: bool, row: int, shift: int,
+                   undo: "list[tuple[str, int, int]]") -> None:
+    """Every date of a group moved on the row by `shift` (whole days, or ticks where `minute`), each one's former day
+    and time put on `undo`. In place."""
+    for name in group:
+        days, ticks = _writable(y, name)
+        if days[row] == _ABSENT:
+            continue
+        undo += [(name, days[row], ticks[row])]
+        if minute and ticks[row] >= 0:
+            instant = _instant(days[row], ticks[row]) + shift
+            days[row], ticks[row] = instant // DAY_TICKS, instant % DAY_TICKS
+        elif minute:
+            days[row] = (_instant(days[row], 0) + shift) // DAY_TICKS
+        else:
+            days[row] = days[row] + shift
+
+
+def _row_held(y: _Yield, row: int, undo: "list[tuple[str, int, int]]") -> bool:
+    """The free times of day of `y.flexible` set again, in turn, among the dates now on their day (`_clock_in_reach`;
+    the placed date's own chained dates aside), then whether every order of `y.pairs` holds on the row."""
+    for place in range(len(y.flexible)):
+        name = y.flexible[place]
+        if name not in y.current or y.current[name][1][row] < 0:
+            continue
+        days, ticks = _writable(y, name)
+        undo += [(name, days[row], ticks[row])]
+        aside = y.moving if place == len(y.flexible) - 1 else []
+        ticks[row] = _clock_in_reach(y.current, y.pairs, name, aside, row, days[row], ticks[row])
+    for first, second, by_day in y.pairs:
+        if first not in y.current or second not in y.current:
+            continue
+        a = (y.current[first][0][row], y.current[first][1][row])
+        b = (y.current[second][0][row], y.current[second][1][row])
+        if a[0] != _ABSENT and b[0] != _ABSENT and _broken_order(a, b, by_day):
+            return False
+    return True
+
+
+def _undone(y: _Yield, undo: "list[tuple[str, int, int]]", row: int) -> None:
+    """Every move on `undo` taken back, the last first."""
+    for name, day, tick in reversed(undo):
+        y.current[name][0][row], y.current[name][1][row] = day, tick
+
+
+def _yielded(y: _Yield, row: int, state: "list[int]") -> bool:
+    """Whether the row's broken orders were mended by moving each blocking date's chain (`DURATIONS_YIELD`): each
+    head (`_blocking_heads`) and every date chained to it move together by the shift its chain's gap drawn inside the
+    room left takes (`_group_room`; `_link_drawn` on the chain's grid, the shift nearest nought where no point of the
+    grid fits), then the rule's free times of day are set again (`_row_held`). True where every order of the row then
+    holds; otherwise every move is undone and False. In place, on the row alone."""
+    heads = _blocking_heads(y, row)
+    if not heads:
+        return False
+    undo: "list[tuple[str, int, int]]" = []
+    for head in heads:
+        room = _group_room(y, head, row)
+        if room is None or room[3] > room[4]:
+            _undone(y, undo, row)
+            return False
+        group, minute, gap, low, high = room
+        chain = _object(_object(y.entries[head])["chain"])
+        drawn = _link_drawn(_numbers(chain["grid"]), gap + low, gap + high, _uniform(state))
+        shift = drawn - gap if drawn is not None else min(max(0, low), high)
+        if shift != 0:
+            _group_shifted(y, group, minute, row, shift, undo)
+    if _row_held(y, row, undo):
+        return True
+    _undone(y, undo, row)
+    return False
+
+
+# A BLOCKING CHAIN TRADES ITS GAP WITH A ROW THAT CAN TAKE IT (lane FIXI1). Drawn afresh inside the room a stay leaves,
+# the yielding chain's gaps fell where the real gaps are densest: measured on lane FIXF1's whole perioperative twin,
+# the surgeries on their admission's day rose from 69.8 to 76.6 per cent (real 63.0) and the mean days from admission
+# to surgery fell from 0.86 to 0.33. A blocked row now first takes the gap of another row whose own dates take its
+# gap in return -- the gap drawn as above, else the nearest one there is -- so the two rows trade their chains' gaps
+# and the column's gaps stand one for one (a wait of many days before surgery goes to a stay that holds it, as on the real rows); only a
+# row no other row can trade with takes a gap drawn afresh. At most `TRADE_TRIES` rows are read for one blocked row.
+DURATIONS_TRADED = True
+TRADE_TRIES = 64
+# ...AND AT MOST `TRADE_READS` ENTRIES READ FOR ONE BLOCKED ROW (the outside review of release 40m, item 9): each gap of
+# the index it reads and each donor of a gap it passes over counts, so a blocked row's search is bounded whatever the
+# table's length. The index's gaps are held in order once (`_Donors.keys`) and read outward from the gap wanted by a
+# binary search; each gap's donors already traded are passed once for every later row (`_Donors.start`). Every blocked
+# row read every gap of the index and sorted them before its first try, and passed over every traded donor again: with
+# 10,000 blocked rows and 10,000 gaps, ten trades read 100,000 gaps (quadratic in the rows).
+TRADE_READS = 1024
+# Every row not blocked is a donor, whatever the table's length (the owner, 2026-12-15: memory may grow with the table,
+# time stays linear; no statistic is cut to save memory): the index holds one entry a donor row, read once a blocking
+# head; a sample of the rows, as the lane first wrote it, left a blocked row of a table of millions fewer rows to trade
+# with, so more of them would take a gap drawn afresh.
+
+
+@dataclasses.dataclass
+class _Donors:
+    """The rows a blocked row may trade one head's gap with (`_donors_of`): by the head's gap, each donor as (the most
+    shift its room takes, the least, the row), the most first (`by_gap`); the gaps in order (`keys`); and for each gap
+    the place of its first donor not yet traded (`start`), passed forward as donors are used."""
+
+    by_gap: "dict[int, list[tuple[int, int, int]]]"
+    keys: "list[int]"
+    start: "dict[int, int]"
+
+
+def _traded(y: _Yield, row: int, state: "list[int]", donors: "dict[str, _Donors]", used: "set[int]") -> bool:
+    """Whether the blocked row's one blocking chain traded its gap with another row's (`DURATIONS_TRADED`): `donors`
+    holds, by head column, the rows the rule left placed or never moved, by the gap their head stands at (whole days
+    or ticks), each with the most and least shifts its own room takes (`_donors_of`, the most first); the donor must
+    take the blocked row's gap and every order of both rows hold after the trade. The gap wanted is drawn as
+    `_yielded` draws it; donors of that gap are read first, then of the gaps nearest it inside the blocked row's room
+    (the nearer first, the smaller of two as near), at most `TRADE_TRIES` donors tried and `TRADE_READS` gaps and donors
+    read in all. A donor that traded is used (`used`). True where a trade held; otherwise every move is undone and
+    False."""
+    heads = _blocking_heads(y, row)
+    if not heads or len(heads) != 1:
+        return False
+    head = heads[0]
+    if head not in donors:
+        return False
+    room = _group_room(y, head, row)
+    if room is None or room[3] > room[4]:
+        return False
+    group, minute, gap, low, high = room
+    chain = _object(_object(y.entries[head])["chain"])
+    drawn = _link_drawn(_numbers(chain["grid"]), gap + low, gap + high, _uniform(state))
+    wanted = drawn if drawn is not None else gap + min(max(0, low), high)
+    index = donors[head]
+    keys = index.keys
+    least_value, most_value = gap + low, gap + high
+    right = _below(keys, wanted - 1)
+    left = right - 1
+    tries = 0
+    reads = 0
+    while reads < TRADE_READS:
+        on_left = left >= 0 and keys[left] >= least_value
+        on_right = right < len(keys) and keys[right] <= most_value
+        if not on_left and not on_right:
+            return False
+        if on_left and (not on_right or wanted - keys[left] <= keys[right] - wanted):
+            value = keys[left]
+            left = left - 1
+        else:
+            value = keys[right]
+            right = right + 1
+        reads = reads + 1
+        bucket = index.by_gap[value]
+        first = index.start[value] if value in index.start else 0
+        while first < len(bucket) and bucket[first][2] in used:
+            first = first + 1
+        index.start[value] = first
+        shift = gap - value
+        for place in range(first, len(bucket)):
+            most, least, donor = bucket[place]
+            if most < shift:
+                break
+            reads = reads + 1
+            if reads > TRADE_READS:
+                return False
+            if donor in used or donor == row or least > shift:
+                continue
+            if tries >= TRADE_TRIES:
+                return False
+            tries += 1
+            donor_room = _group_room(y, head, donor)
+            if donor_room is None or donor_room[2] != value or not donor_room[3] <= shift <= donor_room[4]:
+                continue
+            undo_donor: "list[tuple[str, int, int]]" = []
+            _group_shifted(y, donor_room[0], minute, donor, shift, undo_donor)
+            if not _row_held(y, donor, undo_donor):
+                _undone(y, undo_donor, donor)
+                continue
+            undo: "list[tuple[str, int, int]]" = []
+            _group_shifted(y, group, minute, row, value - gap, undo)
+            if not _row_held(y, row, undo):
+                _undone(y, undo, row)
+                _undone(y, undo_donor, donor)
+                continue
+            used |= {donor}
+            return True
+    return False
+
+
+def _donors_of(y: _Yield, head: str, rows: int, blocked: "set[int]") -> _Donors:
+    """The rows a blocked row may trade a head's gap with (`_traded`): every row not blocked whose head group has a
+    room (`_group_room`), by the head's gap (whole days, or ticks on a minute-scale chain), each as (the most shift its
+    room takes, the least, the row), the most first, and the gaps in order. Memory: one entry a donor row; time: one
+    room a row and the sorts."""
+    by_gap: "dict[int, list[tuple[int, int, int]]]" = {}
+    if head not in y.current:
+        return _Donors(by_gap, [], {})
+    head_days = y.current[head][0]
+    held = [row for row in range(rows) if row not in blocked and head_days[row] != _ABSENT]
+    for row in held:
+        room = _group_room(y, head, row)
+        if room is None or room[3] > room[4]:
+            continue
+        entry = (room[4], room[3], row)
+        if room[2] in by_gap:
+            by_gap[room[2]] += [entry]
+        else:
+            by_gap[room[2]] = [entry]
+    for gap in by_gap:
+        by_gap[gap] = sorted(by_gap[gap], reverse=True)
+    return _Donors(by_gap, sorted(by_gap), {})
+
+
+def _moves_applied(y: _Yield, shift_of: "dict[str, int]", row: int) -> "tuple[dict[str, tuple[int, int]], bool, bool]":
+    """A stored duration's moves on the row (each moving date by its shift), with each moved date's former day and time,
+    whether the row broke (a dateless column shifted by part of a day, a date out of its months) and whether it broke
+    by an order of the moved dates instead. In place."""
+    kept: "dict[str, tuple[int, int]]" = {}
+    for name in y.moving:
+        shift = shift_of[name] if name in shift_of else 0
+        day, tick = y.current[name][0][row], y.current[name][1][row]
+        if shift == 0 or day == _ABSENT:
+            continue
+        if tick < 0 and shift % DAY_TICKS != 0:
+            return kept, True, False
+        kept[name] = (day, tick)
+        if tick < 0:
+            y.current[name][0][row] = day + shift // DAY_TICKS
+        else:
+            instant = _instant(day, tick) + shift
+            y.current[name][0][row] = instant // DAY_TICKS
+            y.current[name][1][row] = instant - (instant // DAY_TICKS) * DAY_TICKS
+        if not y.rooms[name][0] <= y.current[name][0][row] <= y.rooms[name][1]:
+            return kept, True, False
+    for first, second, by_day in y.pairs:
+        if (first not in y.moving and second not in y.moving) or first not in y.current or second not in y.current:
+            continue
+        a = (y.current[first][0][row], y.current[first][1][row])
+        b = (y.current[second][0][row], y.current[second][1][row])
+        if a[0] == _ABSENT or b[0] == _ABSENT:
+            continue
+        if _broken_order(a, b, by_day):
+            return kept, True, True
+    return kept, False, False
+
+
+def _clock_in_reach(current: "dict[str, tuple[list[int], list[int]]]", pairs: "list[tuple[str, str, bool]]",
+                    end: str, moving: "list[str]", row: int, day: int, tick: int) -> int:
+    """A placed date's time of day (`tick`, on `day`) moved to the nearest one on the right side of every date an order
+    no real row breaks puts before or after it on that day (`DURATIONS_YIELD`; a count of calendar days fixes the day
+    alone), or `tick` itself where none does or no time of that day is on the right side of them all."""
+    low, high = 0, DAY_TICKS - 1
+    for first, second, by_day in pairs:
+        if by_day or (first != end and second != end):
+            continue
+        other = second if first == end else first
+        if other in moving or other not in current:
+            continue
+        other_day, other_tick = current[other][0][row], current[other][1][row]
+        if other_day != day or other_tick < 0:
+            continue
+        if first == end:
+            high = min(high, other_tick)
+        else:
+            low = max(low, other_tick)
+    if low > high:
+        return tick
+    return min(max(tick, low), high)
+
+
 def duration_columns(zone: "dict[str, object]") -> "list[str]":
     """Every column `durations_held` reads, once each: each stored duration's number, its two dates and the dates of its
-    path, every date chained after one of them, and every date an ordering of the real table ties to one of those
-    (a twin's other columns are never read). [] for a zone holding no stored duration."""
+    path, every date chained after one of them, and every date an ordering of the real table ties to one of those, and
+    where `DURATIONS_YIELD` again every date chained after one of those and every date an ordering ties to them, so a
+    blocking date's chain is read whole (a twin's other columns are never read). [] for a zone holding no stored
+    duration."""
     found = _object(zone)
     if "durations" not in found or not DURATIONS_HELD:
         return []
@@ -8171,19 +8920,20 @@ def duration_columns(zone: "dict[str, object]") -> "list[str]":
             out += [number]
         dated = dated | {_word(entry["start"]), _word(entry["end"])} | set(_word(name) for name in
                                                                             typing.cast("list[object]", entry["path"]))
-    grew = True
-    while grew:
-        grew = False
-        for name in order:
-            if name not in dated and _chain_reference(entries, name) in dated:
-                dated = dated | {name}
-                grew = True
-    for key in ("orders", "orders_near") if ORDERS_NEARLY else ("orders",):
-        for pair in typing.cast("list[list[object]]", found[key]) if key in found else []:
-            if isinstance(pair, list) and len(pair) == 2:
-                first, second = _word(pair[0]), _word(pair[1])
-                if first in dated or second in dated:
-                    dated = dated | {first, second}
+    for _round in range(2 if DURATIONS_YIELD else 1):
+        grew = True
+        while grew:
+            grew = False
+            for name in order:
+                if name not in dated and _chain_reference(entries, name) in dated:
+                    dated = dated | {name}
+                    grew = True
+        for key in ("orders", "orders_near") if ORDERS_NEARLY else ("orders",):
+            for pair in typing.cast("list[list[object]]", found[key]) if key in found else []:
+                if isinstance(pair, list) and len(pair) == 2:
+                    first, second = _word(pair[0]), _word(pair[1])
+                    if first in dated or second in dated:
+                        dated = dated | {first, second}
     return out + [name for name in order if name in dated]
 
 
@@ -8199,9 +8949,13 @@ def durations_held(zone: "dict[str, object]", cells: "dict[str, list[str]]", row
     draws (one draw a row of a stream of the seed and the number's name, kept where it falls under the rule's share) and
     whose number and dates are present, the placed date is moved so its gap to the other is the number in the rule's
     unit and rounding (`_duration_target`), the difference taken by the rule's absorbing link and spread as
-    `_duration_gaps` says; every date chained after a moved one moves with it. A row where an ordering of the zone's
-    `orders` would break, or whose moved date would leave its column's months or its description's window (`windows`,
-    as `tied_again` reads them), keeps its dates for that rule. `holes`, as `tied_again` reads it. `exclude` names the
+    `_duration_gaps` says; every date chained after a moved one moves with it; a count of calendar days places its
+    date's time of day on the right side of every date an order no real row breaks puts on that day. Where an ordering
+    of the zone's `orders` would break against a date the rule does not move, that date's chain yields where it can
+    (`DURATIONS_YIELD`, `_yielded`: a gap of its own chain drawn inside the room left, one draw of a second stream of
+    the seed and the number's name); a row where an ordering would still break, or whose moved date would leave its
+    column's months or its description's window (`windows`, as `tied_again` reads them), keeps its dates for that
+    rule. `holes`, as `tied_again` reads it. `exclude` names the
     columns another zone writes by its own rule (a keyed table's clocks, a trajectory's fixed fields): a rule that would
     move one of them is left as it stands. The number is never written. A moved date is spelled by `_spelled_column` with the column's own cells as given. Same zone, cells and
     seed, same cells. Raises DatesError on a damaged zone.
@@ -8258,6 +9012,7 @@ def durations_held(zone: "dict[str, object]", cells: "dict[str, list[str]]", row
         current[name] = (list(original[name][0]), list(original[name][1])) if name in movable else original[name]
     rooms = _rooms(entries, list(original), windows)
     pairs = _orders_read(found)
+    _heads, children = _chains_of(entries, order)
     for rule in rules:
         number = _word(rule["column"])
         start, end = _word(rule["start"]), _word(rule["end"])
@@ -8281,8 +9036,6 @@ def durations_held(zone: "dict[str, object]", cells: "dict[str, list[str]]", row
         moving = movers + [name for name, _mover in follows]
         if [name for name in moving if name in exclude]:
             continue
-        checked = [(first, second, by_day) for first, second, by_day in pairs
-                   if (first in moving or second in moving) and first in current and second in current]
         unit = _unit_ticks(_word(rule["unit"]))
         share = int(typing.cast(int, rule["share"]))
         # ...the gaps the path can take: its links' ranges summed (on the rule's step), unbounded off a chained path.
@@ -8292,7 +9045,11 @@ def durations_held(zone: "dict[str, object]", cells: "dict[str, list[str]]", row
             least = float(sum(-((-low) // step_of_rule) * step_of_rule for low in _numbers(rule["floors"])))
             most = float(sum((high // step_of_rule) * step_of_rule for high in _numbers(rule["ceilings"])))
         state = _stream(seed, number, "duration")
+        yield_state = _stream(seed, number, "yield")
         own = cells[number]
+        y = _Yield(entries, children, pairs, current, original, rooms, set(moving) | set(path) | {start}, exclude,
+                   tuple(name for name in (start, end) if unit == 1 and name not in offsets_of), moving)
+        blocked: "list[tuple[int, dict[str, int]]]" = []
         for row in range(rows):
             drawn = _uniform(state)
             if share < PER and drawn * PER >= share:
@@ -8337,39 +9094,39 @@ def durations_held(zone: "dict[str, object]", cells: "dict[str, list[str]]", row
                 if needed == 0:
                     continue
                 shift_of[end] = needed
+            # ...a count of calendar days fixes the day alone: the placed date's time of day on the right side of every
+            # date an order no real row breaks puts on that day (`DURATIONS_YIELD`).
+            if DURATIONS_YIELD and unit == 1 and end in shift_of and end_at[1] >= 0 and end not in offsets_of:
+                placed_instant = _instant(end_at[0], end_at[1]) + shift_of[end]
+                placed_day = placed_instant // DAY_TICKS
+                placed_tick = placed_instant - placed_day * DAY_TICKS
+                shift_of[end] += _clock_in_reach(current, pairs, end, moving, row, placed_day, placed_tick) - placed_tick
             for name, mover in follows:
                 shift_of[name] = shift_of[mover] if mover in shift_of else 0
-            kept: "dict[str, tuple[int, int]]" = {}
-            broken = False
-            for name in moving:
-                shift = shift_of[name] if name in shift_of else 0
-                day, tick = current[name][0][row], current[name][1][row]
-                if shift == 0 or day == _ABSENT:
-                    continue
-                if tick < 0 and shift % DAY_TICKS != 0:
-                    broken = True
-                    break
-                kept[name] = (day, tick)
-                if tick < 0:
-                    current[name][0][row] = day + shift // DAY_TICKS
-                else:
-                    instant = _instant(day, tick) + shift
-                    current[name][0][row] = instant // DAY_TICKS
-                    current[name][1][row] = instant - (instant // DAY_TICKS) * DAY_TICKS
-                if not rooms[name][0] <= current[name][0][row] <= rooms[name][1]:
-                    broken = True
-                    break
-            for first, second, by_day in checked:
-                if broken:
-                    break
-                a_day, a_tick = current[first][0][row], current[first][1][row]
-                b_day, b_tick = current[second][0][row], current[second][1][row]
-                if a_day == _ABSENT or b_day == _ABSENT:
-                    continue
-                if a_tick >= 0 and b_tick >= 0 and not by_day:
-                    broken = _instant(a_day, a_tick) > _instant(b_day, b_tick)
-                else:
-                    broken = a_day > b_day
+            kept, broken, by_order = _moves_applied(y, shift_of, row)
+            if broken:
+                for name in kept:
+                    current[name][0][row], current[name][1][row] = kept[name]
+                # ...and where an order breaks against a date the rule does not move, the row is read again once every
+                # row is placed (`DURATIONS_YIELD`): its blocking chain trades its gap with another row, or yields.
+                if by_order and DURATIONS_YIELD:
+                    blocked += [(row, shift_of)]
+        # ...THE BLOCKED ROWS (`DURATIONS_YIELD`, `DURATIONS_TRADED`): the rule's moves made again, the blocking chain's
+        # gap traded with a row that can take it (`_traded`), else drawn inside the room left (`_yielded`); a row
+        # neither mends keeps its dates.
+        waiting = set(row for row, _shift in blocked)
+        donors: "dict[str, _Donors]" = {}
+        used: "set[int]" = set()
+        for row, shift_of in blocked:
+            kept, broken, by_order = _moves_applied(y, shift_of, row)
+            if broken and by_order:
+                heads = _blocking_heads(y, row)
+                if DURATIONS_TRADED and heads is not None and len(heads) == 1 and heads[0] not in donors:
+                    donors[heads[0]] = _donors_of(y, heads[0], rows, waiting)
+                if DURATIONS_TRADED and _traded(y, row, yield_state, donors, used):
+                    broken = False
+                elif _yielded(y, row, yield_state):
+                    broken = False
             if broken:
                 for name in kept:
                     current[name][0][row], current[name][1][row] = kept[name]
@@ -8382,6 +9139,316 @@ def durations_held(zone: "dict[str, object]", cells: "dict[str, list[str]]", row
         # cell again); any other column is spelled again whole.
         fast = None if name in offsets_of else _moved_in_layout(cells[name], original[name], current[name])
         out[name] = fast if fast is not None else _spelled_column(entries, name, current[name], rows, seed, cells[name],
+                                                                  seen[name])
+    return out
+
+
+# -- THE CLOCK LINKS (lane FIXI1, `CLOCKS_LINKED`): two clocked times of one day keep their real interval -------------
+
+
+def clock_link_columns(zone: "dict[str, object]") -> "list[str]":
+    """Every date column `clocks_linked` reads, in the zone's order: each linked column, its partners and bounds, every
+    date chained after one of them, and every date an ordering of the real table ties to one of those, twice over (as
+    `duration_columns` reads its dates), so the orders it holds again move each lifted date's chained dates with it and
+    a twin's other date columns are never read; [] for a zone holding none (or with `CLOCKS_LINKED` off). Raises
+    DatesError on a damaged zone."""
+    found = _object(zone)
+    if not CLOCKS_LINKED or "clock_links" not in found:
+        return []
+    entries = _object(found["columns"])
+    order = [_word(each) for each in typing.cast("list[object]", found["order"])]
+    dated: "set[str]" = set()
+    for name, partners, bounds, _apart in _clock_link_entries(found):
+        dated = dated | {name} | set(partner for partner, _grid in partners) | set(other for other, _way in bounds)
+    for _round in range(2):
+        grew = True
+        while grew:
+            grew = False
+            for name in order:
+                if name not in dated and _chain_reference(entries, name) in dated:
+                    dated = dated | {name}
+                    grew = True
+        for key in ("orders", "orders_near") if ORDERS_NEARLY else ("orders",):
+            for pair in typing.cast("list[list[object]]", found[key]) if key in found else []:
+                if isinstance(pair, list) and len(pair) == 2:
+                    first, second = _word(pair[0]), _word(pair[1])
+                    if first in dated or second in dated:
+                        dated = dated | {first, second}
+    return [name for name in order if name in dated]
+
+
+def _link_drawn(grid: "list[int]", low: int, high: int, u: float) -> "int | None":
+    """A gap of a link's quantile function inside [`low`, `high`] (ticks): one of its points there, drawn evenly by `u`
+    (the function truncated to the stretch); None where no point lies inside it."""
+    first = _below(grid, low - 1)
+    last = _below(grid, high) - 1
+    if first > last:
+        return None
+    return grid[first + min(last - first, int(u * (last - first + 1)))]
+
+
+def _clock_link_entries(
+        found: "dict[str, object]"
+) -> "list[tuple[str, list[tuple[str, list[int]]], list[tuple[str, int]], _Clock | None]]":
+    """The zone's clock links as (column, partners each with its grid, bounds, the clock of the days no partner shares
+    or None), each checked (`clock_links`, `_clock_links`)."""
+    listed = found["clock_links"]
+    if not isinstance(listed, list):
+        raise DatesError("The dates zone is damaged: its clock links are no list.")
+    out: "list[tuple[str, list[tuple[str, list[int]]], list[tuple[str, int]], _Clock | None]]" = []
+    for link in listed:
+        if (not isinstance(link, list) or len(link) not in (3, 4) or not isinstance(link[1], list)
+                or not isinstance(link[2], list)):
+            raise DatesError("The dates zone is damaged: a clock link is no column, partners and bounds.")
+        partners: "list[tuple[str, list[int]]]" = []
+        for pair in link[1]:
+            if not isinstance(pair, list) or len(pair) != 2:
+                raise DatesError("The dates zone is damaged: a clock link's partner is no column and intervals.")
+            grid = _numbers(pair[1])
+            if not grid:
+                raise DatesError("The dates zone is damaged: a clock link holds no intervals.")
+            partners += [(_word(pair[0]), grid)]
+        bounds: "list[tuple[str, int]]" = []
+        for bound in link[2]:
+            if not isinstance(bound, list) or len(bound) != 2 or bound[1] not in (1, -1):
+                raise DatesError("The dates zone is damaged: a clock link's bound is no column and side.")
+            bounds += [(_word(bound[0]), 1 if bound[1] == 1 else -1)]
+        out += [(_word(link[0]), partners, bounds, _prepared_clock(link[3]) if len(link) == 4 else None)]
+    return out
+
+
+# ...ONE DRAW A DATE OF A PERSON, AND NO STORED DURATION FINER THAN A DAY BROKEN (the outside review of release 40m,
+# items 6 and 7). Drawn row by row, a link split a date several rows share -- a stay's discharge written on each of its
+# ten rows took ten times (1,000 patients of two stays of ten rows: every one of the 2,000 stays held several
+# discharge times) -- and moved the time of a date a stored duration of hours, minutes or seconds measures, which the
+# stored durations had placed just before (a stay counted in minutes from its admission: 5,504 of the 5,512 rows it
+# held broken). Now the rows holding one date of a column for one person (`people`, each row's person; each row alone
+# where none is given) take one link, drawn on the first of them inside the bounds of all; and a row a link would move
+# so that the gap a stored
+# duration finer than a day measures between two of its dates changes (`held_gaps`, start and end) keeps its times --
+# with every row of its group, so the group keeps one date. Each link's draws are those of release 40m's lane FIXI1 on
+# a table where no person holds one date of the column twice.
+
+
+def _links_applied(zone: "dict[str, object]", moments: "dict[str, tuple[list[int], list[int]]]", seed: int,
+                   exclude: "typing.Collection[str]" = (), people: "list[str] | None" = None,
+                   held_gaps: "list[tuple[str, str]] | None" = None) -> None:
+    """Each clock link of the zone held on `moments` (`CLOCKS_LINKED`), in place, as `clocks_linked` says: on a row
+    where the column and one of its partners hold a clocked date of one day, the column's time is the partner's plus an
+    interval of the partner's grid inside that day and on its side of its other bounds; the dates chained to it move
+    with it. The rows holding one date of the column for one person (`people`; each row alone without it) take one time,
+    drawn on the first of them inside the bounds of every one of them (`_link_groups`); a group whose move would
+    change the gap between two dates of `held_gaps` on any of its rows keeps its times. A column `exclude` names, or
+    one missing from `moments`, is not moved. Raises DatesError on a damaged zone."""
+    entries = _object(zone["columns"])
+    order = [_word(each) for each in typing.cast("list[object]", zone["order"])]
+    _heads, children = _chains_of(entries, order)
+    minute_scale: "dict[str, bool]" = {}
+    for name in order:
+        chain = _object(entries[name])["chain"]
+        minute_scale[name] = isinstance(chain, dict) and chain["scale"] == "minute"
+    gaps_held = [(first, second) for first, second in (held_gaps or []) if first in moments and second in moments]
+    for name, partners, bounds, apart in _clock_link_entries(zone):
+        held = [(partner, grid) for partner, grid in partners if partner in moments]
+        if name in exclude or name not in moments or not held:
+            continue
+        days, ticks = moments[name]
+        column = _prepared_column(name, _object(entries[name]))
+        minute_only = column.minute_only
+        sides = [(other, moments[other], way) for other, way in bounds if other in moments]
+        state = _stream(seed, name, "clock link")
+        apart_state = _stream(seed, name, "clock apart")
+        reference = _chain_reference(entries, name)
+        moved_with = [name] + [child for child in _descendants(name, children) if child in moments]
+        watched = [(first, second) for first, second in gaps_held if first in moved_with or second in moved_with]
+        for group in _link_groups(days, ticks, people):
+            row = group[0]
+            day = days[row]
+            # ...its first partner holding a clocked date of its day.
+            chosen = -1
+            for at in range(len(held)):
+                partner_days, partner_ticks = moments[held[at][0]]
+                if partner_days[row] == day and partner_ticks[row] >= 0:
+                    chosen = at
+                    break
+            tick = ticks[row]
+            if chosen < 0:
+                # ...on a day no partner shares, nor its own reference, a time of the days no partner shares
+                # (`LINK_APART_CLOCK`): the clock of every row mixed in the shared days' own hours.
+                if (LINK_APART_CLOCK and apart is not None and not (
+                        reference in moments and moments[reference][0][row] == day)):
+                    tick = _second_of(apart, day, apart_state, column.fractions)
+            else:
+                partner, grid = held[chosen]
+                start = moments[partner][1][row]
+                low, high = -start, DAY_TICKS - 1 - start
+                # ...inside the bounds of every row of the group (the first's partner aside, as for a row alone).
+                for member in group:
+                    for other, (side_days, side_ticks), way in sides:
+                        if (other == partner and member == row) or side_days[member] != day or side_ticks[member] < 0:
+                            continue
+                        if way > 0:
+                            low = max(low, side_ticks[member] - start)
+                        else:
+                            high = min(high, side_ticks[member] - start)
+                u = _uniform(state)
+                gap = _link_drawn(grid, low, high, u)
+                if gap is None:
+                    gap = _link_drawn(grid, -start, DAY_TICKS - 1 - start, u)
+                if gap is not None:
+                    tick = start + gap
+                    if minute_only:
+                        tick = (tick // (60 * TICKS)) * (60 * TICKS)
+            if tick == ticks[row]:
+                continue
+            _group_linked(moments, children, minute_scale, name, group, (day, ticks[row]), (day, tick),
+                          moved_with, watched)
+
+
+def _link_groups(days: "list[int]", ticks: "list[int]", people: "list[str] | None") -> "list[list[int]]":
+    """The rows of a linked column holding a clocked date, grouped by the date and the row's person (`people`; each row
+    its own group where it is None: rows of different persons sharing a date by chance are never tied), each group's
+    rows in order and the groups in the order of their first rows. A table where no person holds one date twice has a
+    group a row, in the rows' order. Memory: one entry a row."""
+    groups: "dict[tuple[str, int, int], list[int]]" = {}
+    out: "list[list[int]]" = []
+    for row in range(len(days)):
+        if days[row] == _ABSENT or ticks[row] < 0:
+            continue
+        if people is None or row >= len(people):
+            out += [[row]]
+            continue
+        key = (people[row], days[row], ticks[row])
+        if key in groups:
+            groups[key] += [row]
+        else:
+            groups[key] = [row]
+            out += [groups[key]]
+    return out
+
+
+def _gap_of(moments: "dict[str, tuple[list[int], list[int]]]", first: str, second: str, row: int) -> "int | None":
+    """The ticks from `first`'s date to `second`'s on a row, where both hold a clocked date; else None."""
+    first_day, first_tick = moments[first][0][row], moments[first][1][row]
+    second_day, second_tick = moments[second][0][row], moments[second][1][row]
+    if first_day == _ABSENT or second_day == _ABSENT or first_tick < 0 or second_tick < 0:
+        return None
+    return _instant(second_day, second_tick) - _instant(first_day, first_tick)
+
+
+def _group_linked(moments: "dict[str, tuple[list[int], list[int]]]", children: "dict[str, list[str]]",
+                  minute_scale: "dict[str, bool]", name: str, group: "list[int]", was: "tuple[int, int]",
+                  now: "tuple[int, int]", moved_with: "list[str]", watched: "list[tuple[str, str]]") -> None:
+    """One link's time set on every row of a group (each row's chained dates carried, `_carried`), and every row of
+    the group put back as it was where the gap between two dates of `watched` changed on any of them. In place."""
+    kept: "list[tuple[int, list[tuple[str, int, int]]]]" = []
+    gaps: "list[list[int | None]]" = []
+    for row in group:
+        kept += [(row, [(each, moments[each][0][row], moments[each][1][row]) for each in moved_with])]
+        gaps += [[_gap_of(moments, first, second, row) for first, second in watched]]
+    _days, ticks = moments[name]
+    for row in group:
+        ticks[row] = now[1]
+        _carried(moments, children, minute_scale, name, row, was, now)
+    for at in range(len(group)):
+        for place in range(len(watched)):
+            before = gaps[at][place]
+            if before is not None and _gap_of(moments, watched[place][0], watched[place][1], group[at]) != before:
+                for row, dates in kept:
+                    for each, day, tick in dates:
+                        moments[each][0][row], moments[each][1][row] = day, tick
+                return
+
+
+def _held_gaps(found: "dict[str, object]") -> "list[tuple[str, str]]":
+    """The two dates of each stored duration finer than a day (`durations`: a unit of hours, minutes, seconds or
+    days of 24 hours, never a count of calendar days), whose gap a clock link may not change (the outside review of
+    release 40m, item 6); [] where the zone stores none or `DURATIONS_HELD` is off. Raises DatesError on a damaged
+    zone."""
+    if not DURATIONS_HELD or "durations" not in found:
+        return []
+    out: "list[tuple[str, str]]" = []
+    for rule in typing.cast("list[object]", found["durations"]):
+        entry = _object(rule)
+        if _unit_ticks(_word(entry["unit"])) == 1:
+            continue
+        pair = (_word(entry["start"]), _word(entry["end"]))
+        if pair not in out:
+            out += [pair]
+    return out
+
+
+def clocks_linked(zone: "dict[str, object]", cells: "dict[str, list[str]]", rows: int, seed: int,
+                  holes: "dict[str, tuple[str, ...]] | None" = None,
+                  exclude: "typing.Collection[str]" = ()) -> "dict[str, list[str]]":
+    """The twin's date columns a clock link moves (`CLOCKS_LINKED`, lane FIXI1), written again; only the columns that
+    move.
+
+    `cells` holds the twin's cells of every column `clock_link_columns` names. For each of the zone's clock links, in
+    its order, on every row where the column holds a clocked date and one of its partners a clocked date of the same
+    day (the first so in the link's ranking), the column's time is that partner's plus an interval of the partner's
+    grid drawn evenly among those that keep it on that day and on its side of each other bound holding a clocked date
+    of that day (among those keeping it on that day alone where none does; one draw a row of a stream of the seed and
+    the column's name), written to the minute where the column writes no seconds; the dates chained to it move with it
+    (`_carried`). Its day is never changed, so every order by the day, every stored count of days and every month
+    stands. Every order no real row breaks is then held again as the writer holds it (`_ordered`).
+    A column `exclude` names (another zone writes it by its own rule) is not moved, and a link whose column or partner
+    is missing from `cells` is left as it stands. `holes`, as `tied_again` reads it. A moved date is spelled by
+    `_spelled_column` with the column's own cells as given. Same zone, cells and seed, same cells. Raises DatesError on
+    a damaged zone.
+
+    ONE DATE OF A PERSON, ONE TIME; NO STORED DURATION FINER THAN A DAY BROKEN (the outside review of release 40m,
+    items 6 and 7): where `cells` also holds the zone's person column, the rows holding one date of a column for one
+    person take one link (`_link_groups`), so a stay's date written on each of its rows stays one date; and no row
+    leaves this step with the gap between the two dates of a stored duration of hours, minutes, seconds or days of 24
+    hours (`_held_gaps`) other than it came in with: a link that would change it is not drawn there, and a row the
+    orders' last hold changed so takes back every date it came in with.
+    """
+    found = _object(zone)
+    _versioned(found)
+    if not CLOCKS_LINKED or "clock_links" not in found:
+        return {}
+    _clock_link_entries(found)
+    person = _word(found["person"]) if "person" in found and isinstance(found["person"], str) else ""
+    people = cells[person] if person and person in cells and len(cells[person]) == rows else None
+    held_gaps = _held_gaps(found)
+    entries = _object(found["columns"])
+    order = [_word(each) for each in typing.cast("list[object]", found["order"])]
+    seen = _holes_unread(cells, holes) or cells
+    original: "dict[str, tuple[list[int], list[int]]]" = {}
+    moments: "dict[str, tuple[list[int], list[int]]]" = {}
+    for name in order:
+        if name not in cells or len(cells[name]) != rows:
+            continue
+        reading_entry = _object(_object(entries[name])["reading"])
+        reading = Reading(_word(reading_entry["kind"]), _word(reading_entry["member"]))
+        days = [_ABSENT] * rows
+        ticks = [-1] * rows
+        for row in range(rows):
+            moment = _moment(seen[name][row], reading) if _bare(seen[name][row]) else None
+            if moment is not None:
+                days[row], ticks[row] = moment
+        # ...each value held once (a pointer a row: a table of millions of rows holds a few thousand days and clocks),
+        # and the copy to move a list of the same pointers.
+        original[name] = (_shared_numbers(days), _shared_numbers(ticks))
+        del days, ticks
+        moments[name] = (list(original[name][0]), list(original[name][1]))
+    _links_applied(found, moments, seed, exclude, people, held_gaps)
+    _ordered(found, moments)
+    # ...and a row whose stored duration finer than a day the orders' hold changed takes back the dates it came in with.
+    for first, second in held_gaps:
+        if first not in moments or second not in moments:
+            continue
+        for row in range(rows):
+            if _gap_of(moments, first, second, row) != _gap_of(original, first, second, row):
+                for name in moments:
+                    moments[name][0][row], moments[name][1][row] = original[name][0][row], original[name][1][row]
+    out: "dict[str, list[str]]" = {}
+    for name in order:
+        if name not in moments or moments[name] == original[name]:
+            continue
+        fast = _moved_in_layout(cells[name], original[name], moments[name])
+        out[name] = fast if fast is not None else _spelled_column(entries, name, moments[name], rows, seed, cells[name],
                                                                   seen[name])
     return out
 

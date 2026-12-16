@@ -2232,7 +2232,11 @@ _TODAY_S_FILES = {
     # the held-back sentence saying `not sure` keeps the column so (two entries), and 'how_to_answer' saying every
     # question about a column needs an answer and a blank answers nothing -- and nothing else; no word or number of
     # the table is new to it.
-    "held": "a37da683804f8a1ad2a1d7b5fbfac1dbc16f8a97dd88d56b98eecef3052aee13",
+    # MOVED BY LANE FIXH1 (release 40m: a repeating column of ID numbers is offered the stay of the patient),
+    # a37da683... before (release 40l's e980cf18, rendered by this case's own helpers on both trees, diffed): the
+    # answer `record` and its two sentences after `identifier` in the patient key's question -- and nothing else; no
+    # word or number of the table is new to it.
+    "held": "4067f9113dbbbe277842a33c0e85be8ba7fafd1eecf696576b4c0cc625efd5dd",
     # ...and the dates' file moved alike (f9a69d98... before): the chain's
     # entry under `between_columns` with the subject question, nothing else.
     # Both digests measured at 20,000 rows on lane CHON's head (2026-11-10),

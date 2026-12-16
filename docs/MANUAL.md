@@ -234,10 +234,14 @@ column says which patient a row belongs to, each patient's rows in order
 with their dates as one timeline, each patient's number of rows (a
 sicker patient holding more visits or more results), and on a table of
 one test a row part of each test's tie to the patient's facts and other
-tests over the table's own time column. Every date it draws, in any
-spelling synthtwin reads (`3/14/21 7:05` among them), keeps the real
-month, weekday and time of day and its order and spacing within the
-row, with the day of the month made up.
+tests over the table's own time column. Where you answer that a column
+numbers a stay, a visit or an operation of the patient, it keeps each
+stay's rows together inside its patient, the stay's own facts once a
+stay. Every date it draws, in any spelling synthtwin reads
+(`3/14/21 7:05` among them), keeps the real month, weekday and time of
+day and its order and spacing within the row, with the day of the
+month made up; two clocked times of one day keep their real interval,
+and a stored length of stay is placed on its dates.
 Record numbers, names, places and the other identifiers the Safe Harbor
 rule lists (45 CFR 164.514(b)(2)) are made up wherever synthtwin reads a
 column as one of them or you name it so.
@@ -411,6 +415,57 @@ summary takes longer to make on a table of visits). Dates written like
 written in full do. A laboratory test's results are capped at 90 only
 where something says they are ages, and a column of names of things is
 no longer asked whether it is the patient number.
+
+**In release 40m**, a column that numbers a stay, a visit or an
+operation of the patient can be answered so, and the twin then keeps
+each stay whole inside its patient: type its name and `stay` at the
+list of ID numbers, or answer `record` for it in the questions file
+(once the patient is named, its own question offers that answer too,
+numbered like the others; Enter answers nothing there, as everywhere;
+section 5). A stay's own facts -- a weight, a severity score, an
+outcome -- are then one value on all its rows, and the number of rows a
+stay follows the stay's severity: on a public intensive-care orders
+table, orders a stay against the severity score correlated 0.28 on the
+twin, 0.30 on the real table and -0.06 on release 40l. A label's own
+code no longer makes a table of one row an operation read as a long
+table of results (on a public perioperative record a discharge code
+came back beside its words, which release 40l's twin had split apart),
+and a label the patient layer leaves to the private model keeps its
+counts and repeats inside each patient as the real patients repeat it.
+Two clocked times of one day keep their real interval -- on the same
+record, patients entering the operating room before their own
+admission time that day fell from 29 per cent of release 40l's twin
+rows to 0.01 per cent (0.02 real) -- a stored length of stay agrees with
+its dates on 99 rows in 100 and is never written with a fraction, and a
+"not reported" filler made of nines (`9999999`) is written as your
+table writes it where 11 rows or more hold it, no longer redrawn as
+other numbers in the millions; `--missing-value 9999999` is now needed
+only for a column or a laboratory test whose every value is the filler,
+and for a twin built from the description alone. Laboratory codes
+written as four figures, a dash and a check figure, and five-figure
+billing codes, are no longer read as dates by chance. A column of
+numbers banded in people (release 40j) no longer has a value its bands
+joined written as it stands in a twin drawn from the private model:
+such a cell is written as its band's own value, as the summary writes
+the band (on the same record, a discharge code written in figures had
+kept the codes its bands join on 35 twin cells; on VitalDB's laboratory
+table, eight columns of numbers on 154,155 twin cells, none now). A
+value is counted by its content: the same words in another letter
+case, or with a space at an end, are one value, so the twin may write a
+spelling of a value 11 patients or more hold that few patients wrote
+that way, as the summary publishes it. **Describe your table again
+with this release, and make the twin again**, wherever a twin was made
+by releases 40f to 40l from a table with a column of labels, codes or
+free text some of whose values fewer than 11 patients hold, a column of
+stays, visits or operations, a repeating ID-number column, a column of
+numbers banded in people, clocked times of one day or a filler of
+nines: these rules
+live in the private model written when the table is described, and a
+summary written by an earlier release, generated again, keeps the
+earlier twin. On the record's visit-diagnosis table one estimate fewer
+reaches the real conclusion than on release 40l (15 of 36 against 16):
+release 40l's twin reached the real share of diabetic patients only
+because two of its errors cancelled (section 10).
 
 **Birth dates and the other hidden dates** (release 40e, the owner's
 decisions of 2026-12-05). A column of births that synthtwin keeps
@@ -850,7 +905,11 @@ The round opens with two lists about single columns:
   more, each answer typed: the same number again, [2] for the patient,
   or [3] to keep it hidden. Once a column is named as the patient, [3]
   at another such question keeps that column hidden as a number of one
-  stay, order or test of the patient's. Where no column is named as the
+  stay, order or test of the patient's; where that column may number a
+  stay, a visit or an operation of the patient, one more numbered answer
+  says so: the column is hidden as an ID number is, and the twin keeps
+  each stay's rows together inside its patient, the stay's own facts
+  once a stay (release 40m). Where no column is named as the
   patient, a column left open here whose values could not name a person
   -- free text in words, or amounts and measurements with figures after
   their point -- counts nobody: the rows of your table are counted
@@ -871,7 +930,15 @@ The round opens with two lists about single columns:
   it; [2] hides every one of them as an ID number; or type a column's
   name and a word -- `hide`, `code` or `measurement` -- for each column
   you answer otherwise, with [1] or [2] first for the columns you do not
-  name (for example `1, admission_source_id hide`). A short list read as
+  name (for example `1, admission_source_id hide`). Under a repeating
+  column of ID numbers the list may add "If it numbers a stay, a visit
+  or an operation of the patient: type its name, then stay.": typed so
+  (`encounter_no stay`), the column is hidden as an ID number is and,
+  once the patient is named, each stay's rows are kept together inside
+  its patient, the stay's own facts once a stay (release 40m; in the
+  questions file the same answer is `record`); where no column is named
+  as the patient, it hides the column as an ID number and reads no
+  stay. A short list read as
   codes keeps each code 11 or more of your patients have and replaces
   the rarer ones with made-up codes. A name with any other word
   (`unit_id`, `clinic_id`, `state_fips_id`) is read as an ID number. The
@@ -1233,7 +1300,14 @@ What can differ between the two runs, and why:
   those cells again in the column's own forms, never as one of your
   table's own values fewer than 11 patients hold, so code that names a
   rare label finds nothing on the twin (the twin's report says which
-  columns had such a value written as a made-up one).
+  columns had such a value written as a made-up one). A value is counted
+  by its content: the same words in another letter case, or with a space
+  at an end, are one value, so the twin may write a spelling of a common
+  value that few patients wrote that way. In a column of numbers whose
+  rare values the summary joins into bands, a twin drawn from the
+  private model writes each joined value as its band's own value, as the
+  summary writes the band (release 40m); a twin made from the summary
+  alone can meet one by chance (section 10).
 - **Ages are capped.** A column read as an age holds 90 for every age
   from 90 up (for an age counted in months, weeks or days, 90 years in
   that unit), on the twin as in the description; a column of age groups
@@ -1530,16 +1604,24 @@ will take it up next, in the words of what it does to an analysis:
 - **Hidden dates on a twin built from the description alone** are
   written in years no date of your table takes (section 1, "Not a twin
   of a moved description").
+- **The times of one record** (release 40m). Two clocked times of one
+  day keep their real interval and a stored length of stay is placed on
+  its dates, but where the twin's own operation spans more days than its
+  stay allows the row keeps its dates (about 1.9 per cent of rows on a
+  public perioperative record), and a time whose two references are both
+  blank is drawn from its own calendar (section 10). A stored duration
+  counted in hours, minutes or seconds keeps its exact gap, so a link
+  never moves the two times it joins; the rows that hold one time of one
+  person (a stay's discharge on each of its rows) take one link, so that
+  time stays one.
 
 *Patients, visits and groups.*
 
-- **Who the rows are about.** Where the patient column is not named --
-  not typed, and not taken by a run with nobody at the keyboard because
-  its name says the patient -- every patient of the twin has the same
-  few rows (the screen says so, section 5). A run with nobody at the
-  keyboard takes a column by its name only where one column's name says
-  the patient: where two do (a patient number and a member number), name
-  the one you mean. Where the patient column's numbers are written in more
+- **Who the rows are about.** Where the patient column is not named,
+  every patient of the twin has the same few rows (the screen says so,
+  section 5). Since release 40l a run with nobody at the keyboard takes
+  no column as the patient by its name: the question who each row is
+  about waits for your answer in the questions file. Where the patient column's numbers are written in more
   than one width (`0123` and `123`), every patient has the same few rows
   too, as if it were not named.
 - **A patient's own level.** Each patient's number of rows, their order
@@ -1547,9 +1629,12 @@ will take it up next, in the words of what it does to an analysis:
   are is kept only in part: on a public table of 101,766 hospital stays,
   the correlation between one patient's lengths of stay was 0.19 on the
   table and about 0 on the twin, and between one patient's counts of
-  medicines 0.29 and 0.01. A mixed model's patient variance, an
-  intraclass correlation and the effect of a patient's earlier stays on
-  the next come out weaker on the twin, or even reversed.
+  medicines 0.29 and 0.01 (release 40f; release 40l's ties of a long
+  table to its patients were not measured again on that table, and
+  section 10 gives the public long tables' figures). A mixed model's
+  patient variance, an intraclass correlation and the effect of a
+  patient's earlier stays on the next come out weaker on the twin, or
+  even reversed.
 - **Rows within a patient's visits.** The rules release 40 keeps there
   have edges: a key written in several layouts can have its rows spread
   over other patients (about one key in six on the hardest invented
@@ -1604,7 +1689,14 @@ will take it up next, in the words of what it does to an analysis:
 - **Rare labels and codes.** A label or code fewer than 11 rows hold is
   never named in the summary; the twin writes it made up or, drawn from
   the private model, again in the column's own forms, never as one of
-  your table's own values fewer than 11 patients hold.
+  your table's own values fewer than 11 patients hold -- a value counted
+  by its content, the same words in another letter case or with a space
+  at an end being one value. A code written in figures and read as a
+  count comes under this rule only once it is answered `code` (or named
+  with `--code`); read as a count, it keeps its own values as a count
+  does, except that where its description joins its rare values into
+  bands a twin drawn from the private model writes no joined value as it
+  stands (section 10).
 - **Places and devices** the Safe Harbor rule names, held back as
   section 5 says, are made up: a five-figure ZIP code, a city, a
   device's number. Made-up ZIP codes keep off your real three-figure
@@ -1637,8 +1729,10 @@ will take it up next, in the words of what it does to an analysis:
 
 - **Very large tables.** A table that does not fit the computer's memory
   cannot be twinned yet: reading it in pieces is planned and not built.
-  The agreement above has not been measured on tables larger than
-  100,000 rows.
+  The agreement above, on the project's invented tables, has not been
+  measured on tables larger than 100,000 rows; section 10 adds public
+  tables of 111,016 to 131,408 rows, judged by the public tables' own
+  rule.
 - **The hours said before a long run** can be about a third short on a
   wide table: they do not yet count the time of the newest relations
   fit.
@@ -1671,22 +1765,591 @@ will take it up next, in the words of what it does to an analysis:
 6. No conclusion, positive or negative, was drawn from the twin.
 7. Only the results your institution allows leave the protected area.
 
-## 10. Limits to know
+## 10. Known limits of version 0.1.0
 
-- One table at a time; tables are not joined by their contents.
+<!-- Sources: STATDIAG-1, PUBDATA-3, PUBDATA-4, PUBDATA-5, FIXA-1 to FIXJ-1, LAND40L-1, LAND40M-1, ROADMAP-AFTER-0.1.0. -->
+
+This section gathers the measured limits of version 0.1.0: what the
+twin carries reliably, where it is weaker, what to check before a
+result is trusted, the privacy limits, the technical limits, and the
+planned work that addresses each. Every figure is a count or a model
+result, measured on public health tables or on the project's invented
+tables, and each names the release it was measured on (releases 40f to
+40m led to version 0.1.0).
+
+### How the public tables were measured
+
+<!-- PUBDATA-3 section 7; PUBDATA-4 section 5; STATDIAG-1 sections 2.11 and 3 (the judging rules). -->
+
+Public health tables of several kinds -- national surveys, a randomised
+trial, intensive-care and surgical laboratory tables, an hourly
+intensive-care table, medication orders, an adverse-event registry,
+claims, and the tables of a public perioperative record -- were each
+made into a twin by a person answering every question from the table's
+own documentation. One analysis script a table was written on the twin
+as a researcher would write it (descriptive figures, group comparisons,
+regressions, mixed and survival models), fixed before it touched the
+real table, and then run unchanged on the real table, on the twin, and
+on two random halves of the real table split by person.
+
+An estimate reaches **the same conclusion** when a test or a model term
+is significant at the 5 per cent level in the same direction on both
+sides, or short of that level on both; a descriptive figure, such as a
+mean or a share, counts as the same within 5 per cent of the real value
+or within its sampling noise. The two halves, judged against each other
+by the same rule, are the yardstick. Each half holds half the rows, so a
+perfect twin would agree with the real table somewhat more often than
+the halves agree with each other.
+
+### What the twin carries reliably
+
+<!-- STATDIAG-1 section 1 (examination survey on 40f; trial and interview survey on 40i); PUBDATA-3 sections 1, 2, 6.1 and 6.6; PUBDATA-5, 10:21 (interview survey on 40l). -->
+
+**Tables of one row a person.** On two national surveys and a
+randomised trial, the twin reached the real table's conclusion on 82 to
+84 per cent of the estimates, and on 93 per cent for the interview
+survey with release 40l; the two halves of each real table reached each
+other's on 91 to 97 per cent.
+
+| Public table | Twin: same conclusion | Halves: same conclusion |
+| --- | --- | --- |
+| A national examination survey (NHANES 2013-2018), release 40f | 49 of 60 | 52 of 57 |
+| A trial of 20,207 injured patients (CRASH-2), release 40i | 50 of 60 | 57 of 59 |
+| A national interview survey of 29,522 adults (NHIS 2023), release 40i | 38 of 45 | 42 of 44 |
+| The same interview survey, release 40l | 42 of 45 | 42 of 44 |
+| The same interview survey, release 40m | 42 of 45 | 42 of 44 |
+
+The halves leave out figures that grow with the number of rows, such as
+a count or a maximum, so their totals are smaller.
+
+On the trial and the interview survey, effects kept their direction,
+and on the trial they came out smaller: the odds of death rose by 2.3
+per cent a year of age on the real table and by 1.3 per cent on the
+twin (odds ratios 1.023 and 1.013), and an effect's size fell within 25
+per cent of the real one on 40 of 52 estimates, against 52 of 52 for
+the halves; on the interview survey with release 40l, on 31 of 35.
+
+**Code that runs unchanged.** On every public table tried, the
+analysis code written on the twin ran unchanged on the real table: 63
+of 63 analyses on the six tables of the second round (release 40i) and
+89 of 89 on the ten tables of the perioperative record (release 40j).
+Where an analysis stopped, it stopped on the twin, where the twin had
+made up a column the analysis needed (4 of the 89).
+
+<!-- PUBDATA-3 section 1 and "What held"; PUBDATA-4, FOR THE OWNER item 2. -->
+
+**Each column on its own.** Single-column figures of the columns the
+twin keeps -- averages, medians, group sizes, the share of blank cells
+-- held on the tables of the perioperative record (release 40j).
+
+<!-- PUBDATA-4 "What held" and section 4.10. -->
+
+**All the tables of the first two rounds together** (twelve tables,
+releases 40f and 40i): the twin reached 298 of 495 estimates (60 per
+cent), the halves 386 of 446 (87 per cent). Of the 197 estimates that
+differed, 91 came from columns the twin made up whole, and releases 40j
+and 40k bring back about half of those (46, eleven of them measured on
+rebuilt twins); 20 were noise, on which the halves differed as much;
+the others come from the limits described next.
+
+<!-- STATDIAG-1 header, ranked table, "In plain words" items 1 and 7. -->
+
+**On the project's invented tables** (section 9), the analyses measured
+-- regressions, survival and mixed models, group tests -- reached the
+real table's conclusion at least as often as a second real sample of
+the same size did, over 405 runs of 45 scripts and 315 runs of 35 more
+advanced ones, at 20,000 rows.
+
+### Where the twin is weaker
+
+Where several rows belong to one patient, one stay or one operation,
+or where the order of the rows carries the meaning, the twin reaches
+the real table's conclusion less often than on a table of one row a
+person. Release 40l ties several of these to the patient; what remains
+is measured below.
+
+**Laboratory results and vital signs, many rows a patient.** Release
+40l draws each patient's values knowing how many rows the patient
+holds, ties each test's level to the patient's outcome, unit and other
+tests, and runs a test's course over the table's own time column.
+Three twins of each table reached, with release 40l (release 40k, then
+the halves, in brackets):
+
+- intensive-care laboratory results (a public demonstration table:
+  131,408 results of 2,408 stays): 20 to 23 of 32 estimates (15 to 16;
+  halves 19 of 25);
+- intensive-care measurements, one a row (PhysioNet Challenge 2012:
+  130,345 rows of 1,100 stays): 17 to 20 of 25 (13 to 14; halves 16 of
+  21);
+- surgical laboratory results (VitalDB: 111,016 results of 5,222
+  patients): 15 to 19 of 26 (11 to 13; halves 15 of 26), and with
+  release 40m 15, 15 and 19 of 26 at the same three seeds, the same
+  count of verdicts of each kind as release 40l's twins;
+- office visits of a national expenditure survey (MEPS, a subset of
+  24,617 visits of 2,612 persons): 17 to 23 of 34 (17 to 20).
+
+<!-- FIXE-1, FOR THE OWNER and its tables; LAND40L-1 item 4; the halves: STATDIAG-1 section 1 (round-1 tables, the same frozen analyses). -->
+
+What these tables still lose, with release 40l:
+
+- **A difference only the twin shows.** The lowest Glasgow coma score
+  of the first day, died minus survived, came out -3.0 to -3.7 points
+  and significant on every twin, against -0.68 on the real table
+  (p 0.09).
+- **Two tests of one blood draw.** Urea nitrogen with creatinine:
+  correlation 0.10 to 0.21 on the twins, 0.69 on the real table.
+- **A stay's extreme values and death.** Log-odds of death per standard
+  deviation of the stay's highest potassium 0.02 to 0.08 against 0.40
+  real; highest white cell count 0.04 to 0.06 against 0.59; highest
+  lactate 0.35 to 0.43 against 0.76.
+- **Which tests a patient has.** 1,128 to 1,136 stays with a lactate on
+  the twins against 839 real: on the real table lactate is measured on
+  the sicker stays.
+- **Change across an operation.** Mean haemoglobin drop 1.28 to 1.35
+  against 1.71; acute kidney injury 16 to 17 per cent against 7.
+- **A link drawn too strong.** Visits of persons with diabetes 13.0 to
+  14.0 a person against 12.6 real.
+
+<!-- FIXE-1, "What carries" items 1 to 7; PUBDATA-5, 07:20 (p 0.09). -->
+
+**A stay, a visit or an operation inside the patient.** Where a column
+numbers a stay, a visit or an operation of the patient and you answer
+so -- `stay` after its name at the list of ID numbers, `record` in the
+questions file (section 5; release 40m) -- the twin keeps each stay's
+rows together inside its patient, the stay's own facts once a stay. On
+a public intensive-care orders table (75,604 orders of 1,857 stays), a
+stay's admission weight is one value on every twin stay (release 40l:
+94 stays in 100), the number of orders a stay follows the stay's
+severity score (correlation 0.28 on the twin, 0.30 on the real table,
+-0.06 on release 40l), and 28 of 47 estimates reach the real
+conclusion, as on release 40l, with three lost and three gained (sizes
+close 20 of 31 against 17). A stay's medicines still repeat less than
+in the real stays (an order naming a medicine an earlier order of the
+stay named: 0.44 against 0.62). A stay nobody answers as one keeps
+release 40l's twin: on the tables of a public perioperative record
+(release 40l), the rows of one operation belong to one patient in 54 to
+77 per cent of twin operations, against every real operation, and every
+twin operation of the medicine table holds 29 records, where real
+operations hold a median of 24 and up to 137. What happens within one
+operation then changes: one vasopressor appears in 83 per cent of twin
+operations against 47 per cent real, and two anti-nausea medicines
+given together have a log-odds ratio of 3.36 on the real table and 0.04
+on the twin. The medicine table reached 27 of 55 estimates (halves 46
+of 52), and 25 with release 40m, whose twin runs the one analysis that
+had stopped on release 40l's.
+
+<!-- FIXH-1, sections 1 and 3, and carried item 2; PUBDATA-5, 07:04 to 11:34 (the operation as a unit; the medicine table); PUBDATA-4 G2 (the real sizes). -->
+
+**The order of events.** An event log whose meaning lies in the order
+of its rows loses that order: on the anaesthesia event log of the same
+record (release 40l), induction came before intubation in 53 per cent
+of twin operations against 99.6 per cent real, and the start of
+anaesthesia before its stop in 51 per cent against 100; the intervals
+collapsed (start to induction: a median of 1 minute against 10). The
+table reached 8 of 40 estimates (halves 35 of 37).
+
+<!-- PUBDATA-5, 09:27. -->
+
+**The dates of one episode.** Release 40l keeps the order and spacing
+of a row's dates in every spelling synthtwin reads: on the record's
+operations table, patients leaving the operating room before entering
+it fell from 50 per cent of twin rows (release 40j) to 0, and the
+estimates reaching the real conclusion rose from 34 to 56 of 69 (halves
+66 of 67). Release 40m keeps the times of one record together: on the
+same table, a patient entering the operating room before the admission
+time of the same day fell from 29.13 per cent of twin rows (release
+40l) to 0.01 (real 0.02), going home before leaving the room from 11.07
+to 0.05 per cent (real 0.15), a stored length of stay agreeing with its
+admission and discharge dates rose from 85.3 to 98.95 per cent of rows
+(every real row; none written with a fraction now, 3,728 on release
+40l), and anaesthesias longer than a day fell from 503 to 57 (real 4).
+The same table, one row an operation, is now modelled by the patient
+layer and reached 58 of 69 estimates (release 40l 56). What remains:
+where the twin's operation spans more days than its stay allows (about
+1.9 per cent of rows) the row keeps its dates; an anaesthesia whose two
+room times are blank starts off its surgery day on 19.6 per cent of
+such twin rows (0.6 real); the median gap between one patient's
+operations is 5 days (12 real); and a patient's age keeps its order
+across the patient's operations for 44 per cent of twin patients,
+against every real patient (release 40l).
+
+<!-- PUBDATA-5, 06:55; FIXF-1, the measured table and CARRIED items 4 and 10; FIXI-1, MEASURED and CARRIED items 1 and 2; FIXJ-1, section 3. -->
+
+**A code and the name beside it.** On the record's past-history and
+visit-diagnosis tables (release 40l), the diagnosis names made up whole
+on release 40j are kept, and the estimates reaching the real conclusion
+rose from 7 to 16 of 31 and from 7 to 16 of 36 (halves 25 of 29 and 28
+of 34); a code stands beside its own name on 9.5 and 12 per cent of
+twin rows, against every real row. With release 40m the past-history
+table reached 18 of 31 and the visit-diagnosis table 15 of 36 (on the
+public-data kit's careful answers): release 40l's twin of the visits
+held half the real rows of diabetes (258 of 488) on too few rows a
+patient, and the two errors cancelled to the real share of diabetic
+patients; release 40m holds the real rows (561) but repeats them inside
+a patient less than the real patients do (1.5 rows a diabetic patient
+against 2.27), so 5.8 per cent of its patients read as diabetic against
+3.4 real. A long-standing condition repeats inside a patient more than
+a column's average name does; keeping each name's own patients is
+planned work.
+
+<!-- PUBDATA-5, 10:55 and 11:34; FIXJ-1, section 4 (the visits verdict, accepted by the owner on 2026-12-15). -->
+
+**Repeated readings of one patient.** How alike one patient's repeated
+values are is kept in part (section 9). On an hourly intensive-care
+table (PhysioNet Challenge 2019: 58,327 hours of 1,500 patients;
+release 40i), heart rate's share of variance between patients was 0.70
+on the real table and 0.24 on the twin, its hour-to-hour correlation
+0.66 and 0.09, and three effects reversed, among them the fall of heart
+rate over the first 48 hours (3 beats per 10 hours on the real table, a
+rise on the twin); the twin reached 16 of 35 estimates (halves 28 of
+33). Since release 40k each patient keeps one age on every hour and
+hours in an unbroken run (1,500 of 1,500 patients, from 0 and 2); the
+table's estimates await a new measurement. On the laboratory tables of
+release 40l, a test's share of variance between stays remains close to
+the real one (creatinine 0.79 to 0.84 against 0.85).
+
+<!-- STATDIAG-1 section 2.10; PUBDATA-3 section 6.4; FIXB-1, MEASURED (the hourly table); FIXE-1, carried item 10. -->
+
+**Columns computed from other columns.** A total, a score or a
+category stored beside its parts can be drawn apart from them: payment
+sources added up to the visit total on 0.2 per cent of twin rows
+against every real row (office visits, release 40f); a coma-scale
+total equalled its three parts on 66.2 per cent of twin rows against
+91.6 (the trial, release 40i); a body mass index category agreed with
+weight and stature on 85.5 per cent against 99.8 (the interview survey,
+release 40l). A total equal on every row to the sum of whole-number
+items written beside it, such as a questionnaire's, is kept (release
+40e).
+
+<!-- STATDIAG-1 section 2.10 (rules); PUBDATA-5, 10:21; README, "What the twin carries". -->
+
+**A survey's design.** The interview survey's strata and primary
+sampling units are drawn as separate columns: 4,310 combinations of the
+two on the twin against 662 real (release 40l), so an analysis that
+uses the survey design meets a different design on the twin.
+
+<!-- PUBDATA-5, 10:21; PUBDATA-3 section 6.6. -->
+
+**Wide tables.** Each column is modelled on at most 24 of the columns
+before it. On the interview survey (release 40i), 29 of its 112
+modelled columns reached that limit, and the diabetes column's places
+went to other columns: women's lower adjusted odds of diabetes
+(log-odds -0.20 on the real table, p < 0.001) came out at -0.06 on the
+twin (p 0.15). On release 40l that estimate holds and another is lost:
+women's lower odds of hypertension, log-odds -0.25 real against +0.04
+on the twin. A relation that bends can come out straighter than it is:
+body mass index across childhood and adult ages gave an adult obesity
+share of 38.2 per cent on the twin against 40.0 real (the examination
+survey, release 40f).
+
+<!-- STATDIAG-1 section 2.4; FIXH-1 section 2 and carried item 4; PUBDATA-5, 10:21. STATDIAG-1 gives -0.20 for the analysis's estimate in section 2.4 and in its plain words (item 5), and -0.267 for the coefficient in its appendix (item 191): the page uses the analysis's -0.20. -->
+
+**Models that broke down, and impossible values** (releases 40f and
+40i; awaiting a new measurement). On the examination survey, the nine
+items of a depression questionnaire with a skip pattern lost about half
+of their agreement with each other (median Cramer's V 0.237 real, 0.132
+twin), the share scoring 10 or more fell from 7.8 to 3.6 per cent, and
+an age gradient appeared on the twin alone; 522 twin persons carried a
+glycated haemoglobin of 0.0, where the real minimum is 3.5. On the
+hourly table, a sepsis label that stays on once set switched off again
+in 87.6 per cent of labelled twin patients (0 per cent real).
+
+<!-- STATDIAG-1 sections 2.9 and 2.10, appendix item 2. -->
+
+### Before a result is trusted
+
+1. **The result comes from the real table.** The code developed on the
+   twin is meant to run unchanged on the real table inside the
+   protected area, and that run gives every number reported; numbers
+   computed on the twin serve to write and test the code.
+2. **The conclusion can change between the twin and the real table.** A
+   significant effect can be lost, reversed or gained on the twin. On
+   the operations table (release 40l), death rose with age on the real
+   table (log-odds +0.064 a decade, p 0.005) and fell on the twin
+   (-0.056); on the trial (release 40i), penetrating injury showed an
+   effect on death on the twin alone (p 0.027).
+3. **Effect sizes shift** where the conclusion holds (the trial's odds
+   ratio per year of age, 1.023 real and 1.013 twin). A threshold, a
+   reference group or a cut chosen by looking at the twin is checked
+   again on the real table.
+4. **The made-up columns are named** in the run's last block and in the
+   twin's report (identifiers, rare labels, held columns). An analysis
+   that needs such a column can stop on the twin and run on the real
+   table: on intensive-care medication orders (release 40i), a model of
+   death on one vasopressor stopped on the twin ("Singular matrix"),
+   where the made-up medicine names put that vasopressor in 0 per cent
+   of stays.
+5. **Code that holds on both tables** sorts by time before any step
+   that assumes order, derives a total, a score or a category from its
+   parts, sets filler codes such as 9999999 aside by value, and handles
+   an empty group or an absent level. The two analysis files of the
+   perioperative record that needed a change during development on the
+   twin needed changes of exactly this kind (values of a million or
+   more set aside; a group holding only blanks).
+6. **A step that rests on a structure the twin carries in part** is
+   checked step by step on the real table -- the same groups, the same
+   rows kept, the same model fitted: the day of the month; a stay or an
+   operation inside the patient; the order of events; how alike a
+   patient's repeated readings are; a column computed from others; a
+   rare label or code; an age above 89; a survey's design; a column the
+   report names as made up.
+7. **What this section measures** is whether the twin reaches the same
+   conclusion. The coverage of confidence intervals, false-positive
+   rates and bias on the twin are planned measurements (version 0.1.1).
+
+<!-- STATDIAG-1 section 2.4; PUBDATA-3 sections 6.1 and 6.2; PUBDATA-4 section 5 (development-round changes); PUBDATA-5, 06:55; ROADMAP-AFTER-0.1.0 (0.1.1). -->
+
+### Privacy limits
+
+**Safe Harbor-informed, applied to the twin.** synthtwin makes up the
+identifiers the Safe Harbor rule lists (45 CFR 164.514(b)(2)) wherever
+it reads a column as one of them or the person making the twin names it
+so, writes every age above 89 as 90, writes the year of birth of every
+person aged 90 or more as 1937, and keeps each drawn date's real month,
+weekday and time of day, with the day of the month made up. The Safe
+Harbor rule removes every element of a date except the year, so the
+twin keeps more of each date than that rule allows: it is Safe
+Harbor-informed, and whether it may leave, and to whom, is the
+institution's decision. These rules bind the twin, which with its
+report is what may leave; the description and the other files stay on
+the protected computer (section 6). An optional setting that keeps only
+each date's year, off by default, is planned.
+
+<!-- MANUAL section 1 ("Safe Harbor-informed"); ROADMAP-AFTER-0.1.0 (verdict; decision D-L3). -->
+
+**The day of the month, made up by decision.** An analysis by calendar
+day therefore differs between the twin and the real table. On a public
+table of COVID-19 case reports (release 40f), cases over 1 to 5 March
+numbered 5,098 on the real table and 59,940 on the twin, daily growth
+was 0.186 against 0.002, and the fatality rising week by week was lost;
+on the trial (release 40i), death on the day of randomisation: 35 per
+cent on the real table, 44 per cent on the twin.
+
+<!-- STATDIAG-1 section 2.1; PUBDATA-3 section 6.1; FIXD-1, the owner's ruling (3); FIXF-1, HIPAA CONSEQUENCE. -->
+
+**Values few patients hold.** A label, code or free-text value is
+named in the description only where 11 patients or more hold it (11
+rows or more, where rows are counted in place of patients). A value is
+counted by its content: the same words in another letter case, or with
+a space at an end, are one value, and the description lists each way a
+common value is written. So the twin may write a spelling of a value 11
+patients or more hold that fewer than 11 patients wrote that way: on
+the public perioperative record (release 40l), two medicine names in
+another letter case (30 cells), four code descriptions in another
+letter case (55) and two device descriptions with spaces at the end
+(692), each a value 11 patients or more hold. With release 40l a
+released column's rare names are written in the twin as made-up
+stand-ins, so code that selects such a value by its name selects an
+empty set on the twin (2,228 stand-in cells over two test columns). A
+value built wholly of parts many patients write -- a duration of common
+hours and minutes, two common codes in one cell -- may be written, as
+any combination of common values may (29 cells of rare procedure codes
+on a 20,000-row test table; accepted by the owner on 2026-12-15).
+
+A column of numbers whose values few patients hold are joined into
+bands in the description (release 40j) no longer has a joined value
+written as it stands in a twin drawn from the private model (release
+40m): each such cell is written as its band's own value, as the summary
+writes the band. On VitalDB's perioperative laboratory table (111,016
+rows), release 40l's twin wrote such values on 154,155 cells of eight
+columns -- the operation's start on 71,644, weight on 40,298, the
+operation's end on 19,002, stature on 13,006, the body-mass index on
+5,007, age on 4,269 -- and release 40m's on none, with the same
+conclusion on each of 26 estimates at three seeds; drawing that twin
+took 105 seconds of processor time against 88 with the rule off and 89
+to 91 on release 40l, nine tenths of the difference measuring the
+rewritten columns again for the twin's report. A value is joined only
+where the summary joins it: fewer than 11 patients hold it, and it is a
+patient's own fact or stands on 11 rows or more; a value on fewer rows
+that is no fact of the patient stands, in the summary's figures and in
+the twin, as any such number does. On the perioperative record a
+discharge code written in figures, read as a count and banded, had kept
+the three codes its bands join on 35 twin cells (release 40l; its seven
+other codes 1 to 10 patients hold stand on fewer than 11 rows each) and
+none on release 40m's (the same conclusion on 58 of 69 estimates with
+the rule on and off); that twin draws the code inside the summary's
+published ranges, where release 40l's twin had dealt the real codes, so
+two values it draws there are codes fewer than 11 patients hold that
+the summary lets stand, on 1,638 cells. A twin built from the
+description alone draws such a column inside its published ranges and
+can meet a joined value by chance. A count the description does not
+band, such as a length of stay, keeps its own values, a value fewer
+than 11 patients hold among them: a number is no label (the owner's
+ruling of 2026-11-15). A column of codes written in figures is listed
+at the question about number columns (section 5), where answering
+`code` reads it as a coding system, whose rare values then come under
+the rule for codes; a column another question named first is not listed
+there, so name it with `--code` on the first command instead.
+
+<!-- LAND40L-1 item 3, decisions 1 and 2, and K-HZ-23; PUBDATA-5, 06:55 to 10:40; LAND40M-1 (each value counted by its content; the bands zone, plan P4-D611); MANUAL section 5, questions 5 and 6. -->
+
+**Ages.** Every age from 90 up is written as 90, meaning 90 or older. A
+count whose numbers look like a population's ages is capped the same
+way until its age question is answered `no`: on a public table of
+101,766 hospital stays, the 427 values from 91 to 132 laboratory tests
+a stay were written as 90 until so answered. Special codes inside an
+age column are read as ages: on the interview survey, whose own top
+code is 85, the codes 97 to 99 (refused, not ascertained, do not know;
+65 adults) were written as ages 86 to 90 (release 40l).
+
+<!-- FIXA-1 section 1; CHANGELOG, release 40k; PUBDATA-5, 10:21. -->
+
+**Billing codes.** A column of billing codes whose rare codes are
+five-figure numbers is held whole, because every made-up number that
+could stand in for those rare codes would hold a run of four figures or
+more that a rare real code could hold. On the perioperative record's
+billing table (release 40l) every code of the twin is made up: the 688
+codes that 11 patients or more hold go with the rare ones, and a code
+stands beside its own description on 0 per cent of twin rows, against
+every real row. The owner decided on 2026-12-15 that the column stays
+held whole. The same codes are no longer read as dates (below).
+
+<!-- FIXF-1, CARRIED item 1; LAND40L-1, decision 3, ruled 2026-12-15; PUBDATA-5, 10:40. -->
+
+**The rows of the twin.** Each patient's number of rows follows the
+real table's counts exactly, so a patient with an unusual number of
+rows has a twin patient with as many (905 laboratory results on one
+public surgical table). On every public table of the second and third
+rounds, 0 rows of the twin equalled a row of the real table, and on the
+perioperative record 0 real patient or case numbers reached the twin;
+the five checks of section 6 measure this on every twin before it
+leaves.
+
+<!-- FIXE-1, HIPAA first; PUBDATA-3, "What held"; PUBDATA-4 G4, "Held"; PUBDATA-5, the HIPAA lines of each table. -->
+
+### Technical limits
+
+**Time to describe a table.** Describing a table builds the inside
+record, and that step grows with the rows, the columns and the number
+of rows a patient holds. Release 40l, which ties long tables to their
+patients, takes longer on tables of visits: 74 per cent more computer
+time on the office-visit subset (3,554 against 2,047 seconds) and 11
+per cent more on the surgical laboratory table (246 against 221
+seconds), the twin itself as fast. Release 40m's rules cost little
+where measured: a stay answered as one, 3.8 per cent more computer time
+and 0.20 GB more memory on the intensive-care orders table; the steps
+that keep what the relations draw, 1.3 per cent more of the twin's
+work on the operations table; the times of one record, no cost seen at
+65,728 rows. By a straight-line projection, a table of 2,000,000 rows
+and 49 columns would spend about 8 hours of computer time on the
+relations fit alone (about 4.5 on release 40k); the whole journey on
+2,000,000 rows, about 13 hours on release 40's code, awaits its repeat
+on this release. Whole runs on public tables: 45
+minutes for the operations table (65,728 rows, 23 columns; release
+40l), 4 hours 11 minutes for the interview survey (29,522 rows, 123
+columns; release 40l), 5 hours 33 minutes for a wide operations table
+(65,728 rows, 76 columns; release 40j).
+
+<!-- FIXE-1, the time table and carried item 11; LAND40L-1, time and memory, and "What was NOT re-run"; FIXH-1, section 5; FIXJ-1, section 3; FIXI-1, MEASURED; PUBDATA-5, 06:55 and 10:21; PUBDATA-4 G10. -->
+
+**Questions after the files are written.** At a keyboard, a question
+raised only by the round's own answers is put after the files are
+written, and its answer rebuilds the inside record: the interview
+survey put 13 more questions after 3 hours 31 minutes of building
+(release 40l), and the wide operations table spent 2 hours 34 minutes
+rebuilding after two such questions (release 40j). A run whose answers
+all stand in the questions file works out its questions before it
+writes anything, so the table is built once.
+
+<!-- LAND40L-1, carried (FIXD1); CHANGELOG, release 40l Limits; PUBDATA-5, 10:21; PUBDATA-4 G8 and G10; FIXD-1, design (b). -->
+
+**Memory.** The table is held in memory while it is described, so the
+memory a run needs grows with the table; the owner ruled on 2026-12-15
+that it may (the time stays in proportion to the rows, and no new
+statistic is cut to save memory). One older rule still does: the chain
+of tables of counts between columns draws fewer columns where its
+projected memory passes 8 GB (`chain.PROCESS_BYTES_AT_MOST`), a rule
+the ruling asks to be taken up. On release 40i, a discharge table of
+282,569 rows by 33 columns reached 7,984 MB at column 16 of 31 of the
+inside record and was stopped by the 8 GB bound the trial set on one
+run. Release 40k builds a label of many levels one level at a time: on
+a 100,000-row stand-in of that table's shape the inside record finished
+at 2,204 MB, where release 40j stopped at 4,000 MB; the discharge table
+itself awaits a new run. A table that does not fit the computer's
+memory cannot be twinned yet (section 9).
+
+<!-- PUBDATA-3 section 1 and Q6; FIXB-1, SUMMARY item 5; CHANGELOG, release 40k; the owner's ruling of 2026-12-15. -->
+
+**Filler codes.** A "not reported" code outside synthtwin's short list
+of fillers, such as 9999999, is read by the description as a number of
+its column. Since release 40m a twin drawn from the private model
+writes such a filler made of nines as your table writes it, on its real
+count where 11 rows or more hold it, and keeps it out of the column's
+other numbers: on the perioperative laboratory table the six tests that
+hold one on 11 rows or more wrote 637 fillers, each test's count exact
+(real 637), where release 40l wrote 619 and, in the tests the twin
+draws, 78 other numbers of a million or more (now none). In a column
+the description caps at an age's 90, a filler past the cap is written as
+90, as the description reads it. What remains:
+a test whose every result is the filler is held as record numbers and
+its values made up (505 numbers in the millions); a filler in a number
+written once a patient is not written as such; and a twin built from
+the description alone reads the filler as a number. Naming the filler
+on the command line, `--missing-value 9999999`, reads it as an empty
+value rather than a number, and is needed only there.
+
+<!-- PUBDATA-5, 07:04; FIXG-1, carried item 1; FIXI-1, the laboratory results and CARRIED item 3. -->
+
+**Free text.** Free text keeps its layouts and the words that at least
+11 people write; the other words are written as made-up stand-ins, and
+every number in it is drawn anew. On
+the trial (release 40i), the free-text "other" causes of death came out
+as `group-1` to `group-197`, and the share mentioning sepsis or
+pneumonia fell from 19.9 per cent to 0. A search of the twin's text for
+a clinical term finds the common words only.
+
+<!-- PUBDATA-3 Q4 and section 6.1; STATDIAG-1 section 2.10; FIXB-1, CARRIED (item 5); MANUAL section 10. -->
+
+**Codes read as dates.** Codes written like dates or day counts were
+read as dates: laboratory codes written as figures, a dash and a check
+figure (7,209 of 93,836 values on the perioperative laboratory table,
+release 40l) and five-figure billing codes (3,703 cells). Since release
+40m a shape of codes read as dates only by chance, and five-figure codes
+that recur past the range day counts take, are no longer held as dates
+nor put on the question about numbers that may be dates; a shape is
+read as codes only where its cells that are no dates look like a coding
+system -- placeholders such as `0000-00-00` set aside, many different
+values, none on half the cells -- so a column of real dates beside
+placeholders stays held as dates; a few dose
+values (206 of 54,716, release 40j) are still read so. That question
+lists such a column, and typing its name there keeps its values as
+written. A record number holding a few values that read as dates comes
+up on the same question, where its first answer leaves those values
+blank in the twin, and code that groups rows by that number then meets
+blank cells: on one table 2 of 30,601 values, and three of five
+analyses stopped on that twin (release 40l). Naming the column as an
+ID number with `--identifier` on the first command keeps it off that
+question.
+
+<!-- PUBDATA-4 G9; PUBDATA-5, 07:04, 11:03 and 11:37; FIXG-1, carried item 3; FIXI-1, the codes. -->
+
+**Wide tables.** On a terminal line of 1,024 characters, the screen
+asking which number columns are measurements and which are codes held
+65 of the interview survey's 110 names (3,178 characters needed;
+release 40i), and the same line length bounded the answers on release
+40l; answering those columns in the questions file avoids the bound.
+Each column is modelled on at most 24 earlier columns (above). Tables
+of 1,000 columns or more await measurement.
+
+<!-- PUBDATA-3 Q9 and section 6.6; PUBDATA-5, 06:16; ROADMAP-AFTER-0.1.0 (WIDE-4). -->
+
+**One table at a time.** Tables are twinned one at a time: two twins of
+one study join by the patient column when made with `--linked-to`, and
+what each patient's rows hold is drawn table by table.
+
+### Other limits to know
+
 - Groups of rows other than the patient (per site, per ward) are not
   modelled beyond what the relations carry; where no column names the
   patient, rows are built on their own.
 - The list of ID numbers reads a column's name by its words, never by
   its values: a short list of codes named for a ward or a source
-  (`ward_id`, `source_id`) is read as codes, at its [1], even where it holds a city's wards or
-  equipment numbers -- the screen says what each name is taken to mean;
-  type the name and `hide` where it holds anything else. A name with a
-  word the lists do not know (a few common words of surgery and
-  intensive care, their short forms among them) keeps its question.
-- Free text and structured notes are made up in the layouts at least 11
-  different people write: only words that many people write reach the
-  twin, and every number in them is drawn anew.
+  (`ward_id`, `source_id`) is read as codes, at its [1], even where it
+  holds a city's wards or equipment numbers -- the screen says what each
+  name is taken to mean; type the name and `hide` where it holds
+  anything else. A name with a word the lists do not know (a few common
+  words of surgery and intensive care, their short forms among them)
+  keeps its question.
 - The year written for an age of 90 or more is 1937 for every table
   (this release's reference year, 2027): in a table counted earlier,
   patients aged 87 to 89 then are written in that year too, and on the
@@ -1713,3 +2376,42 @@ will take it up next, in the words of what it does to an analysis:
   you are under. Whether an approval or a privacy rule is satisfied is
   for the people who set it to decide, with the account of which real
   facts each file carries.
+
+<!-- This list carries the items of the manual's earlier section 10, "Limits to know", that the parts above do not state; its free-text and one-table items are stated under Technical limits. -->
+
+### Planned work
+
+Each item below addresses a limit above; the version is the plan's, and
+dates are set release by release.
+
+| Limit | Planned work | Version |
+| --- | --- | --- |
+| Confidence-interval coverage, false-positive rates and bias on the twin | Measured for every analysis family of the project's battery, with the ratio of standard errors and a check against unseen halves of the real table | 0.1.1 |
+| Dense series of monitor readings: the dependence of one reading on the last, episodes under a threshold | Kept within each case | 0.1.1 |
+| Groups other than the patient: clinicians within sites | Each clinician's sites kept as in the real table | 0.1.1 |
+| A date column written several ways | Every spelling read as a date, each spelling's share kept | 0.1.1 |
+| The Safe Harbor wording | "Safe Harbor-informed" on every page that names the rule, with the date handling stated | 0.1.1 |
+| Columns computed from others, and rules between columns | A count of each rule's breaks in the private report, and rules a person can declare in the questions file | 0.2 |
+| Diagnosis code slots | Slots 1 to 25 filled in order, each code once | 0.2 |
+| Privacy measured by attack as well as by closeness | Membership, singling-out, linkage and attribute-inference tests, measured first, then an added check in `synthtwin check` | 0.2 |
+| A document for an expert's determination | Written beside each twin: each Safe Harbor column and its handling, the date handling, the floors and the checks' verdicts, as counts | 0.2 |
+| Tables too large for memory, and long runs | A low-memory mode reading the table in pieces, and a mode using several processors | 0.2 |
+| How the twin compares with other generators | A benchmark on public health tables, and a study of whether scripts written on twins run unchanged on the real tables | 0.2 |
+| Spans of time a person: enrolment, exposure, ventilation | Kept as spans | after 0.2 |
+| Several tables of one study | A study mode keeping each person's facts and timelines across the tables | 0.3 |
+| 1,000 columns or more | Measured, with the low-memory mode | 0.3 |
+| Dates under the literal Safe Harbor rule | An optional setting keeping only each date's year, off by default | planned |
+
+<!-- ROADMAP-AFTER-0.1.0: 0.1.1 = EXD-2 wording (a), INFER-1, DATES-MIX, NEST-1, SERIES-1; January = ATTACK-1 (a), BENCH-1 set-up, PORT-STUDY corpus; 0.2 = BENCH-1 runs, ATTACK-1 (b), RULES-1, SLOTS-1, EXD-2 dossier, the low-memory and many-processor modes; March = SPANS-1; 0.3 = MT-1, WIDE-4; decision D-L3 = year-only dates. What each item is: the gaps plan, sections 1.1 to 1.10 and 3. -->
+
+The other limits measured on the public tables -- a stay or an
+operation nobody answers as one, the order of events within an
+episode, an operation its stay cannot hold, a filler that is a test's
+every value, free text written as stand-ins, the models that broke
+down, the first-day coma score, a long-standing condition's repeats
+inside a patient, a code written in figures that another question
+named first, and the billing-code column the owner keeps held -- are
+recorded for the releases after 0.1.0, each with the work that takes
+it up.
+
+<!-- LAND40L-1, "Carried, each with its owner"; FIXE-1 to FIXJ-1, CARRIED; LAND40M-1; PUBDATA-5, the results of each table. -->
