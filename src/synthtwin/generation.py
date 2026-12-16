@@ -66051,6 +66051,39 @@ def _prefix_of(facts: contract.IdentifierFacts, layout: str) -> str:
     return ""
 
 
+def _fixed_in_every_value(column: contract.ColumnBlock) -> "tuple[dict[str, str], str, bool] | None":
+    """What a record-number column's description fixes in every value, for the inside record's text zone (lane K of release 40m2).
+
+    THE TEXT ZONE DRAWS AGAIN, IN ITS OWN FORM, A VALUE OF THE
+    DESCRIPTION'S TWIN THAT A FILTER OF REAL KEYS MAY HOLD
+    (`inside_text._drawn_in_its_form`), each letter a letter and each
+    figure a figure -- and so it drew the published opening too. Past
+    `inside_text.RUNS_MOST` different runs the zone keeps the
+    description's own cells and draws again each one a filter may hold;
+    on the owner's 2,000,000-row test table (release 40l) the record
+    numbers `C` and six to eight figures kept every published fact but
+    one: those values drawn again opened with any capital letter, and
+    `identifier.layout_prefixes` was missed.
+
+    Returned (`inside_text.FixedFacts`): the description's published
+    openings as it scopes them (`layout_prefixes`: `(column)`, or each
+    layout, mapped to its opening: letters, or a UID's root), the
+    convention its layouts were written under (`_layout_convention`),
+    and whether it says every value is a whole number
+    (`all_whole_numbers`: a value written with a point then holds noughts
+    alone after it, plan P4-D428). None for any other column. A fixed
+    function of the description. Raises nothing. No I/O.
+    """
+    facts = column.facts
+    if not isinstance(facts, contract.IdentifierFacts):
+        return None
+    prefixes: "dict[str, str]" = {}
+    for scope in sorted(facts.layout_prefixes):
+        if facts.layout_prefixes[scope]:
+            prefixes[scope] = facts.layout_prefixes[scope]
+    return prefixes, _layout_convention(facts), facts.all_whole_numbers
+
+
 def _any_whole_places(census: "dict[str, int]") -> bool:
     """Whether any layout of a census is one `parsing.whole_places_layout` writes with noughts."""
     for layout in sorted(census):
@@ -78639,8 +78672,11 @@ def generate_inside(profile: contract.Profile, record: "dict[str, object]", seed
                     continue
                 # ...A COLUMN THE RELATIONS ZONE DRAWS ONE VALUE A PERSON keeps one spelling a person (lane FIXH1,
                 # `inside_text.CENSUS_ONE_A_PERSON`).
+                # ...AND A RECORD NUMBER DRAWN AGAIN KEEPS WHAT ITS DESCRIPTION FIXES (lane K of release 40m2,
+                # `_fixed_in_every_value`): its published opening and a whole number's noughts after the point.
                 rewritten = inside_text.write_column(text_zone, name, twinstore.column_cells(finished[place]),
-                                                     seeds[1], _persons_of_once(zone, name, finished, places))
+                                                     seeds[1], _persons_of_once(zone, name, finished, places),
+                                                     _fixed_in_every_value(profile.columns[place]))
                 if rewritten is None:
                     continue
                 # ...A COLUMN WHOSE YEARS THE DESCRIPTION TOP-CODES (lane HIPAAFIX-1) writes no year of a person aged 90

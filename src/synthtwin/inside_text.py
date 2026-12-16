@@ -1926,12 +1926,17 @@ def _lettered_runs(text: str) -> "list[str]":
     return found
 
 
-def _holds_a_real_run(runs: "dict[str, object]", text: str) -> bool:
+def _holds_a_real_run(runs: "dict[str, object]", text: str, kept: "tuple[int, int] | None" = None) -> bool:
     """Whether a key holds a run the filter of a column's real runs holds (`run_readings`): one of its own runs, the
     ZIP code a nine-figure run opens with, or a stretch inside a longer run of letters and figures as long as a real
     run of letters and figures is (`widths`: `XLOT123` and `LOT1234` hold a real `LOT123`; Codex's review of release
-    40i, item 2). Raises `TextError` for a damaged filter."""
-    for reading in run_readings(text, "zip" in runs and runs["zip"] is True):
+    40i, item 2). With ``kept`` (what the column's description fixes in the key, `_kept_places`; lane K of release
+    40m2), a run or stretch lying wholly inside those places -- its first ``kept[0]`` characters, or those from
+    ``kept[1]`` on -- is not asked: the description publishes them and every real key they govern holds them (`_fresh`);
+    a run reaching past them is asked whole. Raises `TextError` for a damaged filter."""
+    zip_heads = "zip" in runs and runs["zip"] is True
+    readings = run_readings(text, zip_heads) if kept is None else _readings_past(text, zip_heads, kept)
+    for reading in readings:
         if _filter_holds(runs, reading):
             return True
     widths = runs["widths"] if "widths" in runs else []
@@ -1939,13 +1944,15 @@ def _holds_a_real_run(runs: "dict[str, object]", text: str) -> bool:
         raise TextError("The inside record's text zone is damaged; the twin keeps the description's cells.")
     if not widths:
         return False
-    for run in _lettered_runs(text):
+    for run, at in _lettered_runs_placed(text):
         for width in widths:
             if not isinstance(width, int) or isinstance(width, bool) or width < OPENING_RUN:
                 raise TextError("The inside record's text zone is damaged; the twin keeps the description's cells.")
             if width >= len(run):
                 continue
             for start in range(len(run) - width + 1):
+                if kept is not None and _within_kept(at + start, at + start + width, kept):
+                    continue
                 stretch = run[start:start + width]
                 figure = False
                 for each in stretch:
@@ -1953,6 +1960,66 @@ def _holds_a_real_run(runs: "dict[str, object]", text: str) -> bool:
                 if figure and _filter_holds(runs, parsing.merged_key(stretch)):
                     return True
     return False
+
+
+def _within_kept(start: int, end: int, kept: "tuple[int, int]") -> bool:
+    """Whether the characters from ``start`` up to ``end`` lie wholly inside a value's kept places: its first
+    ``kept[0]`` characters, or those from ``kept[1]`` on (lane K of release 40m2)."""
+    return end <= kept[0] or start >= kept[1]
+
+
+def _readings_past(text: str, zip_heads: bool, kept: "tuple[int, int]") -> "list[str]":
+    """`run_readings`' readings of a text, each of a run reaching past its kept places (`_within_kept`; lane K of
+    release 40m2): the same runs read the same way, a run lying wholly inside them left out, every other read even
+    where the same reading stands inside them too. Linear in the text; no I/O."""
+    written = _text(text)
+    found: "list[str]" = []
+    figures = 0
+    mixed = 0
+    held = False
+    for at in range(len(written) + 1):
+        character = written[at:at + 1] if at < len(written) else " "
+        if _is_digit(character):
+            figures = figures + 1
+        elif figures >= OPENING_RUN:
+            start = at - figures
+            if not _within_kept(start, at, kept):
+                run = written[start:at]
+                if zip_heads and figures == ZIP_PLUS_FOUR_FIGURES:
+                    found += [parsing.merged_key(run[:ZIP_FIGURES])]
+                found += [parsing.merged_key(run)]
+        if not _is_digit(character):
+            figures = 0
+        if _is_digit(character) or _is_ascii_letter(character):
+            mixed = mixed + 1
+            held = held or _is_digit(character)
+            continue
+        if mixed >= OPENING_RUN and held and not _within_kept(at - mixed, at, kept):
+            found += [parsing.merged_key(written[at - mixed:at])]
+        mixed = 0
+        held = False
+    return found
+
+
+def _lettered_runs_placed(text: str) -> "list[tuple[str, int]]":
+    """`_lettered_runs`, each run with the place it starts at (lane K of release 40m2). Linear in the text; no I/O."""
+    found: "list[tuple[str, int]]" = []
+    written = _text(text)
+    start = 0
+    for at in range(len(written) + 1):
+        character = written[at:at + 1] if at < len(written) else " "
+        if _is_digit(character) or _is_ascii_letter(character):
+            continue
+        run = written[start:at]
+        letter = False
+        figure = False
+        for each in run:
+            letter = letter or _is_ascii_letter(each)
+            figure = figure or _is_digit(each)
+        if letter and figure:
+            found += [(run, start)]
+        start = at + 1
+    return found
 
 
 def _runs_exposed(key: object, zip_shaped: bool = True) -> bool:
@@ -2205,17 +2272,18 @@ def key_filter_of(zone: object, name: str) -> "dict[str, object] | None":
     return typing.cast("dict[str, object]", entry["filter"])
 
 
-def may_be_real(written: "dict[str, object]", text: str) -> bool:
+def may_be_real(written: "dict[str, object]", text: str, kept: "tuple[int, int] | None" = None) -> bool:
     """Whether a key, read every way it is one person (`key_readings`), may be a real key the filter holds, or holds a
     run a real cell of the filter's column holds, where the filter keeps its column's real runs (`runs`, lane
-    HIPAAFIX-2: a ZIP+4 code's five figures, a list's member; `_holds_a_real_run`). A filter whose runs were withheld
-    or need none reads whole keys alone. Raises `TextError` for a damaged filter."""
+    HIPAAFIX-2: a ZIP+4 code's five figures, a list's member; `_holds_a_real_run`, a run wholly inside ``kept``'s places
+    not asked: `_fresh`). A filter whose runs were withheld or need none reads whole keys alone. Raises `TextError` for
+    a damaged filter."""
     for reading in key_readings(text):
         if _filter_holds(written, reading):
             return True
     runs = written["runs"] if "runs" in written else None
     if isinstance(runs, dict):
-        return _holds_a_real_run(typing.cast("dict[str, object]", runs), text)
+        return _holds_a_real_run(typing.cast("dict[str, object]", runs), text, kept)
     return False
 
 
@@ -3347,6 +3415,15 @@ class _Writer:
     filters: "list[dict[str, object]]" = dataclasses.field(default_factory=list)
     merged: "set[str]" = dataclasses.field(default_factory=set)
     needed: "dict[str, int]" = dataclasses.field(default_factory=dict)
+    # ...and what its description fixes in every value (`write_column`'s ``fixed``, `_fixed_into`), which a value drawn
+    # again in its own form keeps (`_drawn_in_its_form`, lane K of release 40m2): each scope's published opening, the
+    # column's layout convention, whether every value is a whole number, and, read once, the openings and their lengths
+    # as sets.
+    prefixes: "dict[str, str]" = dataclasses.field(default_factory=dict)
+    convention: str = parsing.LAYOUT_PLAIN
+    whole_numbers: bool = False
+    openings_published: "set[str]" = dataclasses.field(default_factory=set)
+    opening_lengths: "set[int]" = dataclasses.field(default_factory=set)
 
 
 def _writer_of(entry: "dict[str, object]", state: "list[int]",
@@ -3933,7 +4010,7 @@ def _layout_listed(writer: _Writer, key: str) -> "list[str] | None":
             text = _layout_spelled(writer, key, runs)
             real = False
             for found in writer.filters:
-                if may_be_real(found, text):
+                if _may_be_real_here(writer, found, text):
                     real = True
                     break
             if not real:
@@ -3979,12 +4056,42 @@ def _already_in_layout(writer: _Writer, cells: "list[str]") -> bool:
 
 
 def _any_may_be_real(writer: _Writer, cells: "list[str]") -> bool:
-    """Whether any of the cells may be a real key any filter of the writer holds, read every way it is one person."""
+    """Whether any of the cells may be a real key any filter of the writer holds, read every way it is one person
+    (`_may_be_real_here`)."""
     for cell in cells:
         for found in writer.filters:
-            if may_be_real(found, cell):
+            if _may_be_real_here(writer, found, cell):
                 return True
     return False
+
+
+def _may_be_real_here(writer: _Writer, found: "dict[str, object]", text: str) -> bool:
+    """`may_be_real` of a key the writer writes, a run lying wholly inside what its description fixes in the key not
+    asked of the filter's real runs (`_kept_places`, lane K of release 40m2); asked exactly as before where nothing is
+    kept."""
+    kept = _kept_places(writer, text)
+    if kept is None:
+        return may_be_real(found, text)
+    return may_be_real(found, text, kept)
+
+
+def _kept_places(writer: _Writer, text: str) -> "tuple[int, int] | None":
+    """What the column's description fixes in a key the writer writes (lane K of release 40m2): its first characters,
+    the opening published for it that it opens with (`_opening_for`), and the characters from its last point on, where
+    every value is a whole number and only noughts follow that point; None where neither is (and wherever the writer
+    was told nothing, as before lane K). A fixed function of the writer's facts and the key, bounded by its length."""
+    if not writer.prefixes and not writer.whole_numbers:
+        return None
+    opening = len(_opening_for(writer, text))
+    tail = len(text)
+    if writer.whole_numbers and parsing.noughts_after_the_point(text):
+        point = len(text) - 1
+        while point > 0 and text[point:point + 1] != ".":
+            point = point - 1
+        tail = max(point, opening)
+    if opening == 0 and tail == len(text):
+        return None
+    return opening, tail
 
 
 def _zone_filters(entries: "dict[str, dict[str, object]]") -> "list[dict[str, object]]":
@@ -4142,6 +4249,18 @@ def _fresh(writer: _Writer, text: str) -> bool:
     A value longer than `FRESH_CAP` characters is drawn from the chain and
     repeats no other in practice; it is not held (a column of two million
     notes would hold a folded copy of each).
+
+    A RUN LYING WHOLLY INSIDE WHAT THE DESCRIPTION FIXES IN THE VALUE (lane K
+    of release 40m2, `_kept_places`: the opening published for it, a whole
+    number's noughts after its point) is not asked of a filter of real runs
+    (`_holds_a_real_run`): the description publishes that text and every real
+    key it governs holds it. Asked, a UID root holding an arc of five figures
+    or more made every key the zone drew under it a real run's, so the zone
+    wrote every value of such a column off its published root (20,000 of
+    20,000 at 20,000 rows; validate missed `identifier.layout_prefixes`) and
+    a value drawn again in its own form empty (the outside review of lane K,
+    item 1). The whole value is asked of every filter of whole keys, every
+    way it is one person, as before.
     """
     if text in writer.keep:
         return False
@@ -4157,13 +4276,14 @@ def _fresh(writer: _Writer, text: str) -> bool:
         if merged in writer.merged:
             return False
         for written in writer.filters:
-            if may_be_real(written, text):
+            if _may_be_real_here(writer, written, text):
                 return False
     elif writer.mode == MODE_IDENTIFIER:
         # ...AND A KEY KEPT OFF ITS LAYOUT (its mark's way) HOLDS NO REAL RUN either (lane HIPAAFIX-2): the mark keeps
         # its first run off the real, and a second run is drawn from the real places.
         runs = _own_runs(writer.entry)
-        if runs is not None and _holds_a_real_run(runs, text):
+        kept = _kept_places(writer, text) if runs is not None else None
+        if runs is not None and (_holds_a_real_run(runs, text) if kept is None else _holds_a_real_run(runs, text, kept)):
             return False
     if len(text) > FRESH_CAP:
         return True
@@ -4247,12 +4367,29 @@ def _drawn_in_its_form(writer: _Writer, original: str) -> str:
     found the value is written EMPTY, never as it is: it reaches here only because a filter may hold it (Codex's review
     of release 40i, item 1: a filter whose every bit was set rejected every draw, and the value a real key of another
     column was written on 20,000 rows). Filters sized for what they hold leave a fresh value within a few characters,
-    so the empty cell is a last guard, not a path a table takes."""
+    so the empty cell is a last guard, not a path a table takes.
+
+    ...AND WHAT ITS DESCRIPTION FIXES STANDS (lane K of release 40m2; `_fixed_by_the_description`): the opening
+    published for the value -- its layout's, or the column's; letters, or a UID's root -- and, where the description
+    says every value is a whole number, the noughts after its point; a value widened is widened before those noughts.
+    Drawn anew, the opening broke the description's own fact on every value drawn again: past `RUNS_MOST` different runs
+    (a column of about 1,050,000 different record numbers or more, each a letter and figures) the column keeps the
+    description's own cells and draws again each one a filter may hold (`_described_kept`), and on the owner's
+    2,000,000-row table those opened with any capital letter, so `identifier.layout_prefixes` (every cell opens with
+    `C`) was missed. A run lying wholly inside those kept places is the description's own published text, which every
+    real key of the column (or of its layout) holds, so it is not asked of a filter of real runs (`_fresh`,
+    `_kept_places`): asked, a UID root holding an arc of five figures or more, or a whole number's five noughts after
+    its point, made every draw a real run's and every such value empty (the outside review of lane K, item 1). Every
+    whole value is still asked of every filter of whole keys, every way it is one person."""
     if not isinstance(original, str):
         raise TypeError("internal check: a cell is text")
+    opening, tail = _fixed_by_the_description(writer, original)
     alphabets: "list[str]" = []
-    for character in original:
-        if "0" <= character <= "9":
+    for place in range(len(original)):
+        character = original[place:place + 1]
+        if place < opening or place >= tail:
+            alphabets += [character]
+        elif "0" <= character <= "9":
             alphabets += [_DIGITS]
         elif "A" <= character <= "Z":
             alphabets += [_UPPER]
@@ -4267,13 +4404,90 @@ def _drawn_in_its_form(writer: _Writer, original: str) -> str:
     for wider in range(WIDEN_MOST + 1):
         for _attempt in range(TRIES):
             drawn = ""
-            for alphabet in alphabets + [last] * wider:
+            for alphabet in alphabets[:tail] + [last] * wider + alphabets[tail:]:
                 drawn = drawn + (alphabet[_below(writer.state, len(alphabet))] if len(alphabet) > 1 else alphabet)
             if _fresh(writer, drawn):
                 return _take(writer, drawn)
         if not last:
             break
     return ""
+
+
+def _fixed_by_the_description(writer: _Writer, original: str) -> "tuple[int, int]":
+    """The places of a value of the description's twin that its description fixes, which `_drawn_in_its_form` keeps as
+    they stand (lane K of release 40m2): how many characters the value opens with that stand, and the place from which
+    its last characters stand.
+
+    THE OPENING IS THE ONE PUBLISHED FOR THE VALUE (`_opening_for`): the column's, or its own layout's, as the
+    validator reads which cells an entry governs -- never another layout's longer one, which could fix every place of a
+    short value (`R-ZZ`, a value of the layout `@-@@` whose opening is `R-`, beside `R-ZZ` published for `@-@@%%%%%%`:
+    every place fixed and the value written empty; the outside review of lane K, item 2). THE LAST PLACES are a whole
+    number's: from its last point, where the description says every value is a whole number (``writer.whole_numbers``)
+    and only noughts follow that point (`parsing.noughts_after_the_point`; plan P4-D428), its length otherwise.
+
+    NEVER EVERY PLACE: where the kept places would leave no letter or figure to draw, nothing is kept, as before lane K
+    (a value no published fact reaches keeps nothing either). A fixed function of the writer's facts and the value,
+    the work bounded by the value's length (`_opening_for`). Raises nothing. No I/O."""
+    kept = _kept_places(writer, original)
+    opening, tail = kept if kept is not None else (0, len(original))
+    drawable = False
+    for place in range(opening, tail):
+        character = original[place:place + 1]
+        drawable = drawable or _is_digit(character) or _is_ascii_letter(character)
+    if not drawable:
+        return 0, len(original)
+    return opening, tail
+
+
+def _opening_for(writer: _Writer, original: str) -> str:
+    """The published opening a value of the description's twin keeps, or "" (lane K of release 40m2).
+
+    The column's opening (`(column)`), where one is published, governs every value. Otherwise the value's own layout's
+    (`parsing.layout_form` under the column's convention, ``writer.convention``), where its layout publishes one. A
+    value of a layout that publishes none -- written wider than every real value, or in a layout the census pools --
+    keeps the longest published opening it opens with that is shorter than itself (the validator asks a value written
+    wider for one of them). In each case only an opening the value opens with as written. Looked up, never walked: the
+    work is bounded by the value's length, whatever the number of published openings (the outside review of lane K,
+    item 3: a walk over them for each value drawn again was quadratic where they grow with the rows). Raises nothing.
+    No I/O."""
+    prefixes = writer.prefixes
+    if not prefixes:
+        return ""
+    own = ""
+    if parsing.PREFIX_OF_THE_COLUMN in prefixes:
+        own = prefixes[parsing.PREFIX_OF_THE_COLUMN]
+    else:
+        layout = parsing.layout_form(original, writer.convention)
+        if layout in prefixes:
+            own = prefixes[layout]
+        else:
+            for length in range(len(original) - 1, 0, -1):
+                if not own and length in writer.opening_lengths and original[:length] in writer.openings_published:
+                    own = original[:length]
+    return own if own and original[:len(own)] == own else ""
+
+
+# What a record-number column's description fixes in every value, handed to `write_column` (lane K of release 40m2):
+# its published openings (`layout_prefixes`: `(column)` or each layout mapped to its opening), the layout convention its
+# census was written under (`parsing.LAYOUT_PLAIN` or a hexadecimal one), and whether it says every value is a whole
+# number (`all_whole_numbers`).
+FixedFacts = tuple[dict[str, str], str, bool]
+
+
+def _fixed_into(writer: _Writer, fixed: "FixedFacts | None") -> None:
+    """The writer told what the column's description fixes (`FixedFacts`), its openings and their lengths read once
+    into sets (`_opening_for`). Nothing where ``fixed`` is None."""
+    if fixed is None:
+        return
+    prefixes, convention, whole_numbers = fixed
+    writer.prefixes = dict(prefixes)
+    writer.convention = convention
+    writer.whole_numbers = whole_numbers
+    for scope in sorted(prefixes):
+        opening = prefixes[scope]
+        if opening:
+            writer.openings_published |= {opening}
+            writer.opening_lengths |= {len(opening)}
 
 
 def _lengthened(text: str, length: int) -> str:
@@ -4783,7 +4997,7 @@ def _detail_written(writer: _Writer, counts: "dict[str, int]") -> "dict[str, str
 
 
 def write_column(zone: object, name: str, cells: "list[str]", seed: int,
-                 persons: "list[int] | None" = None) -> "list[str] | None":
+                 persons: "list[int] | None" = None, fixed: "FixedFacts | None" = None) -> "list[str] | None":
     """A column of the description's twin written again in the real column's templates; None where the zone leaves it.
 
     ``cells`` are the description's twin's cells of the column. Each
@@ -4800,9 +5014,15 @@ def write_column(zone: object, name: str, cells: "list[str]", seed: int,
     written at its own length (`_detail_written`). ``persons`` (lane
     FIXH1), where given, is each row's person for a column the relations
     zone holds one value a person: its census is dealt one spelling a
-    person (`_census_dealt`). Determinism: a function of the zone, the
-    name, the cells, the persons and the seed. Raises `TextError` for a
-    zone of another version; nothing else.
+    person (`_census_dealt`). ``fixed`` (lane K of release 40m2) is
+    what the column's description fixes in every value (`FixedFacts`:
+    the openings it publishes, the convention of its layouts and whether
+    every value is a whole number), which a record number drawn again in
+    its own form keeps
+    (`_drawn_in_its_form`); None keeps nothing, as before. Determinism: a
+    function of the zone, the name, the cells, the persons, those facts
+    and the seed. Raises `TextError` for a zone of another version;
+    nothing else.
     """
     entries = _entries(zone)
     if name not in entries:
@@ -4818,7 +5038,7 @@ def write_column(zone: object, name: str, cells: "list[str]", seed: int,
     # layout, off every real key of every record-number column of the zone: a key the description's twin wrote wider
     # than the real ones is written again too (an older record's entry, holding no filter, leaves such a column).
     filters = _zone_filters(entries) if _laid_entry(entry) else []
-    return _entry_written(entry, filters, name, cells, seed)
+    return _entry_written(entry, filters, name, cells, seed, fixed)
 
 
 def _laid_entry(entry: object) -> bool:
@@ -5008,9 +5228,10 @@ def keyed_entry(cells: "list[str]", key_cells: "list[str]", levels: "set[str]", 
 
 
 def _entry_written(entry: "dict[str, object]", filters: "list[dict[str, object]]", name: str, cells: "list[str]",
-                   seed: int) -> "list[str] | None":
-    """`write_column`'s writing of one entry, the zone's filters handed in."""
+                   seed: int, fixed: "FixedFacts | None" = None) -> "list[str] | None":
+    """`write_column`'s writing of one entry, the zone's filters and what the description fixes handed in."""
     writer = _writer_of(entry, _stream(seed, name, "text"), filters)
+    _fixed_into(writer, fixed)
     if writer.mode == MODE_HELD:
         return _held_filled(writer, cells, name, seed)
     if writer.style != "words" and not writer.keys:

@@ -147,7 +147,10 @@ written after that suite by a run of their own (13 s, 101 s, 178 s, 833 s, 210 s
 whole suite on the reference machine under Python 3.13, its own five files
 written after that suite by a run of their own (1 s, 260 s, 9 s, 6 s, 4 s,
 4 s, 426 s, 146 s, 25 s), scaled by 1.2, the median over the 500 files both
-that run and this table time.
+that run and this table time. Release 40m2's one new file
+(`tests/test_redrawn_keys_keep_their_opening.py`) was timed by a run of
+its own on the reference machine under Python 3.11 (36 s), scaled by 1.2
+as release 40m's.
 
 A FILE WITH NO ROW weighs `DEFAULT_SECONDS`. Only a file added since
 the last measurement has none: it is placed like an ordinary small file
@@ -593,6 +596,7 @@ SECONDS = {
     "tests/test_record_number_layouts.py": 37.8,
     "tests/test_record_numbers_beside_text.py": 317.9,
     "tests/test_record_on_a_network_drive.py": 101.7,
+    "tests/test_redrawn_keys_keep_their_opening.py": 43.3,
     "tests/test_reliability_battery.py": 102.0,
     "tests/test_review_37.py": 13.7,
     "tests/test_review_38.py": 18.3,
