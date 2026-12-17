@@ -19,9 +19,11 @@ the folder and its backup are made from (the embeddable Python and its
 installer), the download's name ends in `-unpinned`
 (`synthtwin-windows-ready-unpinned`): its Python was checked by its
 publisher's signatures alone, and such a folder is not meant for a real
-table.
-Its first run is owed to the push that carries it; STATE names the first
-green run. Whoever looks after synthtwin for you downloads it and gives
+table, so it is not among the files of version 0.1.0, the first
+release; on Windows that version installs from the offline bundle with
+a Python from python.org (the README's "Installing").
+Its first green run was on 2026-11-22 (run 45084859899); STATE names it.
+Whoever looks after synthtwin for you downloads it and gives
 it to you with the SHA-256 the run prints: the first step of section 2
 checks the zip against that value before anything in it runs.
 

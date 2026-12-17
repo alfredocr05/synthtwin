@@ -1108,7 +1108,7 @@ the question an auditor actually cares about answered per row:
 | Artifact checker | `twine` (CI only) | no | hash-locked in `requirements-dev.lock`, consumed frozen (CI fails on drift) |
 | Dev tools | `pytest`, `ruff`, `mypy` | no - contributor and CI machines only | hash-locked in `requirements-dev.lock` (floors declared in `requirements-dev.in`), consumed frozen (CI fails on drift) |
 | CI platform | GitHub-hosted runner image; CPython installed by the SHA-pinned setup action; the runner's container runtime and git/OS tooling | no | **trust roots, not pins**: named concretely below the table; versions are echoed into the logs where the platform exposes them; a `-latest` label is never called a pin |
-| Release tooling | none until the first release | - | - |
+| Release tooling | no release workflow (plan P3-D8.5): the owner's own `git`, which makes the signed tag, and GitHub's `gh` command, which makes the release page and uploads its files, both on the owner's computer; the files themselves come from CI's `build` and `bundle-build` jobs and from the build tools above, run a second time on another computer | no | **trust roots, not pins**: the owner's tools; every file they upload is checked first against the SHA-256s of the two builds |
 
 Everything pinnable is pinned (GitHub Actions by full commit SHA;
 closures by hash); everything that cannot be pinned is named here as a
@@ -1167,8 +1167,8 @@ and runs the whole test suite against them.
 **The ready folder for Windows: a second form of the same bundle
 [built].** For a protected Windows computer the same hash-checked offline
 bundle is also made as a ready-to-run folder (plan P4-D483; the
-workflow `.github/workflows/windows-bundle.yml`; its first run is owed
-to the push that carries it, and STATE names the first green run): the
+workflow `.github/workflows/windows-bundle.yml`; its first green run
+was on 2026-11-22, run 45084859899, and STATE names it): the
 wheels of `requirements-install.lock`, every one checked by its hash,
 installed by pip with `--isolated --no-index --require-hashes
 --only-binary=:all: --target` into the `python\lib` folder of
@@ -1488,20 +1488,61 @@ resist *third-party* tampering. A compromised maintainer account, or a
 dishonest maintainer, is a residual risk a one-person project cannot
 eliminate. The compensating controls a user can verify independently
 today are the SHA-pinned actions, the read-only workflow token, and the
-signed attestation chain; signed release tags and - once releases exist -
-Trusted Publishing provenance binding artifacts to source commits join
-that list when the deferred items above are applied. No
-insider-resistance is claimed.
+signed attestation chain; signed release tags join that list when the
+first one is made and its key is recorded here (deferred item 8).
+Trusted Publishing does not: nothing is published on PyPI (plan
+P3-D8.5). No insider-resistance is claimed.
 
-## Release integrity [planned]
+## Release integrity [planned for version 0.1.0; recorded when made]
 
-No PyPI publication exists in Phase 0. The first release, whichever phase
-makes it, requires: Trusted Publishing (OIDC, no long-lived tokens); PyPI
-attestations; clean tagged builds from a protected release environment;
-two independent builds compared for reproducibility; published artifact
-hashes and SBOM; the hash-pinned install file if any runtime dependency
-exists; and a demonstration that a signed tag is accepted while an
-unsigned tag, a tag update, and a tag deletion are rejected.
+synthtwin is never published on PyPI (the owner's decisions of
+2026-10-20 and 2026-12-07; plan P3-D8.5, which amends P3-D8.3 and
+P3-D8.4 for that case). A release is a signed annotated tag named
+`v<major>.<minor>.<patch>` and its page on GitHub, made by the owner by
+hand: no workflow publishes anything, and the Actions token stays
+read-only. Nothing below is in force until the release record of the
+version names its evidence. Each release requires:
+
+- **The files:** the offline bundles, one per kind of computer, the
+  small package, the synthtwin wheel, the source archive and the
+  hash-pinned lock `requirements-install.lock`, built by CI's `build`
+  and `bundle-build` jobs from the released commit's files.
+- **Two builds compared:** the wheel, the source archive and the small
+  package built a second time on another computer from a clean export of
+  the same commit, with the build tools `requirements-dev.lock` pins, and
+  each bundle assembled a second time from the same library wheels, each
+  checked against the lock's hashes; the two compared digest for digest,
+  a mismatch stopping the release. The Windows bundle is compared file
+  by file inside its zip -- every file's bytes, name, time and mode --
+  because the Windows runner's Python compresses with another library,
+  so its zip's own bytes differ while its content does not.
+- **Published hashes:** a `SHA256SUMS` file naming every file on the
+  page, uploaded with them, and the same digests in the release record.
+  The lock stands in for an SBOM: it names every library the files carry
+  by exact version and hash.
+- **The version agreeing:** the tag, `pyproject.toml`, `synthtwin
+  --version` and the CHANGELOG's newest section;
+  `tests/test_release_version_agreement.py` holds the last three to
+  each other on every push.
+- **The signed tag:** annotated and signed with the owner's key,
+  registered with GitHub as a signing key so the tag ruleset's required
+  signature is verified, its target the commit the release record
+  names, reachable from the default branch, with `gate` green for
+  exactly that commit; the key's public half and fingerprint written
+  here when the first tag is made (deferred item 8).
+- **Before the first publishing tag:** the demonstration that a signed
+  suffixed tag (such as `v0.1.0-demo.1`) is accepted while an unsigned
+  tag, a tag update and a tag deletion are refused; the per-release
+  decontamination steps; and the control list re-verified through the
+  API -- each recorded in the release record (Phase 3 plan P3-D8.2).
+- **After the upload:** every file downloaded from the release page
+  again and compared with `SHA256SUMS` and the release record, and the
+  result recorded here with its date.
+
+Not made, and stated so rather than implied: no Trusted Publishing and
+no PyPI attestation, since nothing is published there; no GitHub
+artifact attestation, since generating one needs a workflow token that
+may write; and no generated SBOM file beyond the lock.
 
 ## Incident procedure
 

@@ -817,8 +817,11 @@ MIXED_SEED = 8101
 # what the twin carries between columns and of the smallest table moved ("100 rows is the shortest true example",
 # the report's paragraphs 1 and 2) -- 47 and 51 lines, wording alone, diffed against the public head's files
 # (1a615c00...bddeed and 03fb04b1...bd213 before); the description, the questions file and the twin did not move.
+# AND THE DESCRIPTION RE-RECORDED AT VERSION 0.1.0'S RELEASE COMMIT: its `created_with` reads the installed
+# version, 0.1.0 where it read 0.1.0.dev0 (4c31290c...987408 before), and that one value is the whole difference;
+# the other four files did not move.
 MIXED_AT_668F276 = {
-    "mixed-1000-s1-profile.json": "4c31290cc223df3d9b92e42780ddbfe3ab86320bd6a12de702c4b7ca18987408",
+    "mixed-1000-s1-profile.json": "94b63007e443a39031a83b82dd07534ad82d2461d2bde4e30a259ff34f6decae",
     "mixed-1000-s1-profile.txt": "23cd50b033845f952052407924cb3f3c45790f846a98e71de871860a072b0e9f",
     # The questions file's how-to names the plain-text answers file and
     # where a question's number is printed since lane EZ-a (plan P4-D479),

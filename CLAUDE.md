@@ -383,11 +383,15 @@ running.
   `docs/plans/phase-3-product.md`. Closure is an owner act, not a
   review verdict, and nothing describes Phase 3 as review-ratified.
   What closed is the product: the three commands, the quality report,
-  and the repository's move to public. What did not happen is the
-  release this phase's charter named - there is no tag and nothing is
-  published - so the acceptance criteria resting on release evidence
-  are unmet, Phase 1's residual R3 stays open with them, and the plan's
-  own register says so rather than counting them done.
+  and the repository's move to public. What did not happen at the close
+  is the release this phase's charter named, so the acceptance criteria
+  resting on release evidence stayed unmet, Phase 1's residual R3 open
+  with them, and the plan's own register says so rather than counting
+  them done. Version 0.1.0, the first release, is made under the
+  release step as amended for a project never on PyPI (plan P3-D8.5,
+  the owner's decision of 2026-12-07: a signed tag and a release page
+  of files with their SHA-256); those criteria and R3 close only on the
+  evidence its release record carries.
 - **Phase 4 - comprehensive column handling:** the full range of column
   types, rare categories, and missing-data patterns. *Closed by owner
   decision 2026-09-11, with sixty-six register entries CARRIED to Phase

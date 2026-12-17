@@ -1392,8 +1392,12 @@ def test_every_driver_that_runs_the_shipped_profile_names_a_data_folder() -> Non
 # (plan P4-D492 part b): the fixture's kept targets on a label's bands are
 # aimed band by band (the whole vector; its numbers' bends all lie under the
 # curves' floor, so no curve is made); the description is the same bytes and
-# the words drawn are the words planned (no column is added).
-GOLDEN_DESCRIPTION = "c08571aa6b37aae4d52d458a5c68c319680be10d6439b762885da8ecdb305265"
+# the words drawn are the words planned (no column is added). THE DESCRIPTION
+# RE-RECORDED at version 0.1.0's release commit: its `created_with` reads the
+# installed version, 0.1.0 where it read 0.1.0.dev0 (c08571aa...), and that
+# one value is the whole difference between the two; the twin is the same
+# bytes, gated and ungated.
+GOLDEN_DESCRIPTION = "f80b58fa3845f7bf887969af9ca17df850e87af197bbcb8d3581a1ece7c26857"
 GOLDEN_TWIN = "13980411fe1adb3c973873fe9c34b94bf9031266be7d026160aceaf292364cdd"
 GOLDEN_TWIN_UNGATED = "4638074c25d7ee13deba5506a981fd006a4aa49d277b1f6d81ab69c2e23f9f01"
 

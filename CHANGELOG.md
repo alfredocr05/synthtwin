@@ -4,14 +4,15 @@ All notable changes to synthtwin are documented here. The format follows
 Keep a Changelog; versions follow SemVer (0.x until the end-to-end product
 exists).
 
-## [Unreleased]
+## [0.1.0] - 2026-12-17
 
-### Release notes for version 0.1.0 (a draft of 2026-12-07: the release has not happened yet)
+### Release notes for version 0.1.0
 
 synthtwin 0.1.0 is the first version offered for use. These notes are
 written for the person who makes a twin; the entries below them are the
-detailed account of each release that led here. When the release is
-made, this entry stands first under the version's own heading.
+detailed account of each release that led here, release 40m4 the last.
+The program is release 40m4's, unchanged: this version gives it its
+number, these notes and the records of the release.
 
 - **What it does.** synthtwin makes a synthetic twin of one table of
   health data on the computer that holds the table, with no network:
@@ -51,8 +52,8 @@ made, this entry stands first under the version's own heading.
   from the description alone, away from the inside record, carries
   nothing between columns but the tables of counts the description
   publishes.
-- **How well it works, measured on invented tables, never on real
-  data.** 45 analysis scripts -- comparisons, regressions, survival,
+- **How well it works on the project's invented tables.** 45 analysis
+  scripts -- comparisons, regressions, survival,
   mixed models, ordinal and multinomial models, prediction, missing-data
   methods -- ran unchanged on every twin (405 of 405 runs, on tables of
   20,000 rows) and reached the real table's conclusion 1.085 times as
@@ -70,17 +71,61 @@ made, this entry stands first under the version's own heading.
   hold, a value built wholly of parts many patients write aside). These
   are measurements on
   invented tables, not a promise about yours.
-- **What it does not do yet.** `docs/MANUAL.md`, section 9, "What a twin
-  can and cannot tell you", names every limit this version carries. The
-  ones met most often: how alike one patient's repeated values are is
-  kept only in part, so a mixed model's patient variance comes out
-  weaker on the twin; on a table of several visits a patient, the age
-  written beside each visit is not tied to the patient's birth; one
-  table at a time; and the table must fit in the computer's memory (an
-  invented table of 2,000,000 rows by 50 columns took about 13 hours and
-  3.8 GB at its heaviest step on release 40's code; a public table of
-  101,766 hospital stays, with diagnosis columns of several hundred
-  codes, about 3 hours and 3.3 GB).
+- **How well it works on public health tables, and where it is
+  weaker.** Public health tables were each made into a twin by a person
+  answering every question from the table's own documentation, and one
+  analysis script a table, written on the twin, was then run unchanged
+  on the real table and on two random halves of it (the manual's
+  section 10 says how a conclusion is judged the same). Across 15 public
+  tables of both kinds, measured on release 40m, the twin reached the
+  real table's conclusion on 441 of 686 estimates, 64 per cent, where
+  the real table's own two halves agreed with each other on 86 per
+  cent; release 40m4 moved three of those tables by one estimate each,
+  and the share stays 64 per cent. Tables of one row a person come out
+  near 82 to 84 per cent (two national surveys and a randomised trial,
+  releases 40f and 40i; their halves 91 to 97), and the interview
+  survey at 91 to 93 per cent from release 40l on. Tables where one patient has many rows --
+  laboratory results, monitor readings, the medicines of an operation,
+  an event log -- are the weaker kind, and they are what pulls the
+  overall figure down. The code written on the twin ran unchanged on
+  the real table in 152 of 152 analyses.
+- **What it does not do yet.** `docs/MANUAL.md`, section 10, "Known
+  limits of version 0.1.0", lists every limit measured on the public
+  tables with the work planned for it, and section 9, "What a twin can
+  and cannot tell you", the limits measured on invented tables. The ones
+  met most often: the rows of one patient, one stay or one operation are
+  not drawn as one unit, so their order, the intervals between them and
+  how alike one patient's repeated values are come out weaker on the
+  twin (a mixed model's patient variance among them); on a table of
+  several visits a patient, the age written beside each visit is not
+  tied to the patient's birth; one table at a time; and the table must
+  fit in the computer's memory (an invented table of 2,000,000 rows by
+  50 columns took about 13 hours and 3.8 GB at its heaviest step on
+  release 40's code; a public table of 101,766 hospital stays, with
+  diagnosis columns of several hundred codes, about 3 hours and 3.3 GB).
+  Three gaps measured on the public tables are named here as well. The
+  medicines of an operation: on a public perioperative record every
+  twin operation holds the same 29 medicine rows (the real ones a median
+  of 24, up to 137), and a common medicine is given in fewer twin
+  operations than real ones (propofol 75 per cent against 84). The
+  discharge code: a code list written in figures is read as a count
+  unless you answer `code`; since release 40m4 the question about number
+  columns offers `code` for it even where the ages question asked about
+  it first, but only for a list of at most 100 different values, so a
+  longer one needs `--code COLUMN` on the first command; and on the
+  public perioperative record's surgeries, release 40m's twin held the
+  discharge code beside its own words far less tightly than the real
+  table does (Cramer's V 0.24 against 1.00), which has not been measured
+  again since. The education column of a national interview survey (levels 1
+  to 10 beside the codes 97 to 99 for an answer refused or not known) is
+  now offered as a code: answered `code`, the survey reaches the real
+  conclusion on 41 of 45 estimates, answered as a measurement on 42.
+- **What comes after 0.1.0.** First, a redesign around the relations
+  between rows -- a patient, the patient's stays, the events of a stay,
+  their order, their intervals and repeated measures -- the work the
+  weaker tables above wait on. After it, the trial on the owner's own
+  data inside the protected area, and a run of 2,000,000 rows on the
+  final version: neither has been done on version 0.1.0.
 - **What may leave, plainly.** synthtwin offers no formal privacy
   guarantee. Its handling is Safe Harbor-informed, not the Safe Harbor
   method: a date drawn from the inside record keeps its real month. All
@@ -99,26 +144,48 @@ made, this entry stands first under the version's own heading.
   later, on 64-bit Windows on an Intel or AMD processor, or on a 64-bit
   Intel or AMD Linux whose system library is glibc 2.28 or later (a Mac
   with an Intel chip, or an Arm processor under Windows or Linux, has
-  no bundle yet). The Windows ready folder carries its own Python.
-- **How to get it.** synthtwin is not published on PyPI. Where a
-  protected area allows downloads from the public Python index, the
-  small package, `synthtwin-0.1.0-public-index.zip`, a few megabytes,
-  takes its libraries from there, each checked against the hash the
-  lock pins; otherwise the whole offline bundle for Linux, a Mac or
-  Windows, `synthtwin-0.1.0-<platform>.zip`; on a protected Windows
-  computer, the ready folder. Each comes with its SHA-256, checked
-  before it is unzipped. The manual opens with a one-page quick start,
-  and `docs/FIRST-RUN-CHECKLIST.md` is the checklist for the first run
-  on a real table.
+  no bundle yet).
+- **How to get it.** synthtwin is not published on PyPI. The release
+  is the signed tag `v0.1.0` and its page on GitHub,
+  <https://github.com/alfredocr05/synthtwin/releases/tag/v0.1.0>, which
+  carries the files and a `SHA256SUMS` file naming the SHA-256 of each:
+  where a protected area allows downloads from the public Python index,
+  the small package, `synthtwin-0.1.0-public-index.zip`, a few
+  megabytes, which takes its libraries from there, each checked against
+  the hash the lock pins; otherwise the whole offline bundle for Linux,
+  a Mac or Windows, `synthtwin-0.1.0-<platform>.zip`; and the wheel and
+  the source archive the bundles are made from. Check a file's SHA-256
+  against `SHA256SUMS` before you unzip it. The Windows ready folder,
+  which carries its own Python, is not among this version's files: until
+  the SHA-256 of that Python is written into the project its folder is
+  named `-unpinned` and is not meant for a real table, so on Windows
+  this version installs from the offline bundle with a Python from
+  python.org. The manual opens with a one-page quick start, and
+  `docs/FIRST-RUN-CHECKLIST.md` is the checklist for the first run on a
+  real table.
 - **The project's own checks.** The files that define the checks
   themselves -- the two workflows under `.github/workflows/` and the 185
   files under `tools/` (the bundle builders and their checks, CI's
   shards, the decontamination scanner and its signed attestation, the
   disposition seal, the commit-message hooks, the measuring scripts, the
   offline import scan, the provenance check, the reference vectors and
-  the lock validator) -- are all new in this first release;
-  `git log -- .github/workflows tools` lists every commit that changed
-  them, and the release step brings this list up to date.
+  the lock validator) -- are all new in this first release: 827 commits
+  changed them between 2026-08-07 and release 40m4, and
+  `git log -- .github/workflows tools` lists each. Version 0.1.0 changes
+  none of them. No workflow publishes anything: the release's files are
+  built by CI from the released commit's files, compared with a second
+  build of the same commit made on another computer (byte for byte; the
+  Windows bundle file by file inside its zip, because the Windows
+  runner's Python compresses with another library), and placed on the
+  release page by the owner.
+
+### The release commit of version 0.1.0: the version, the release notes, how a release is made without PyPI, and the version held to itself (2026-12-17)
+
+- **No file under `src/` moved.** The program is release 40m4's; `pyproject.toml` names 0.1.0, so `synthtwin --version` and every description's `created_with` read 0.1.0. Describe your table again only for a release's other reasons: a description written by release 40m4 is read and drawn from as before.
+- **How a release is made** (plan P3-D8.5, amendment A-P3-47, the owner's decision of 2026-12-07): a signed tag and a GitHub page of files with their SHA-256, never PyPI; each item of P3-D8.3 and P3-D8.4 kept, kept in another form or stated not applicable, and SECURITY.md's release section, its release tooling row and what is not made (no Trusted Publishing, no package attestation, no generated SBOM beyond the lock) written to match. Two builds, measured before this commit on release 40m3's CI run 49947921882: the source archive, the wheel, the small package and the Linux and Mac bundles built again on another computer equal CI's byte for byte; the Windows bundle's 37 files equal CI's, its zip's bytes not, because the Windows runner's Python compresses with another library.
+- **The version held to itself** (plan P3-D9): `tests/test_release_version_agreement.py` holds `pyproject.toml`, the installed package, `synthtwin --version` and the CHANGELOG's newest section to one version and refuses a changelog left unconverted (`REINSTATE=V-AGREE` turns it red); 24,258 tests collected.
+- **Nine recorded digests of descriptions re-recorded, in five test files** (`tests/test_stage6_switch_on.py`, `tests/test_stage3b_full_precision.py`, `tests/test_stage4_describe_memory.py`, `tests/test_stage6_chain_describe_scale.py`, `tests/test_lm1_numbers_as_written.py`): each description's one moved value is `created_with`, diffed against release 40m4's file or recomputed with the version read as 0.1.0.dev0; every twin, report and other file they record is byte for byte as before. `tests/test_stage3b_layout.py` sets that value aside where it compares a fresh description with an older one.
+- **The pages:** README, the manual, the install pages and STATUS.md point at the release page and its `SHA256SUMS`; the release is tagged built and the relations between rows planned; the Windows ready folder is not among this version's files while its Python is unpinned; STATE's release line, suite count and CI row (the first green runs of the Windows workflow and of the glibc 2.31 job) brought up to date.
 
 ### Release 40m4: a code written in figures that the ages question names first is offered `code` at the number columns' question, and a twin drawn from the inside record writes only codes 11 or more patients hold in such a column (2026-12-17)
 

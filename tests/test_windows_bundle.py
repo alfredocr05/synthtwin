@@ -764,7 +764,10 @@ _HOW_TO_NEEDED = (
     "Extract All writes about 8,400 files and can take several minutes",
     "This can take a minute or more",
     "the window prints how many seconds it took",
-    "Its first run is owed to the push that carries it; STATE names the first green run.",
+    # The first run was owed until it happened; version 0.1.0's release commit says when it did, and that the
+    # unpinned folder is not among that version's files.
+    "Its first green run was on 2026-11-22 (run 45084859899); STATE names it.",
+    "so it is not among the files of version 0.1.0, the first release",
     "**Only the twin, `my-table-twin.csv` in `my-table-synthtwin`, with its report `my-table-twin-report.txt`, and "
     "only after your institution's approval.**",
     "**What it writes.** synthtwin writes beside the table the person names",
@@ -785,6 +788,7 @@ _HOW_TO_GONE = (
     "Only the description", "writes only beside the table", "at least 16 GB",
     "the one file the twin is built from", "build the twin from the description:",
     "no command word", "Until it is closed, ask the project before a twin leaves",
+    "Its first run is owed to the push that carries it",
 )
 
 
@@ -807,7 +811,7 @@ def test_the_guide_in_the_folder_is_plain() -> None:
 
 
 def test_the_how_to_says_only_what_is_true() -> None:
-    """docs/windows-install.md: the path budget's arithmetic, the first run owed, only the twin leaving, the writes."""
+    """docs/windows-install.md: the path budget's arithmetic, the first green run, only the twin leaving, the writes."""
     page = (REPO / "docs" / "windows-install.md").read_text(encoding="utf-8")
     assert _unmet(page, _HOW_TO_NEEDED, _HOW_TO_GONE) == []
 

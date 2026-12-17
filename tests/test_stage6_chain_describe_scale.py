@@ -98,14 +98,20 @@ SAMPLE = 500
 # and the publication notes follow the new reading of `seen_on`, and its
 # families are 8 as before. Measured on the landing's head beside release
 # 40j's sealed head.
+#
+# BOTH DESCRIPTIONS RE-RECORDED AT VERSION 0.1.0'S RELEASE COMMIT: each
+# description's `created_with` reads the installed version, 0.1.0 where it
+# read 0.1.0.dev0 (`93f7599d...` and `34e30a4f...` before), and that one
+# value is the whole difference between the files; the private notes and the
+# families did not move.
 FROZEN = {
     "paths": (
-        "93f7599d15c30d6afab698b6c202906491545140c73d3854865a4c2a4609a6a5",
+        "26b0743db9936895ffa1f1cc6272c167286c405e9028311a8ac12564998cd2b9",
         "3d7b6c328b88a07d8ee7585d76e7a3a6aa9f96533a13cd5aae21327503f07aa1",
         8,
     ),
     "held_repeats": (
-        "34e30a4fd1b78691fcc546fc6a8cb03dc3835759aa4f98af242b9c388c03c6fa",
+        "9790cd94d52eedf0293670b6297f70380e7a8581d0a8eeb57b07b73336a09a97",
         "ea651fb4b7d60313d7846a8b26c8436a3ece50415bacb2cf0d47c200302d33ea",
         8,
     ),

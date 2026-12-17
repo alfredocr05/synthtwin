@@ -1,6 +1,6 @@
 # synthtwin
 
-> **Status: early (Phase 4 reopened 2026-09-12; Phase 5 waits on it).** synthtwin is **not on PyPI**. What
+> **Status: early (Phase 4 reopened 2026-09-12; Phase 5 waits on it).** **Version 0.1.0, the first release (2026-12-17):** its files are on the release page of the signed tag `v0.1.0`, <https://github.com/alfredocr05/synthtwin/releases/tag/v0.1.0>, each with its SHA-256, and its notes stand first in `CHANGELOG.md`. synthtwin is **not on PyPI**. What
 > exists today is the whole workflow -- the profiler, which reads a CSV
 > table on your computer and describes it; the generator, which builds
 > the synthetic twin from that description and nothing else; and the
@@ -918,14 +918,28 @@ anything else went wrong.
 - **[built]** `synthtwin check` - the five twin-versus-real checks of a
   twin against its table in one word, before the twin leaves the
   protected computer.
-- **[planned]** The release: signed, reproducible, attested offline
-  bundles, one per kind of computer, which CI already builds and tests
-  (plan P4-D416). synthtwin itself is never published on PyPI: the
+- **[built]** The release: version 0.1.0, the signed tag `v0.1.0` and
+  its page on GitHub, which carries the offline bundles, one per kind of
+  computer, which CI builds and tests (plan P4-D416), the small package,
+  the wheel and the source archive, with a `SHA256SUMS` file naming the
+  SHA-256 of each; every file is built by CI and compared with a second
+  build of the same commit made on another computer before it is placed
+  there -- byte for byte, and the Windows bundle file by file inside its
+  zip, because the Windows runner's Python compresses with another
+  library. synthtwin itself is never published on PyPI: the
   owner decided on 2026-10-20 that the offline bundle is the only way
-  synthtwin is installed, and on 2026-12-04 that its libraries may
-  instead come from the public Python index, each file checked against
-  the lock (the small package, plan P4-D578). It waits on its own checklist in
-  `docs/plans/phase-3-product.md` and on the owner's go decision.
+  synthtwin is installed, on 2026-12-04 that its libraries may instead
+  come from the public Python index, each file checked against the lock
+  (the small package, plan P4-D578), and on 2026-12-07 that a release is
+  a signed tag and a page of files with their SHA-256 (plan P3-D8.5).
+  No package attestation is made, and the Windows ready folder joins a
+  release once the SHA-256 of its Python is written into the project.
+- **[planned]** Relations between rows: each patient's stays and each
+  stay's events drawn as one unit, in their order and with their
+  intervals and the likeness of one patient's repeated readings -- the
+  first work after version 0.1.0. Until then the tables where one
+  patient has many rows are the weaker kind (`docs/MANUAL.md`, section
+  10).
 
 ## The security architecture, in plain language
 
@@ -1106,8 +1120,9 @@ should print `Python 3.14`. The install script finds it even when a
 newer Python is there too.
 
 **On Windows.** On a protected Windows computer without internet, skip
-this: the ready folder carries its own Python
-([docs/windows-install.md](docs/windows-install.md)). Otherwise open
+this where you have the ready folder: it carries its own Python
+([docs/windows-install.md](docs/windows-install.md)), and version 0.1.0
+does not offer it, because its Python is not yet pinned. Otherwise open
 Command Prompt (type `cmd` in the Start menu) and
 type `python --version`. If it prints `Python 3.11`, `3.12`, `3.13` or
 `3.14`, you are ready. If it prints another number, says the command is
@@ -1148,10 +1163,14 @@ synthtwin needs for Python 3.11 to 3.14, each pinned to an exact version
 and checked by its hash, the install script and a plain-words guide,
 `INSTALL.txt`. Unzip it: it holds one folder of the same name, and you
 install from that folder. It is never published on PyPI (the owner's
-decision of 2026-10-20, plan P4-D416). **[planned]** The bundles are
-built and tested by CI on every change, with the network denied, and
-are handed out with the first release. Until then a person with access
-to the repository's CI can take one from a CI run: on the run's page,
+decision of 2026-10-20, plan P4-D416). The bundles are built and tested
+by CI on every change, with the network denied. **[built]** Version
+0.1.0's are on its release page,
+<https://github.com/alfredocr05/synthtwin/releases/tag/v0.1.0>, beside
+the small package and a `SHA256SUMS` file naming the SHA-256 of each
+file: check the file you downloaded against it before you unzip it. A
+person with access to the repository's CI can also take a bundle of a
+later change from a CI run: on the run's page,
 under Artifacts, `synthtwin-bundle-<platform>` holds the zip for 5 days
 after the run. GitHub hands it over zipped once more, so unzip twice:
 first the download, then the `synthtwin-<version>-<platform>.zip`
@@ -1183,8 +1202,9 @@ rehearsed zip is kept, for 90 days, as the download
 Python 3.14 installer. Until the SHA-256 of that Python's two files is
 written into the project (`tools/bundle/windows_python.py`), both names
 end in `-unpinned`: the Python was checked by its publisher's signatures
-alone, and such a folder is not meant for a real table. Its first run is owed to the push that carries
-it; STATE names the first green run.
+alone, and such a folder is not meant for a real table, so it is not
+among version 0.1.0's files. Its first green run was on 2026-11-22 (run
+45084859899).
 
 Everywhere else the bundle installs with one command, typed in the
 bundle's folder (`cd` into it first; `INSTALL.txt` in the bundle says

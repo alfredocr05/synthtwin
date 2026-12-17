@@ -92,7 +92,10 @@ unreachable` means it does not, and the offline way below is the one.
 1. **Get the small package**, `synthtwin-<version>-public-index.zip`: a
    few megabytes holding synthtwin's own code, the lock that pins every
    library by its SHA-256, and the scripts, the same for every computer.
-   The project's automatic tests make it, install it from the public
+   Version 0.1.0's is on its release page,
+   <https://github.com/alfredocr05/synthtwin/releases/tag/v0.1.0>, with
+   its SHA-256 in the file `SHA256SUMS` beside it; take it from there.
+   For a later change, the project's automatic tests make it, install it from the public
    index on a Linux of system library 2.31 and Python 3.11.4, and keep
    it for 90 days as the download `synthtwin-public-index` on the test
    run's page, with its SHA-256 written beside it (README, "Then get the

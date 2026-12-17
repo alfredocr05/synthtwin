@@ -556,9 +556,12 @@ _BASE_CODE_DIGESTS = (
 # re-recorded -- its one moved value is `how_to_answer` (every question about a column needs an answer, `not sure`
 # where offered, a blank answers nothing): the file with release 40k's sentence put back is 3e3c573f..., release 40k's
 # byte for byte; the seven other files are release 40k's byte for byte.
+# VERSION 0.1.0'S RELEASE COMMIT: both descriptions re-recorded -- their one moved value is `created_with`, the
+# installed version, 0.1.0 where it read 0.1.0.dev0 (863aed59... and ddbd93a6... before), diffed against release
+# 40m4's files; the six other files are release 40m4's byte for byte.
 _BASE_ZOO_DIGESTS: "dict[str, str]" = {
-    "instrument_magnitudes-profile-unanswered.json": "863aed59954ecf79562e58f5d1d26acbb7a6bd9acd0dc9b72116f36e9f71a4ef",
-    "instrument_magnitudes-profile.json": "ddbd93a698ea68a52b0531d3c6e542f16e76134e2be5c83abdefd1c8f9df7bc7",
+    "instrument_magnitudes-profile-unanswered.json": "f233e369e663383dd5dfe863b2359855178a9fd0c36755691d189046760a2412",
+    "instrument_magnitudes-profile.json": "6648e95f9d52f616b44bad9a2715a462976006f70df26b8ab99bc27a8ad8e577",
     "instrument_magnitudes-profile.txt": "2acc80c64f3aeeb0345e27b27963829ec4fd6caca8d125132a280e3685586ba3",
     "instrument_magnitudes-questions.json": "21f47b1d3d80a3d076fe41fd5b44379ce16df6437830c8ba79183da876d48d5b",
     "instrument_magnitudes-twin-quality.txt": "bd8d0fb602900dcc1a9a9c2946dc8c71eece65e585e9f8dbd2e37d54319724d9",

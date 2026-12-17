@@ -967,11 +967,14 @@ def test_a_text_no_number_is_written_with_is_answered_as_its_reading_answered(mo
             assert taxonomy.splits_into_numbers(text, separator) == split(text, separator), (text, separator)  # type: ignore[operator]
 
 
-# Each digest is 4682d6ad's (maintainer-private notes).
+# Each digest is 4682d6ad's (maintainer-private notes), RE-RECORDED at version 0.1.0's release commit: the
+# description's `created_with` reads the installed version, 0.1.0 where it read 0.1.0.dev0, and with the version
+# read as 0.1.0.dev0 the same three descriptions hash to 4682d6ad's 47d047c1... (11, 11-groups) and c31157a7... (1)
+# again, so that one value is the whole difference.
 _H3_DIGESTS = {
-    "11": "47d047c1d0cee5d3d8316bcc1dc04fc428a5e3b25bbf9b549ebd20d400df4b44",
-    "1": "c31157a791e551698c671cf7bd74a9e4877ee04b76816224726ea3d4485d7d48",
-    "11-groups": "47d047c1d0cee5d3d8316bcc1dc04fc428a5e3b25bbf9b549ebd20d400df4b44",
+    "11": "a151fa558c0c56ebc31662b1aa5d465ea29c99a5afd2e3f2ea303c01a71e6c76",
+    "1": "0d12f8290829bf32388ed8908be18c42bbc599351a53570ed7097410964c4641",
+    "11-groups": "a151fa558c0c56ebc31662b1aa5d465ea29c99a5afd2e3f2ea303c01a71e6c76",
 }
 
 

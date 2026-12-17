@@ -944,7 +944,12 @@ DEPENDENCY_NAMES = ("pandas", "numpy", "pyarrow", "scipy", "pyreadstat")
 # publishes tables between columns, the patient layer a person's rows, and
 # the inside record carries the fitted relations the twin is drawn from
 # (plans P4-D464, P4-D496 to P4-D507). `synthtwin twin` is tagged built
-# beside the three it runs.
+# beside the three it runs. THE RELEASE MOVED TO BUILT in version 0.1.0's
+# release commit, which is the commit its signed tag names (plan
+# P3-D8.5): the line says what that release is -- a signed tag and a page
+# of files with their SHA-256, never PyPI, no attestation -- and the
+# relations between rows, the first work after it, keep the planned group
+# from being emptied.
 FRONT_PAGE_TAGS = (
     ("## what synthtwin does today [built]", "the built-capability heading"),
     (
@@ -963,11 +968,15 @@ FRONT_PAGE_TAGS = (
     ),
     ("**[built]** `synthtwin twin`", "the one command, tagged built"),
     (
-        "**[planned]** the release: signed, reproducible, attested offline bundles",
+        "**[built]** the release: version 0.1.0, the signed tag `v0.1.0`",
+        "the release, tagged built in the commit the tag names",
+    ),
+    (
+        "**[planned]** relations between rows",
         (
-            "the release, tagged planned, which is what keeps the "
-            "planned group from being emptied now that validation has "
-            "left it"
+            "the relations between rows, tagged planned, which is what "
+            "keeps the planned group from being emptied now that the "
+            "release has left it"
         ),
     ),
 )

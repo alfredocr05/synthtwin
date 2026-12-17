@@ -21,7 +21,9 @@ same with the small package or the macOS bundle (its name ends in
 `macos_arm64` where the Linux one's ends in `linux_x86_64`) and `shasum
 -a 256` where step 1 types `sha256sum`. On a protected Windows computer, steps 1 to 3 are the
 ready folder's (`windows-install.md`, beside this page) and steps 4 to 6
-are typed the same way in the window it opens.
+are typed the same way in the window it opens; version 0.1.0 does not
+offer the ready folder (section 3), so with it steps 1 to 3 are the
+Windows bundle's, from the front page's "Installing".
 
 **One rule for the whole run: do not move, rename or copy any file
 synthtwin writes until the whole run has finished -- the twin built and
@@ -62,8 +64,10 @@ for "a terminal in the notebook service".
 
    or, for the whole bundle, `sha256sum synthtwin-*-linux_x86_64.zip`.
    It prints one long line of letters and figures. It must start with
-   the SHA-256 published beside the zip; if it does not, bring it in
-   again. (A zip downloaded from the project's automatic tests comes
+   the SHA-256 published beside the zip -- for version 0.1.0, the line
+   naming the zip in `SHA256SUMS` on its release page,
+   <https://github.com/alfredocr05/synthtwin/releases/tag/v0.1.0>; if it
+   does not, bring it in again. (A zip downloaded from the project's automatic tests comes
    zipped once more: unzip that download first, before it is brought in,
    and bring in the zip inside it.)
 2. **Unzip and install it** (once). The small package, the simple way,
@@ -650,10 +654,15 @@ measurement on invented tables, not a promise about yours.
 
 ## 3. Install
 
-**On a protected Windows computer** use the ready folder: one zip,
-checked by its SHA-256, unzipped, started by double-clicking
-`START-HERE`. It needs no internet, no administrator and no Python.
-`windows-install.md`, beside this page, walks through it step by step.
+**On a protected Windows computer** the ready folder is the simplest
+way: one zip, checked by its SHA-256, unzipped, started by
+double-clicking `START-HERE`. It needs no internet, no administrator
+and no Python. `windows-install.md`, beside this page, walks through it
+step by step. Version 0.1.0 does not offer it: until the SHA-256 of the
+Python it carries is written into the project its folder is named
+`-unpinned` and is not meant for a real table, so with version 0.1.0 a
+Windows computer installs the offline bundle for Windows with a Python
+3.11 to 3.14 from python.org, as the front page's "Installing" says.
 
 **On a Mac or Linux computer**, if your protected area allows downloads
 from the public Python index, the small package and its script
@@ -1797,7 +1806,7 @@ result is trusted, the privacy limits, the technical limits, and the
 planned work that addresses each. Every figure is a count or a model
 result, measured on public health tables or on the project's invented
 tables, and each names the release it was measured on (releases 40f to
-40m led to version 0.1.0).
+40m4 led to version 0.1.0, whose program is release 40m4's).
 
 ### How the public tables were measured
 
@@ -2440,6 +2449,7 @@ dates are set release by release.
 
 | Limit | Planned work | Version |
 | --- | --- | --- |
+| Several rows of one patient, one stay or one operation: their order, the intervals between them, an operation's medicines, how alike one patient's repeated readings are | A redesign around the relations between rows -- a patient, the patient's stays, the events of a stay -- drawn as one unit | the first work after 0.1.0 |
 | Confidence-interval coverage, false-positive rates and bias on the twin | Measured for every analysis family of the project's battery, with the ratio of standard errors and a check against unseen halves of the real table | 0.1.1 |
 | Dense series of monitor readings: the dependence of one reading on the last, episodes under a threshold | Kept within each case | 0.1.1 |
 | Groups other than the patient: clinicians within sites | Each clinician's sites kept as in the real table | 0.1.1 |

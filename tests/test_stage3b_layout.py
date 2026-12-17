@@ -3462,6 +3462,9 @@ def test_r2b_x1_r2a_description_of_the_column_holds_on_the_unchanged_source(
         else:
             written_now["columns"][0].pop(key, None)
     written_now["publication_notes"] = written_then["publication_notes"]
+    # ...and the version the description names, `created_with`: the installed version, 0.1.0 from version 0.1.0's
+    # release commit on, where a7c9d75's description names 0.1.0.dev0.
+    written_now["created_with"] = written_then["created_with"]
     assert written_now == written_then
 
 
