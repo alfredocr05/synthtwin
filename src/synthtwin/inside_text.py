@@ -6683,3 +6683,316 @@ def _first_at_or_above(values: "list[tuple[int, str]]", place: int) -> int:
         else:
             high = middle
     return low
+
+
+# -- a column of few whole numbers, written only as values the floor's people hold (lane L, plan P4-D612) -------------
+#
+# WHY. A coding system written in figures -- a discharge disposition `3` to `109`, a survey's answer codes `1`, `2`,
+# `7`, `8`, `9`, a group code -- is read as a count wherever no answer says it holds codes (a count and a code list are
+# written alike), and a count's twin drawn from the inside record is drawn along its quantile function: between two
+# codes it writes numbers the real column does not hold, and a code few patients hold can stand for a whole stretch of
+# codes. Release 40m's rerun of the public perioperative record measured it on the surgeries' table, the discharge code
+# read as a count: 1,638 twin cells of 2 codes fewer than 11 patients hold (one code a single real row holds, written
+# on 1,394 twin rows) and 1,670 cells of codes the real column does not hold. The rare zone guards labels and text, the
+# bands zone the values the description joined (`banded_values_replaced`); no zone stood guard over a count of few
+# values.
+# THIS ZONE IS THAT GUARD: for a column of few whole numbers (at most `FEW_VALUES_MOST` different) written as a code
+# list is (`code_shaped`), the values its real cells write that at least the floor's people hold under every person
+# column the description counts in (rows, where none counts them), with each one's rows, and the spellings the
+# description reads as no value -- read inside, kept in the record, never published -- and the finished twin's cells
+# holding any other number are written as one of those values: the nearest one its twin column holds fewer times than
+# its real share asks, a stay's or a patient's cells together, so the column's counts move toward the real ones. No
+# value fewer than the floor's people hold and no value the real column does not hold is written in such a column; a
+# cell holding no plain number (a word, a blank, a unit) or a spelling of nothing stands.
+
+FEW_ZONE = "few"
+FEW_VERSION = 1
+# The most different whole numbers a column may hold and be guarded: a code list, a score, a survey answer with its
+# reserve codes -- each measured on the public tables at 3 to 42 (a discharge code 35, an intensive-care group code 42, a
+# survey's visit category 14); a count of a stay's days 119 to 124 and a blood loss 173 stay outside.
+FEW_VALUES_MOST = 100
+# The fewest different whole numbers a guarded column holds: two values are a yes or no, which the twin writes by its
+# own counts.
+FEW_VALUES_LEAST = 3
+
+
+def _whole_of(cell: str, comma: bool) -> "int | None":
+    """A cell holding a plain decimal number whose value is whole (`15`, `15.0`, `-8`; `_band_plain`, its decimal mark a
+    comma where ``comma``), as that number; None for any other cell, a number of more than 15 whole figures among them.
+    No I/O."""
+    found = _band_plain(parsing.trimmed(cell), comma)
+    if found is None:
+        return None
+    whole, fraction, negative = found
+    if fraction != "0" * len(fraction) or len(whole) > 15:
+        return None
+    value = int(whole)
+    return -value if negative else value
+
+
+def few_values_census(cells: "list[str]", owners: "list[list[object]] | None", floor: int, comma: bool = False,
+                      absent: "frozenset[str]" = frozenset(), mark: int = 0) -> "list[tuple[int, int, int]] | None":
+    """Each whole number a column's cells write, in order, with the rows that write it and the fewest people who hold
+    it under any one person column (``owners``: each column's key of each row; counted up to ``floor``; None counts each
+    row as its own); None where a cell holds a plain number that is not whole, where fewer than `FEW_VALUES_LEAST` or
+    more than `FEW_VALUES_MOST` different whole numbers are written, or where an owner column and the cells differ in
+    length. A cell holding no plain number (a word, a blank) and a cell whose trimmed text is in ``absent`` (a spelling
+    the description reads as no value: Codex's review of lane L, item 2) are passed over. ``mark`` above nought: every
+    whole number from it up is read as it (a top code's reading, so a shape read so says nothing of the values past
+    it). Linear in the cells. Raises TypeError for a cell that is not text; no I/O."""
+    columns = owners if owners else None
+    if columns is not None:
+        for owned in columns:
+            if len(owned) != len(cells):
+                return None
+    rows: "dict[int, int]" = {}
+    holders: "dict[int, list[dict[object, bool]]]" = {}
+    for row in range(len(cells)):
+        cell = cells[row]
+        if not isinstance(cell, str):
+            raise TypeError("internal check: a cell was not text")
+        bare = parsing.trimmed(cell)
+        if bare in absent or _band_plain(bare, comma) is None:
+            continue
+        value = _whole_of(cell, comma)
+        if value is None:
+            return None
+        if mark > 0 and value >= mark:
+            value = mark
+        if value not in rows:
+            if len(rows) >= FEW_VALUES_MOST:
+                return None
+            rows[value] = 0
+            holders[value] = [{} for _column in (columns if columns is not None else [None])]
+        rows[value] = rows[value] + 1
+        held = holders[value]
+        for at in range(len(held)):
+            if len(held[at]) < floor:
+                held[at][columns[at][row] if columns is not None else row] = True
+    if len(rows) < FEW_VALUES_LEAST:
+        return None
+    return [(value, rows[value], min(len(each) for each in holders[value])) for value in sorted(rows)]
+
+
+def code_shaped(census: "list[tuple[int, int, int]]", floor: int) -> bool:
+    """Whether a column's whole numbers (`few_values_census`: each value, its rows, its people up to ``floor``) are
+    written as a code list is: an empty stretch inside its range -- at least one whole number missing between two
+    neighbouring values -- with a value at least the floor's rows and people hold on each side of it. A scale of
+    consecutive values (an age, a score) has no such stretch, and a count's long tail has its empty stretches among
+    values few hold; a code list (`3`, `6`, `15`, `20`, `100`), a survey answer beside its reserve codes (`1`, `2`,
+    `7`, `9`) and a count recorded in even steps do. It decides no reading: it chooses what a person is shown, and is
+    measured, not guessed, on the public tables (lane L). A fixed function of its arguments. No I/O."""
+    for at in range(len(census) - 1):
+        low = census[at]
+        high = census[at + 1]
+        if high[0] - low[0] >= 2 and low[1] >= floor and low[2] >= floor and high[1] >= floor and high[2] >= floor:
+            return True
+    return False
+
+
+def few_values_entry(cells: "list[str]", owners: "list[list[object]] | None", floor: int, comma: bool = False,
+                     absent: "frozenset[str]" = frozenset(), unit: str = "") -> "dict[str, object] | None":
+    """One column's entry of the few-values zone: each whole number its cells write that at least ``floor`` people hold
+    under every person column in ``owners`` (rows where None), with its rows, the spellings of nothing ``absent`` its
+    cells write, and the column that names the twin's stay or patient (``unit``, '' for none):
+    `{"held": [[value, rows], ...], "comma": comma, "absent": [...], "unit": unit}`, the values in order and written as
+    whole numbers (`15`, `-8`); None where the column is not one of few whole numbers (`few_values_census`) or is not
+    written as a code list is (`code_shaped`, counted in the same people).
+
+    ONLY A CODE LIST'S SHAPE (lane L, measured on the public tables): guarded wherever it held few whole numbers, a
+    count of a stay's days written once a patient (67 values, 23 of them held by 11 patients or more) had 22,404 of
+    its twin cells moved and two of 25 conclusions on an intensive-care table left the real one, and a report's
+    version number and its count of reactions moved one of 40 on a drug-safety table; a count's rare values are its
+    tail, and a number is no label (the owner's ruling of 2026-11-15). Guarded only where a code list's shape stands,
+    no conclusion moved on any public table measured. The real cells are read here, inside; only the values, their
+    rows and the spellings of nothing are returned, never a row. Linear in the cells. Raises TypeError for a cell that
+    is not text; no I/O."""
+    census = few_values_census(cells, owners, floor, comma, absent)
+    if census is None or not code_shaped(census, floor):
+        return None
+    held = [[f"{value}", rows] for value, rows, people in census if rows >= floor and people >= floor]
+    written: "dict[str, bool]" = {}
+    for cell in cells:
+        bare = parsing.trimmed(cell)
+        if bare in absent and bare not in written:
+            written[bare] = True
+    return {"held": held, "comma": comma, "absent": sorted(written), "unit": unit}
+
+
+def few_zone_of(entries: "dict[str, dict[str, object]]") -> "dict[str, object]":
+    """The few-values zone of a record: its version and each column's held values."""
+    return {"version": FEW_VERSION, "columns": entries}
+
+
+def _few_entries(zone: object) -> "dict[str, dict[str, object]]":
+    if not isinstance(zone, dict) or "version" not in zone or zone["version"] != FEW_VERSION or "columns" not in zone:
+        raise TextError("The inside record's few-values zone is of another version; the twin keeps its cells.")
+    columns = zone["columns"]
+    if not isinstance(columns, dict):
+        raise TextError("The inside record's few-values zone is damaged; the twin keeps its cells.")
+    return typing.cast("dict[str, dict[str, object]]", columns)
+
+
+def few_columns(zone: object) -> "tuple[str, ...]":
+    """The columns the few-values zone guards, in name order. Raises `TextError` for a zone of another version."""
+    return tuple(sorted(_few_entries(zone)))
+
+
+def few_unit(zone: object, name: str) -> str:
+    """The column naming the stay or patient whose cells of ``name`` the zone writes together ('' for none). Raises
+    `TextError` for a zone of another version or a damaged entry."""
+    entries = _few_entries(zone)
+    if name not in entries:
+        return ""
+    entry = entries[name]
+    unit = entry["unit"] if isinstance(entry, dict) and "unit" in entry else ""
+    if not isinstance(unit, str):
+        raise TextError("The inside record's few-values zone is damaged; the twin keeps its cells.")
+    return unit
+
+
+def _few_held(entry: object) -> "tuple[list[tuple[int, int]], bool, frozenset[str]]":
+    """An entry's held values with their rows (in order), its decimal comma and its spellings of nothing; raises
+    `TextError` where the entry is damaged."""
+    pairs = entry["held"] if isinstance(entry, dict) and "held" in entry else None
+    comma = entry["comma"] if isinstance(entry, dict) and "comma" in entry else None
+    absent = entry["absent"] if isinstance(entry, dict) and "absent" in entry else []
+    if not isinstance(pairs, list) or not pairs or not isinstance(comma, bool) or not isinstance(absent, list):
+        raise TextError("The inside record's few-values zone is damaged; the twin keeps its cells.")
+    held: "list[tuple[int, int]]" = []
+    for pair in pairs:
+        if not isinstance(pair, list) or len(pair) != 2 or not isinstance(pair[0], str) \
+                or isinstance(pair[1], bool) or not isinstance(pair[1], int) or pair[1] < 1:
+            raise TextError("The inside record's few-values zone is damaged; the twin keeps its cells.")
+        value = _whole_of(pair[0], False)
+        if value is None or (held and value <= held[-1][0]):
+            raise TextError("The inside record's few-values zone is damaged; the twin keeps its cells.")
+        held += [(value, pair[1])]
+    spelled: "dict[str, bool]" = {}
+    for text in absent:
+        if not isinstance(text, str):
+            raise TextError("The inside record's few-values zone is damaged; the twin keeps its cells.")
+        spelled[text] = True
+    return held, comma, frozenset(spelled)
+
+
+def _few_slot(places: "list[int]", place: int) -> int:
+    """Which held value a number lies nearest, in Python integers: the index of the first of ``places`` (in order) at
+    or above ``place``, moved down one where the one below is nearer or as near. ``places`` is never empty. No I/O."""
+    low = 0
+    high = len(places)
+    while low < high:
+        middle = (low + high) // 2
+        if places[middle] < place:
+            low = middle + 1
+        else:
+            high = middle
+    if low >= len(places):
+        return len(places) - 1
+    if low > 0 and place - places[low - 1] <= places[low] - place:
+        return low - 1
+    return low
+
+
+def few_values_replaced(zone: object, name: str, cells: "list[str]",
+                        units: "list[str] | None" = None) -> "list[str] | None":
+    """A finished twin column with each cell holding a plain number its entry does not hold written as one it holds;
+    None where the zone guards no such column or no cell holds such a number.
+
+    WHICH VALUE (lane L, plan P4-D612). Each value the entry holds asks for its real share of the column's cells that
+    hold a plain number. Every number to write again is placed at the held value nearest it (`_few_slot`, the lower of
+    two as near), and those slots are taken in order, the lowest first; a slot's cells take, in row order, the held
+    values nearest that slot's own value among those the column still holds fewer times than their shares ask (the
+    lower of two as near), as many as each lacks, then the next nearest; where none lacks any, the slot's own value.
+    So a number drawn between two codes, a code few people hold and a value its band was written as nowhere in the
+    real column become the codes the real column holds most often near them, and the column's counts move toward the
+    real ones; a cell holding a held value never moves. WHERE ``units`` IS GIVEN (the twin's column naming the stay
+    or patient, `few_unit`), the cells one unit holds of one number are written together, as one value (Codex's review
+    of lane L, item 3: a patient's one value, split between two codes by row quotas), a unit taken whole even where
+    its value lacks fewer cells.
+
+    The cell keeps its own form: the text either side of its number and its decimals (a twin's `104.0` written
+    `105.0`), its decimal mark a comma where the entry says so. A cell that holds no plain number, or a spelling of
+    nothing the entry names (Codex's item 2: a declared `-9` written as a code), stands. Determinism: a fixed function
+    of the zone, the name, the cells and the units (no draw); linear in the cells -- a search among at most
+    `FEW_VALUES_MOST` held values a cell, then at most that many slots each read against them (Codex's item 6: a sort of
+    every different number to write again was not). Raises `TextError` for a zone of another version or a damaged
+    entry; TypeError for a cell that is not text; ValueError where ``units`` and the cells differ in length."""
+    entries = _few_entries(zone)
+    if name not in entries:
+        return None
+    held, comma, absent = _few_held(entries[name])
+    if units is not None and len(units) != len(cells):
+        raise ValueError("internal check: a twin's units and its column differ in length")
+    holds: "dict[int, int]" = {}
+    for value, _rows in held:
+        holds[value] = 0
+    places = [value * _BAND_SCALE for value, _rows in held]
+    # ...the column's plain numbers: each held value's count, and the rows to write again by the held value they lie
+    # nearest (at `_band_order`'s scale, Python integers), each slot's rows in row order -- in groups, one a unit's
+    # cells of one number, where ``units`` is given, else one a row.
+    slots: "dict[int, dict[str, list[int]]]" = {}
+    numbered = 0
+    for row in range(len(cells)):
+        cell = cells[row]
+        if not isinstance(cell, str):
+            raise TypeError("internal check: a twin cell is text")
+        bare = parsing.trimmed(cell)
+        if bare in absent:
+            continue
+        found = _band_cell(cell, comma, False)
+        if found is None:
+            continue
+        numbered = numbered + 1
+        whole = _whole_of(cell, comma)
+        if whole is not None and whole in holds:
+            holds[whole] = holds[whole] + 1
+            continue
+        slot = _few_slot(places, _band_order(_band_key(found[1], found[2], found[3])))
+        if slot not in slots:
+            slots[slot] = {}
+        key = f"{units[row]}\x1f{bare}" if units is not None else f"{row}"
+        if key not in slots[slot]:
+            slots[slot][key] = []
+        slots[slot][key] += [row]
+    if not slots:
+        return None
+    total = 0
+    for _value, rows in held:
+        total = total + rows
+    out = list(cells)
+    for slot in range(len(held)):
+        if slot not in slots:
+            continue
+        groups = [slots[slot][key] for key in slots[slot]]
+        at_group = 0
+        while at_group < len(groups):
+            # ...the held value nearest the slot's own that its column holds on fewer cells than its share asks, and
+            # how many it lacks (rounded up); none lacking, the slot's own value, for every group left.
+            choice = -1
+            lacking = 0
+            for at in range(len(held)):
+                short = numbered * held[at][1] - holds[held[at][0]] * total
+                if short <= 0:
+                    continue
+                if choice < 0 or abs(places[at] - places[slot]) < abs(places[choice] - places[slot]):
+                    choice = at
+                    lacking = (short + total - 1) // total
+            if choice < 0:
+                choice = slot
+                lacking = len(cells)
+            value = held[choice][0]
+            taken = 0
+            while at_group < len(groups) and (taken == 0 or taken < lacking):
+                for row in groups[at_group]:
+                    found = _band_cell(cells[row], comma, False)
+                    if found is None:
+                        continue
+                    fraction = "0" * len(found[2])
+                    number = ("-" if value < 0 else "") + f"{abs(value)}" + ((("," if comma else ".") + fraction)
+                                                                            if fraction else "")
+                    out[row] = found[0] + number + found[4]
+                taken = taken + len(groups[at_group])
+                at_group = at_group + 1
+            holds[value] = holds[value] + taken
+    return out

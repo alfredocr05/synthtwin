@@ -77281,6 +77281,17 @@ INSIDE_BANDED_NOTE = (
     "stood between -- each a value at least that many people hold, so the column keeps its count of rows and, "
     "wherever enough band values are free there, its count of different values."
 )
+# A column of few whole numbers the twin writes only as values the floor's people hold (lane L, plan P4-D612).
+INSIDE_FEW_NOTE = (
+    "This column holds few different whole numbers, as a list of codes, a score or a survey's answers with their "
+    "codes for a missing answer are written. The inside record kept on this computer holds the values at least the "
+    "description's smallest group of people hold in the real table (rows, where no column names the person), and "
+    "how many rows hold each, so every value of this column the twin would have written otherwise -- a number the "
+    "real column does not hold, between two of them, or one fewer people hold -- is written as the nearest of those "
+    "values that the twin holds on fewer rows than the real table's share asks. Its count of rows stands; its count "
+    "of different values can fall short of the published one, and its average and spread move a little: the twin's "
+    "report measures them again. If this column holds codes, describe the table again and answer code for it."
+)
 INSIDE_MEMBERS_NOTE = (
     "Some rows of this column hold a placeholder the real column writes where it has no key -- a minus sign and at "
     "most three figures, such as a data warehouse's -1 for unknown -- which names no person. The inside record kept "

@@ -393,6 +393,11 @@ def _finished(loaded: "typing.Any", twin: "typing.Any", record: "dict[str, objec
     from synthtwin import twinstore
 
     monkeypatch.setattr(generation, "generate_inside", lambda loaded, record, seed: twin)
+    # ...THE FEW-VALUES ZONE OFF (lane L, plan P4-D612): the coded column has a code list's shape, so that zone writes
+    # again, after this rule, every number the draw made up and every code fewer than 11 patients hold; these cases
+    # measure this rule alone (`tests/test_codes_written_in_figures.py` measures the two together). `raising=False`,
+    # so the cases read release 40m3's code too (no switch there).
+    monkeypatch.setattr(cli, "FEW_VALUES_GUARDED", False, raising=False)
     finished, _drawn = cli._twin_drawn("coded-profile.json", loaded, record, 0)
     assert finished.held_columns is not None
     return twinstore.column_cells(finished.held_columns[list(finished.names).index("disp_number")])

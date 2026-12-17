@@ -6083,6 +6083,44 @@ def _century_given(typed: str) -> "tuple[str, int] | None":
     return name, first_year
 
 
+# THE SAFE HARBOR QUESTION BESIDE WHICH A CODE LIST'S CHECKLIST ENTRY STAYS (lane L, plan P4-D612): an age over 89, which
+# names a column of figures first, offers no `code` and holds nothing whole meanwhile. Its shape is read with every
+# number from the top code up read as the top code, as the description reads the column while that question is open,
+# so whether the entry stays says nothing of the values past 89 (`K-S3-64`: read on the cells as written, an age
+# column's entry stood where its ages past 89 left gaps and fell where they were written 90 -- one output differing).
+# The question of values that read as dates is left out: its column's shape would be read on the very values it holds
+# back.
+_CODE_SHAPED_BESIDE = (asking.BECAUSE_SAFE_HARBOR_AGES,)
+
+
+def _code_shaped_beside(harbor_asked: "list[asking.Question]", listed: "list[asking.Question]",
+                        read: "typing.Any", settings: "typing.Any", commas: "tuple[str, ...]" = ()) -> "list[str]":
+    """The columns put a question of `_CODE_SHAPED_BESIDE` whose checklist entry lists them as a measurement and whose
+    cells are figures written as a code list is (`asking.codes_written_in_figures`, lane L, plan P4-D612), every number
+    from the top code up read as the top code, and read with a decimal comma where ``commas`` names the column (the
+    description's own, declared or inferred: `profile.commas_read`; Codex's review of lane L, item 5): each such entry
+    stays in the round beside that question, so `code` is offered for it. Reads those columns' cells of the open table;
+    a fixed function of the questions, the cells, the settings and the commas. Raises what `reading.column_values`
+    raises.
+    """
+    from synthtwin import reading, taxonomy
+
+    beside = [question.name for question in harbor_asked if question.reason in _CODE_SHAPED_BESIDE]
+    found: "list[str]" = []
+    for question in listed:
+        if question.name not in beside or question.reason != asking.BECAUSE_LISTED or question.name in found:
+            continue
+        for place in range(len(read.column_names)):
+            if read.column_names[place] != question.name:
+                continue
+            present, _absent = taxonomy.split_missing(reading.column_values(read, place), settings)
+            if asking.codes_written_in_figures(present, settings.small_cell_floor, question.name in commas,
+                                               taxonomy.TOP_CODE):
+                found += [question.name]
+            break
+    return found
+
+
 def _units_not_asked_again(
     questions: "list[asking.Question]",
     kept: "list[str]",
@@ -10305,6 +10343,13 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
     # columns it banded in (`_banding_subjects`).
     band_entries: "dict[str, dict[str, object]]" = {}
     band_subjects = _banding_subjects(read, blocks, settings_read)
+    # ...and the few-values zone (lane L, plan P4-D612): each number column of few whole numbers, the values the floor's
+    # people hold and their rows (`inside_text.few_values_entry`).
+    few_entries: "dict[str, dict[str, object]]" = {}
+    # ...COUNTED IN EVERY PERSON COLUMN THE DESCRIPTION BANDS IN, as the bands zone reads them, else in the record's own
+    # person (no person column read again: `tests/test_inside_scale.py`, the hook reading each column once).
+    few_people: "tuple[list[str], list[list[str]], list[bool]]" = (
+        band_subjects if band_subjects is not None else ([], [], []))
     text_floor = _text_zone_floor(settings_block)
     text_held = _inside_dated_held(published)
     text_keys = _keys_of_keyed_columns(blocks)
@@ -10488,6 +10533,28 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
                     if found_bands is not None:
                         band_entries[name] = found_bands
                     del banded
+                except (ValueError, ArithmeticError, IndexError, KeyError, TypeError, MemoryError):
+                    pass
+            # THE FEW WHOLE NUMBERS (lane L, plan P4-D612): a number column of few whole numbers written as a code list
+            # keeps, here, the values at least the floor's people hold under EVERY person column the description bands
+            # in (Codex's review of lane L, item 1: counted in the record's one person, a value two person columns
+            # hold apart was written back), else the record's person, rows where none repeats, with their rows; its
+            # spellings of nothing (item
+            # 2); and the column the twin's stays or patients stand in (item 3). The finished twin writes no other
+            # number in it (`_few_values_held`). Never a person column, never a column a top code writes.
+            few_comma = _few_guarded(block, settings_block)
+            if few_comma is not None and name != person and name not in few_people[0]:
+                try:
+                    few_owners: "list[list[object]] | None" = [
+                        typing.cast("list[object]", few_people[1][at]) for at in range(len(few_people[0]))
+                        if few_people[2][at]] or (
+                        [typing.cast("list[object]", persons.person)] if persons is not None else None)
+                    found_few = inside_text.few_values_entry(
+                        cells, few_owners, text_floor, few_comma,
+                        _few_absent(cells, block, absent, few_comma, settings_read),
+                        unit_column if unit is not None else "")
+                    if found_few is not None:
+                        few_entries[name] = found_few
                 except (ValueError, ArithmeticError, IndexError, KeyError, TypeError, MemoryError):
                     pass
             del cells, text_cells
@@ -10686,6 +10753,9 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
     if band_entries:
         record["zones"][inside_text.BANDS_ZONE] = inside_text.bands_zone_of(band_entries)  # type: ignore[index]
     band_entries = {}
+    if few_entries:
+        record["zones"][inside_text.FEW_ZONE] = inside_text.few_zone_of(few_entries)  # type: ignore[index]
+    few_entries = {}
     if missing_zone is not None and inside_missing.carried(missing_zone):
         record["zones"][inside_missing.ZONE] = missing_zone  # type: ignore[index]
     if keyed_zone is not None:
@@ -11296,6 +11366,55 @@ def _banding_of(block: object, settings_block: object) -> "tuple[bool, bool, int
     return comma, block["role"] == "affixed_number", mark
 
 
+# THE ROLES WHOSE COLUMNS THE FEW-VALUES ZONE GUARDS (lane L, plan P4-D612): numbers written bare, a count or a
+# measurement -- a code list written in figures and read as a count among them.
+_FEW_GUARDED_ROLES = ("continuous", "count")
+
+
+def _few_guarded(block: object, settings_block: object) -> "bool | None":
+    """Whether the few-values zone reads a column (lane L, plan P4-D612), and how: its decimal comma as declared; None
+    for a column of another role, or one a top code writes (an age's 90, a year's mark, ages in words or banded ends),
+    whose own rules write it, or one that publishes its own list of numbers (lane GG). Whether the column is one of few
+    whole numbers written as a code list is read off its cells (`inside_text.few_values_entry`). A fixed function of the block and the settings. Raises nothing; no I/O."""
+    if not isinstance(block, dict) or "role" not in block or block["role"] not in _FEW_GUARDED_ROLES:
+        return None
+    # ...and never a column that publishes its own list of numbers (lane GG, plan P4-D440): released by the person's
+    # answers, its twin writes exactly that list (method G6.9), each number of it as the person let it stand.
+    if "few_values" in block and block["few_values"]:
+        return None
+    for key in ("top_coded", "top_coded_year", "top_coded_words", "top_coded_ends", "top_coded_band_values"):
+        if key in block and block[key] not in (None, False, 0):
+            return None
+    commas = settings_block["forced_decimal_commas"] if isinstance(settings_block, dict) and \
+        "forced_decimal_commas" in settings_block else None
+    return isinstance(commas, list) and "name" in block and block["name"] in commas
+
+
+def _few_absent(cells: "list[str]", block: object, absent: "tuple[str, ...]", comma: bool,
+                settings_read: "typing.Any") -> "frozenset[str]":
+    """The trimmed spellings of a column's cells the description reads as no value (lane L, plan P4-D612; Codex's
+    review of lane L, item 2: a declared `-9` the twin writes was written as a code): its own missing spellings, those
+    `--missing-value` declared (``absent``) and every spelling `taxonomy.reads_as_no_value` reads so under the
+    description's settings, its decimal comma where ``comma``. A fixed function of its arguments, one read of each
+    different spelling. Raises nothing of its own; no I/O."""
+    from synthtwin import taxonomy
+
+    missing = block["missing_by_source"] if isinstance(block, dict) and "missing_by_source" in block else None
+    named = {parsing.trimmed(f"{each}") for each in missing} if isinstance(missing, dict) else set()
+    named = named | {parsing.trimmed(each) for each in absent}
+    found: "dict[str, bool]" = {}
+    seen: "dict[str, bool]" = {}
+    for cell in cells:
+        bare = parsing.trimmed(cell)
+        if bare in seen:
+            continue
+        seen[bare] = True
+        if bare and (bare in named or (settings_read is not None
+                                       and taxonomy.reads_as_no_value(bare, settings_read, comma))):
+            found[bare] = True
+    return frozenset(found)
+
+
 def _banding_subjects(read: "typing.Any", blocks: "list[object]", settings_read: "typing.Any"
                       ) -> "tuple[list[str], list[list[str]], list[bool]] | None":
     """The person columns a description bands its numbers in, read as it reads them (landing 40m, plan P4-D611): each
@@ -11304,9 +11423,21 @@ def _banding_subjects(read: "typing.Any", blocks: "list[object]", settings_read:
     `profile.build_document` makes before it bands (lane MULTIROW-1) -- as (names, keys, enough); None where no
     column of the description is banded in people or no such person column is found. Reads the open table's person
     columns once; raises what `reading.column_values` raises."""
+    if settings_read is None or not any(_banding_of(block, None) is not None for block in blocks):
+        return None
+    return _person_subjects(read, settings_read)
+
+
+def _person_subjects(read: "typing.Any", settings_read: "typing.Any"
+                     ) -> "tuple[list[str], list[list[str]], list[bool]] | None":
+    """Each person column named or answered (`settings.person_columns`) that repeats, read as the description reads it
+    before it counts a value in people (`profile.subject_keys`, `profile._reaches_the_floor`; lane MULTIROW-1), as
+    (names, keys, enough); None where no such person column is found or there are no settings. Read by the bands zone
+    (`_banding_subjects`), whose reading the few-values zone takes (lane L, plan P4-D612). Reads the open table's person
+    columns once; raises what `reading.column_values` raises."""
     from synthtwin import profile, reading
 
-    if settings_read is None or not any(_banding_of(block, None) is not None for block in blocks):
+    if settings_read is None:
         return None
     people = settings_read.person_columns
     declared = settings_read.declared_missing_values
@@ -16609,6 +16740,22 @@ def _put_the_checklist_prompt(
             "These columns are read as measurements, so the twin keeps their averages, their spreads and how they "
             "move with the other columns:"
         ) + "\n" + _short_lines(_joined_or_none([_shown(name) for name in _names_of(measured)]), "  ")
+    # ...AND WHAT WAS SEEN IN A COLUMN ANOTHER QUESTION NAMED FIRST WHOSE FIGURES ARE WRITTEN AS A CODE LIST (lane L,
+    # plan P4-D612): said once, at the margin under the list, so the person can tell a code list from a count; it
+    # decides nothing, and the twin writes such a column only with values at least the floor's people hold.
+    shaped = [record for record in measured if record.reason == asking.BECAUSE_LISTED_CODE_SHAPED]
+    if shaped:
+        lines = lines + "\n" + _short_lines(
+            "What synthtwin saw: "
+            + _joined_or_none([_shown(name) for name in _names_of(shaped)])
+            + (" holds" if len(shaped) == 1 else " each hold")
+            + " few whole numbers with an empty stretch among values many rows share, as a list of codes (or a "
+            "code for a missing answer beside a score) is written. A question above asked about "
+            + ("it" if len(shaped) == 1 else "them")
+            + " already; if "
+            + ("it holds" if len(shaped) == 1 else "one holds")
+            + " codes, type its name and code here."
+        )
     if coded:
         lines = lines + "\n" + _short_lines(
             "These columns are read as codes already, a code kept as written only where "
@@ -21613,14 +21760,24 @@ def _run_profile_body(
         # asks, and holds nothing meanwhile.
         # ...AND SO DOES A LABEL COLUMN ASKED ABOUT THE VALUES TOO FEW ROWS
         # HOLD (plan P4-D471, lane CODES-2): its question holds nothing either.
+        # ...AND A COLUMN OF FIGURES WRITTEN AS A CODE LIST KEEPS ITS ENTRY BESIDE THE QUESTION OF AN AGE OVER 89 OR
+        # OF VALUES THAT READ AS DATES (lane L, plan P4-D612; the orchestrator's decision 2 of landing 40m): neither
+        # question offers `code`, and the public perioperative record's discharge code `3` to `109`, named first by
+        # the ages question and read as a count, wrote 1,638 twin cells of 2 codes fewer than 11 patients hold. Its
+        # entry is put under its own reason (`asking.BECAUSE_LISTED_CODE_SHAPED`), with what was seen; its reading is
+        # the person's answer, never decided for them.
+        shaped_beside = _code_shaped_beside(harbor_asked, listed_about, read, settings,
+                                            profile.commas_read(published, tuple(forced_decimal_commas)))
         own_round = [
             question.name
             for question in harbor_asked
             if question.reason
             not in (asking.BECAUSE_SAFE_HARBOR_FEW_VALUES, asking.BECAUSE_SAFE_HARBOR_RARE_NAMES)
+            and question.name not in shaped_beside
         ]
         listed_about = [
-            question for question in listed_about if question.name not in own_round
+            asking.listed_code_shaped(question) if question.name in shaped_beside else question
+            for question in listed_about if question.name not in own_round
         ]
         top_coded_names = [
             question.name
@@ -22286,6 +22443,11 @@ def _twin_drawn(description: str, loaded: "typing.Any", record: "dict[str, objec
         # values written.
         if BANDED_VALUES_GUARDED:
             twin = _banded_values_replaced(twin, loaded, record)
+        # ...AND A COLUMN OF FEW WHOLE NUMBERS WRITTEN ONLY AS VALUES THE FLOOR'S PEOPLE HOLD (lane L, plan P4-D612):
+        # after the bands zone, whose band value can be a number the real column does not hold, and before the steps
+        # that only move or place a value.
+        if FEW_VALUES_GUARDED:
+            twin = _few_values_held(twin, loaded, record)
         twin = _gaps_tied_again(twin, loaded, record, seed)
         if _identities_switched_on():
             twin = _identities_held(twin, loaded, record)
@@ -22324,6 +22486,11 @@ def _twin_drawn(description: str, loaded: "typing.Any", record: "dict[str, objec
     # its cells once more, the same cells, so every count the passes above made stands.
     if record is not None:
         twin = _relation_bounds_held(twin, record)
+    # ...AND THE FEW WHOLE NUMBERS ONCE MORE, LAST (lane L, plan P4-D612; Codex's review of lane L, item 4): the bounds'
+    # repair can copy another column's number or compute one into a guarded column after its first pass; HIPAA first,
+    # the guard wins over the bound, and the column is measured on its final cells.
+    if record is not None and FEW_VALUES_GUARDED:
+        twin = _few_values_held(twin, loaded, record)
     return twin, drawn_inside
 
 
@@ -22450,6 +22617,95 @@ def _rare_values_replaced(twin: "typing.Any", loaded: "typing.Any", record: "dic
         return twin
     return dataclasses.replace(twin, held_columns=tuple(held), outcomes=tuple(outcomes),
                                remarks=tuple(twin.remarks) + tuple(added))
+
+
+# THE FEW-VALUES ZONE'S SUB-SWITCH (lane L, plan P4-D612): on, the finished twin drawn from the inside record writes,
+# in a column of few whole numbers, only values at least the description's smallest group of people hold in the real
+# table (rows, where no column names the person), each other number written as the nearest such value its twin column
+# holds on fewer rows than the real share asks (`inside_text.few_values_replaced`); off, as release 40m3 wrote it. A
+# gate file sets it in place; the product reads no environment. The flip is a ruling.
+FEW_VALUES_GUARDED = True
+
+
+def _few_values_held(twin: "typing.Any", loaded: "typing.Any", record: "dict[str, object]") -> "typing.Any":
+    """The twin with each cell of a column of few whole numbers that holds a number its record's few-values zone does
+    not hold written as one it holds (lane L, plan P4-D612; `inside_text.few_values_replaced`), in the cell's own
+    form: the nearest held value its twin column holds on fewer rows than its real share asks, else the nearest. A
+    cell holding a held value, or no plain number, stands.
+
+    Each column so written carries `generation.INSIDE_FEW_NOTE` (once, however
+    many passes write it), and its outcome is measured again on its finished
+    cells (`generation.outcome_measured_again`), and the twin's own lists of
+    deviations and approximations take it, as the bands zone's columns do. A
+    stay's or a patient's cells of one number are written together where the
+    twin holds the column the record names for them (`inside_text.few_unit`).
+    Run twice (`_twin_drawn`): after the bands zone, so the steps that only
+    move or place a value work from the values written, and after the last
+    step, so a number a later step wrote -- the bounds' repair copying or
+    computing one (Codex's review of lane L, item 4) -- is written again too;
+    there the guard wins over a bound between two columns, and the outcome is
+    measured on the final cells. A record without the zone (written before it), a
+    twin held as a workbook or a zone that cannot be read leaves the twin as it
+    stands. Deterministic: a fixed function of the twin, the description and the
+    record (no draw). Raises nothing of its own.
+    """
+    from synthtwin import generation, inside_text, twinstore
+
+    zones = record["zones"] if "zones" in record else None
+    zone = zones[inside_text.FEW_ZONE] if isinstance(zones, dict) and inside_text.FEW_ZONE in zones else None
+    if twin.held_columns is None or zone is None:
+        return twin
+    names = [f"{each}" for each in twin.names]
+    held = list(twin.held_columns)
+    outcomes = list(twin.outcomes)
+    added: "list[typing.Any]" = []
+    measured: "dict[str, typing.Any]" = {}
+    changed: "list[str]" = []
+    try:
+        guarded = inside_text.few_columns(zone)
+        for at in range(len(names)):
+            name = names[at]
+            if name not in guarded:
+                continue
+            # ...a stay's or a patient's cells written together (Codex's review of lane L, item 3), where the twin
+            # holds the column its stays or patients stand in.
+            unit = inside_text.few_unit(zone, name)
+            units = None
+            for other in range(len(names)):
+                if unit and names[other] == unit:
+                    units = twinstore.column_cells(held[other])
+            written = inside_text.few_values_replaced(zone, name, twinstore.column_cells(held[at]), units)
+            if written is None:
+                continue
+            held[at] = twinstore.held_column(written)
+            remark = generation.Remark(column=name, subject=generation.INSIDE_DRAWN_SUBJECT, held="inside record",
+                                       note=generation.INSIDE_FEW_NOTE)
+            # ...said once, where the pass after the last step (``last``) writes a column the first pass wrote.
+            said = bool([each for each in twin.remarks if each.column == name and each.note == remark.note])
+            if not said:
+                added += [remark]
+            if at < len(outcomes):
+                old = outcomes[at]
+                place = _place_in_description(loaded, name)
+                if place is not None:
+                    try:
+                        old = generation.outcome_measured_again(loaded, old, place, written)
+                        measured[name] = old
+                    except (ValueError, ArithmeticError, IndexError, KeyError, TypeError):
+                        pass
+                outcomes[at] = old if said else dataclasses.replace(old, remarks=old.remarks + (remark,))
+            changed += [name]
+            del written
+    except (inside_text.TextError, KeyError, ValueError, IndexError, TypeError, ArithmeticError):
+        return twin
+    if not changed:
+        return twin
+    deviations = _column_entries_replaced(twin.deviations, {name: measured[name].deviations for name in measured},
+                                          names)
+    approximations = _column_entries_replaced(twin.approximations,
+                                              {name: measured[name].approximations for name in measured}, names)
+    return dataclasses.replace(twin, held_columns=tuple(held), outcomes=tuple(outcomes), deviations=deviations,
+                               approximations=approximations, remarks=tuple(twin.remarks) + tuple(added))
 
 
 # THE BANDS ZONE'S SUB-SWITCH (landing 40m, plan P4-D611): on, the finished twin drawn from the inside record writes no

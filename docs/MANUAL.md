@@ -1045,7 +1045,17 @@ what it does to the twin and what it shows under HIPAA:
    column's name, and the others are typed by name.
 6. **Number columns: measurements or codes?** [1] keeps every reading.
    Type a name and `code` (a coding system) or `hide` (an ID number,
-   none of whose values should show) to change one.
+   none of whose values should show) to change one. A column of figures
+   whose values are a few whole numbers (at most 100 different) with an
+   empty stretch among values 11 or more rows share -- as a list of
+   codes, or a code for a missing answer beside a score, is written --
+   is listed here even where question 3 (ages over 89) asked about it
+   first, its numbers from 90 up read as 90, and one line under the list
+   says what was seen: on a public perioperative
+   record a discharge code `3` to `109`, typed "not an age" at question
+   3, is offered `code` here. Nothing is decided for you; kept a
+   measurement, such a column's twin drawn from the private model writes
+   only values 11 or more patients hold (section 10).
 
 A column read as labels whose name says a diagnosis (a word such as
 `diag`, `dx`, `icd`, diagnosis, condition, problem, disease,
@@ -1706,7 +1716,9 @@ will take it up next, in the words of what it does to an analysis:
   with `--code`); read as a count, it keeps its own values as a count
   does, except that where its description joins its rare values into
   bands a twin drawn from the private model writes no joined value as it
-  stands (section 10).
+  stands, and where its values are a few whole numbers with an empty
+  stretch among values 11 or more rows share such a twin writes only
+  values 11 or more patients hold (section 10).
 - **Places and devices** the Safe Harbor rule names, held back as
   section 5 says, are made up: a five-figure ZIP code, a city, a
   device's number. Made-up ZIP codes keep off your real three-figure
@@ -2194,17 +2206,34 @@ other codes 1 to 10 patients hold stand on fewer than 11 rows each) and
 none on release 40m's (the same conclusion on 58 of 69 estimates with
 the rule on and off); that twin draws the code inside the summary's
 published ranges, where release 40l's twin had dealt the real codes, so
-two values it draws there are codes fewer than 11 patients hold that
-the summary lets stand, on 1,638 cells. A twin built from the
-description alone draws such a column inside its published ranges and
-can meet a joined value by chance. A count the description does not
+on releases 40m to 40m3 two values it drew there were codes fewer than
+11 patients hold that the summary lets stand, on 1,638 cells, and 1,670
+cells held codes the real column does not hold. Since release 40m4 a column of few
+whole numbers (at most 100 different) with an empty stretch among
+values 11 or more rows share -- the shape of a list of codes -- is
+written, in a twin drawn from the private model, only with values 11 or
+more patients hold (rows, where no column says who the patient is): the
+private model keeps those values and how many rows hold each, and every
+other number the twin would write in that column takes the nearest of
+them it holds on fewer rows than your table's share asks. On the
+surgeries' discharge code read as a count that leaves no code fewer than
+11 patients hold and none the real column does not hold, with the same conclusion on
+58 of 69 estimates; the column's count of different values then falls
+short of the one the summary publishes (which counts its rare values),
+and `synthtwin validate` says so. A column whose summary lists its own
+numbers after your `no` is written as that list, and a twin built from
+the description alone draws such a column inside its published ranges
+and can meet a joined value by chance. A count the description does not
 band, such as a length of stay, keeps its own values, a value fewer
 than 11 patients hold among them: a number is no label (the owner's
-ruling of 2026-11-15). A column of codes written in figures is listed
-at the question about number columns (section 5), where answering
-`code` reads it as a coding system, whose rare values then come under
-the rule for codes; a column another question named first is not listed
-there, so name it with `--code` on the first command instead.
+ruling of 2026-11-15); the rule above reads only the code list's shape,
+so such a count is not moved. A column of codes written in figures is
+listed at the question about number columns (section 5), where
+answering `code` reads it as a coding system, whose rare values then
+come under the rule for codes; since release 40m4 a column of that shape
+that the ages question asked about first is listed there too, its
+numbers from 90 up read as 90 so that being listed says nothing of
+them.
 
 <!-- LAND40L-1 item 3, decisions 1 and 2, and K-HZ-23; PUBDATA-5, 06:55 to 10:40; LAND40M-1 (each value counted by its content; the bands zone, plan P4-D611); MANUAL section 5, questions 5 and 6. -->
 
@@ -2434,8 +2463,10 @@ operation nobody answers as one, the order of events within an
 episode, an operation its stay cannot hold, a filler that is a test's
 every value, free text written as stand-ins, the models that broke
 down, the first-day coma score, a long-standing condition's repeats
-inside a patient, a code written in figures that another question
-named first, and the billing-code column the owner keeps held -- are
+inside a patient, a code list of more than 100 different values
+written in figures that another question named first, a short code
+list of consecutive values whose end codes few patients hold, and the
+billing-code column the owner keeps held -- are
 recorded for the releases after 0.1.0, each with the work that takes
 it up.
 

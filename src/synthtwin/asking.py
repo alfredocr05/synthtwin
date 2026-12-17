@@ -5757,6 +5757,56 @@ BECAUSE_LISTED = "listed"
 # person can see the whole register in one place and correct it if the
 # reading is wrong.
 BECAUSE_LISTED_AS_CODES = "listed-as-codes"
+# ...AND A COLUMN OF FIGURES WRITTEN AS A CODE LIST THAT THE QUESTION OF AN
+# AGE OVER 89 OR OF VALUES THAT READ AS DATES NAMED FIRST (lane L, plan
+# P4-D612): listed beside that question, with what was seen
+# (`codes_written_in_figures`), so `code` is offered where the column's other
+# question offers none (`listed_code_shaped`).
+BECAUSE_LISTED_CODE_SHAPED = "listed-code-shaped"
+CODE_SHAPED_SEEN = (
+    "read as a measurement, so its description carries statistics over these "
+    "values; its values are few whole numbers with an empty stretch among "
+    "values many rows share, as a list of codes, or a code for a missing "
+    "answer beside a score, is written"
+)
+
+
+def codes_written_in_figures(present: "list[str]", floor: int, comma: bool = False, mark: int = 0) -> bool:
+    """Whether a column's present cells are few whole numbers written as a code list is (lane L, plan P4-D612).
+
+    The values, counted in rows (`inside_text.few_values_census`): at least
+    three and at most `inside_text.FEW_VALUES_MOST` different whole numbers,
+    every plain number whole, and an empty stretch inside their range with
+    a value at least ``floor`` rows hold on each side (`inside_text.code_shaped`).
+    Measured on the public tables (lane L): a discharge code, an intensive
+    care group code, a survey's answers beside their reserve codes and a
+    health survey's visit categories are taken; an age, a score of
+    consecutive values and a count whose empty stretches lie in its tail
+    are not. A measurement recorded in even steps or beside a code for a
+    missing answer is taken too, which is why this DECIDES NOTHING: it
+    chooses which column is listed with what was seen, and the person's
+    answer reads it. ``comma``: the column's decimal mark is a comma, as the
+    description read it (declared or inferred; Codex's review of lane L, item
+    5: `3,0` to `105,0` read with a point were no whole numbers). A fixed
+    function of the cells. ``mark`` (above nought): every whole number from it
+    up is read as it, a top code's reading (`taxonomy.TOP_CODE`), so the
+    answer says nothing of the values past it. Raises nothing; no I/O.
+    """
+    from synthtwin import inside_text
+
+    try:
+        census = inside_text.few_values_census(present, None, floor, comma, mark=mark)
+    except TypeError:
+        return False
+    return census is not None and inside_text.code_shaped(census, floor)
+
+
+def listed_code_shaped(question: Question) -> Question:
+    """A checklist entry listing a column as a measurement, put again under `BECAUSE_LISTED_CODE_SHAPED` with what was
+    seen (lane L, plan P4-D612): the same column, role, answers and reading taken. A fixed function of the entry."""
+    return Question(question.name, question.role, BECAUSE_LISTED_CODE_SHAPED, CODE_SHAPED_SEEN, question.choices,
+                    question.taken)
+
 
 # The roles whose description carries statistics over the cells. A
 # column here that is really a coding system publishes an average over
