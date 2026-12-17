@@ -77277,8 +77277,9 @@ INSIDE_BANDED_NOTE = (
     "twin never writes them as they stand: the inside record kept on this computer lists them, and each such value "
     "is written as the value its band is joined to -- or, in a column of numbers written without a unit where the "
     "twin already holds that value, as another band's value of the same sign and number of whole figures that the "
-    "twin does not hold -- each a value at least that many people hold, so the column keeps its count of rows and, "
-    "wherever enough band values are free, its count of different values."
+    "twin does not hold, taken only between the two values of the twin's untouched cells that the value it replaces "
+    "stood between -- each a value at least that many people hold, so the column keeps its count of rows and, "
+    "wherever enough band values are free there, its count of different values."
 )
 INSIDE_MEMBERS_NOTE = (
     "Some rows of this column hold a placeholder the real column writes where it has no key -- a minus sign and at "

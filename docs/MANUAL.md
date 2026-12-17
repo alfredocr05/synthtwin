@@ -449,8 +449,10 @@ joined written as it stands in a twin drawn from the private model:
 such a cell is written as its band's own value, as the summary writes
 the band, or, in a column of numbers written without a unit where the
 twin already holds that value, as another band's value of the same sign
-and number of figures that it does not hold, so the column keeps its
-count of different values (on the same record, a discharge code written
+and number of figures that it does not hold, taken only between the two
+values of the twin's untouched cells that the replaced value stood
+between, so the column keeps its count of different values wherever
+such a band value is free (on the same record, a discharge code written
 in figures had kept the codes its bands join on 35 twin cells; on
 VitalDB's laboratory table, eight columns of numbers on 154,155 twin
 cells, none now). A value is counted by its content: the same words in
@@ -1311,8 +1313,10 @@ What can differ between the two runs, and why:
   private model writes each joined value as its band's own value, as the
   summary writes the band, or, in a column of numbers written without a
   unit, as another band's value of the same sign and number of figures
-  that the twin does not yet hold, so the column keeps its count of
-  different values (release 40m); a twin made from the summary alone can
+  that the twin does not yet hold, taken only between the two values of
+  the twin's untouched cells that the replaced value stood between, so
+  the column keeps its count of different values wherever such a band
+  value is free (release 40m); a twin made from the summary alone can
   meet one by chance (section 10).
 - **Ages are capped.** A column read as an age holds 90 for every age
   from 90 up (for an age counted in months, weeks or days, 90 years in
@@ -2159,12 +2163,19 @@ written as it stands in a twin drawn from the private model (release
 writes the band, or, in a column of numbers written without a unit
 where the twin already holds that value, as the value of another band
 of the same sign and number of figures that the twin does not hold,
-matched in the order of the values, so the column keeps the count of
-different values its summary publishes wherever enough band values are
-free (release 40m's correction of 2026-12-16: on a test table of 20,000
-rows, a weight's 155 different values had fallen to 125; beside a unit
-each value keeps its own band's value). On VitalDB's perioperative
-laboratory table (111,016
+matched in the order of the values and taken only between the two
+values of the twin's untouched cells that the replaced value stood
+between, so the column keeps, wherever such band values are free, the
+count of different values its summary publishes (release 40m's
+correction of 2026-12-16: on a test table of 20,000 rows, a weight's
+155 different values had fallen to 125; beside a unit each value keeps
+its own band's value). Where no band value is free beside a value, the
+twin holds fewer different values than the summary publishes, and the
+twin's report says so: the same weight holds 145 of its 155 (release
+40m3), because the correction's first form, which took band values
+wherever they were free, had moved a visit table's severity from the
+middle of its values to its lower tail -- its mean 3.6 lower, its
+spread 1.8 wider. On VitalDB's perioperative laboratory table (111,016
 rows), release 40l's twin wrote such values on 154,155 cells of eight
 columns -- the operation's start on 71,644, weight on 40,298, the
 operation's end on 19,002, stature on 13,006, the body-mass index on

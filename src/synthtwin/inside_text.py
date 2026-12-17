@@ -6287,8 +6287,24 @@ def _band_parts(key: str) -> "tuple[str, str, bool]":
 def _band_order(key: str) -> int:
     """A value's place among the others, in Python integers: its figures scaled to `_BAND_PLACES` decimals."""
     whole, fraction, negative = _band_parts(key)
-    scaled: int = int(whole) * _BAND_SCALE + int((fraction + "0" * _BAND_PLACES)[:_BAND_PLACES])
+    scaled: int = _band_figures(whole) * _BAND_SCALE + int((fraction + "0" * _BAND_PLACES)[:_BAND_PLACES])
     return -scaled if negative else scaled
+
+
+def _band_figures(figures: str) -> int:
+    """The whole number a run of figures writes, read a piece of at most `_BAND_PIECE` figures at a time, so a cell of
+    more figures than Python reads at once (4,300 by default; release 40m3's outside review, item 1: a declared missing
+    marker of 4,301 figures stopped every column's rewrite) is read all the same. An empty run is nought. Python
+    integers alone. No I/O."""
+    value = 0
+    for start in range(0, len(figures), _BAND_PIECE):
+        piece = figures[start:start + _BAND_PIECE]
+        value = value * int("1" + "0" * len(piece)) + int(piece)
+    return value
+
+
+# How many figures `_band_figures` reads at once: well under Python's own limit of 4,300.
+_BAND_PIECE = 1000
 
 
 # The decimals a value's place is read at (the description reads a banded cell of at most 12), and their scale.
@@ -6356,8 +6372,8 @@ def banded_columns(zone: object) -> "tuple[str, ...]":
 
 def banded_values_replaced(zone: object, name: str, cells: "list[str]") -> "list[str] | None":
     """A finished twin column with each cell holding a value the bands zone joined written as a band's value; in a
-    column of bare numbers one joined value for one band value wherever band values are free, so the column keeps its
-    count of different values; None where the zone guards no such column or no cell holds one.
+    column of bare numbers one joined value for one band value wherever band values are free beside it, so the column
+    keeps its count of different values there; None where the zone guards no such column or no cell holds one.
 
     WHICH BAND VALUE (`_band_targets`; release 40m's CI, the health zoo's table of day numbers drawn from the inside
     record: written each as its own band's value, a weight's 91 joined values fell onto band values the twin already
@@ -6365,12 +6381,20 @@ def banded_values_replaced(zone: object, name: str, cells: "list[str]") -> "list
     description three times). Each joined value the column holds is written as the value its band is joined to where
     the column holds that number nowhere else and no other joined value took it -- the lowest joined value of a band
     first. In a column of bare numbers, the joined values left are matched, in the order of the values within each
-    class, to the band values the column neither holds nor gave: of the same sign and the same number of whole
+    class, to the band values the column neither holds nor gave: between the same two numbers its other cells hold
+    (release 40m3: no joined value is matched past a number a cell left as it stands holds, so every rung and rank
+    those cells hold stands; matched across the whole column, a visit table's severity lost 3.6 of its mean to band
+    values free only in its lower tail), of the same sign and the same number of whole
     figures (so the counts of negative numbers and of zeros, and the widths, stand), of no more decimals than the
     fewest any of the joined value's cells write, and inside the column's own lowest and highest numbers; only where
     too few such band values are free do the joined values farthest from them keep their own band's value, the column
     then holding fewer different values. A number the column holds is read as the number its cell denotes
-    (`parsing.exact_of_spelling`: `5e0` holds 5), so a band value counts as free only where no cell denotes it.
+    (`parsing.exact_of_spelling`: `5e0` holds 5), so a band value counts as free only where no cell denotes it, and a
+    joined value is never matched past it. A value written as its own band's value is no boundary to the matching: a
+    joined value matched inside a stretch can pass one, so two rewritten values can change places (release 40m3's
+    outside review, item 2: `[8, 14, 16]` written `[8, 15, 11]`) -- the order holds between the rewritten values and
+    the cells left as they stand, and among the values matched in one stretch and class. Where the matching cannot be
+    worked out, every joined value takes its own band's value (item 1).
     Beside a unit, every joined value keeps its own band's value, as release 40m wrote it: the description's rule
     admitted each band value as a value only in its own band's spellings, and a cell beside its unit is matched as
     written by a spelling of nothing; a bare number is matched by the number it denotes, which the rule admitted in
@@ -6400,10 +6424,11 @@ def banded_values_replaced(zone: object, name: str, cells: "list[str]") -> "list
                 or _band_plain(pair[0], False) is None or _band_plain(pair[1], False) is None:
             raise TextError("The inside record's bands zone is damaged; the twin keeps its cells.")
         written_as[pair[0]] = pair[1]
-    # ...the column's numbers as they stand: the numbers its other cells denote, the fewest decimals each joined value
-    # is written with, and its lowest and highest plain numbers.
+    # ...the column's numbers as they stand: the numbers its other cells denote, each at its place among the values,
+    # the fewest decimals each joined value is written with, and its lowest and highest plain numbers.
     read: "list[tuple[int, tuple[str, str, str, bool, str], str]]" = []
     held: "dict[object, bool]" = {}
+    beside: "dict[int, bool]" = {}
     joined: "dict[str, int]" = {}
     denoted: "dict[str, object]" = {}
     lowest: "int | None" = None
@@ -6430,11 +6455,18 @@ def banded_values_replaced(zone: object, name: str, cells: "list[str]") -> "list
             text = parsing.written_with_a_decimal_comma(text) if comma else text
         if text not in denoted:
             denoted[text] = _band_identity(text)
+            if denoted[text] is not None:
+                beside[_band_between(denoted[text])] = True
         if denoted[text] is not None:
             held[denoted[text]] = True
     if not read or lowest is None or highest is None:
         return None
-    target = _band_targets(written_as, joined, held, lowest, highest, not affixed)
+    # ...and where the matching cannot be worked out, each joined value is written as its own band's value, release
+    # 40m's rule (release 40m3's outside review, item 1): the twin never keeps a joined value for want of a match.
+    try:
+        target = _band_targets(written_as, joined, held, lowest, highest, not affixed, sorted(beside))
+    except (ArithmeticError, ValueError, IndexError, KeyError, TypeError):
+        target = {key: written_as[key] for key in joined}
     out = list(cells)
     for row, found, key in read:
         whole, fraction, negative = _band_parts(target[key])
@@ -6454,6 +6486,62 @@ def _band_identity(text: str) -> object:
     return ("plain", text) if _band_plain(text, False) is not None else None
 
 
+def _band_between(identity: object) -> int:
+    """A number's place among the values at twice `_band_order`'s scale, so a number of more decimals than it reads
+    falls strictly between two places it reads: twice its figures scaled to `_BAND_PLACES` decimals, rounded down, and
+    one more where any figure was cut off. ``identity``: `_band_identity`'s answer (the exact number a spelling
+    denotes, or a plain number's own spelling). Python integers alone. No I/O."""
+    if isinstance(identity, tuple) and len(identity) == 2 and identity[0] == "plain":
+        found = _band_plain(f"{identity[1]}", False)
+        if found is None:
+            raise TextError("The inside record's bands zone is damaged; the twin keeps its cells.")
+        return 2 * _band_order(_band_key(found[0], found[1], found[2]))
+    if not isinstance(identity, tuple) or len(identity) != 3:
+        raise TextError("The inside record's bands zone is damaged; the twin keeps its cells.")
+    sign = identity[0]
+    digits = identity[1]
+    power = identity[2]
+    if not isinstance(sign, int) or not isinstance(digits, tuple) or not isinstance(power, int):
+        raise TextError("The inside record's bands zone is damaged; the twin keeps its cells.")
+    if not digits:
+        return 0
+    figures = ""
+    for digit in digits:
+        if not isinstance(digit, str):
+            raise TextError("The inside record's bands zone is damaged; the twin keeps its cells.")
+        figures = figures + digit
+    shift: int = power + _BAND_PLACES
+    if shift >= 0:
+        scaled: int = _band_figures(figures + "0" * shift)
+        return 2 * sign * scaled
+    # ...only the figures standing above the twelfth decimal are read (release 40m3's outside review, item 1: a
+    # number of 4,301 figures after its point was read whole and stopped the rewrite); the triple's last figure is
+    # never a nought, so a figure is cut off exactly where any is left out.
+    kept = len(figures) + shift
+    whole: int = _band_figures(figures[:kept]) if kept > 0 else 0
+    if sign > 0:
+        return 2 * whole + 1
+    return -2 * whole - 1
+
+
+def _band_gap(beside: "list[int]", place: int) -> "int | None":
+    """Which stretch between the numbers a column's other cells hold a value lies in (``beside``: their places at
+    `_band_between`'s scale, in order, each once; ``place``: the value's `_band_order`): how many of them lie below it,
+    or None where one of them is the value itself. No I/O."""
+    doubled = 2 * place
+    low = 0
+    high = len(beside)
+    while low < high:
+        middle = (low + high) // 2
+        if beside[middle] < doubled:
+            low = middle + 1
+        else:
+            high = middle
+    if low < len(beside) and beside[low] == doubled:
+        return None
+    return low
+
+
 def _band_form(key: str) -> "tuple[int, int]":
     """A value's sign (-1, 0 or 1) and its number of whole figures (`_band_key`'s spelling read back). No I/O."""
     whole, fraction, negative = _band_parts(key)
@@ -6462,26 +6550,36 @@ def _band_form(key: str) -> "tuple[int, int]":
 
 
 def _band_targets(written_as: "dict[str, str]", joined: "dict[str, int]", held: "dict[object, bool]", lowest: int,
-                  highest: int, across: bool) -> "dict[str, str]":
+                  highest: int, across: bool, beside: "list[int]") -> "dict[str, str]":
     """The band value each joined value a column holds is written as (`banded_values_replaced`).
 
     ``written_as``: each joined value's band value; ``joined``: the joined values the column holds, each with the
     fewest decimals its cells write; ``held``: the numbers its other cells denote (`_band_identity`); ``lowest`` and
     ``highest``: its extremes (`_band_order`); ``across``: whether a joined value may take another band's value (a
-    column of bare numbers). First, in the order of the values, each joined value takes its own band's value where the
-    column holds that number nowhere else and no lower joined value of the band took it. Then, ``across``, the joined
-    values left are matched to the band values the column neither holds nor gave, class by class -- a class is one
-    sign and one number of whole figures (`_band_form`), so no count of negative numbers or of zeros and no width
-    moves -- and inside a class IN ORDER, the lowest joined value to the lowest band value and so up (`_matched`), a
-    joined value taking no band value of more decimals than its fewest and none outside the lowest and highest: those
-    written with the fewest decimals first, each from what the ones before them left. Where the band values outnumber
-    the joined values, the band values farthest from every joined value are set aside first; where they are fewer,
-    the joined values farthest from every band value keep their own band's value, the column then holding fewer
-    different values. The order holds inside one class of form and decimals; a value matched there can pass one its
-    own band's value placed, or one of another class (measured on the health zoo's table of day numbers: the nearest
-    band value taken value by value from the lowest moved a weight's joined values 1.66 on average and up to 40.2, two
-    in three upward, and its upper quartile left its window; matched in order, 0.63 and 3.7, no drift). A fixed
-    function of its arguments (Python integers and exact numbers alone), a few sorts of the values. No I/O."""
+    column of bare numbers); ``beside``: the places of the numbers its other cells denote (`_band_between`), in order,
+    each once. First, in the order of the values, each joined value takes its own band's value where the column holds
+    that number nowhere else and no lower joined value of the band took it. Then, ``across``, the joined values left
+    are matched to the band values the column neither holds nor gave, stretch by stretch and class by class -- a
+    stretch lies between two numbers the column's other cells hold (`_band_gap`), so NO JOINED VALUE IS MATCHED PAST
+    A NUMBER ANOTHER CELL HOLDS and every rung and rank those cells hold stands (a value step one wrote as its own
+    band's value is no boundary, so a matched value can pass it); a class is one sign and one number of whole
+    figures (`_band_form`), so no count of negative numbers or of zeros and no width moves -- and inside them IN
+    ORDER, the lowest joined value to the lowest band value and so up (`_matched`), a joined value taking no band
+    value of more decimals than its fewest and none outside the lowest and highest: those written with the fewest
+    decimals first, each from what the ones before them left. Where the band values outnumber the joined values, the
+    band values farthest from every joined value are set aside first; where they are fewer, the joined values
+    farthest from every band value keep their own band's value, the column then holding fewer different values -- as
+    wherever no band value is free between the numbers beside a joined value.
+
+    WHY THE STRETCH (release 40m3; release 40m2's CI, tests/test_long_tables_tied.py, a visit table whose sicker
+    persons hold more rows): matched in order across the whole column, a joined value took whatever band value was
+    free, however far. The visit table's severity held its free band values in its lower tail and its joined values
+    left in its middle, so 8,538 of its 21,092 cells moved 8.8 down on average and up to 23.4 (a spread of 10): its
+    mean fell from 45.2 to 41.6, its spread rose from 10.3 to 12.1, five of its published rungs, its mean and its
+    spread left their windows, and the persons' mean severity fell from 40.0 to 37.0. Inside the stretch its cells move
+    0.13 on average and 0.5 at most, as its own bands' values move them, and it keeps 165 different values (162 at its
+    own bands' values; 206 matched across). A fixed function of its arguments (Python integers and exact numbers
+    alone), a few sorts of the values. No I/O."""
     ordered = [key for _place, key in sorted((_band_order(key), key) for key in joined)]
     taken: "dict[object, bool]" = dict(held)
     target: "dict[str, str]" = {}
@@ -6492,24 +6590,26 @@ def _band_targets(written_as: "dict[str, str]", joined: "dict[str, int]", held: 
             taken[identity] = True
             target[key] = band
     if across:
-        # ...the band values left, inside the column's extremes, by their form and decimals; the joined values left,
-        # by their form and fewest decimals.
-        free: "dict[tuple[int, int], dict[int, list[tuple[int, str]]]]" = {}
+        # ...the band values left, inside the column's extremes, by their stretch, form and decimals; the joined
+        # values left, by their stretch, form and fewest decimals.
+        free: "dict[tuple[int, tuple[int, int]], dict[int, list[tuple[int, str]]]]" = {}
         for place, value in sorted((_band_order(value), value) for value in {written_as[key]: True for key in written_as}):
-            if _band_identity(value) in taken or not lowest <= place <= highest:
+            stretch = _band_gap(beside, place)
+            if _band_identity(value) in taken or not lowest <= place <= highest or stretch is None:
                 continue
-            form = _band_form(value)
+            form = (stretch, _band_form(value))
             decimals = len(_band_parts(value)[1])
             if form not in free:
                 free[form] = {}
             if decimals not in free[form]:
                 free[form][decimals] = []
             free[form][decimals] += [(place, value)]
-        rest: "dict[tuple[int, int], dict[int, list[tuple[int, str]]]]" = {}
+        rest: "dict[tuple[int, tuple[int, int]], dict[int, list[tuple[int, str]]]]" = {}
         for key in ordered:
-            if key in target:
+            stretch = _band_gap(beside, _band_order(key))
+            if key in target or stretch is None:
                 continue
-            form = _band_form(key)
+            form = (stretch, _band_form(key))
             if form not in rest:
                 rest[form] = {}
             if joined[key] not in rest[form]:

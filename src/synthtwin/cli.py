@@ -22455,7 +22455,8 @@ def _rare_values_replaced(twin: "typing.Any", loaded: "typing.Any", record: "dic
 # THE BANDS ZONE'S SUB-SWITCH (landing 40m, plan P4-D611): on, the finished twin drawn from the inside record writes no
 # value a column banded in people joined into a band in its description (fewer than the description's smallest group
 # of people hold it in the real table), each such value written as a band's value, in a column of bare numbers one
-# for one where band values are free (`inside_text.banded_values_replaced`); off, as release 40l wrote it. A gate file
+# for one where band values are free between the numbers beside it (`inside_text.banded_values_replaced`); off, as
+# release 40l wrote it. A gate file
 # sets it in place; the product reads no environment. The flip is a ruling.
 BANDED_VALUES_GUARDED = True
 
@@ -22464,10 +22465,12 @@ def _banded_values_replaced(twin: "typing.Any", loaded: "typing.Any", record: "d
     """The twin with each cell of a column the description bands in people that holds a value the description joined
     written as a band's value (landing 40m, plan P4-D611; `inside_text.banded_values_replaced`), in the cell's own
     form: its own band's value where the column holds it nowhere else, else, in a column of bare numbers, a band value
-    of its own sign and number of whole figures that the column does not hold, matched in the order of the values
-    within that class, so the column keeps its count of different values wherever enough band values are free
-    (release 40m's CI: written each as its own band's value, a weight's 155 different values fell to 125 and validate
-    missed its count). A cell holding any other value stands.
+    of its own sign and number of whole figures that the column does not hold, between the same two numbers its other
+    cells hold, matched in the order of the values within that class, so the column keeps its count of different
+    values wherever enough band values are free beside its joined values (release 40m's CI: written each as its own
+    band's value, a weight's 155 different values fell to 125 and validate missed its count; release 40m2's CI:
+    matched across the whole column, a visit table's severity was written down past its own values, its mean 3.6
+    lower). A cell holding any other value stands.
 
     Each column so written carries `generation.INSIDE_BANDED_NOTE`, and its
     outcome is measured again on its finished cells -- its counts and every
@@ -22488,6 +22491,7 @@ def _banded_values_replaced(twin: "typing.Any", loaded: "typing.Any", record: "d
     held = list(twin.held_columns)
     outcomes = list(twin.outcomes)
     added: "list[typing.Any]" = []
+    measured: "dict[str, typing.Any]" = {}
     try:
         guarded = inside_text.banded_columns(zone)
         for at in range(len(names)):
@@ -22507,6 +22511,7 @@ def _banded_values_replaced(twin: "typing.Any", loaded: "typing.Any", record: "d
                 if place is not None:
                     try:
                         old = generation.outcome_measured_again(loaded, old, place, written)
+                        measured[name] = old
                     except (ValueError, ArithmeticError, IndexError, KeyError, TypeError):
                         pass
                 outcomes[at] = dataclasses.replace(old, remarks=old.remarks + (remark,))
@@ -22515,8 +22520,50 @@ def _banded_values_replaced(twin: "typing.Any", loaded: "typing.Any", record: "d
         return twin
     if not added:
         return twin
-    return dataclasses.replace(twin, held_columns=tuple(held), outcomes=tuple(outcomes),
-                               remarks=tuple(twin.remarks) + tuple(added))
+    # ...AND THE REPORT READS THEM (release 40m3): the twin's own lists of deviations and approximations, which the
+    # report prints and counts, take each column measured again from its new outcome; kept as they stood, the report
+    # of release 40m2's visit table said a severity's mean of 45.19 inside its window where the twin held 41.62.
+    deviations = _column_entries_replaced(twin.deviations, {name: measured[name].deviations for name in measured},
+                                          names)
+    approximations = _column_entries_replaced(twin.approximations,
+                                              {name: measured[name].approximations for name in measured}, names)
+    return dataclasses.replace(twin, held_columns=tuple(held), outcomes=tuple(outcomes), deviations=deviations,
+                               approximations=approximations, remarks=tuple(twin.remarks) + tuple(added))
+
+
+def _column_entries_replaced(entries: "tuple[typing.Any, ...]", fresh: "dict[str, tuple[typing.Any, ...]]",
+                             names: "list[str]") -> "tuple[typing.Any, ...]":
+    """A twin's list of per-column entries (deviations or approximations, each naming its `column`) with each column
+    ``fresh`` names holding the entries ``fresh`` gives it in place of its own: at the place its first entry stood,
+    or, for a column that had none, before the first entry of a column after it in ``names`` (the twin's column
+    order), else at the end. Every other entry stands, in its order. No I/O."""
+    place: "dict[str, int]" = {}
+    for at in range(len(names)):
+        place[names[at]] = at
+    had: "dict[str, bool]" = {}
+    for each in entries:
+        had[f"{each.column}"] = True
+    waiting = [name for _at, name in sorted((place[name] if name in place else len(names), name) for name in fresh
+                                            if name not in had)]
+    out: "list[typing.Any]" = []
+    done: "dict[str, bool]" = {}
+    next_waiting = 0
+    for each in entries:
+        column = f"{each.column}"
+        here = place[column] if column in place else len(names)
+        while next_waiting < len(waiting) and place[waiting[next_waiting]] < here:
+            out += list(fresh[waiting[next_waiting]])
+            next_waiting = next_waiting + 1
+        if column in fresh:
+            if column not in done:
+                done[column] = True
+                out += list(fresh[column])
+            continue
+        out += [each]
+    while next_waiting < len(waiting):
+        out += list(fresh[waiting[next_waiting]])
+        next_waiting = next_waiting + 1
+    return tuple(out)
 
 
 def _place_in_description(loaded: "typing.Any", name: str) -> "int | None":

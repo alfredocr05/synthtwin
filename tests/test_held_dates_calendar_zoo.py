@@ -91,12 +91,34 @@ def _dated(rows: "list[dict[str, str]]", column: str, form: str) -> "list[dateti
     return out
 
 
+# THE COUNT A COLUMN BANDED IN PEOPLE GIVES UP (release 40m3, plan P4-D611 amended): the bands zone writes no value the
+# description joins into a band, each as a band's value -- its own band's, else one free between the two values the
+# column's other cells hold beside it, never past them. The weight of the day numbers holds 145 different values of the
+# 155 its description publishes (release 40m: 125): the ten others are free only past values the twin holds, up to ten
+# band values away, and release 40m1, which took them so, wrote a visit table's severity 3.6 below its mean. Its three
+# counts of different values are the only obligations a twin here may miss; its mean, spread and rungs stand.
+GIVEN_UP = {"day_numbers": [["body_mass", "distinct.n_distinct"], ["body_mass", "distinct.n_distinct_folded"],
+                            ["body_mass", "distinct.n_distinct_values"]]}
+
+
 @pytest.mark.parametrize("name", TABLES)
 def test_each_twin_is_drawn_from_the_record_and_meets_its_description(walked, name: str) -> None:  # type: ignore[no-untyped-def]
+    """MUTANT: the bands zone's matching across the whole column (release 40m1's rule) -- the weight keeps its 155
+    and the case is red on a list it no longer misses; the twin's report lists kept as they stood -- the counts given
+    up printed inside their range."""
     run = walked[name]["run"]
     assert run["inside_record"] is True
     assert run["steps"]["generate"]["exit"] == 0
-    assert run["steps"]["validate"]["exit"] == 0, run["misses"]
+    given_up = GIVEN_UP[name] if name in GIVEN_UP else []
+    assert run["misses"] == given_up, run["misses"]
+    assert run["steps"]["validate"]["exit"] == (3 if given_up else 0), run["misses"]
+    # ...and the twin's own report says so: each count it gives up that the report lists is printed OUTSIDE its range.
+    for column, fact in given_up:
+        block = walked[name]["report"].split(f"\n'{column}'\n")
+        assert len(block) >= 2, column
+        if fact != "distinct.n_distinct_values":
+            found = block[1].split(f"({fact.split('.')[1]})\n")
+            assert len(found) >= 2 and found[1].split("\n")[1].endswith("OUTSIDE the range"), (column, fact)
 
 
 # The tables whose twins hold births the record wrote; the others' reports open as release 40d's did.

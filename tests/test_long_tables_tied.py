@@ -687,7 +687,10 @@ def test_a_visit_table_through_the_commands(tmp_path: pathlib.Path, monkeypatch:
 
     MUTANTS: `R.SIZES` off -- the persons' mean is the rows' and the tie is gone; the persons' rows set to the census
     after the draw again (`generation._persons_recut_first` not called) -- the patient layer's twin stretches the
-    sickest persons' rows after their values are drawn and the rows' mean moves off the published one."""
+    sickest persons' rows after their values are drawn and the rows' mean moves off the published one; the bands
+    zone's joined values matched across the whole column (release 40m1's rule, `inside_text._band_gap` unread) --
+    the severity, banded in people, has its middle values written onto band values free only in its lower tail, and
+    the persons' mean falls 2.9 below the real one (release 40m2's CI, run 49849945701: 37.04 against 39.98)."""
     real = _visits(3300, 11)
     assert len(real["pid"]) >= 20000
     moved: "list[bool]" = []

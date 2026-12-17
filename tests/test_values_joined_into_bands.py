@@ -45,7 +45,7 @@ import typing
 import pytest
 
 import rare_values_shapes as S
-from synthtwin import cli, generation, inside, inside_text, parsing
+from synthtwin import cli, generation, inside, inside_text, parsing, rendering
 
 # -- 1. the record's entry: the values the description joined, and their band's value --------------------------------
 
@@ -139,30 +139,40 @@ _ONE_FOR_ONE = {
     ], "comma": False, "affixed": False},
     "v": {"joined": [["12", "13"], ["14", "13"], ["19", "20"], ["21", "20"], ["11", "10"], ["15", "16"], ["17", "16"]],
           "comma": False, "affixed": False},
-    "dose": {"joined": [["1", "3"], ["8", "9"]], "comma": False, "affixed": True},
+    "dose": {"joined": [["1", "3"], ["2", "4"], ["8", "9"]], "comma": False, "affixed": True},
 }
 
 
 @pytest.mark.parametrize(("column", "cells", "written"), [
-    # `25` and `27` (band 26, which the column holds) take the two free band values of two figures nearest them, in
-    # order -- `11` and `15`, farther, are set aside -- so the column keeps its four different values
-    ("w", ["25", "27", "26", "8"], ["18", "22", "26", "8"]),
-    # `10` and `12` (band 11, held) take `15` and `18`, never `13.5`, a decimal neither cell writes
-    ("w", ["12", "12.0", "10", "11", "20"], ["18", "18.0", "15", "11", "20"]),
+    # `25` (band 26, which the column holds) takes `22`, the free band value of two figures nearest it below `26` --
+    # `11`, `15` and `18`, farther, are set aside -- and `27`, above `26`, finds none before the column's highest and
+    # keeps `26`, never written past it
+    ("w", ["25", "27", "26", "8"], ["22", "26", "26", "8"]),
+    # `12` (band 11, held) takes `15`, never `13.5`, nearer but a decimal neither cell writes; `10`, below `11`, finds
+    # none there and keeps `11`
+    ("w", ["12", "12.0", "10", "11", "20"], ["15", "15.0", "11", "11", "20"]),
     # each joined value takes its own band's value first, where the column does not hold it
     ("w", ["19", "21", "29"], ["18", "22", "29"]),
-    # `14` and `19`: band values matched in order (`10`, `16`), not the nearest taken from the lowest (`16`, then `10`)
-    ("v", ["8", "13", "14", "19", "20", "22"], ["8", "13", "10", "16", "20", "22"]),
+    # `14` and `21` (bands 13 and 20, which `12` and `19` took first): band values matched in order (`10`, `16`),
+    # not the nearest taken from the lowest (`16`, then `10`); no number another cell holds lies between them
+    ("v", ["8", "12", "14", "19", "21", "30"], ["8", "13", "10", "20", "16", "30"]),
     # a negative number takes no positive band value (`3`, `6`): it keeps its own band's value, one value fewer
     ("w", ["-5", "-6", "8"], ["-6", "-6", "8"]),
-    # a number of two figures takes no band value of one (`6`): it keeps its own band's value
-    ("w", ["4", "11", "12", "13"], ["4", "11", "11", "13"]),
-    # `6e0` holds 6, so `7` (band 6) takes the free `3`
-    ("w", ["6e0", "7", "0"], ["6e0", "3", "0"]),
-    # beside its unit a joined value keeps its own band's value, never another band's (`9.0 mg`)
+    # a number of two figures takes no band value of one (`6`, free between `4` and `11`): it keeps its own
+    ("w", ["4", "11", "10"], ["4", "11", "11"]),
+    # `6e0` holds 6, so `5` (band 6) takes the free `3`...
+    ("w", ["6e0", "5", "0"], ["6e0", "3", "0"]),
+    # ...and `7`, above the 6 that `6e0` holds, is never written past it as `3`
+    ("w", ["6e0", "7", "0"], ["6e0", "6", "0"]),
+    # beside its unit a joined value keeps its own band's value, never another band's: not `9.0 mg`...
     ("dose", ["1.0 mg", "3.0 mg", "10 mg"], ["3.0 mg", "3.0 mg", "10 mg"]),
-    # no free band value inside the column's own extremes (20 to 22): `21` keeps its band's value
-    ("w", ["20", "21", "22"], ["20", "22", "22"]),
+    # ...nor `3.0 mg`, free between the `0 mg` and the `4.0 mg` beside `2.0 mg`
+    ("dose", ["2.0 mg", "4.0 mg", "0 mg", "10 mg"], ["4.0 mg", "4.0 mg", "0 mg", "10 mg"]),
+    # no free band value inside the column's own extremes: `11`, its highest, keeps `10` (never `13`, `16` or `20`)
+    ("v", ["10", "11"], ["10", "10"]),
+    # THE VISIT TABLE'S SHAPE (release 40m2's CI): the one free band value of two figures, `11`, lies past four numbers
+    # the column holds; `23` (band 22, held) keeps `22` and is never written down past them
+    ("w", ["8", "13.5", "15", "18", "22", "23"], ["8", "13.5", "15", "18", "22", "22"]),
 ])
 def test_each_joined_value_takes_a_band_value_of_its_own_so_the_count_of_different_values_stands(
     column: str, cells: "list[str]", written: "list[str]"
@@ -172,16 +182,57 @@ def test_each_joined_value_takes_a_band_value_of_its_own_so_the_count_of_differe
     (the count its description publishes) became 125, and validate missed the count three times on every platform.
     Each joined value now takes its own band's value where the column holds that number nowhere else; in a column of
     bare numbers the rest are matched in order to the band values the column neither holds nor gave, of their own sign
-    and number of whole figures, inside its extremes and of no more decimals than their cells; only where none is left
-    does one keep its band's value; beside a unit each keeps its own. MUTANTS (each red here): each written as its own
-    band's value (release 40m's rule); a band value's decimals unread; the extremes unread; the own band's value not
-    taken first; the nearest free band value taken from the lowest; no band value set aside; a joined value kept where
-    none is left; the sign unread; the figures unread; a held number read by its plain spelling alone (`6e0` unread);
-    another band's value given beside a unit (the outside review of this repair, items 1 to 3)."""
+    and number of whole figures, inside its extremes and of no more decimals than their cells, and -- release 40m2's
+    CI, the visit table of tests/test_long_tables_tied.py, whose severity's mean fell 3.6 when its joined values were
+    matched to band values free only in its lower tail -- only between the two numbers the column's other cells hold
+    beside it, so no value is written past a number another cell holds; only where none is left does one keep its
+    band's value; beside a unit each keeps its own. MUTANTS (each red here): each written as its own band's value
+    (release 40m's rule); a band value's decimals unread; the extremes unread; the own band's value not taken first;
+    the nearest free band value taken from the lowest; no band value set aside; a joined value kept where none is
+    left; the sign unread; the figures unread; a held number read by its plain spelling alone (`6e0` unread); another
+    band's value given beside a unit (the outside review of release 40m1, items 1 to 3); the stretch unread (release
+    40m1's matching across the whole column); a number written in another spelling not counted between (`6e0`'s place
+    unread)."""
     zone = inside_text.bands_zone_of(_ONE_FOR_ONE)
     assert inside_text.banded_values_replaced(zone, column, cells) == written
     joined = {parsing.exact_of_spelling(pair[0]) for pair in _ONE_FOR_ONE[column]["joined"]}  # type: ignore[index]
     assert not [cell for cell in written if parsing.exact_of_spelling(parsing.trimmed(cell).removesuffix(" mg")) in joined]
+
+
+# A number of more figures than Python reads at once (4,300 by default): a declared missing marker the twin writes as
+# the real column writes it (release 40m3's outside review, item 1).
+_LONG_FRACTION = "1." + "1" * 4300
+_LONG_WHOLE = "2" + "0" * 4400
+
+
+def test_a_number_of_thousands_of_figures_is_read_and_the_joined_values_are_still_written() -> None:
+    """Release 40m3's outside review, item 1: a column holding `1.111...` (4,300 figures after its point) stopped the
+    rewrite of every column -- reading its place raised, and the command kept the twin as drawn, its joined values
+    written as they stand. Now its place is read from the figures above the twelfth decimal, and a whole number of
+    4,401 figures is read a piece at a time; the joined values are written as band values and the long cells stand.
+    MUTANTS: the figures read whole (`int`) -- each raises; the place of a long fraction read from all its figures --
+    the case raises."""
+    assert inside_text._band_between(parsing.exact_of_spelling(_LONG_FRACTION)) == 2 * 1_111_111_111_111 + 1
+    assert inside_text._band_order(_LONG_WHOLE) > inside_text._band_order("9" * 4300)
+    assert inside_text._band_between(("plain", _LONG_WHOLE)) == 2 * inside_text._band_order(_LONG_WHOLE)
+    zone = inside_text.bands_zone_of(_ONE_FOR_ONE)
+    cells = [_LONG_FRACTION, "25", "26", "27", "8", _LONG_WHOLE]
+    assert inside_text.banded_values_replaced(zone, "w", cells) == [_LONG_FRACTION, "22", "26", "26", "8", _LONG_WHOLE]
+
+
+def test_where_the_matching_cannot_be_worked_out_each_joined_value_takes_its_own_band_s_value(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Release 40m3's outside review, item 1: no failure of the matching may leave a joined value written as it stands;
+    the rule falls back to release 40m's, each joined value at its own band's value. MUTANT: no fallback -- the call
+    raises and the command keeps the twin as drawn."""
+
+    def failing(*_arguments: object) -> object:
+        raise ArithmeticError("a matching that cannot be worked out")
+
+    monkeypatch.setattr(inside_text, "_band_targets", failing)
+    zone = inside_text.bands_zone_of(_ONE_FOR_ONE)
+    assert inside_text.banded_values_replaced(zone, "w", ["25", "27", "26", "8"]) == ["26", "26", "26", "8"]
 
 
 # -- 3. through the command: a code in figures read as a count, banded in people -------------------------------------
@@ -482,6 +533,31 @@ def test_the_report_measures_the_column_again_on_its_finished_cells(coded: "dict
     again = generation.outcome_measured_again(loaded, before.outcomes[place], place, cells)
     assert outcome.approximations == again.approximations
     assert generation.INSIDE_BANDED_NOTE in [remark.note for remark in outcome.remarks]
+    # ...AND THE REPORT PRINTS THAT MEASUREMENT (release 40m3): the twin's own lists, which the report prints and
+    # counts, hold the column's new entries and no old one; every other column's entries stand, in their order.
+    # MUTANT: the twin's lists kept as they stood (release 40m2's report of the visit table: a severity's mean of
+    # 45.19 inside its window where the twin held 41.62).
+    assert tuple(each for each in after.approximations if each.column == "disp_number") == again.approximations
+    assert tuple(each for each in after.deviations if each.column == "disp_number") == again.deviations
+    assert again.approximations != tuple(each for each in before.approximations if each.column == "disp_number")
+    assert ([each for each in after.approximations if each.column != "disp_number"]
+            == [each for each in before.approximations if each.column != "disp_number"])
+    assert ([each for each in after.deviations if each.column != "disp_number"]
+            == [each for each in before.deviations if each.column != "disp_number"])
+    assert rendering.report(loaded, after).count(f"the twin holds {again.approximations[0].achieved}") >= 1
+
+
+def test_a_column_s_entries_are_replaced_in_its_own_place() -> None:
+    """The twin's list keeps every other column's entries in their order; a column's new entries stand where its first
+    old one stood, and a column that had none stands before the first entry of a later column. MUTANT: the new
+    entries appended at the end."""
+    entry = types.SimpleNamespace
+    entries = (entry(column="a", n=1), entry(column="b", n=2), entry(column="b", n=3), entry(column="d", n=4))
+    fresh = {"b": (entry(column="b", n=9),), "c": (entry(column="c", n=8),)}
+    out = cli._column_entries_replaced(entries, fresh, ["a", "b", "c", "d"])
+    assert [(each.column, each.n) for each in out] == [("a", 1), ("b", 9), ("c", 8), ("d", 4)]
+    assert cli._column_entries_replaced(entries, {}, ["a", "b", "c", "d"]) == entries
+    assert [each.n for each in cli._column_entries_replaced(entries, {"e": ()}, ["a", "b", "d", "e"])] == [1, 2, 3, 4]
 
 
 # -- 4. the counters count a value as the rule does ------------------------------------------------------------------
