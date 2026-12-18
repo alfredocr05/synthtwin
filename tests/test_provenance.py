@@ -253,12 +253,33 @@ def git_in_tree(root: Path, *args: str) -> None:
     )
 
 
-def run_checker(root: Path) -> subprocess.CompletedProcess:
+# The seconds the checker may take on a small tree this file builds.
+SMALL_TREE_SECONDS = 300
+
+# The seconds the checker may take on the repository itself. It rebuilds
+# every committed fixture, each in a process of its own, so it is the one
+# call here whose time grows with the tree and with the runner's load.
+# On CI run 46977235215 (release 40), where each Windows and Linux job
+# runs its shard as four pytest processes at once, it took 70 to 234 s
+# in the nine other jobs that ran it and passed the old 300 s in the
+# tenth (Windows, Python 3.12), which failed that job; three times that
+# limit leaves room for a loaded runner without letting a hung check
+# run for hours. RAISED FROM 900 TO 1,800 (lane FIX-A1, 2026-12-14) with
+# the checker's limit for one generator, 120 s to 600 s: after release
+# 40j's push one runner stopped the chain oracle's generator at 120 s (17 s
+# here, the whole check 48 s, so the rest of the tree takes about twice
+# that generator's time), and this limit keeps that share of room beyond
+# one generator at its own limit
+# (`test_a_generator_and_the_whole_check_have_room_on_a_loaded_runner`).
+REAL_TREE_SECONDS = 1800
+
+
+def run_checker(root: Path, seconds: int = SMALL_TREE_SECONDS) -> subprocess.CompletedProcess:
     return subprocess.run(
         [sys.executable, str(CHECKER), "--root", str(root)],
         capture_output=True, check=False,
         text=True,
-        timeout=300,
+        timeout=seconds,
     )
 
 
@@ -286,13 +307,54 @@ def make_entry(path: str, generator: str, seed: int, payload: bytes) -> dict:
 
 def test_real_tree_is_clean() -> None:
     """The actual repository passes the provenance check."""
-    result = run_checker(REPO_ROOT)
+    result = run_checker(REPO_ROOT, REAL_TREE_SECONDS)
     assert result.returncode == 0, (
         "provenance check failed on the real tree:\n"
         + result.stdout
         + result.stderr
     )
     assert "passed" in result.stdout
+
+
+def test_the_real_tree_check_has_room_on_a_loaded_runner(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The real tree's check is given at least three times the 300 s a loaded CI runner took.
+
+    Run 46977235215's one failure was this file's real-tree case stopped
+    by its own 300 s limit while three other pytest processes shared the
+    runner; the check itself passed in every other job. Mutation: the
+    real-tree case handed the small trees' limit again.
+    """
+    handed: list[object] = []
+
+    def recorded(command: object, **options: object) -> subprocess.CompletedProcess:
+        handed.append(options.get("timeout"))
+        return subprocess.CompletedProcess(command, 0, "provenance check passed\n", "")
+
+    monkeypatch.setattr(subprocess, "run", recorded)
+    test_real_tree_is_clean()
+    assert handed == [REAL_TREE_SECONDS]
+    assert REAL_TREE_SECONDS >= 3 * 300 > SMALL_TREE_SECONDS
+
+
+def test_a_generator_and_the_whole_check_have_room_on_a_loaded_runner() -> None:
+    """Each fixture generator may run five times the 120 s at which a loaded CI runner stopped the chain oracle's, and
+    the real tree's whole check keeps the same share of room beyond it.
+
+    After release 40j's push (2026-12-13) one GitHub runner stopped
+    `tools/reference/make_chain_oracle_vectors.py` at the checker's old
+    120 s limit, and the job passed when it was run again: the generator
+    takes 17 s of the measuring Mac's process time and the whole check 48 s,
+    so that runner was at least seven times slower. Room for one generator
+    is room for the check around it too: at that share a generator stopped
+    at 600 s leaves the rest of the tree about 1,100 s more, so the real
+    tree's limit is 1,800 s. Neither limit is a privacy or statistics check:
+    each stops a hung generator, and a generator past it still fails the
+    check with its own message. Mutation: the generator's limit put back to
+    120 s; the real tree's left at 900 s.
+    """
+    seconds = _CHECKER_MODULE.GENERATOR_TIMEOUT_SECONDS
+    assert seconds >= 5 * 120
+    assert REAL_TREE_SECONDS >= 3 * seconds
 
 
 def test_non_allowlisted_csv_fails(tmp_path: Path) -> None:
@@ -519,10 +581,12 @@ def test_reviewed_yaml_exemption_is_an_explicit_file_list() -> None:
     list must contain exactly the reviewed configuration paths that
     exist at head, and the predicate must accept nothing else.
     """
-    assert _CHECKER_MODULE.KNOWN_CONFIG_YAML == {".github/workflows/ci.yml"}
-    assert _CHECKER_MODULE.is_reviewed_yaml_configuration(
-        ".github/workflows/ci.yml"
-    )
+    assert _CHECKER_MODULE.KNOWN_CONFIG_YAML == {
+        ".github/workflows/ci.yml",
+        ".github/workflows/windows-bundle.yml",
+    }
+    for reviewed in sorted(_CHECKER_MODULE.KNOWN_CONFIG_YAML):
+        assert _CHECKER_MODULE.is_reviewed_yaml_configuration(reviewed)
 
     rejected = [
         # A NEW file in the workflow directory gains no exemption until

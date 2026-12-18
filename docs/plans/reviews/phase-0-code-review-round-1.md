@@ -514,7 +514,7 @@ Those static positives do not substitute for a public run.
 
 The task says six builder components recorded deviation lists in a workflow
 record. No such record was available as a repository file, Git note, commit
-body, planning-notes index entry, or other searchable workspace artifact, so I
+body, maintainer-private notes index entry, or other searchable workspace artifact, so I
 could not map assertions to those six lists. That makes their documentation
 status **unverified**. More importantly, the canonical brief says a builder
 handoff does not amend the plan: a semantic deviation must be fixed or placed

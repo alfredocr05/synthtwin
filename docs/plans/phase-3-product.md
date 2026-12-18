@@ -724,6 +724,10 @@ E-F4, E-F5 and E-F6).
    facts about the file's form: no cell, no name, no count and no
    person is in either of them. Nothing changes in the code; what
    changes is that the conflict is settled in writing.
+   **SUPERSEDED 2026-09-15 by Phase 4 plan decision P4-D86**, by the
+   test amendment A-P3-5 clause 3 wrote down: the producer now publishes
+   both facts, and the byte-order mark, about every file, so the checks
+   state published facts and are withheld on a file it refuses.
 
 7. **The report's own gloss on WITHHELD is re-derived. No obligation
    changes.** The census line read "WITHHELD — measured, and not
@@ -7190,6 +7194,100 @@ verification, API confirmations, post-publish comparison — is
 recorded in the release record, and the runbook names each item the
 owner sees before and after the upload.
 
+### P3-D8.5 The release that is never on PyPI (amendment A-P3-47)
+
+**Amendment A-P3-47 — how a release is made, now that synthtwin is
+never published on PyPI.** The owner decided on 2026-10-20 that the
+offline bundle is the only way synthtwin is installed and that synthtwin
+is never published on PyPI (plan P4-D416), on 2026-12-04 that its
+libraries may come from the public Python index beside it (P4-D578),
+and on 2026-12-07 that version 0.1.0 is published as a GitHub release:
+the signed annotated tag, the files, and the SHA-256 of each, the go on
+the exact commit staying his. P3-D8.3 and P3-D8.4 were written for a
+PyPI publication, so each of their items is either kept, kept in
+another form, or stated not applicable here, with the reason; none is
+dropped silently. P3-D8.2's five preconditions stand unchanged.
+
+- **Trusted Publishing from a tag-triggered workflow in a protected
+  environment: not applicable.** Nothing is uploaded to a package index,
+  so there is no OIDC token to bind, and no release workflow exists:
+  the owner creates the release page and uploads its files by hand,
+  from his own computer. The workflows stay as they are -- actions
+  pinned by full commit SHA, the token read-only -- and
+  `tests/test_bundle.py` and `tests/test_windows_bundle.py` keep turning
+  the suite red on any workflow that would publish. The
+  release-workflow structural tests of P3-D9 have no workflow to read
+  and are not written; those two files' publishing ban stands in their
+  place, and P3-D9's version-agreement test is written.
+- **Publication bound to the reviewed SHA and the gate: kept, as the
+  owner's checks before he publishes.** The tag is a signed annotated
+  tag named exactly `v<digits>.<digits>.<digits>`; its target commit
+  equals the digest the release record carries, read from the default
+  branch's copy of that record; that commit is reachable from the
+  default branch (the pull request is merged with a merge commit, never
+  squashed or rebased); the aggregate `gate` succeeded for exactly that
+  commit; and the tag's version, `pyproject.toml`'s version, the
+  command's own `synthtwin --version` and the CHANGELOG's newest section
+  agree -- the last three held to each other on every push by
+  `tests/test_release_version_agreement.py`. The owner's go, naming the
+  full SHA in writing, stands for the protected environment's approval.
+  Any mismatch stops the release with nothing uploaded.
+- **Reproducibility: kept, as two builds on two computers.** CI builds
+  the wheel and the source archive in its network-none container and
+  each bundle on its own platform's runner; a second build is made on
+  the maintainer's computer from a clean export of the same commit,
+  with the build tools `requirements-dev.lock` pins, the bundles
+  assembled from the same library wheels CI downloaded, each checked
+  against the lock's hashes. The two are compared digest for digest,
+  and a mismatch stops the release. One difference is known and is not
+  a mismatch of content: the Windows runner's Python compresses with
+  another library than the maintainer's computer and the Linux runner
+  do (measured on release 40m3's CI run 49947921882: the Linux and Mac
+  bundles, the wheel, the source archive and the small package equal
+  byte for byte; the Windows bundle's 37 files equal in bytes, names,
+  times and modes, its zip's bytes not), so a Windows bundle is compared
+  file by file inside its zip, and the zip CI built and tested is the
+  one published. **The SBOM: kept in another form.**
+  The hash-pinned lock, `requirements-install.lock`, is uploaded beside
+  the files and names every library they carry by exact version and
+  hash; no generated SBOM file is made.
+- **PyPI attestations: not applicable**, and GitHub's own artifact
+  attestations are not made either: generating them needs a workflow
+  token that may write, which this repository's read-only token rule
+  and the publishing ban above exclude. The signed tag and the published
+  SHA-256s are what bind the files to the reviewed commit.
+- **Release tooling in the inventory before it runs: kept.**
+  SECURITY.md's "Release tooling" row names what the release uses -- the
+  owner's own `git` for the signed tag and GitHub's `gh` command for the
+  page and its uploads, as trust roots -- and the build tools it already
+  names as pinned.
+- **Published hashes, the lock attached, the content allowlist, `twine
+  check --strict`, the sensitive-path list: kept.** `SHA256SUMS` names
+  every file on the release page; the build job re-checks the wheel and
+  source archive against their allowlist and runs `twine check
+  --strict` on every push; the release notes carry the sensitive-path
+  account from git history.
+- **Version 0.1.0, the CHANGELOG converted, the signing key recorded:
+  kept.** The key's public half and fingerprint are written into
+  SECURITY.md when the first tag is made (deferred control 8); the key
+  is registered with GitHub as a signing key first, so the tag ruleset's
+  required signature can be verified.
+- **P3-D8.4, kept in another form.** R3 closes on the release page: its
+  `SHA256SUMS` carries the project wheel's own digest beside the
+  bundles', and the bundle's install checks every library against the
+  lock; a package-name install from PyPI is not applicable. The
+  post-publish verification downloads every file from the release page
+  again and compares it with `SHA256SUMS` and with the release record's
+  digests; SECURITY.md's release section becomes a dated record with
+  that evidence.
+- **The release record** is `docs/releases/v<version>.md` on the default
+  branch, written after the owner's go: the full SHA the review verdict
+  names and the one the go approves, side by side and equal; the
+  digests of both builds; the per-release decontamination steps and the
+  control re-verification of P3-D8.2 items 3 and 4; and the signed-tag
+  demonstration of item 5, made with a suffixed tag such as
+  `v0.1.0-demo.1`, which the owner's checks never publish.
+
 ## P3-D9. Testing strategy
 
 The batteries, by name: the red-case battery at subcheck granularity
@@ -7363,7 +7461,16 @@ tests as bounded in P3-D8.3.
   wrong about half of what it named and is corrected by A-P3-39**: a
   built-in missing text stays pinned only on a description no column of
   which publishes it as a hole source.
-- **New, and open at its own size: R-P3-11.** The two presence COUNTS
+- **CLOSED by the owner's ruling of 2026-09-17 (option A, plan
+  P4-D200): R-P3-11.** Pooled missing-value words below a raised floor
+  count as absent, so a real table passes its own description; the guard
+  that proved the pool honest is rewritten to check the pool's total --
+  the pooled words count as holes only up to the published
+  `n_missing_withheld`, and every one past it counts as a value, so the
+  round-2 witness below stays caught. The residual this closes is the
+  one A-P3-5 clause 1 left, and closing it narrows that clause to
+  descriptions that pool nothing. The entry as it stood:
+  **New, and open at its own size: R-P3-11.** The two presence COUNTS
   are read over the weaker publication amendment A-P3-5 clause 1 chose
   for them — `missing_by_class` says how many of a column's holes are
   non-blank, without saying what they spell — so a column whose

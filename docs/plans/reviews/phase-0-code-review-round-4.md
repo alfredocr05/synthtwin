@@ -121,8 +121,8 @@ low-level, process, and native regression mutations.
 ### R4-B1 — Blocker — the signed battery note does not identify the tree that produced its claimed green result
 
 **Location:**
-`planning-notes/decontamination/out/pre-first-push-note.json:4,7`;
-`planning-notes/decontamination/out/post-commit-verification-r3.json:6`;
+maintainer-private notes;
+maintainer-private notes;
 `tools/decontamination/verify_attestation.py:83`
 
 **Defect:** the attestation-bound pre-refresh record names commit `a01c13e` as

@@ -145,7 +145,7 @@ bindings so each inner check is proven independently.
 
 ### R2-B5 — Blocker — F12's bound coverage tool never runs the public scanner
 
-**Location:** `planning-notes/decontamination/coverage_battery.py:18-73`
+**Location:** maintainer-private notes
 
 **Defect:** the bound tool imports only the tokenizer and independently
 reimplements n-gram matching; it never imports or calls the public scanner,
@@ -192,7 +192,7 @@ the artifact enters history silently.
 
 ### R2-B8 — Blocker — F15's all-objects tool ignores fail-closed decoder outcomes
 
-**Location:** `planning-notes/decontamination/all_objects_scan.py:58,63-76,95-101`
+**Location:** maintainer-private notes
 
 **Defect:** `violations` is initialized and reported but never incremented;
 every non-text blob is merely searched for printable runs, and the exit code
@@ -211,7 +211,7 @@ fresh all-object run, signed note, attestation binding, and signature.
 ### R2-B9 — Blocker — F15's signed ordering claim cites absent evidence
 
 **Location:**
-`planning-notes/decontamination/out/pre-first-push-note.json:4-5`
+maintainer-private notes
 
 **Defect:** the signed note correctly records the parent of current HEAD and
 says one attestation-only commit follows, but it claims post-commit
