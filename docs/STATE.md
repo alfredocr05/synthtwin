@@ -241,6 +241,14 @@ ones.
   question); a named pool's rows
   are stand-ins, its names the description's alone. A stay, a visit or an operation of the patient is read as one only
   where a person answers it so (`record`, `stay`; release 40m, P4-D608).
+- **A code few patients hold may appear in the twin; it is not a limit** (the owner, 2026-12-18). A code that is not
+  a HIPAA identifier -- a drug code, a diagnosis code -- held by fewer than 11 patients is not an identifier: in the
+  twin it says only that a patient with that code is in the table, every other column of that twin row made up, so no
+  page lists it as a limit (release 40m4's public tables: a column of drug codes read as numbers, 3,268 cells of 66
+  codes; a list of diagnosis codes whose made-up codes happened to be real ones, 172 cells of 43; 0 twin rows equal
+  to a real row). The default above stands: such a value is not named in the description and not copied into the
+  twin. Names, dates, record numbers, addresses and free text keep their protection and the rule of 11. Plans P4-D602
+  and P4-D612 still state the stricter rule, unamended.
 - **A short list of codes keeps its common values beside an ID-number question left open; statistics before speed** (2026-12-11; plan P4-D590). The answer at the question about an ID-number column (Enter until 2026-12-14) no longer hides a short list of codes whole: its values the floor's patients hold are kept with their counts and its rarer values counted together, never named, with the number of patients holding them; where nobody has said which column is the patient, any column of labels no Safe Harbor rule may read is pooled so with no answer, its labels of letters alone named only under a clinical label's name (lane FIXB1 and landing 40k, P4-D600 and P4-D601); the inside record's relations fit takes longer to keep relations it cut (about 40 per cent more computer time on the public diabetes table), which the owner accepted.
 - **Ages: a table's own age groups kept as written; exact ages over 89 written 90, meaning "90 or older"** (2026-12-11;
   plan P4-D587, contract TC1 and validation method V15.1 amended that date). A column the table writes as age groups,

@@ -334,10 +334,18 @@ synthtwin pools every group under eleven rows into a count that names
 none of them, so a label rarer than that is never named in the
 description; a twin built from the description alone writes made-up
 labels in its place, and a twin drawn from the private model kept on
-the protected computer writes it again in the column's own forms, never
-as one of your table's own values fewer than eleven patients hold (a
-value counted by its content: the same words in another letter case,
-or with a space at an end, are one value). Where a column of numbers
+the protected computer writes it again in the column's own forms rather
+than copying it. A value is counted by its content: the same words in
+another letter case, or with a space at an end, are one value. A code
+that is not a HIPAA identifier -- a drug code, a diagnosis code -- may
+still appear in the twin where fewer than eleven patients hold it: in a
+dense list of codes a made-up code can be a real one, and a column of
+codes read as numbers can keep its own values as a count does. Such a
+code says only that a patient with that code is in your table; every
+other column of that twin row is made up by synthtwin. The owner ruled
+on 2026-12-18 that this is not a limit. Names, dates, record numbers,
+addresses and free text keep their protection and the rule of eleven as
+before. Where a column of numbers
 has its rare values joined into bands in the description, a twin drawn
 from the private model writes each joined value as its band's own value,
 as the summary writes the band (release 40m). `--smallest-group` can

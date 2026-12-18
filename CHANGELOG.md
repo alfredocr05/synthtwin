@@ -67,9 +67,7 @@ number, these notes and the records of the release.
   publishes, each shared by at least 11 patients, are real values and do
   reach the twin; on a twin drawn from the private model, a rarer label
   the description holds back is written again in the column's own
-  forms, never as one of the table's own values fewer than 11 patients
-  hold, a value built wholly of parts many patients write aside). These
-  are measurements on
+  forms rather than copied). These are measurements on
   invented tables, not a promise about yours.
 - **How well it works on public health tables, and where it is
   weaker.** Public health tables were each made into a twin by a person
@@ -128,7 +126,19 @@ number, these notes and the records of the release.
   final version: neither has been done on version 0.1.0.
 - **What may leave, plainly.** synthtwin offers no formal privacy
   guarantee. Its handling is Safe Harbor-informed, not the Safe Harbor
-  method: a date drawn from the inside record keeps its real month. All
+  method: a date drawn from the inside record keeps its real month. By
+  default a label, code or free-text value fewer than 11 patients hold
+  is not named in the description, and the twin writes such cells made
+  up (in the column's own forms, where it is drawn from the inside
+  record). A code that is not a HIPAA identifier -- a
+  drug code, a diagnosis code -- may still appear in the twin where
+  fewer than 11 patients hold it (on two of the public tables, a column
+  of drug codes read as numbers and a list of diagnosis codes whose
+  made-up codes happened to be real ones): it says only that a patient
+  with that code is in the real table, and every other column of that
+  twin row is made up by synthtwin. The owner ruled on 2026-12-18 that
+  this is not a limit. Names, dates, record numbers, addresses and free
+  text keep their protection and the rule of 11 as before. All
   six files a run leaves -- the description, the plain-language summary
   beside it, the questions file, the twin, the twin's report and the
   quality report -- carry facts computed from the real table, so the
@@ -178,6 +188,12 @@ number, these notes and the records of the release.
   Windows bundle file by file inside its zip, because the Windows
   runner's Python compresses with another library), and placed on the
   release page by the owner.
+
+### Version 0.1.0's pages say what the owner ruled on 2026-12-18: a code few patients hold that is not an identifier may appear in the twin, and it is not a limit (2026-12-18)
+
+- **No file under `src/` moved**, and no twin, description or report byte moves: this commit changes words only.
+- **The ruling** (the owner, 2026-12-18): a code that is not a HIPAA identifier -- a drug code, a diagnosis code -- held by fewer than 11 patients is not an identifier. Where it appears in the twin it says only that a patient with that code is in the real table; every other column of that twin row is made up by synthtwin. It is not a limit, and no page lists it as one. Names, dates, record numbers, addresses and free text keep their protection and the rule of 11.
+- **What the pages said, and what they say now.** The README, the release notes above and the manual's sections 7 and 9 said that a twin drawn from the private model writes a rare label again in the column's own forms "never as one of your table's own values fewer than 11 patients hold". Measured on release 40m4's public tables, two columns did otherwise: a column of drug codes read as numbers keeps its own values as a count does (3,268 cells of 66 codes fewer than 11 patients hold), and in a dense list of diagnosis codes 43 of the made-up codes standing for the rare ones happened to be real rare codes (172 cells); 0 twin rows equalled a real row on any of those tables. The pages now state the default -- such a value is not named in the description, and the twin writes it made up rather than copying it -- and the accepted case beside it: the manual's section 6 says it whole, the README and the release notes in short, and section 10's privacy paragraph that it is not a limit. `docs/STATE.md` records the ruling among the owner's decisions; the disposition seal is written again, one passage of STATE moving (the list of the owner's decisions, which the new entry joins).
 
 ### The release commit of version 0.1.0: the version, the release notes, how a release is made without PyPI, and the version held to itself (2026-12-17)
 

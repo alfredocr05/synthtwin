@@ -1246,6 +1246,24 @@ the inside record, the private reports, the key and the record of
 earlier descriptions -- stay on the protected computer. The table
 itself, and any part, sample or copy of it, never leaves.
 
+**Codes few patients hold.** By default a label, code or free-text
+value that fewer than 11 patients hold is not named in the description,
+and the twin writes those cells made up or, drawn from the private
+model, again in the column's own forms (sections 7 and 9). A code that
+is not one of the identifiers the Safe Harbor rule lists -- a drug code,
+a diagnosis code -- may still appear in the twin where fewer than 11
+patients hold it: a column of codes read as numbers can keep its own
+values as a count does, and in a dense list of codes a made-up code can
+be a real one. On the public tables of release 40m4 this happened in
+two columns, a column of drug codes read as numbers (3,268 cells of 66
+codes) and a list of diagnosis codes (172 cells of 43 codes), and 0 rows
+of either twin equalled a row of its real table. Such a code says only
+that a patient with that code is in your table; every other column of
+that twin row is made up by synthtwin. The owner ruled on 2026-12-18
+that such a code is not a HIPAA identifier and that this is not a limit
+of the twin. Names, dates, record numbers, addresses and free text keep
+their protection and the rule of 11 as before.
+
 **Before the twin leaves, run the five twin-versus-real checks**, with
 the same table you gave `synthtwin twin`:
 
@@ -1321,10 +1339,11 @@ What can differ between the two runs, and why:
   named in the summary (fewer than 11 patients, where a column names
   the patient). A twin made from the summary alone writes made-up
   labels for those rows; a twin drawn from the private model writes
-  those cells again in the column's own forms, never as one of your
-  table's own values fewer than 11 patients hold, so code that names a
-  rare label finds nothing on the twin (the twin's report says which
-  columns had such a value written as a made-up one). A value is counted
+  those cells again in the column's own forms rather than copying them,
+  so code that names a rare label finds none of its real rows on the
+  twin (the twin's report says which columns had such a value written as
+  a made-up one; a code that is not an identifier may still appear
+  there, section 6). A value is counted
   by its content: the same words in another letter case, or with a space
   at an end, are one value, so the twin may write a spelling of a common
   value that few patients wrote that way. In a column of numbers whose
@@ -1715,19 +1734,20 @@ will take it up next, in the words of what it does to an analysis:
   invented table).
 - **One value written two ways on a row** (a duration written `48:15`
   and `PT48H15M`) is drawn as two values on the twin.
-- **Rare labels and codes.** A label or code fewer than 11 rows hold is
-  never named in the summary; the twin writes it made up or, drawn from
-  the private model, again in the column's own forms, never as one of
-  your table's own values fewer than 11 patients hold -- a value counted
-  by its content, the same words in another letter case or with a space
-  at an end being one value. A code written in figures and read as a
-  count comes under this rule only once it is answered `code` (or named
-  with `--code`); read as a count, it keeps its own values as a count
-  does, except that where its description joins its rare values into
-  bands a twin drawn from the private model writes no joined value as it
-  stands, and where its values are a few whole numbers with an empty
-  stretch among values 11 or more rows share such a twin writes only
-  values 11 or more patients hold (section 10).
+- **Rare labels and codes.** A label or code fewer than 11 rows hold --
+  a value counted by its content, the same words in another letter case
+  or with a space at an end being one value -- is never named in the
+  summary; the twin writes it made up or, drawn from the private model,
+  again in the column's own forms rather than copying it, and a code
+  that is not an identifier may still appear in the twin where fewer
+  than 11 patients hold it (section 6). A code written in figures and
+  read as a count comes under this rule only once it is answered
+  `code` (or named with `--code`); read as a count, it keeps its own
+  values as a count does, except that where its description joins its
+  rare values into bands a twin drawn from the private model writes no
+  joined value as it stands, and where its values are a few whole
+  numbers with an empty stretch among values 11 or more rows share such
+  a twin writes only values 11 or more patients hold (section 10).
 - **Places and devices** the Safe Harbor rule names, held back as
   section 5 says, are made up: a five-figure ZIP code, a city, a
   device's number. Made-up ZIP codes keep off your real three-figure
@@ -2175,7 +2195,10 @@ empty set on the twin (2,228 stand-in cells over two test columns). A
 value built wholly of parts many patients write -- a duration of common
 hours and minutes, two common codes in one cell -- may be written, as
 any combination of common values may (29 cells of rare procedure codes
-on a 20,000-row test table; accepted by the owner on 2026-12-15).
+on a 20,000-row test table; accepted by the owner on 2026-12-15). A
+code that is not an identifier -- a procedure, drug or diagnosis code --
+written in the twin where fewer than 11 patients hold it is not a limit
+at all, by the owner's ruling of 2026-12-18 (section 6).
 
 A column of numbers whose values few patients hold are joined into
 bands in the description (release 40j) no longer has a joined value
