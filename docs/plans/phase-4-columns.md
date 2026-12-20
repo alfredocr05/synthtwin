@@ -16371,8 +16371,10 @@ of version 0.1.0, whose `src/` is release 40m4's (`49ba1391`), and
 brought to it. What had drifted since the freeze, by kind: STATUS --
 sections 4.6b, 4.6c and 4.6d and their parts still said NOT IN FORCE,
 and S12 still said every relationship slot is `null`, while every
-shipped command has written and read the chain, the patient layer and
-rule B's moments since plan P4-D464; COUNTS -- fifteen roles and
+shipped command has written and read the chain and rule B's moments
+since plan P4-D464, and the patient layer since plan P4-D507 (the loader
+has read a patient layer since P4-D464, which the shipped command kept
+off until P4-D507); COUNTS -- fifteen roles and
 statistical types where the text said thirteen or fourteen, five keys of
 a level entry and of a sentinel verdict, forty-eight clock forms,
 forty-seven package words of the note grammar, a description nested up
@@ -16389,6 +16391,15 @@ a report carries: the refresh changes words. The precondition stands for
 a later release that changes what a description may hold. Recorded in
 the closure's list above, in P3-D8.5 of the Phase 3 plan and in the
 CHANGELOG, which counts what moved.
+
+*Corrected 2026-12-20 (the outside review of the release candidate
+`d4df44cf`, its second item).* This note said the patient layer too had
+been written and read by every shipped command since plan P4-D464. That
+landing left `cli._PATIENT_LAYER_SHIPPED` off; the shipped command
+publishes the layer since plan P4-D507 (lane W5-PL, commit `e4d2e95b`).
+The same review's first item corrected the contract's sentence on the
+keys an `empty` block carries (6.11), which left out the keys a block of
+any role may carry.
 
 ## Decision P4-D27 — an address is identified, not a quantity ruled out (2026-08-26)
 

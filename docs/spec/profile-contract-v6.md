@@ -1833,7 +1833,8 @@ is stated below unchanged.**
 **WHAT THE RULING DOES NOT REACH, named so nobody reads it wider than
 it is.** It is a ruling about MARGINAL publication. Since plan P4-D464
 a description also publishes structure that crosses columns -- the
-chain of 4.6 under `statistical` and `grain` -- and the argument above
+chain of 4.6 under `statistical`, and since plan P4-D507 the patient
+layer under `grain` -- and the argument above
 does not carry to it; since plan P4-D426 no command writes a floor
 under 11 (above). Eleven was once also the smallest a loader
 would accept, and under that rule `synthtwin profile --smallest-group
@@ -3996,7 +3997,8 @@ description that does.
 **Why the block exists.** A block reserved in the shape it will
 eventually take is what lets a later phase fill one slot without moving
 any other key. The landing that ships stage 6 (plan P4-D464, 2026-11-09)
-filled `statistical` and `grain` in place (A-P4-41): `profile_version`
+filled `statistical` and `grain` in place (A-P4-41; the shipped command
+writes `grain` since plan P4-D507, 4.6c): `profile_version`
 stays 6, and a description whose `statistical` and `grain` are both
 `null` loads and generates exactly as it did before that landing.
 Filling any of the six other slots advances `profile_version`.
@@ -19578,7 +19580,7 @@ a loader refuses each on a role not named here.
   `figure_noughts` and `held_back_names` on the four label roles, and
   the first two on `free_text`, each written only where it applies
   (sections 6.3 and 6.9); `offset_rule` on `datetime`, written only
-  where an offset rule applies; and the eight keys C6-45a names on
+  where an offset rule applies; and the other eight keys C6-45a names on
   `datetime` and the five it names on `time_of_day`, absent only from a
   description written before them. Absent, each is read as empty --
   `null` for `clock_step` and `count_form` -- and no fact is made up.
@@ -19593,15 +19595,18 @@ a loader refuses each on a role not named here.
   `top_coded_band_values` and `top_coded_bands` only beside it (TC1);
   `top_coded_year` on any role (TC2); `pool_in_people` on `binary`,
   `categorical` and `long_tail_labels` (B4e); `keyed` on those three
-  roles and `by_key` on a column whose values a key types (section
-  6.3k); `shape_form_places` and `shape_forms_absorbed` on the four
+  roles and `by_key` on a column of any role whose values a key types
+  (section 6.3k); `shape_form_places` and `shape_forms_absorbed` on the four
   label roles (C6-31g, C6-31h); and `present_count_withheld`, with
   `withheld_words_from` beside it, on `empty` (NF133).
 
 **The `empty` column is blank, and that is the whole of it.** An
-`empty` block is exactly the twenty-two universal keys, save a column
-counted absent, whose block adds `present_count_withheld` and may add
-`withheld_words_from` (NF133). It carries no
+`empty` block is the twenty-two universal keys and, beside them, only
+the keys named above that a block of any role may carry, each where it
+applies -- `top_coded` with the keys that stand only beside it (TC1),
+`top_coded_year` (TC2) and `by_key` (section 6.3k) -- and, on a column
+counted absent, `present_count_withheld`, with `withheld_words_from`
+where it applies (NF133), as section 6.1 states. It carries no
 per-column `n_rows` echo (E2), and it is not blank because it
 publishes nothing — C6-51 — but because it has no role-specific fact
 to publish.
@@ -20026,7 +20031,10 @@ additions plus this role's own ten; a `count` block's own thirty-second,
 `number_spellings`, is not among them. The matrix of section 6.11 marks
 exactly those forty-one cells in its `afx` column. Every block
 `synthtwin profile` writes carries `tails` and `bin_groups` beside them
-(section 6.7a), sixty-five keys in all. There is no
+(section 6.7a), sixty-five keys in all, and beside those only the keys
+section 6.11 names that a block of any role may carry, each where it
+applies (`top_coded` with the keys that stand only beside it,
+`top_coded_year` and `by_key`). There is no
 unparsed count on this role: cells wearing no pair are
 `n_present - n_affixed`, and a key restating a subtraction is a key
 two implementations can disagree about.
