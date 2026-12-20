@@ -1,38 +1,28 @@
-> **FROZEN 2026-08-26 — the loader is normative, this document is not**
-> (owner ruling, plan amendment A-P4-46.1). This describes the loader
-> and producer as of commit `84dc192`. **Where this document and the
-> code differ, THE CODE IS RIGHT**: `contract.py` enforces the format
-> in executable form, the test suite pins what a description may hold,
-> and the docstrings state each function's promises. This document is
-> no longer edited as part of a landing; it is REGENERATED from the
-> code before the first release, which is a release precondition
-> recorded in the Phase 4 close list.
->
-> **Why.** One new published fact had to be written in about ten
-> places, and the landing before this ruling was 4,477 lines of which
-> 60 were product code. The audience this document was written for —
-> a stranger reimplementing synthtwin from the specification — does not
-> exist yet, because nothing is released. It will exist at the release,
-> and the regeneration is owed then.
+> **Read again against the code for version 0.1.0, the first release
+> (2026-12-19; plan amendment A-P4-46.1).** This document describes the
+> loader and the producer of synthtwin 0.1.0, whose `src/` is release
+> 40m4's (commit `49ba1391`), unchanged by the release's own commits.
+> It was frozen on 2026-08-26 at commit `84dc192` and, until this
+> refresh, was not kept as part of each landing; before the release every
+> section was compared with that code and brought to it: what is in
+> force, every key set and enumeration against the loader's own tables,
+> every invariant against the loader's checks, every count, and the
+> rules the code holds that the text had left out. **Where this document
+> and the code still differ, THE CODE IS RIGHT**: `contract.py` enforces
+> the format in executable form, the test suite pins what a description
+> may hold, and the docstrings state each function's promises. A release
+> that changes what a description may hold reads this document against
+> the code again before it is made.
 
 # Profile contract, version 6 — the normative specification
 
-**Status: SHIPPED**, as of the Phase 4 wire flip. `synthtwin profile`
-writes version 6, the loader reads version 6, and an older description
-is refused with the message section 10.2 fixes word for word. Every
-rule below describes the file the tree produces today.
-
-**The status paragraph this replaces, and why replacing it is the
-point** (the same move version 5 made when it shipped). Until the flip
-this document read: "revision 6, 2026-08-21 — the first COMPLETE
-statement of this format. **Not ratified.** It is reviewed
-adversarially before the implementation it anchors is written, under
-the standing process: plans and specifications before the artifacts
-they anchor. It joins the disposition seal at its own landing." Both
-of the first two sentences became false on the commit that landed the
-flip, and a document that goes on describing itself as unbuilt while
-the tree ships it is the one surface a reader has no way to correct
-from.
+**Status: SHIPPED.** `synthtwin profile` writes version 6, and
+`synthtwin generate` and `synthtwin validate` read it through the
+strict loader (`contract.load_profile`), which reads version 6 alone:
+an older description is refused with the message section 10.9 fixes
+word for word, and a newer one with the advice to update synthtwin
+(R12). Every rule below describes the file this version of synthtwin
+writes and reads.
 
 **This document is self-contained.** It carries nothing by reference
 from version 4 or version 5, replaces nothing by name, and holds no
@@ -45,7 +35,7 @@ and what it cost.
 authority for every decision here; this document is the normative
 statement of what a version 6 description may contain. Where the two
 disagree the plan governs and this document is defective. The plan's
-amendments A-P4-1 through A-P4-12 are part of the ratified text this
+amendments, from A-P4-1 on, are part of the ratified text this
 document transcribes.
 
 **Versions 4 and 5 keep their sealed text** and keep governing the
@@ -83,8 +73,9 @@ owes; the method specification says how it discharges that debt.
 description file, written by `synthtwin profile` as
 `<stem>-profile.json` and read by `synthtwin generate` and
 `synthtwin validate`. It does not govern the plain-language summary
-written beside it, the twin CSV, the generation report, or the quality
-report.
+written beside it, the twin (delimited text, a workbook, or a file of
+the source's own system: sections 4.3a to 4.3c), the generation report,
+or the quality report.
 
 **1.4 The description is the only input the generator receives about
 the real table.** The generator never opens the real table, and no
@@ -125,10 +116,10 @@ places — a defining section, version 4's universal-key table, version
 4's appendix, and a shipped constant — so every round found another
 site superseded in one place and left live in another. At the worst,
 version 4's universal-key table pinned `role` at ten names and the
-absence map at five keys while version 6 introduces fourteen roles and
-six absence classes, so three of its own roles and one of its own
-absence classes were unwritable in the very document that introduces
-them. None of that was a review failure: a reviewer reads what the
+absence map at five keys while version 6 as then drafted introduced
+thirteen roles and six absence classes, so three of its own roles and
+one of its own absence classes were unwritable in the very document
+that introduced them. None of that was a review failure: a reviewer reads what the
 contract says, and a site the contract never mentions is invisible to
 them, which is why a seventh round of the same kind would not have
 converged either. Under-restatement cannot occur in a document that
@@ -157,8 +148,9 @@ key, and what a loader does with any other integer, is the version
 rule and the refusal in the loader section.
 
 **1.7a Version 6 is extended in place until the first release**
-(owner ruling 2026-08-26, plan amendment A-P4-41). Keys and a role
-were added to version 6 after it was declared -- `kurtosis`,
+(owner ruling 2026-08-26, plan amendment A-P4-41). Keys, members and
+two roles were added to version 6 after it was declared -- among them
+`kurtosis`,
 `n_distinct_values`, `value_histogram`, `pad_widths`,
 `forced_codes`, `forced_measurements`, `forced_decimal_commas`,
 the census of written forms, `field_widths`, `empty_bins`,
@@ -166,7 +158,8 @@ the census of written forms, `field_widths`, `empty_bins`,
 `group_separator` on the numeric blocks,
 `datetime_separators` and `all_at_midnight` on the datetime block,
 `min_length` and `max_length` on the unrepresentable role,
-`value_histogram` on the numeric roles, and the joined-numbers role -- each time on the argument that no version 6
+`value_histogram` on the numeric roles, the joined-numbers role and the
+numbers-with-labels role -- each time on the argument that no version 6
 description exists outside this repository. The owner accepted that
 argument rather than spending a version bump on it, and the rule it
 suspends is stated here so no reader has to infer it: **a change that
@@ -177,13 +170,17 @@ inside this repository alone.
 **What that costs, stated rather than discovered.** A description
 written earlier on this branch is stamped 6, as is the reader, so the
 version integers MATCH and the loader gives a plain missing-key refusal
-instead of the message naming which options to supply again. Measured:
+(R14) instead of the message naming which options to supply again --
+save for the keys C6-45a and section 6.7a name, which a description
+written before them may leave out. Measured:
 removing `forced_codes` from a current document yields "The description
 has no entry called 'forced_codes'... make the description again",
 where a version 5 document yields the sentence naming every option to
-bring back. The route is to describe the table once more. **This
-suspension does not reach section 4.6's reserved slots**, whose filling
-is a structural change and advances the version whenever it happens.
+bring back. The route is to describe the table once more. **The
+suspension reached two of section 4.6's reserved slots too** (plan
+P4-D464): `statistical` and `grain` may each hold an object while
+`profile_version` stays 6, a description whose two slots are `null`
+loads exactly as before, and the other six slots stay `null`.
 
 **1.8 The older documents keep their sealed text.** Versions 4 and 5
 stay in the tree and keep governing the descriptions written under
@@ -215,16 +212,22 @@ consistently.
 | MUST / MUST NOT | a conforming producer always does this; a conforming loader refuses a document that does not |
 | REQUIRED | the key is present in every block of that kind, on every run |
 | FORBIDDEN | the key is absent from every block of that kind; a loader refuses a document carrying it |
-| OPTIONAL | not used in this contract — there are no optional keys in version 6, and a key added within it may be ABSENT only from a description written before it was added, as section 6.7a and C6-45a name |
+| OPTIONAL | the key is present only where the fact it states applies, and absent everywhere else; the section defining it says where it may stand and what its absence reads as, and a loader refuses it where that section does not admit it. Apart from those, a key added within version 6 may be ABSENT from a description written before it was added, as section 6.7a and C6-45a name |
 
-There are no optional keys on purpose. A key that appears only
-sometimes is a key a consumer comes to guess about, and the guess is
-what fails silently. Every key listed for a role is present on every
-column of that role, including when its content is empty. The rule is
-total over the format: where a fact does not apply to a role, the key
-is FORBIDDEN on that role rather than sometimes-present, and no key
-anywhere in a version 6 description is present on some runs and absent
-on others.
+REQUIRED is the rule, and OPTIONAL the written-down exception. A key
+that appears only sometimes is a key a consumer comes to guess about,
+and the guess is what fails silently. Every key listed for a role is
+present on every column of that role, including when its content is
+empty, unless its own section names it OPTIONAL; where a fact does not
+apply to a role, the key is FORBIDDEN on that role rather than
+sometimes-present. An optional key's absence publishes nothing, which is
+what an empty one would say, so a description carrying none of them is
+byte for byte the one written before they existed. The optional keys
+of a column block are listed in section 5.1, and beside the
+forbidden-key matrix with the roles each may stand on (6.11); under `source`, `native` (4.3c) is optional, and on an entry
+of its `columns`, `empty_text`; and sections 4.6b to 4.6d name the
+optional fields inside `relationships.statistical` and
+`relationships.grain`.
 
 ### 2.2 The six disposition classes
 
@@ -234,7 +237,7 @@ because the loader and the generator are both written against them.
 
 | class | what it means | how it is evidenced |
 |---|---|---|
-| **EXACT-OBSERVABLE** | the twin reproduces the published value exactly | recounted from the written twin CSV, independently of the generator's own bookkeeping |
+| **EXACT-OBSERVABLE** | the twin reproduces the published value exactly | recounted from the written twin file, independently of the generator's own bookkeeping |
 | **EXACT-CONTROL** | a metadata or dispatch decision a CSV cannot evidence | typed-object or schema-order assertions, plus a misrouting mutant that must fail |
 | **APPROXIMATED** | reproduced under a stated rule inside a two-sided finite-sample bound | measured, checked against both sides of the bound, and named in the generation report with the achieved value beside the published one |
 | **REPORT-ONLY** | not reproduced in the twin at all; stated in the generation report | asserted present in the report |
@@ -251,7 +254,7 @@ disposed individually, in the disposition matrix.
 |---|---|
 | **present** | a cell that survived the absent-value rules and the declarations; `n_present` counts them |
 | **absent** | a cell counted as holding no value. Every absent cell is counted in one of the six absence classes C6-N3 fixes — five of them naming a reason a cell was read as holding no value, the sixth being the remainder the floor pools — and `n_missing` counts them |
-| **raw identity** | a present cell's text exactly as the file spells it. `n_distinct` counts raw identities — except on the four roles that publish a level list, where it counts the spellings the block SPEAKS OF (plan P4-D276): the difference between it and a level's `variants` census counted the spellings the absorption took away, and while that absorption reached one-row spellings alone the difference was a count of one |
+| **raw identity** | a present cell's text exactly as the file spells it. `n_distinct` counts raw identities — except on the four roles that publish a level list, and on a compound column's label half, where it counts the spellings the block SPEAKS OF (plan P4-D276): the difference between it and a level's `variants` census counted the spellings the absorption took away, and while that absorption reached one-row spellings alone the difference was a count of one |
 | **folded identity** | a present cell's text after trimming and a Unicode `casefold()`. `n_distinct_folded` counts folded identities, and every published label is a folded identity |
 | **the floor** | `settings.small_cell_floor`, the smallest number of rows a published group may cover. Its value is in the document and the document is the only place it is fixed: it is at least 1, and 11 is what `synthtwin profile` writes when nobody asks for another (owner, 2026-09-22; plan P4-D316). The settings section states the range, and what each floor gives up |
 | **withheld** | held back by the floor and pooled into a counted remainder, never named |
@@ -265,7 +268,7 @@ floor leaves no residual to subtract; and a compound column's OWN
 `n_distinct` is its two halves' counts added, `n_numeric_distinct +
 labels.n_distinct`, for the same reason (the carried numbers pass of
 2026-09-18: left raw, it published one more than that sum wherever the
-label half absorbed a spelling, and section 7.14 refuses exactly that). `n_distinct_folded` counts FOLDED
+label half absorbed a spelling, and invariant NL3 of section 6.16 refuses exactly that). `n_distinct_folded` counts FOLDED
 identities. Numeric
 statistics describe PARSED values. Level facts use the FOLDED
 identity. Datetime facts use the parsed instant at the recorded
@@ -295,9 +298,11 @@ named clause gives the rule.
 
 **Why the nothing-publishing term is binary, stated because a reader
 who has met the publication classes will expect three of them.** The
-publication classes sort the twelve value-publishing roles into
-labels, ranges and nothing, and `empty` is in none of the three
-because it has no value to publish. That is NOT the same as being
+publication classes sort thirteen of the fifteen roles into labels,
+ranges and nothing; `numbers_with_labels` publishes its label half as
+the labels class does and its numeric half as the ranges class does
+(section 6.16), and `empty` is in none of the three because it has no
+value to publish. That is NOT the same as being
 nothing-publishing. An `empty` column nobody declared publishes its
 absent-cell source accounting under the floor, exactly as every other
 column that is not nothing-publishing does; reading the term as a
@@ -352,8 +357,8 @@ followed by one newline character. That fixes, normatively:
   is the empty object in the same case of its own (C6-30b),
   `field_widths` is the empty object on a column no cell of which was
   written as a whole number (C6-30c), and
-  `shape_forms` is the empty object on every column no form of which
-  was shared by enough cells to name — which is every column of prose
+  `shape_forms` is the empty object on every column no cell of which
+  has a form — which is every column of prose, whose cells hold spaces
   (C6-31c);
 - inside a string, exactly three groups of characters are escaped and
   no others: `\` is written `\\`; `"` is written `\"`; and every
@@ -371,7 +376,7 @@ followed by one newline character. That fixes, normatively:
   whole.
 
 **The key order is over CODE POINTS, and never over what a key
-denotes.** Three of this contract's mappings key themselves on the
+denotes.** Several of this contract's mappings key themselves on the
 figures of a whole number, and THEY DO NOT ALL READ THE SAME WAY, so
 none may be inferred from another:
 
@@ -395,7 +400,8 @@ none may be inferred from another:
   reads 3 here and not 0. That is the same measure `skew` beside it
   uses -- both are the plain moment statistics -- and a reader who
   wants the excess subtracts three. It is `null` where fewer than four
-  values were used or where every value used is the same one, and
+  values were used, where every value used is the same one, and on a
+  tail block below its own floor (TL2), and
   invariant Q16 holds it between 1 and `n - 2 + 1/(n - 1)`, which is
   where every sample of `n` values lies whatever the values are.
 - `percentiles_between` holds the ninety percents `percentiles` does
@@ -419,16 +425,22 @@ none may be inferred from another:
   exact.
 - `mode` and `mode_count` are the number this column held most often
   and how many cells held the commonest number. They are published
-  TOGETHER or not at all, which invariant Q18 enforces: a value with no
+  TOGETHER or not at all -- a withheld pair is `mode` `null` beside
+  `mode_count` `0` -- which invariant Q18 enforces: a value with no
   count says a number dominated without saying by how much, and a count
-  with no value says it without saying which. Two rules bound them.
+  with no value says it without saying which. Three rules bound them.
   The **tie rule**: where several numbers share the largest count, the
   SMALLEST of them is the mode — deterministic, and naming no value the
   ladder does not already publish one of. The **floor rule**: the pair
   is published only where the count clears the small-cell floor AND
   reaches two, because a mode held by one cell is not a mode at all —
   every value ties there, and the tie rule would publish the column's
-  smallest number under a name saying it dominates. Identity is the
+  smallest number under a name saying it dominates. The **complement
+  rule** (stage 3 landing 3.5, plan P4-D335): what is left of the values
+  the statistics used once the count is taken off is nought or reaches
+  max(2, `small_cell_floor`) too (`parsing.census_nameable`), because,
+  at a floor of eleven, a heap of 395 zeros among 400 values otherwise
+  names the five cells that are not the heap. Identity is the
   canonical triple, as for `n_distinct_values` below: two spellings of
   one number are one value here. The pair stays REPORT-ONLY, and the
   generator reads `mode_count` as a CEILING: generation method G5.2a
@@ -441,7 +453,8 @@ none may be inferred from another:
   wrong key. Two spellings denote the same number exactly when the
   canonical triple `sign * digits * 10 ** power` — the digits stripped
   of both leading and trailing zeros — is equal, which is the same rule
-  section 7.5 states for comparing a declared value with a cell.
+  `settings.declaration_matching` (section 4.4) states for comparing a
+  declared value with a cell.
 - `value_histogram` writes BIN NUMBERS by that same grammar and in that
   same order. Its keys are bin numbers and not widths: the method
   divides the range between a column's published `min` and `max` into a
@@ -455,22 +468,31 @@ none may be inferred from another:
   be written at a named width whatever the pooled ones do; a histogram
   is read by RANK, and a remainder does not say which bins its values
   are in. Where the object is present its counts account for every
-  value the statistics used and for no more.
+  value the statistics used and for no more. Every numeric block this
+  version writes is a tail block (section 6.7a), and there
+  `value_histogram` is `{}`: the histogram of the rows between the two
+  tails is published as `bin_groups` instead (BG1). The census above is
+  what a block written before the tail rule carries.
 - `empty_bins` writes bin numbers TOO, and writes them as NUMBERS in a
   list rather than as keys of a mapping. The bins are the same ones,
-  measured between the same two published ends; what the list names is
+  measured between the same two published ends -- on a tail block, the
+  two boundary rungs, over the rows between the two tails (section
+  6.7a); what the list names is
   the bins holding NONE of the column's values, ascending, each named
   once. There is no count beside a bin here and there could not be:
   the count is nought, and a nought standing where every other entry
   of this format stands for a cell somebody's table holds would be a
-  reader's trap rather than a fact. **This is the one fact of a
-  numeric block the publication floor does not reach**, and 7.11 says
+  reader's trap rather than a fact. **The publication floor does not
+  reach this fact**, and 7.11 says
   why: the floor exists to keep a group too small to name from being
   named, and there is no group smaller than nobody.
 - `empty_edges` writes PAIRS of values, one for each run of those
   empty bins: the two numbers the run really lies between. They are
   values and not bin numbers, written as numbers, and 7.11a says why
-  the key exists beside `empty_bins` rather than instead of it. The
+  the key exists beside `empty_bins` rather than instead of it. On a
+  tail block a run touching an end bin has a tail value for a neighbour,
+  which is withheld, so only a run with an occupied bin on both sides
+  has a pair (plan P4-D325). The
   floor does not reach it either, for the same reason and for one
   more: a pair names two values and not a group.
 - a multiplicity map — `n_distinct_by_occurrences` and
@@ -480,15 +502,28 @@ none may be inferred from another:
   order and the numeric order coincide, where written bare `10` would
   sort before `2`. Section 5.3 fixes the form; this clause only records
   why the form is shaped that way, and a producer that writes an
-  unpadded multiplicity key writes a document section 10.4 refuses.
+  unpadded multiplicity key writes a document invariant M3 refuses.
+- `figure_openings` writes its width keys BARE, as `fraction_widths`
+  does -- figures alone, no leading nought, `3` to `4096`
+  (`parsing.is_a_figure_width`) -- and reads the same way: `10`
+  precedes `4`. `count_form.contacts` keys its counts on contact numbers
+  written as one to nine figures, beside `(none)`, which precedes every
+  figure.
 
-**`shape_forms` is the one census keyed on TEXT, and it needs no rule
-of its own.** Its keys are written forms — `@%%.%`, `%%%%-%` — not the
+**`shape_forms` is keyed on TEXT, and it needs no rule of its own**;
+nor do the other censuses keyed on text -- `shape_form_places`, the
+layout censuses of an `identifier` block (`layout_forms`,
+`layout_prefixes`, `layout_exclusions`), and a `count` block's
+`number_spellings`, keyed on the cell's own spelling. Its keys are
+written forms — `@%%.%`, `%%%%-%` — not the
 figures of a number, so the code point order is the only order there
 is and the paragraph above does not reach it. It is named here so that
 a reader counting this format's censuses does not go looking for a
 fourth numeric key grammar. Under the code point order `(withheld)`
-precedes every form, because `(` is below every figure and letter.
+has no fixed place among the forms: a form opening with `#`, `%`, `&`
+or `(` precedes it -- `%%%%-%` does -- and every other form follows
+it, `@%%.%` among them (`parsing.SHAPE_DIGIT`, `parsing.SHAPE_LOWER`,
+`parsing.SHAPE_MARKS`).
 
 **3.2.1 The canonical number grammar** (review item P2-C1-F8). Earlier
 revisions gave one sentence here — shortest form, and a whole number
@@ -560,41 +595,41 @@ translation is the only step that can change the text without changing
 the file.
 
 3.4 The maximum nesting depth of a conforming version 6 document is
-**six**: document → `columns` → a column block → `levels` → a level
-entry → `variants`. Depth is a function of the contract's shape, not of
-the data, so no table can raise it.
+**thirteen**: document → `columns` → a column block → `by_key` →
+`key_blocks` → a key block's entry → its `block` → `affix_variants` →
+an entry → `numbers` → `tails` → `low` or `high` → `values`. Depth is a
+function of the contract's shape, not of the data, so no table can
+raise it.
 
-**The bound as a closed fact about this format**, stated in full because
-the three roles `affixed_number`, `time_of_day` and `long_tail_labels`
-and every key they carry were checked against it rather than assumed to
-leave it alone:
+**The bound as a closed fact about this format**, stated level by
+level so that every key a block carries is checked against it rather
+than assumed to leave it alone:
 
-- Exactly two containers stand at the SIXTH level: `variants` and
-  `variants_withheld`, both keys of a `levels` entry.
-- Exactly two containers stand at the FIFTH: a `levels` entry and a
-  `sentinel_verdicts` entry.
-- Every other container of this format stands at four or less.
-
-`long_tail_labels` reaches the sixth level and no further: it carries
-the same `levels` list of entries carrying the same `variants` and
-`variants_withheld` objects that `categorical` carries, under the same
-label invariants, and adds no container of its own.
-
-The keys of the other two roles, and every remaining key of this
-contract that is not reached through `columns` → `levels` → an entry,
-stand at four or less. On `affixed_number` these are `affix_prefix`,
-`affix_suffix`, `n_affixed`, the four core-class counts
-`n_core_numeric`, `n_core_out_of_range`, `n_core_contradictory` and
-`n_core_not_numeric`, and the quantitative set computed over the cores,
-whose only container members are the objects `percentiles` and
-`numeric_styles`. On `time_of_day` they are `clock_form`, `low_tail`,
-`high_tail`, `clock_percentiles` and `n_unparsed`. Elsewhere they are
-`fraction_widths`, `pad_widths` and `field_widths` — each a key of the
-block, a sibling of `numeric_styles` — `shape_forms`, a key of the block on the five
-roles that carry it, `resolution_mix`, `datetime_separators`, `all_at_midnight`, `min_length`, `max_length`, the `(date-sentinel)` key
-of `missing_by_class`, `built_in_dates` as the third list of each
-declaration record, whose members are strings, and the `settings` keys
-`day_first` and `long_tail_minimum_level`.
+- A column block stands at the third level. Leaving aside a key block
+  inside it, its deepest containers stand at the NINTH: the `values`
+  lists of the two sides of `tails` in the `numbers` block of an
+  `affix_variants` entry, on `affixed_number`. A `joined_numbers` block
+  reaches the eighth (`parts` → a part → `tails` → a side → `values`),
+  a `numbers_with_labels` block the seventh (`labels` → `levels` → an
+  entry → `variants` or `variants_withheld`, and `numbers` → `tails` →
+  a side → `values`), and no other role deeper than the sixth (`levels`
+  → an entry → `variants` or `variants_withheld`, `tails` → a side →
+  `values`, `time_grain` → `spans` → an entry, and on every role
+  `sentinel_verdicts` → an entry → `spellings`).
+- One block of this format holds a block of its own kind: a key block
+  (section 6.3k) is a whole column block, standing at the seventh level
+  under `by_key` → `key_blocks` → an entry, and at the fifth as
+  `by_key`'s `pool`. A key block carries no `by_key` of its own
+  (`contract._key_block_column`), so the nesting goes one step and no
+  further, and a key block's own containers reach the thirteenth level.
+- Outside `columns`, no container stands deeper than the eighth level:
+  `relationships` reaches the eighth (a `ladder` entry's `l0` → a band
+  → a starting band written as a list; `moments.correlations` → a row →
+  an entry → its two spreads; `rules` → an entry → `derived` → `table`
+  → a row), `source` the seventh (`native` → `columns` → an entry →
+  `missing` → `values`), `settings` the fourth (`century_windows` and
+  `forced_date_counts`, lists of lists, and the lists of each
+  declaration record), and `publication_notes` the third.
 
 ---
 
@@ -614,15 +649,18 @@ appear; a loader refuses one that does, naming it.
 | `n_columns` | integer ≥ 1 | how many columns the table has | EXACT-OBSERVABLE |
 | `n_rows` | integer ≥ 0 | how many data rows the table has, not counting a header row | EXACT-OBSERVABLE |
 | `profile_version` | integer | the contract version. In this contract, exactly `6` | LOADER-ONLY |
-| `publication_notes` | array of objects | plain-language notes about what was held back and why: one per column, and since plan P4-D341 one that names NO column and is about the whole table | LOADER-ONLY |
-| `relationships` | object | the reserved cross-column manifest; eight keys, every one `null` | LOADER-ONLY |
+| `publication_notes` | array of objects | plain-language notes about what was held back and why, each about one column -- a column may have none or several -- or, since plan P4-D341, naming NO column and about the whole table (section 4.5) | LOADER-ONLY |
+| `relationships` | object | the cross-column manifest: eight keys, all present; `statistical` and `grain` each `null` or the object sections 4.6b to 4.6d specify (plan P4-D464), the other six exactly `null` (section 4.6) | LOADER-ONLY for the six names that stay `null`; `statistical` as 4.6b.12 and 4.6d.9 dispose it, and `grain` as 4.6c states what the twin owes it |
 | `settings` | object | the rules that produced this profile | LOADER-ONLY |
 | `source` | object | how the table was read | **STRUCTURAL** |
 
-`settings`, `publication_notes` and `relationships` each carry ONE
-disposition covering their whole subtree, because nothing under them
-is an output obligation. Their membership rules are still stated
-below, because a strict loader enforces them.
+`settings` and `publication_notes` each carry ONE disposition covering
+their whole subtree, because nothing under them is an output
+obligation, and so does each of the six names of `relationships` that
+stays `null`. `statistical` and `grain` do carry output obligations
+where they hold an object, stated in their own sections. Every
+membership rule is still stated below, because a strict loader
+enforces it.
 
 **The version key.** `profile_version` is the integer `6`. A producer
 writes `6`; a loader reads exactly `6` and refuses every other
@@ -650,7 +688,7 @@ set `1..n_columns`, each once, in increasing order along the list.
 **S3 — list order is the schema.** The order of `columns` IS:
 
 - the schema order of the table;
-- the order in which the twin's columns are written to the CSV, left
+- the order in which the twin's columns are written to its file, left
   to right, and the order of the header row when one is written;
 - the order in which the single RNG stream is consumed — the column at
   index 0 takes its draws first, and every later column's draws follow
@@ -675,16 +713,20 @@ delimited file or a workbook never carries it.
 | key | JSON type | permitted values | meaning | disposition |
 |---|---|---|---|---|
 | `dialect` | object | section 4.3a | how the table's file is written: its delimiter, quoting, line endings and the lines that are not records | EXACT-CONTROL |
-| `encoding` | string | `utf-8-sig`, `latin-1`, `cp1252`, `utf-16-le`, `utf-16-be` | the encoding that read the table, which the twin is written in | REPORT-ONLY |
+| `encoding` | string | `utf-8-sig`, `latin-1`, `cp1252`, `utf-16-le`, `utf-16-be` | the encoding that read the table, which the twin is written in; on a file from another system it is `utf-8-sig`, whatever that file's own text encoding | REPORT-ONLY |
 | `used_fallback_encoding` | boolean | — | true when the fallback rather than the primary encoding read the file | REPORT-ONLY |
-| `workbook` | `null` or object | section 4.3b | how a spreadsheet workbook holds the table, or `null` where the file was delimited text | EXACT-CONTROL |
-| `native` | object, present only for a file from another system | section 4.3c | how a Parquet, SAS, Stata or SPSS file stores the table, so the twin is written as the same kind of file | LOADER-ONLY (validate holds a native twin's cells to the column blocks, not yet the block itself) |
-| `header_source` | string | `file`, `generated` | `file`: the column names came from the table's first row. `generated`: the names are synthtwin's own — the person said the first row was a record, or the first row could not be TOLD from a record (the owner's ruling of 2026-09-17, item 8; plan P4-D232) — and the columns are named `column_1`, `column_2`, … | EXACT-CONTROL |
+| `workbook` | `null` or object | section 4.3b | how a spreadsheet workbook holds the table, or `null` where the file was delimited text or a file from another system | EXACT-CONTROL |
+| `native` | object, present only for a file from another system | section 4.3c | how a Parquet, SAS, Stata or SPSS file stores the table, so the twin is written as the same kind of file | LOADER-ONLY (validate holds a native twin's cells to the column blocks and reads the checked file in the widths the block publishes, but measures no field of the block itself) |
+| `header_source` | string | `file`, `generated` | `file`: the column names came from the file -- its first row, or, for a file from another system, the names it stores (`header_evidence` then the enumerated sentence `taxonomy.HEADER_NAMES_STORED_BY_THE_FILE`). `generated`: the names are synthtwin's own — the person said the first row was a record, or the first row could not be TOLD from a record (the owner's ruling of 2026-09-17, item 8; plan P4-D232) — and the columns are named `column_1`, `column_2`, … | EXACT-CONTROL |
 | `header_by_convention` | boolean | — | true when the first row was taken as names because nothing in the file said otherwise, rather than because the file showed it | REPORT-ONLY, with a required sentence |
-| `header_evidence` | string | any non-empty text | the header verdict in one plain sentence | REPORT-ONLY, with a required sentence |
+| `header_evidence` | string | text, not empty after trimming | the header verdict in one plain sentence | REPORT-ONLY, with a required sentence |
 
-**Membership rule.** All seven keys are REQUIRED. No other key may
-appear under `source`.
+**Membership rule.** All seven keys are REQUIRED, `native` is OPTIONAL,
+and no other key may appear under `source`. A `native` block describes
+exactly as many columns as the table has and stands only beside a
+`workbook` that is `null`; the loader refuses it otherwise
+(`contract._native_rules`), and reads a `native` holding `null` as no
+block, which the producer never writes.
 
 **Invariant S5.** `used_fallback_encoding` is true exactly when
 `encoding` is `latin-1` or `cp1252`.
@@ -765,14 +807,14 @@ below (`contract._dialect_block`, `contract._dialect_rules`).
 | `blank_lines` | array of objects `{after, lines, text}` | at most 64 | blank lines standing after `after` data records, `lines` of them, each holding `text` (nothing, or only spaces and tabs); empty where `blank_lines_spread` is not `null`, and empty where the places number fewer than the census line, max(2, `small_cell_floor`), because a place is a RECORD POSITION and a handful of them are a handful of records (plan P4-D290: one blank line after record 57 of 120 published `{after: 57, lines: 1}`). The census line is the floor itself at the default of 11 and at every floor of two or more; at a floor of one, which a person has to ask for and at which the column censuses beside this one publish a level covering one row, the line is not asked and the file's form is kept exactly as the source wrote it (P4-D290 as amended 2026-09-18). The loader asks the same line (FD4, plan P4-D317), so a hand-edited description publishing fewer places than it is refused. A place also publishes a FORM -- how many lines stood there and what each holds -- and a form worn by fewer places than that same line is published as the COMMONEST form instead, a tie going to the form standing earliest in the file (plan P4-D311, ruling 6 of 2026-09-17 read on a file's own blank lines: eleven ordinary blank lines beside one holding a single space after record 57 published `{after: 57, lines: 1, text: " "}`, naming the sole record beside that spelling, and eleven runs of one beside three lines after record 57 published `{after: 57, lines: 3}` the same way). A place so written in the text of the place before it at the same record is ONE place with it, its lines added, as the file written that way would be read, and the rule is asked again of what that leaves until it moves nothing (plan P4-D319: thirty records each followed by a blank line, record 17's preceded by a line of three spaces, published `{after: 17, lines: 1, text: ""}` twice at a floor of eleven, which FD4 refuses because places are runs of one text, and the loader refused the producer's own description); the producer, the loader's FD4 and the publication guard ask one order question, `dialect.blank_place_follows`, at every floor. The lines a published place does not keep -- those of a withheld place, and the difference where a run was absorbed into a longer or a shorter one -- leave `line_endings` with them, which then collapses to one run, because FD2 has the endings account for every line the description keeps. WHAT THAT COSTS THE CHECK, STATED (plan P4-D314): WHEREVER THE PLACES ARE PUBLISHED, `synthtwin validate` reads the checked file by this same rule, so the two sides of `bytes.blank-lines` meet AFTER the absorption and a file differing from the description only in a rare blank line's spelling or run length is reported HELD -- measured at a floor of eleven on twelve ordinary places, where a twelfth holding one space, a tab or three lines was MISSED at exit 3 before P4-D311 and is HELD at exit 0 after it, while a place that MOVES is still MISSED. The obligation cannot see what this field is forbidden to publish; the check's own sentence says so, on both sides, wherever the floor is above one. PAST THE CAP THE ABSORPTION STANDS BETWEEN NOTHING (the repair pass of landing 3.1): this field is empty there, no place and no form is published, and the two sides of `bytes.blank-lines` are counts of the checked file's own blank lines -- see `blank_lines_spread` |
 | `blank_lines_spread` | `null` or object `{first, last, lines, text}` | more than 64 `lines` | past the cap of 64 places, the blank lines counted in their place: `lines` of them in all, the first after `first` data records and the last after `last`, `text` what the most of them hold; the twin writes them evenly between those two places, the k-th of n after `first + k * (last - first) // (n - 1)` records. Published only where the places number at least the census line, as `blank_lines` is, so `lines` reaches that line too, and the loader refuses a count below it (FD4, plan P4-D317). THE LINES ARE COUNTED AS THE FILE HOLDS THEM, before the absorption of the row above (the repair pass of landing 3.1): that absorption keeps a FORM worn by fewer places than the census line from naming that place's record, and no place and no form is published here, so counting the absorbed lines published a number the file does not hold -- measured at the default floor of eleven on a header and 70 records each followed by a blank line, record 17's preceded by a line of three spaces, where the file's 71 blank lines in 71 places were published `{first: 1, last: 70, lines: 70}` and `synthtwin validate`, which recounts the checked file's own blank lines, reported the REAL TABLE `bytes.blank-lines` MISSED at exit 3 -- "asks for 70, found 71" -- against the description written from that very file; counted as the file holds them, the real table passes at exit 0. Counted so, `lines` is also the count a twin gives back, which the absorbed count was not: 87 lines from after record 1 to after record 81 are written as 75 places of one line and 6 of two, and the absorption reads that twin back as 81 |
 | `byte_order_mark` | boolean | — | a byte-order mark leads the file |
-| `columns` | array of objects `{pad, quoting, sequence_start}` | one per column | `quoting`: one rule per cell class `absent`, `empty`, `number`, `text` — `needed`, `bare`, `always`, `mixed`; `pad`: `null` or `{side: left or right, width}`; `sequence_start`: `null`, `0` or `1` for a column holding the row sequence — published ONLY for a first column named as a written row index is (`Unnamed: 0`, `rownames`), never for a column declared with `--identifier`, and never for a column with an absent cell (FD12, plan P4-D76) |
+| `columns` | array of objects `{pad, quoting, sequence_start}` | one per column | `quoting`: one rule per cell class `absent`, `empty`, `number`, `text` — `needed`, `bare`, `always`, `mixed`; `pad`: `null` or `{side: left or right, width}`, the width a whole number of two or more; `sequence_start`: `null`, `0` or `1` for a column holding the row sequence — published ONLY for a first column named as a written row index is (`Unnamed: 0`, `rownames`), never for a column declared with `--identifier`, and never for a column with an absent cell (FD12, plan P4-D76) |
 | `delimiter` | string | `,` `;` tab `\|` | the field delimiter |
 | `empty_rows` | object `{interior, leading, trailing}` | whole numbers | records holding nothing in every cell, where they stand. A cell holding nothing but spaces and tabs holds NOTHING here, which is what the column's own description counts absent and what the twin writes empty (plan P4-D84, review item CODEX-7); counting it as something published no such record for a file of ninety ` , ` records whose twin held ninety, and the twin then missed `bytes.empty-rows` against its own description. Only the counts are published, never which rows they are (the published order, `row_order`, is read without such records and places none of them), and a count below the census line, max(2, `small_cell_floor`), is published as NOUGHT (plan P4-D290, ruling 4 of 2026-09-17: an empty row is a record of the table, and replacing record 57 of 120 with a bare comma published `interior 1`). The line is the floor itself at the default of 11 and at every floor of two or more, and is not asked at a floor of one, at which the column censuses beside it publish a level covering one row (the amendment of 2026-09-18). The loader asks the same line of each of the three counts (FD5, plan P4-D317) |
 | `end_of_file_mark` | boolean | — | a Ctrl-Z byte follows the last line |
 | `escape` | string | `doubled`, `backslash` | how a quote character is written inside a quoted field |
 | `final_line_ending` | boolean | — | the last line ends with a line ending |
 | `header_quoting` | string | a quoting rule | how the header's cells are quoted |
-| `header_rows` | array of arrays of strings | none, or two | the rows under the column names that DESCRIBE those columns, one cell per column, published only where the person declared them with `--metadata-rows` or in the questions file (`settings.forced_metadata_rows`, FD9, plan P4-D81). Undeclared, such rows are records of the table and are described as data |
+| `header_rows` | array of arrays of strings | none, one or two | the rows under the column names that DESCRIBE those columns, one cell per column, published only where the person declared them with `--metadata-rows` or in the questions file (`settings.forced_metadata_rows`, FD9, plan P4-D81); one row is a row of units the person answered `units-row` for (plan P4-D517). Undeclared, such rows are records of the table and are described as data |
 | `header_rows_quoting` | string | a quoting rule | how those rows' cells are quoted |
 | `initial_space` | boolean | — | one space follows every delimiter (`"a", "b"`) |
 | `line_endings` | array of objects `{ending, lines}` | `lf`, `crlf`, `cr`, `crcrlf`; at most 64 | the line endings of every line in file order, as runs; empty where `line_endings_spread` is not. Where any ending is written by fewer lines than max(2, `small_cell_floor`), OR ANY RUN IS SHORTER THAN THAT, the whole file is published as ONE run of the commonest ending (plan P4-D290, ruling 6 of 2026-09-17 read on a file's own spelling): the runs together say exactly where each ending changed, so changing record 57's ending alone to CRLF published `[{lf: 57}, {crlf: 1}, {lf: 63}]`, which is that record's position, and giving lines 0 to 20 CRLF endings as well left the run of ONE standing until the RUNS were read too (amended 2026-09-18). Both tests are asked at the census line, which is the floor itself at the default of 11 and at every floor of two or more, and neither is asked at a floor of one. AND BOTH ARE ASKED OF THE RECORDS' OWN ENDINGS TOO, once the lines the description publishes above the table -- the separator hint, the preamble's runs, the header, the rows of column descriptions -- are taken off the front (round 2 of the review, the disclosure pass, item 7): ten title lines, a header and record 1 written with a bare newline against 119 records written with a carriage return and a newline published `[{lf: 12}, {crlf: 119}]`, and 12 less 11 is that one record |
@@ -782,11 +824,12 @@ below (`contract._dialect_block`, `contract._dialect_rules`).
 | `row_order` | `null` or object `{collation, column, direction}` | `number`, `text`, `decimal_comma`; `ascending`, `descending` | the leftmost column the rows are sorted by, and the grammar its cells are read under. `decimal_comma` is published only for a column named in `settings.forced_decimal_commas`: such a column writes `0,5` and `10,0`, which the ordinary number grammar reads as no number at all, so the column fell to `text` — where `10,0` sorts before `9,9` — and a table genuinely sorted by it published no order, or one its twin then wrote out of order (review item CODEX-9). The grammar is published here rather than left to be re-derived, so the generator and the validator both read it off the description instead of being told the declaration a second time |
 | `separator_line` | boolean | — | an Excel `sep=` line comes first |
 | `short_rows` | boolean | — | records leave out their trailing empty cells |
-| `trailing_delimiter` | object `{header, rows}` | each `true`, `false` or `"quoted"`; `rows` also the closings' runs `[{ending, lines}]`, `ending` one of `bare`, `quoted` | a delimiter ends the header line, each record. Either may be true alone: detection reads a delimiter whose records end in it and whose header does not, or the other way round, as that delimiter with the header's fields lined up with the records' fields (plan P4-D387), and the twin writes each line's trailing delimiter where the source wrote one. A line closed this way ends in an empty field, written with nothing after the delimiter or as `""`, and HOW IT IS CLOSED IS PUBLISHED, so the twin closes each line as the source did (lane R6, on Codex's review of integration part 2c, which measured `site;dx` over a first record `0100;1E22;""` and 119 records `0100;1E22;` read as ONE comma column): `true` is closed bare, which is all a description written before lane R6 says, so such a table's description is unchanged; `"quoted"` is closed `""` -- on the header, or on every record; and records closed both ways publish their runs in file order, only where every run and each closing's total reach the census line, as the line endings do (FD2) -- otherwise the commonest closing throughout, a tie going bare, so the codex table publishes `rows: true` and its twin closes all 120 records bare, and a lone `""` is not a count of one standing alone. Where the header trails too, a single closing published for the records is the bare one, because a header ending in its delimiter over records that all end `""` is a table with one column more, its last name blank, and is read so. Detection lines a reading up by an empty last field written either way; the walk reads a `""` closing only where the reading of landing R5, which took `""` for a value, refuses the file, so every file read before is read as before, a file neither reading reads is refused in R5's words, and a reading lined up this way never takes a file from a candidate whose first row has its width: it is recorded beside it and asked about (Codex's review of landing R5). SINCE CODEX'S REVIEW OF LANDING R6: a reading lined up only by a `""` ranks after every reading lined up by a bare closing as well, and is no competitor beside one, so a header `a;b|c;` over records `1;Y|Z|""` is the semicolon's `a` and `b|c` as before lane R6 and not the bar's `a;b` and `c;` (item 1); every spacing and escaping the reader tries is tried reading `""` as a value before any is tried reading it as a closing, so `a,b` over `1,x\,""` is read with backslash escapes as `x,""` (item 2); a header carrying a trailing delimiter, bare or `""`, over records published `"quoted"` is refused (FD10), because its twin is read back as one column more (item 3); and closing runs are refused (FD2) where a run is closed the same way as the run before it or where they pass the cap of 64 runs, because the twin's closings are measured back as runs of one closing in a row, within that cap (item 4). Under a header not read from the file both closings are `false` (FD10): the width is taken from the first record, so a delimiter ending it is a column more, and rows closed otherwise wrote a twin read back one column wider; and a run of no records is refused (FD2) |
+| `trailing_delimiter` | object `{header, rows}` | each `true`, `false` or `"quoted"`; `rows` also the closings' runs `[{ending, lines}]`, `ending` one of `bare`, `quoted` | a delimiter ends the header line, each record. Either may be true alone: detection reads a delimiter whose records end in it and whose header does not, or the other way round, as that delimiter with the header's fields lined up with the records' fields (plan P4-D387), and the twin writes each line's trailing delimiter where the source wrote one. A line closed this way ends in an empty field, written with nothing after the delimiter or as `""`, and HOW IT IS CLOSED IS PUBLISHED, so the twin closes each line as the source did (lane R6, on Codex's review of integration part 2c, which measured `site;dx` over a first record `0100;1E22;""` and 119 records `0100;1E22;` read as ONE comma column): `true` is closed bare, which is all a description written before lane R6 says, so such a table's description is unchanged; `"quoted"` is closed `""` -- on the header, or on every record; and records closed both ways publish their runs in file order, only where every run and each closing's total reach the census line, as the line endings do (FD2) -- otherwise the commonest closing throughout, a tie going bare, so the codex table publishes `rows: true` and its twin closes all 120 records bare, and a lone `""` is not a count of one standing alone. Where the header trails too, a single closing published for the records is the bare one, because a header ending in its delimiter over records that all end `""` is a table with one column more, its last name blank, and is read so. Detection lines a reading up by an empty last field written either way; the walk reads a `""` closing only where the reading of landing R5, which took `""` for a value, refuses the file, so every file read before is read as before, a file neither reading reads is refused in R5's words, and a reading lined up this way never takes a file from a candidate whose first row has its width: it is recorded beside it and asked about (Codex's review of landing R5). SINCE CODEX'S REVIEW OF LANDING R6: a reading lined up only by a `""` ranks after every reading lined up by a bare closing as well, and is no competitor beside one, so a header `a;b|c;` over records `1;Y|Z|""` is the semicolon's `a` and `b|c` as before lane R6 and not the bar's `a;b` and `c;` (item 1); every spacing and escaping the reader tries is tried reading `""` as a value before any is tried reading it as a closing, so `a,b` over `1,x\,""` is read with backslash escapes as `x,""` (item 2); a header carrying a trailing delimiter, bare or `""`, over records published `"quoted"` is refused (FD10), because its twin is read back as one column more (item 3); and closing runs are refused (FD2) where a run is closed the same way as the run before it or where they pass the cap of 64 runs, because the twin's closings are measured back as runs of one closing in a row, within that cap (item 4). Under a header not read from the file both closings are `false` (FD10): the width is taken from the first record, so a delimiter ending it is a column more, and rows closed otherwise wrote a twin read back one column wider; and a run of no records is refused (R16: a run's `lines` is a whole number of one or more) |
 | `written_names` | array of objects `{position, text}` | — | header cells written other than their column's name: blank or repeated, named `Unnamed: N` (N counted from 0) or with `.1`, `.2` after them |
 
 **Invariants FD1-FD13** (`contract.INVARIANTS`): FD1 one column form per
-column; FD2 the line endings account for every line the file holds, in
+column; FD2 the line endings account for every line the file holds,
+less the last where the file does not end it, in
 runs that each end their lines one way, or past the cap on runs and in
 their place as counts of two or more endings in listed order, and no ending's total, no run's length and neither of those over the records alone falls under the census line -- the smallest group size and never under two, not asked at a floor of one -- and where `trailing_delimiter.rows` carries runs of closings, they account for every record, both closings stand, each run holds a record and is closed otherwise than the run before it, they number no more than the cap of 64, and no run and no closing's total falls under that line (plan P4-D387, lane R6, and Codex's review of it); FD3 a mark only on UTF-8 or
 UTF-16, and always on UTF-16; FD4 blank lines in file order, within the
@@ -799,11 +842,11 @@ P4-D317); FD5 records holding nothing only in a table of two or more
 columns with no row sequence, no more than any column's absent cells,
 and each of their three counts nought or at the census line (plan
 P4-D317); FD6 a row-sequence column has every
-cell present; FD7 the sort column is a column, not the row sequence, holding no
+cell present, in a table of two or more rows; FD7 the sort column is a column, not the row sequence, holding no
 empty cell and no absent cell the twin writes empty outside the records
 holding nothing, in three or more rows (the order is read over the
 records that hold something, and the twin sorts those around its
-records of nothing). The cells the twin writes empty are counted the way
+records of nothing), a column the patient layer empties excepted (S30). The cells the twin writes empty are counted the way
 the generator decides them: the column's absent cells less the
 `missing_by_source` spellings it reproduces, which is every one of them,
 a spelling a judged pass put there included (C6-115, C6-116). They were counted as the
@@ -813,7 +856,8 @@ cells -- and a twin then missed `rows.order` (plan P4-D173); FD8 written header 
 under a header read from the file, in order, and name every column what
 the description names it; FD9 rows of column descriptions only under
 such a header, exactly as many of them as the person declared and no
-more than two, each as wide as the table; FD10 only a header read from the file
+more than two, each as wide as the table, and where there are none
+`header_rows_quoting` is `needed`; FD10 only a header read from the file
 carries a trailing delimiter or a quoting rule, and only rows under it
 a trailing delimiter, rows do not both
 carry a trailing delimiter and leave out empty cells, and a header
@@ -901,9 +945,15 @@ written stands in `written_names` to be written back.
 ### 4.3b EXACT-CONTROL: `source.workbook`, how a workbook holds the table
 
 Plan P4-D77, extended by P4-D79. `null` where the table was read from
-delimited text. Otherwise an object with exactly these sixteen keys, all
+delimited text or from a file of another system (section 4.3c).
+Otherwise an object with exactly these sixteen keys, all
 REQUIRED; the loader is the executable statement of every rule below
-(`contract._workbook_block`, `contract._workbook_rules`).
+(`contract._workbook_block`, `contract._workbook_rules`). A workbook of
+another kind than `.xlsx` -- `.xls`, `.xlsb`, `.ods`, an Excel 2003 XML
+workbook, or a web page holding a table under a workbook's name -- is
+read cell for cell as the same `.xlsx` workbook would be, is described
+by this same block, and has its twin written as `.xlsx` (lane
+FORMATS-1; `errors.workbook_read_as_another_kind`).
 
 **This block is an OBLIGATION, not only a record** (plan P4-D79). A
 workbook's twin is a workbook, so every fact here is a promise the twin
@@ -923,10 +973,10 @@ rule and what it does and does not withhold on a workbook.
 | `macro_project` | boolean | — | the workbook carries a macro project. It is never read and never copied; the report names it |
 | `rows_above_header` | integer | ≥ 0 | rows standing above the header — a title, a merged banner, a note, and the blank rows between. The header is the first row of content holding two cells or more, or the one row a table one column wide begins with, or the written row index (one cell short, missing its first); a title above a table holds one. Where rows of one cell stand above that header and the sheet neither freezes its panes nor starts its autofilter at the header row, each is asked what a delimited file's line of one field is asked (`dialect.lone_field_leads_a_table`, plan P4-D186, which withdraws P4-D174's question): a cell of text that is empty, holds a space or begins with `#` is furniture and counted here, never published as text, and the first such row that is not -- one word, one number -- holds the names, which then meet the same first-row question a delimited header does; `--first-row names` puts the names on the first row of content (plan P4-D174). `0` where the person declared with `--first-row data` that every row is a record (plan P4-D165) |
 | `sheet_count` | integer | ≥ 1 | how many sheets the workbook has |
-| `sheet_extents` | array of object-or-`null` | one per sheet, in workbook order | the block of cells each sheet that is NOT the table's holds, as `{rows, columns}` counted from the first cell, and `null` for the sheet the table was read from, whose own facts describe it. A sheet holding nothing is `0` by `0`, and no block reaches two rows, however few columns (WB7, plan P4-D170). The twin writes a sheet of that shape carrying one word of synthtwin's own in every cell |
+| `sheet_extents` | array of object-or-`null` | one per sheet, in workbook order | the block of cells each sheet that is NOT the table's holds, as `{rows, columns}` counted from the first cell, and `null` for the sheet the table was read from, whose own facts describe it. A sheet holding nothing is `0` by `0`, no block reaches two rows, however few columns, and a block of one row spans one column or more (WB7, plan P4-D170). The twin writes a sheet of that shape carrying one word of synthtwin's own in every cell. A sheet holding two rows or more -- records of a table this description does not carry -- is published `0` by `0` and its twin sheet is written empty (lane FORMATS-1; below) |
 | `sheet_hidden` | boolean | — | the sheet the table was read from is hidden |
 | `sheet_names` | array of string-or-`null` | one per sheet, in workbook order | each sheet's name where it may be published, `null` where it was WITHHELD. A name may be published only when it is one this version would publish itself -- one of `dialect.SHEET_SAFE_NAMES`, optionally followed by ONE OR TWO figures not beginning with a nought -- because a sheet name can hold a person's name, and a longer run of figures can be a subject's number (`Report123456789` was published whole until plan P4-D171). No two published names are one name in any case. A withheld sheet is written under a neutral name no published name takes in any case |
-| `sheet_position` | integer | ≥ 1 | WHICH sheet the table was read from, by its place in workbook order |
+| `sheet_position` | integer | ≥ 1 | WHICH sheet the table was read from, by its place in workbook order: the sheet named with `--sheet`, else the visible sheet holding the most cells, the first of them on a tie (lane FORMATS-1) |
 | `trailing_blank_columns` | integer | ≥ 0 | columns of formatted blanks standing beyond the table |
 | `trailing_blank_rows` | integer | ≥ 0 | rows of formatted blanks standing below the table |
 
@@ -1069,8 +1119,8 @@ are three things in the file and one missing value to pandas. A
 description that recorded what a reader made of a cell could not be
 written back, so what is recorded is what the file holds.
 
-**A sheet that is not the table's, and the one workbook that is
-refused** (plan P4-D82). A twin used to write every other sheet EMPTY,
+**A sheet that is not the table's** (plan P4-D82). A twin used to
+write every other sheet EMPTY,
 and a reader then met a different workbook: measured with pandas, the
 default sheet of a book whose first sheet is a notes page reads back as
 one column and no rows on the real file and as nothing at all on the
@@ -1085,37 +1135,26 @@ description does not describe.
 A sheet holding a TABLE cannot be carried that way at all: its values
 are somebody's rows, so a twin would hand a reader a frame of withheld
 cells where a table stood, and statistics taken from it would be false
-while the file still opened. Such a workbook is REFUSED, in a sentence
-naming BOTH sheets and saying that each table has to be saved in a
-workbook of its own (`errors.workbook_other_sheet_holds_a_table`); a
-block of two rows is where that line falls, however many columns it
-spans (WB7). It fell at two rows AND two columns until plan P4-D170,
-and a sheet holding a header over thirty values in one column was
-accepted and written back as a column of withheld words.
+while the file still opened. A block of two rows is where that line
+falls, however many columns it spans (WB7); it fell at two rows AND two
+columns until plan P4-D170, and a sheet holding a header over thirty
+values in one column was accepted and written back as a column of
+withheld words.
 
-That sentence used to ask which sheet held the table and tell the
-person to run the command again with `--sheet`, and landing 2b.17's
-repair pass measured that the remedy it named is refused too:
-whichever of two table-holding sheets is named, the other is then the
-sheet holding a table, and the same refusal comes back. Naming a sheet
-settles which sheet is DESCRIBED; it cannot settle what the twin would
-have to carry on the sheets it does not describe. A message that sends
-a person back to the command line for a second refusal is worse than a
-plain one, so the sentence now names the only thing that does settle
-it.
-
-**The owner's ruling of 2026-09-17, item 3, keeps the refusal and has it
-ask again** (plan P4-D203). A workbook with a second table on another
-sheet stays refused and WB7 stands; the sentence names the sheet it
-found, asks which sheet is the table, and points to
-`--sheet` — on a COPY of the workbook with every other sheet that holds
-a table deleted or moved to a workbook of its own (the refusal stops at
-the first other such sheet, so a workbook may hold more than the two it
-names; wording repaired the same day), and it says that naming a
-sheet of the workbook as it stands is not enough, which is what the
-measurement above showed. The questions file cannot carry this question:
-it is written by a `profile` run that described a table, and this
-refusal stops the run before any table is described.
+**Such a workbook is read, not refused** (lane FORMATS-1, the owner's
+words of 2026-12-03; the refusal of plan P4-D82 and P4-D203 is
+withdrawn). The description holds the one table it describes, and every
+other sheet holding two rows or more -- a second table, a codebook, a
+notes sheet -- is published as holding nothing, `0` by `0`: its twin
+sheet is written EMPTY, in its own place and under its own name or the
+neutral one, so code that reads the table's sheet by name or by place
+reads the twin's, and code that reads such a sheet finds no rows rather
+than made-up ones. Nothing of such a sheet is published beyond what
+`sheet_names` publishes of any sheet. The run says which sheet it read
+and why, and names on the person's own screen the other sheets holding
+rows, which the twin writes empty (`errors.workbook_sheets_not_described`);
+`synthtwin validate` reads a checked workbook the same way, so the real
+workbook and its twin both read as described.
 
 **Invariants WB1-WB8** (`contract.INVARIANTS`): WB1 one column census
 per column; WB2 the sheet the table was read from is one the workbook
@@ -1128,8 +1167,9 @@ a column's count of numbers passes its census's number cells -- the
 figures stored as text -- by nought or by the line or more (plan
 P4-D197), so that no count, complement or difference a reader can take
 names one row; WB4 the records holding nothing inside the
-table are no more than the table itself holds, and no more rows are
-frozen than a WORKSHEET has -- 1,048,576, and not the rows the
+table are no more than the table itself holds, and fewer rows are
+frozen than a WORKSHEET has -- 1,048,576, so that the split has a row
+below it -- whatever the rows the
 populated table fills, because freezing rows splits the window and a person
 may split it below everything they have written (plan P4-D288): a
 legal `ySplit="200"` over a header and 120 records was published as
@@ -1142,8 +1182,9 @@ of Excel's own, a canonical code, or one of the format language's own
 tokens alone (plan P4-D189) -- and its kind, read off the code, is one
 the column's own census does not say no cell wears; WB7
 a workbook describes the block of cells held by every sheet that is not
-the table's and none for the sheet the table was read from, and no such
-block reaches two rows; WB8 the class a column names as its commonest is
+the table's and none for the sheet the table was read from, no such
+block reaches two rows, and each is nought by nought or holds a row of
+one column or more; WB8 the class a column names as its commonest is
 one its own census does not say no cell holds.
 
 **Which counts the disclosure rule holds, and which it does not.** Every
@@ -1187,11 +1228,13 @@ because a custom code is text out of the file. That reasoning stands,
 and it is also true that a twin cannot be written from the kind alone:
 a date is a number wearing a format, so a date column written with no
 code comes back from every reader as a column of five-digit numbers. So
-a code IS published — but only ever one of `SHEET_FORMAT_CODES`, which
-is Excel's own published vocabulary and synthtwin's own, never the
-person's. A custom code is published as the CANONICAL code of its kind.
-THE LIMIT, unchanged in substance: the twin wears the standard spelling
-of a date rather than the one somebody typed.
+a code IS published — one of `SHEET_FORMAT_CODES`, which is Excel's own
+published vocabulary and synthtwin's own, or, since plan P4-D189, a code
+built of the number format language's own tokens alone, as written
+(`dialect.sheet_format_code_publishable`); never words or a currency the
+person chose. Any other custom code is published as the CANONICAL code
+of its kind. THE LIMIT: the twin of such a column wears the standard
+spelling of its kind rather than the one somebody typed.
 
 **What a NUMBER cell reads as** (repair of the stage-2b integration).
 Two readings are applied to a number cell before any column rule sees
@@ -1294,8 +1337,9 @@ Parquet, SAS transport (`.xpt`), SAS dataset (`.sas7bdat`), Stata (`.dta`)
 or SPSS (`.sav`) file -- the kind decided by the file's opening bytes,
 never its name -- is described from TEXT: every stored value is written
 by one exact rule a column (`synthtwin.native`: numbers at one count of
-decimal places, the fewest that writes each value exactly; four-byte
-numbers at their shortest; dates `YYYY-MM-DD` and stamps `YYYY-MM-DD
+decimal places, the fewest from 0 to 20 that writes every value of the
+column exactly, a four-byte number read back as four bytes, and each
+value at its shortest where no such count does; dates `YYYY-MM-DD` and stamps `YYYY-MM-DD
 HH:MM:SS[.f]`, a time zone's stamps in universal time with `+00:00`; SAS
 special missing values `.A` to `.Z` and `._`, Stata's `.a` to `.z`), so
 every column block, the settings, the notes and the written form
@@ -1305,23 +1349,28 @@ are the blocks the same table in CSV is described with. The block is:
 | key | JSON type | meaning |
 |---|---|---|
 | `format` | string | `parquet`, `sas-transport`, `sas-dataset`, `stata` or `spss` |
-| `version` | integer | the format's version as the file wrote it (Parquet 1; Stata's release 113 to 119; SPSS 2, or 3 for a compressed `.zsav`; SAS transport 5 or 8; a SAS dataset 0) |
+| `version` | integer | the version of the format the twin is written in, one of `native.VERSIONS`: Parquet 1 or 2; Stata's release 113, 114, 115, 117, 118 or 119; SPSS 2, or 3 for a compressed `.zsav`; SAS transport 5 or 8; a SAS dataset 0. The producer writes 1 for Parquet whatever the file says, and for the other formats the file's own version where it is one of these, else the first of its format's |
 | `table_name` | string or `null` | a SAS member name, where `native.name_published` admits it |
-| `index` | object or `null` | pandas' index: `columns` (names of the table's columns), `start` (0 or 1) and `step` (1), or `null` |
+| `index` | object or `null` | pandas' index: `columns` (names of the table's columns), `start` (0, 1 or `null`) and `step` (1 or `null`), or `null` |
 | `columns` | array | one entry per column, in order |
 
-Each entry of `columns` holds `storage` (one of `native.STORES`),
-`written_as` (one of `native.WRITTEN`), `width`, `precision`, `scale`,
-`places` (whole numbers or `null`), `fraction` (0, 3, 6 or 9), `utc`
-(truth or `null`), `zone` (a time zone database name or `null`),
-`required`, `display` (a display format of the format language's own
+Each entry of `columns` holds `storage` (one of its format's own
+stores: `native.PARQUET_STORES` for Parquet, `native.STAT_STORES`
+otherwise), `written_as` (one of `native.WRITTEN`), `width`,
+`precision`, `scale`, `places` (whole numbers or `null`: `width` 0 to
+2,147,483,647, `precision` 1 to 76, `scale` 0 to 76, `places` 0 to
+20), `fraction` (0, 3, 6 or 9), `utc` (truth or `null`), `zone` (a time
+zone database name, `UTC` or one of its aliases, a fixed offset
+`+HH:MM` or `-HH:MM`, or `null`: `native.zone_published`), `required` (truth),
+`display` (a display format of the format language's own
 words, or `null`), `label` (`native.column_label_published`), `label_set`,
 `value_labels` (an object from a code to its words, each held by the
 smallest group of the column's cells and admitted by
 `native.label_published`, or `null`), `categories` (a categorical's
 categories in its file's order, each so held and admitted, or `null`),
 `missing` (SPSS's codes: `values`, at most three, and a range `low` and
-`high`, or `null`), `measure` (`nominal`, `ordinal`, `scale` or `null`) and
+`high`, the two given together or neither and, beside a range, one value
+at most, or `null`), `measure` (`nominal`, `ordinal`, `scale` or `null`) and
 `pandas` (`pandas_type`, `numpy_type` and `ordered`, pandas' own words, or
 `null`). One key more stands in an entry only where it says something
 (lane TOOLS), so every other entry keeps exactly the keys above:
@@ -1339,12 +1388,16 @@ Arrow's schema record, a timestamp's zone (`native.arrow_zones`), read
 where pandas' block names none and held to the rule `zone` is; pandas'
 block and Arrow's schema record are rebuilt for the twin from the fields
 above, Arrow's for a zone alone where pandas' block names no column. The
-loader holds every text to the rule that admitted it, so a hand-made
-block can put nothing into a twin this version would not have published.
+loader holds every text but one to the rule that admitted it, so a
+hand-made block can put into a twin no text this version would not have
+published, save the names under `index.columns`: the loader holds those
+to no rule (`native.form_of`), and the twin's pandas block names them
+as its index.
 `synthtwin generate` writes the twin as a file of the same kind (a SAS
 dataset's as a SAS transport file); `synthtwin validate` reads a native
 file in the widths its description publishes and withholds the rules
-of 4.3a, which describe delimited text, under their own gate.
+of 4.3a, which describe delimited text, under their own gate, save the
+rows' order, which it reads off the file's cells.
 
 ### 4.4 `settings`
 
@@ -1353,10 +1406,11 @@ LOADER-ONLY: nothing in it is an output obligation, and the generator
 reads it only to interpret floor-governed facts elsewhere in the
 document.
 
-The keys are written here in the ascending code-point order section
-3.2 gives every object of a canonical document, so that a reader
-auditing the count has a list to audit rather than an arithmetic
-claim.
+The twenty-four keys of the first table are written here in the
+ascending code-point order section 3.2 gives every object of a
+canonical document, and the other three stand in tables of their own
+after it, so that a reader auditing the count has a list to audit
+rather than an arithmetic claim.
 
 | key | JSON type | range / permitted values | meaning |
 |---|---|---|---|
@@ -1368,39 +1422,38 @@ claim.
 | `declaration_publication` | string | exactly `settings_counts_only_columns_unchanged` | what this block publishes about a declaration and what it does not: counts and synthtwin's own words here, and the columns unchanged |
 | `declared_missing_values` | object | exactly the five keys below | the declaration record for `--missing-value` |
 | `forced_codes` | array of strings | — | the names the person passed to `--code`, sorted ascending, pairwise distinct. A column named here is read as LABELS: the rules that read a cell as a number, a date, a clock time or a number wearing an affix are silenced for it, so the roles left are the five that publish spellings. Unlike `forced_identifiers` this does NOT suppress the column — its distribution is why it was declared. A name may not appear in both arrays |
-| `forced_decimal_commas` | array of strings | — | the names the person passed to `--decimal-comma`, sorted ascending, pairwise distinct. A column named here, AND READ AS PLAIN NUMBERS, has its numbers READ with the comma as the decimal point and the point dropped, so `1,5` is one and a half and `1.234,56` is one thousand two hundred and thirty-four and fifty-six hundredths; and the twin WRITES that column's numbers the same way, because a column declared this way and reproduced with points hands a person cells their own tools read as thousands separators. TWO QUESTIONS LIVE HERE AND THEY HAVE DIFFERENT ANSWERS, which an earlier revision of this row ran together. **Where the declaration is HONOURED** — where the published description differs because it was made — is `affixed_number`, `binary`, `constant`, `continuous`, `count` and `numeric_unrepresentable`. The profiler swaps a declared column's cells BEFORE it chooses a role, so `constant` and `binary`, which are chosen ahead of the numeric roles, read with the comma exactly as the numeric ones do; an earlier revision named only the last three and the tool told those columns' owners their numbers were "NOT read" that way about a description whose profiler had read exactly that way. **Where the GENERATOR must spell the numbers itself** is narrower: the numeric and unrepresentable roles, whose cells it writes as numbers. A `constant` column's twin writes the published spelling straight out, so there is nothing to swap and swapping would corrupt it. **THE AFFIXED ROLE IS HONOURED OVER ITS CORE** (landing 2b.16, plan P4-D106, closing the affixed half of residual R-P4-52). Such a cell is a number wearing one shared piece of text, and the two halves are read differently on purpose: the CORE is read, and written back, in the column's declared grammar, while the WRAPPER is published character for character and is never translated — a wrapper carrying either mark, `U.S.$ ` or a unit written `kg.`, is the file's own text and not a number this tool spelled. Before it, the commonest European export there is — `795,64 EUR`, `37,5 %` — had no substring the splitter's reader could hold, so every cell proposed a wrapper of its own, none reached the parse line, and the column was described as free text and rebuilt as punctuation stand-ins, with `synthtwin validate` reporting exit 0 on both files. Every OTHER role is unhonoured, because its cells carry the number inside a larger spelling — a separator between several numbers, or a label published character for character — and which mark of that spelling is the decimal point is a question this declaration does not answer; on `joined_numbers` the same mark may be the separator itself, and that half of residual R-P4-52 is open. A declaration that lands on such a column is honoured for nothing, and `synthtwin profile` SAYS SO on the screen, naming the column and the role it took; the array still records what was declared, because what a person asked for is part of how the description was made. THIS IS NOT ONE OF THE THREE ROLE DECLARATIONS and does not share their exclusion rule: they are three answers to the question *what does this column hold* and no column may carry two of them, while this answers *how are its numbers spelled*. A column may therefore be named here AND in `forced_measurements` — that pairing is the commonest true thing a person has to say about a European file. It may NOT be named here and in `forced_identifiers` or `forced_codes`: both of those silence the numeric reading, so the declaration would be accepted and then ignored, and a declaration a tool quietly ignores is worse than one it refuses. No heuristic ever adds a name to this array (P4-D26), save ONE, amended by plan P4-D443 (repair 1 of lane UN-1b, Codex item 9): a column whose cells settle that their comma is the decimal point (`parsing.decimal_comma_inferred`: one comma a cell, the number part one number under the comma with 1, 2 or 4 or more figures after it, no point in the column, no cell holding a list mark twice, no padded pick, no record number with a check digit -- five figures or more before every comma, at any count of different numbers (repair 2) -- unless its question offering `identifier` was answered `keep`, never a column declared a code or an identifier, never beside a declared value read by the grammar) is added here as an inferred declaration and read and written exactly as a declared one; the validator reads it back as it reads every name here |
-| `forced_twelve_hour_clocks` | array of strings | — | the names the person passed to `--twelve-hour`, or answered `twelve-hour` for in the questions file (landing T1, plan P4-D370), sorted ascending, pairwise distinct: columns of times of day written on a 12-hour clock WITHOUT a marker. Nothing in `8:34` or `12:15` says which clock wrote it, so the run asks where every hour of an unmarked clock lies in 1 to 12 -- save on a column read under a layout in part (landing R2c), whose partial reader reads every hour on the 24-hour clock: that column is not asked, and naming it reaches nothing and is told so (the Codex review of batch 3's first integration, item 2). A column named here reads its unmarked hours on that face -- 12 is the first hour of the day, as Python's `%I` with no `%p` reads it, and an hour of 0 or past 12 is not read -- publishes the ` twelve-hour` style (C6-10a), and its twin writes hours 1 to 12 only |
+| `forced_decimal_commas` | array of strings | — | the names the person passed to `--decimal-comma`, sorted ascending, pairwise distinct. A column named here, AND READ AS PLAIN NUMBERS, has its numbers READ with the comma as the decimal point and the point dropped, so `1,5` is one and a half and `1.234,56` is one thousand two hundred and thirty-four and fifty-six hundredths; and the twin WRITES that column's numbers the same way, because a column declared this way and reproduced with points hands a person cells their own tools read as thousands separators. TWO QUESTIONS LIVE HERE AND THEY HAVE DIFFERENT ANSWERS, which an earlier revision of this row ran together. **Where the declaration is HONOURED** — where the published description differs because it was made — is `affixed_number`, `binary`, `constant`, `continuous`, `count`, `numbers_with_labels` (its numeric half) and `numeric_unrepresentable` (`contract.DECIMAL_COMMA_HONOURED_ROLES`). The profiler swaps a declared column's cells BEFORE it chooses a role, so `constant` and `binary`, which are chosen ahead of the numeric roles, read with the comma exactly as the numeric ones do; an earlier revision named only the last three and the tool told those columns' owners their numbers were "NOT read" that way about a description whose profiler had read exactly that way. **Where the GENERATOR must spell the numbers itself** is narrower: the numeric and unrepresentable roles, whose cells it writes as numbers. A `constant` column's twin writes the published spelling straight out, so there is nothing to swap and swapping would corrupt it. **THE AFFIXED ROLE IS HONOURED OVER ITS CORE** (landing 2b.16, plan P4-D106, closing the affixed half of residual R-P4-52). Such a cell is a number wearing one shared piece of text, and the two halves are read differently on purpose: the CORE is read, and written back, in the column's declared grammar, while the WRAPPER is published character for character and is never translated — a wrapper carrying either mark, `U.S.$ ` or a unit written `kg.`, is the file's own text and not a number this tool spelled. Before it, the commonest European export there is — `795,64 EUR`, `37,5 %` — had no substring the splitter's reader could hold, so every cell proposed a wrapper of its own, none reached the parse line, and the column was described as free text and rebuilt as punctuation stand-ins, with `synthtwin validate` reporting exit 0 on both files. Every OTHER role is unhonoured, because its cells carry the number inside a larger spelling — a separator between several numbers, or a label published character for character — and which mark of that spelling is the decimal point is a question this declaration does not answer; on `joined_numbers` the same mark may be the separator itself, and that half of residual R-P4-52 is open. A declaration that lands on such a column is honoured for nothing, and `synthtwin profile` SAYS SO on the screen, naming the column and the role it took; the array still records what was declared, because what a person asked for is part of how the description was made. THIS IS NOT ONE OF THE THREE ROLE DECLARATIONS and does not share their exclusion rule: they are three answers to the question *what does this column hold* and no column may carry two of them, while this answers *how are its numbers spelled*. A column may therefore be named here AND in `forced_measurements` — that pairing is the commonest true thing a person has to say about a European file. It may NOT be named here and in `forced_identifiers` or `forced_codes`: both of those silence the numeric reading, so the declaration would be accepted and then ignored, and a declaration a tool quietly ignores is worse than one it refuses. No heuristic ever adds a name to this array (P4-D26), save ONE, amended by plan P4-D443 (repair 1 of lane UN-1b, Codex item 9): a column whose cells settle that their comma is the decimal point (`parsing.decimal_comma_inferred`: one comma a cell, the number part one number under the comma with 1, 2 or 4 or more figures after it, no point in the column, no cell holding a list mark twice, no padded pick, no record number with a check digit -- five figures or more before every comma, at any count of different numbers (repair 2) -- unless its question offering `identifier` was answered `keep`, never a column declared a code or an identifier, never beside a declared value read by the grammar) is added here as an inferred declaration and read and written exactly as a declared one; the validator reads it back as it reads every name here |
 | `forced_delimiter` | string | empty, or one of `,` `;` tab `\|` | THE SIXTH DECLARATION (plan P4-D110, review item CODEX-4): the character the person said separates the columns of their file, with `--delimiter` or by answering `about_your_file` in the questions file, or empty where they said nothing. A declared delimiter is READ and never guessed: the survey takes it in place of the reading the cells favour. It exists because some files read equally well under two delimiters -- `id,pair|code` over rows such as `1,2|3` is two columns under the comma and two different columns under the vertical bar -- and nothing in the cells can say which the person's file is. **The competing readings need not give the table the same NUMBER of columns** (plan P4-D282): a header `id,measure|low|high` over rows such as `1,101|90|110` reads as two whole columns under the comma and three whole columns under the bar, both at a share of 1.0, and while a competitor had to tie on the width as well, the wider reading took such a file silently -- the first field became a QUANTITY, and code using the source's own comma delimiter read a measurement of `029` off a twin row of `3,029|90|110`. The share is what says a candidate reads the whole file; the width may break a tie but may not hide one. Such a file is still READ the way the cells favour where nobody declares, because a file an earlier version twinned may not become refused; the tie is said on the screen and put as a question in the questions file, and the validator reads a checked file with the declaration so that a twin and its source are split the same way. A declaration that contradicts a separator line the file itself carries is refused, and so is one given on a workbook, which has no delimiter. FD13 holds it to `source.dialect.delimiter` |
 | `forced_identifiers` | array of strings | — | the names the person passed to `--identifier`, sorted ascending, pairwise distinct |
 | `forced_measurements` | array of strings | — | the names the person passed to `--measurement`, sorted ascending, pairwise distinct. A column named here whose cells hold two or more numbers joined by one repeated separator takes the `joined_numbers` role of section 6.15; a column named here whose cells do not are read by the ordinary rules, so the declaration decides nothing on its own. A name may not appear in more than one of the three declaration arrays |
 | `forced_metadata_rows` | integer | ≥ 0, and at most 2 rows may be published | THE FIFTH DECLARATION (plan P4-D81), and the only one that is a count rather than a list of names: how many rows immediately under the column names DESCRIBE those columns rather than holding somebody's record. Some survey exports write two — a question wording, then a row of `ImportId` markers. synthtwin RECOGNISES that shape but never acts on it unasked: undeclared, those rows stay in the table and are described as data. Declared, they are taken out of the table and published under `source.dialect.header_rows`, where they are schema text and are published like column names — but only where the file BEARS THE DECLARATION OUT, or the person confirmed it by answering `about_your_file` in the questions file. A `--metadata-rows` typed on a file wearing none of the shape is read and not acted on: the rows stay in the table, the person is told so and asked in the questions file, and answering there is what makes the declaration act (review of landing 2b.17). The reason is the same one the guess was taken out for, read from the other side — measured on an ordinary table of 122 records, `--metadata-rows 2` published two people's records verbatim as the columns' description, exempt from the smallest group, and left the table counted at 120 — and a notice on the screen is no safeguard against it, because by the time it is read the description has been written. So the settings value alone no longer says whether those rows left the table; the published rows say it, and `validate` reads a checked file by them. The guess this replaced took the rows out on its own, so a file it recognised WRONGLY had two real records removed from every count and published verbatim as schema, one of them a person's own row (review item CODEX-2). A declaration that finds no such rows publishes none and is not a refusal: the safe reading is the one where the rows stayed in the table |
+| `forced_twelve_hour_clocks` | array of strings | — | the names the person passed to `--twelve-hour`, or answered `twelve-hour` for in the questions file (landing T1, plan P4-D370), sorted ascending, pairwise distinct: columns of times of day written on a 12-hour clock WITHOUT a marker. Nothing in `8:34` or `12:15` says which clock wrote it, so the run asks where every hour of an unmarked clock lies in 1 to 12 -- save on a column read under a layout in part (landing R2c), whose partial reader reads every hour on the 24-hour clock: that column is not asked, and naming it reaches nothing and is told so (the Codex review of batch 3's first integration, item 2). A column named here reads its unmarked hours on that face -- 12 is the first hour of the day, as Python's `%I` with no `%p` reads it, and an hour of 0 or past 12 is not read -- publishes the ` twelve-hour` style (C6-10a), and its twin writes hours 1 to 12 only |
 | `identifier_minimum_rows` | integer | ≥ 0 | below this many rows nothing is said about a column being all-different, because in a short column almost every measurement is. It decides no role |
 | `identifier_uniqueness` | number | 0.0 ≤ x ≤ 1.0 | how different a column's values have to be before synthtwin SAYS SO. It decides no role: nothing decides the identifier role but the person who owns the table |
 | `kept_values` | object | exactly the five keys below | the declaration record for `--keep-value` |
 | `long_tail_minimum_level` | integer | exactly `11` | the long-tail detection line, recorded on the document's own face |
-| `person_columns` | array of strings | names of columns of this table, in rising order, each of them once, every one of them also in `forced_identifiers` (S8b); possibly empty | WHICH DECLARED COLUMNS NAME THE PEOPLE THE ROWS BELONG TO (plan P4-D340). It is NOT a declaration and nobody types it: it is DERIVED from the columns named with `--identifier` and the cells of the table — those with some folded present value standing on two or more rows. An identifier different on every present row names a ROW and never a person, so it is not here; several that repeat are all here, and rows sharing a folded value of ANY of them are one person, with rows holding a value of none of them counted as ONE unknown person between them. Empty means the table's population was counted in ROWS. What it governs today is the command's population floor (P4-D341), the people half of its table floor (P4-D425: under 1,000 people refused where it is not empty) and nothing in this document: every count a description publishes is still a count of ROWS, and a later version counts the disclosure floor in people by this key |
 | `minimum_parse_rate` | number | 0.0 ≤ x ≤ 1.0 | THE line for the numeric roles and for the datetime role, and the only one: at least this share of the present values must read as numbers this format can hold before the column is described as numbers, and at least this share must parse under one date format before it is described as dates. Applied as a COUNT, never as a compared share, so no rounding of a division decides a role |
 | `near_threshold_slack` | integer | ≥ 0 | a column is reported as borderline when this many values, or fewer, separate it from a different reading. Counting values rather than comparing shares keeps the report meaningful at the ends of the scale |
+| `person_columns` | array of strings | names of columns of this table, in rising order, each of them once, every one of them also in `forced_identifiers` (S8b); possibly empty | WHICH DECLARED COLUMNS NAME THE PEOPLE THE ROWS BELONG TO (plan P4-D340). Nobody writes this key: it is DERIVED from the columns declared as record numbers -- with `--identifier`, or with `--person`, which declares its column as `--identifier` does and says it names the person (plan P4-D479) -- and the cells of the table, and it names only such columns with some folded present value standing on two or more rows. An identifier different on every present row names a ROW and never a person, so it is not here. Where nothing says which repeating column names the person, every one that repeats is here; where `--person` or an answer in the questions file or at the keyboard names the person, or says that no column does, only the columns that answer leaves stand here, and the other repeating columns are held and count nobody (`cli._population_settled`). Rows sharing a folded value of ANY column here are one person, with rows holding a value of none of them counted as ONE unknown person between them. Empty means the table's population was counted in ROWS. It governs the command's population floor (P4-D341), the people half of its table floor (P4-D425: under 1,000 people refused where it is not empty), the unit NF59 counts a population in, the people a published value is also counted in beside a subject column (plan P4-D406, NF126), the columns NF141's bands are drawn in, and the person the chain of 4.6 reads; every count a description publishes is still a count of ROWS |
 | `sentinel_minimum_share` | number | 0.0 ≤ x ≤ 1.0 | the share of present cells a stand-in candidate must reach to count as frequent |
-| `sentinel_outlier_iqr_multiple` | number | ≥ 0.0 | how many interquartile ranges beyond the quartiles of the column's other numbers a stand-in candidate must lie to count as an outlier |
+| `sentinel_outlier_iqr_multiple` | number | any number: a loader checks no range for it | how many interquartile ranges beyond the quartiles of the column's other numbers a stand-in candidate must lie to count as an outlier |
 | `small_cell_floor` | integer | ≥ 1 | the disclosure floor: the smallest number of rows a group may cover and still be NAMED anywhere in this description |
 
-**The three declarations the second key cut reserves** (plan P4-D386)
-stand apart from the table above, each in its own table under its
-lane's line, so the landing that fills one restates its own row and
-no other.
+**The three declarations of the second key cut** (plan P4-D386),
+filled by landings R2a, R2c and R4, stand apart from the table above,
+each in its own table under its lane's line.
 
 <!-- -- 3b.R2a (P4-D383) -->
 
 | key | JSON type | range / permitted values | meaning |
 |---|---|---|---|
-| `century_windows` | array of `[name, year]` pairs | names of columns of this table, in rising order, each of them once, each beside `1900`, `1930` or `1940`; possibly empty | THE CENTURY OF A COLUMN'S TWO-FIGURE YEARS, AS THE PERSON GAVE IT (landing R2a, plan P4-D383, question Q5; the key the second key cut, plan P4-D386, reserved): each column whose two-figure years the person said are read in a window other than 1969 to 2068, as its name and the window's first year -- beside `1930`, `24` is 2024 and `31` is 1931. Typed as `--century NAME=YEAR`, or answered in the questions file, where Q5 is asked of every column read with a two-figure year -- and, in the same file, of a column of dates beside a few codes whose answer `missing` would read it so -- its four answers labelled by their years and Enter keeping 1969 to 2068, the reading where nobody said anything, which no entry names. A column named here and read with a two-figure year is read under a layout whose year field names that window (`{YY1930}`), because the two-figure members read the POSIX window alone -- and that layout, where it stands in for a member, reads every cell the member read, its spaces set aside as the member's are -- and it carries NF112 in place of NF42 (S8e); the validator reads a checked file's two-figure years in the same window. A name matching no column is refused (S8), a year outside the three is refused for its range, and S8d still keeps a column whose dates are counts off this key |
+| `century_windows` | array of `[name, year]` pairs | names of columns of this table, in rising order, each of them once, each beside `1900`, `1930` or `1940`; possibly empty | THE CENTURY OF A COLUMN'S TWO-FIGURE YEARS, AS THE PERSON GAVE IT (landing R2a, plan P4-D383, question Q5; the key the second key cut, plan P4-D386, reserved): each column whose two-figure years the person said are read in a window other than 1969 to 2068, as its name and the window's first year -- beside `1930`, `24` is 2024 and `31` is 1931. Typed as `--century NAME=YEAR`, or answered in the questions file, where Q5 is asked of every column read with a two-figure year -- and, in the same file, of a column of dates beside a few codes whose answer `missing` would read it so -- its four answers labelled by their years, the first, `1969-2068`, the reading that stands where nobody answers, which no entry names; Enter alone answers no question (the owner's ruling of 2026-12-14). A column named here and read with a two-figure year is read under a layout whose year field names that window (`{YY1930}`), because the two-figure members read the POSIX window alone -- and that layout, where it stands in for a member, reads every cell the member read, its spaces set aside as the member's are -- and it carries NF112 in place of NF42 (S8e); the validator reads a checked file's two-figure years in the same window. A name matching no column is refused (S8), a year outside the three is refused for its range, and S8d still keeps a column whose dates are counts off this key |
 
 <!-- -- 3b.R2c (P4-D383) -->
 
 | key | JSON type | range / permitted values | meaning |
 |---|---|---|---|
-| `forced_date_columns` | array of strings | names of columns of this table, in rising order, each of them once; possibly empty | THE COLUMNS THE PERSON SAID HOLD DATES (landing R2c, plan P4-D383, question Q6; the key the second key cut, plan P4-D386, reserved): each column the person said holds dates whatever else some of its cells hold. Typed as `--date-column NAME`, or answered `dates` in the questions file, where Q6 is asked of a column one reading reads on half its cells or more but not the date rule's line, or that only a layout of the day of the year reads -- and not of a column of dates beside a few codes, which is question Q2's (plan P4-D381); a first look takes the readings 64 evenly spaced cells and 64 scattered ones show and counts the cells they read over the whole column, so no sample decides that a column falls below the half, and the classifier decides the rest (the Codex review of landing R2c, item 6). Q6 stands beside the column's other questions: the reading its answer proposes joins Q1's and Q5's in the same file (item 7). Enter keeps the reading the column has. A column named here is read as dates on half its present cells rather than `minimum_parse_rate`'s line, the reading that reads the most winning, a layout's named partial forms counted as read, and the cells it leaves are counted in `n_unparsed` and written in the twin as made-up stand-ins -- where they pass the date rule's line's room they are often one word (`pending`), so the twin's count of different dates is not aimed at `n_distinct` less `n_unparsed` (`datetime_counts_reachable`) but lowered, never raised, to `n_distinct` less one where its full dates hold more (`datetime_count_target`) -- unless every present value is different, where G11 binds and the count is held exactly (`all_different_reached`; the Codex review of landing R2c, item 4); and only such a column is read under a layout of the day of the year, `{YYYY}-{DDD}` or `{YYYY}{DDD}` (S8f). The validator reads a checked file under the same declaration. A name matching no column is refused (S8), and S8d still keeps a column whose dates are counts off this key |
+| `forced_date_columns` | array of strings | names of columns of this table, in rising order, each of them once; possibly empty | THE COLUMNS THE PERSON SAID HOLD DATES (landing R2c, plan P4-D383, question Q6; the key the second key cut, plan P4-D386, reserved): each column the person said holds dates whatever else some of its cells hold. Typed as `--date-column NAME`, or answered `dates` in the questions file, where Q6 is asked of a column one reading reads on half its cells or more but not the date rule's line, or that only a layout of the day of the year reads -- and not of a column of dates beside a few codes, which is question Q2's (plan P4-D381); a first look takes the readings 64 evenly spaced cells and 64 scattered ones show and counts the cells they read over the whole column, so no sample decides that a column falls below the half, and the classifier decides the rest (the Codex review of landing R2c, item 6). Q6 stands beside the column's other questions: the reading its answer proposes joins Q1's and Q5's in the same file (item 7). A question left unanswered keeps the reading the column has. A column named here is read as dates on half its present cells rather than `minimum_parse_rate`'s line, the reading that reads the most winning, a layout's named partial forms counted as read, and the cells it leaves are counted in `n_unparsed` and written in the twin as made-up stand-ins -- where they pass the date rule's line's room they are often one word (`pending`), so the twin's count of different dates is not aimed at `n_distinct` less `n_unparsed` (`datetime_counts_reachable`) but lowered, never raised, to `n_distinct` less one where its full dates hold more (`datetime_count_target`) -- unless every present value is different, where G11 binds and the count is held exactly (`all_different_reached`; the Codex review of landing R2c, item 4); and only such a column is read under a layout of the day of the year, `{YYYY}-{DDD}` or `{YYYY}{DDD}` (S8f). The validator reads a checked file under the same declaration. A name matching no column is refused (S8), and S8d still keeps a column whose dates are counts off this key |
 
 <!-- -- 3b.R4 (P4-D384) -->
 
@@ -1415,28 +1468,15 @@ P4-D386, `century_windows`, `forced_date_columns` and
 `settings`; a loader refuses one that does, naming it. A block of
 twenty-six keys or of twenty-eight — one of the twenty-seven skipped, or
 a key of somebody's own added — is a document this contract does not
-describe, except that a description written before landing T1 lacks
-`forced_twelve_hour_clocks`, and one written before the second key cut
-lacks `century_windows`, `forced_date_columns` and `forced_date_counts`,
-and each key so absent is read as though it held `[]` (C6-45a). (It
-said TWENTY while section 4.4 said twenty-one and the producer wrote
-twenty-one, from the landing
-that added `forced_metadata_rows` until landing 2b.17's repair pass
-added `forced_delimiter` and corrected all three counts together; the
-guard that compares this clause with the producer read only a word
-without a hyphen, so it could not state a count past twenty.)
+describe, except that the four keys
+`contract.SETTINGS_READ_AS_EMPTY_WHEN_ABSENT` names --
+`forced_twelve_hour_clocks`, which a description written before landing
+T1 lacks, and `century_windows`, `forced_date_columns` and
+`forced_date_counts`, which one written before the second key cut lacks
+-- are each read, where absent, as though they held `[]` (C6-45a); a
+key of the four that is present is read and checked as every other is.
 
-**THE COUNT WAS WRONG IN THREE PLACES AT ONCE and is corrected here
-(2026-08-26).** This clause said seventeen, the key list of section
-14 said eighteen, and the producer wrote nineteen. Two declarations
-reached the code without fully reaching this document — `forced_codes`
-by amendment A-P4-38, which corrected the list and not this clause,
-and `forced_measurements` by A-P4-39, which corrected neither — so
-every description the tool wrote was a document THIS CONTRACT DOES NOT
-DESCRIBE, which is the one thing C6-20 exists to make impossible. It
-was found by an adversarial re-check of an unrelated residual rather
-than by a guard, and residual R-P4-42 records that nothing compares
-this count with the producer's. **No settings key exists for the affix
+**No settings key exists for the affix
 rule, the clock rule or the calendar-placeholder pass**: those rules
 read `minimum_parse_rate`, `small_cell_floor`,
 `sentinel_outlier_iqr_multiple` and `sentinel_minimum_share`, which
@@ -1524,8 +1564,10 @@ typed reaches the document through these three lists.**
 member of the published vocabulary's spelling list; every element of
 `built_in_numbers` is a member of its stand-in list; every element of
 `built_in_dates` is a member of its calendar-placeholder list (section
-14.1). A loader refuses any other value, naming it, because a value
-outside those lists is a value from somebody's table.
+14.1). A loader refuses any other value, because a value outside
+those lists is a value from somebody's table: a text or a number as
+rule `C5-K1`, naming the field and never the value, and a day as out
+of range (R16).
 
 **Invariant K2 (form).** All three arrays are sorted ascending and
 pairwise distinct — `built_in_texts` and `built_in_dates` by code
@@ -1549,14 +1591,16 @@ shortfall knows only that some values named were not synthtwin's own
 words. The settings block does not record what those values were --
 and that is a sentence about the settings block, which is not the
 document. A producer that wrote a smaller
-`n_declared` than its own lists is refused here.
+`n_declared` than its own lists is refused here (rule `C5-K3`).
 
 **Invariant K4 (the two records do not overlap).** No member appears
-in both `kept_values` and `declared_missing_values`, across ALL THREE
-lists: not in the two text lists, not in the two number lists, and not
-in the two date lists. A value named both ways is refused before the
-table is opened, so a document carrying one is a document its own
-settings contradict.
+in both `kept_values` and `declared_missing_values`: not in the two
+text lists and not in the two number lists. A loader refuses one that
+does (rule `C5-K4`), naming the records and never the member; it does
+not compare the two date lists. A value named both ways is refused
+before the table is opened, under the identity `declaration_matching`
+states, so a document carrying one is a document its own settings
+contradict.
 
 **Invariant K5 (a producer obligation, stated because a loader cannot
 check it).** The six lists — three in each record — are a function of
@@ -1573,7 +1617,8 @@ the named word and one not — with the same options, and requires the
 six lists to be identical.
 
 **Invariant S7 (`values_recorded`).** `values_recorded` is `false` in
-both declaration records, and a loader refuses `true`. Its meaning is
+both declaration records, and a loader refuses `true` (rule `C5-S7`).
+Its meaning is
 fixed here so that it cannot be read as contradicting the three lists
 beside it:
 
@@ -1633,11 +1678,13 @@ description was written from.
 
 #### The remaining settings invariants
 
-**Invariant S8.** Every name in EACH of the five declaration arrays —
+**Invariant S8.** Every name in EACH of the six declaration arrays —
 `forced_identifiers`, `forced_codes`, `forced_measurements`,
-`forced_decimal_commas` and `forced_twelve_hour_clocks` (landing T1) —
-and every name `century_windows` pairs with a year (landing R2a) is
-the `name` of some column block. A name
+`forced_decimal_commas`, `forced_twelve_hour_clocks` (landing T1) and
+`forced_date_columns` (landing R2c) — every name `century_windows`
+pairs with a year (landing R2a) and every name `forced_date_counts`
+pairs with a counting system (landing R4) is the `name` of some column
+block. A name
 that matches no column is a refusal: it means the profile and the
 schema disagree about which columns were declared. The arrays are
 checked separately and by the same rule, so a misspelt `--code` name
@@ -1659,15 +1706,19 @@ document that carries it anyway is refused.
 
 The three ROLE declarations are governed separately and more strictly,
 because they are three answers to one question: no column may carry two
-of them at all. That rule is stated with them in 4.4.
+of them at all. That rule is stated with them in 4.4; the command
+refuses such a pair before the table is opened
+(`errors.column_declared_twice`), and a loader of this version does
+not check it.
 
 **Invariant S8b (the person columns are declared columns).** Every name
 under `settings.person_columns` also stands under
 `settings.forced_identifiers`, in rising order and each of them once.
-`person_columns` is not a declaration and nobody types it: it is
-DERIVED from the columns the person named with `--identifier` and the
-cells of the table -- those with some folded present value standing on
-two or more rows (plan P4-D340). A name here that nobody declared is
+`person_columns` is not a declaration and nobody writes it: it is
+DERIVED from the columns declared as record numbers, with
+`--identifier` or `--person`, and the cells of the table -- those with
+some folded present value standing on two or more rows (plan P4-D340;
+4.4's row says which of them). A name here that nobody declared is
 therefore a document no producer of this contract writes: it would say
 the rows were counted by a column whose values the description never
 looked at that way. It carries its own code, and not S8's, for S8a's
@@ -1716,10 +1767,7 @@ the dates its numbers count, so a second reading could never be acted
 on and would be recorded and ignored. `forced_decimal_commas` is not on
 the list: the numbers a count is written in may carry a decimal comma,
 and that declaration says how they are spelled, not what they are. It
-carries its own code for S8a's reason. A loader of this version holds
-it BEFORE it refuses the declarations still reserved as not empty, so
-the rule stands before the landing that fills `forced_date_counts`,
-which removes only that refusal.
+carries its own code for S8a's reason.
 
 **Invariant S8e (a two-figure year read in a century of the person's
 is theirs)** (landing R2a, plan P4-D383). A column whose two-figure
@@ -1766,12 +1814,11 @@ still write them through `cli.main`'s internal keyword
 questions file or settings file reaches. The ruling below is history: it is what let a person lower
 the floor until that date.
 
-**WHY A FLOOR OF ONE IS PERMITTED, in the owner's terms.** synthtwin
-publishes no structure between columns — section 4.6's eight reserved
-names are all empty, and invariant S12 keeps them that way — so a
-description says what each column holds ONE COLUMN AT A TIME and never
-which values met in a row. What a named rare value therefore discloses
-is that somebody in the table had it, and nothing else about them: not
+**WHY A FLOOR OF ONE IS PERMITTED, in the owner's terms.** When the
+owner ruled, synthtwin published no structure between columns —
+section 4.6's eight reserved names were all empty — so a description
+said what each column holds ONE COLUMN AT A TIME and never which values
+met in a row. What a named rare value therefore disclosed was that somebody in the table had it, and nothing else about them: not
 their other columns, and not which row they are except on a table sorted
 by that column, whose published order (`row_order`) makes a value's
 place in that order its row. The owner ruled that this
@@ -1784,10 +1831,11 @@ available to anybody who asks for it. **What a lowered floor gives up
 is stated below unchanged.**
 
 **WHAT THE RULING DOES NOT REACH, named so nobody reads it wider than
-it is.** It is a ruling about MARGINAL publication. Were a later
-version to publish anything that crosses two columns, the argument
-above would not carry to it, and the floor would have to be decided
-again on its own facts. Eleven was once also the smallest a loader
+it is.** It is a ruling about MARGINAL publication. Since plan P4-D464
+a description also publishes structure that crosses columns -- the
+chain of 4.6 under `statistical` and `grain` -- and the argument above
+does not carry to it; since plan P4-D426 no command writes a floor
+under 11 (above). Eleven was once also the smallest a loader
 would accept, and under that rule `synthtwin profile --smallest-group
 2` accepted the number, wrote the description, and told the person to
 hand that file to `synthtwin generate` — which then refused it and
@@ -1800,14 +1848,19 @@ what keeps a published group larger than the count it names, and it
 counts ROWS. At 11
 no group named anywhere in a description covers fewer than eleven
 rows; at `f` no group covers fewer than `f`, and at 1 every group is
-named exactly, including a group of one row. **It does not follow that
-a group at the floor covers more than one person**, and the owner
-accepted that on 2026-09-23 (plan P4-D348): where a table holds several
-rows per subject, twelve visits of one patient are twelve rows, so a
-value only that patient holds is published with the count twelve at a
-floor of eleven. The one number counted in people is the POPULATION a
-description was made from, where a declared identifier repeats, and
-`person_columns` records which column decided it. Where one row of the
+named exactly, including a group of one row. **It does not follow from
+the rows alone that a group at the floor covers more than one person**,
+and the owner accepted that on 2026-09-23 (plan P4-D348): where a table
+holds several rows per subject and no subject column says whose they
+are, twelve visits of one patient are twelve rows, so a value only that
+patient holds is published with the count twelve at a floor of eleven.
+Where a subject column says it -- a person column declared or answered,
+or a candidate of the person question while it is open -- a value the
+description publishes for any other column is held to the floor in
+different subjects as well as in rows (plan P4-D406, NF126), and the
+counts it publishes stay counts of rows. The POPULATION a description
+was made from is counted in people where a declared identifier
+repeats, and `person_columns` records which columns decided it. Where one row of the
 real table is one person, a description written at a low floor publishes
 the existence of that person's value together with how many people
 share it. That is not a route to a disclosure; it is the disclosure.
@@ -1823,7 +1876,7 @@ floor-governed invariant is written as "at least the floor" and "below
 the floor", so each one still binds at the value the document carries:
 the absence-class and absence-source rules (N2, N4), the label rules
 (B5, W5), the offset rule (D3), the separator rule (D12), the numeric-style rule (P2), the
-fraction-width rule (P6) and the stand-in rule (V1) hold at `f`
+fraction-width rule (P5) and the stand-in rule (V1) hold at `f`
 exactly as they held at 11. The long-tail detection line does not move
 at all, because it reads `max(small_cell_floor,
 long_tail_minimum_level)`. At `f = 1` the "below the floor" half is
@@ -1840,14 +1893,15 @@ whole of it:
 `suppressed_levels`; `suppressed_rows`; the `n_cells` of every
 `suppressed_numbers` block, whose `mean` is then `null`;
 every `variants_withheld` block; `n_sentinel_candidates_unpublished`;
-`n_missing_withheld`; and the `(withheld)` ENTRIES of
-`missing_by_class`, `utc_offsets`, `datetime_separators`,
-`numeric_styles`, `fraction_widths`, `pad_widths`, `field_widths` and
-`shape_forms`.
+`n_missing_withheld`; and every `(withheld)` ENTRY that counts rows --
+those of `missing_by_class` and `shape_forms` among them -- save the
+censuses that pool at any floor (below; `canonical.POOLED_AT_ANY_FLOOR`)
+and the maps whose keys the table decides
+(`canonical.TABLE_TEXT_KEY_SPACES`).
 
-**Amended by plan P4-D220 (stage 2 closed by the owner rulings of
-2026-09-17): the `(withheld)` entries of `utc_offsets` and
-`datetime_separators` are OFF this list.** Those two censuses name no
+**The `(withheld)` entries of `utc_offsets` and `datetime_separators`
+are not on it** (plan P4-D220, stage 2 closed by the owner rulings of
+2026-09-17). Those two censuses name no
 count below `parsing.census_floor`, which is two at a floor of one
 (D3, D12), so at a floor of one the range below THEIR line is not empty:
 a count of one is pooled rather than named, and a pool there is the
@@ -1855,11 +1909,11 @@ rule working, not a floor-one document holding something back. The
 places a loader and a producer's guard read that exception from are one
 list, `canonical.POOLED_AT_ANY_FLOOR`.
 
-**Amended again by plan P4-D221 (stage 2 closed by the owner rulings of
-2026-09-17): the `(withheld)` entries of `numeric_styles`,
-`fraction_widths`, `pad_widths` and `field_widths` are OFF this list
-too**, on a column, on each part of a composite column and on the
-`numbers` block of a compound or affixed column. Those four censuses
+**Nor are those of `numeric_styles`, `fraction_widths`, `pad_widths`
+and `field_widths`** (plan P4-D221, the same rulings), on a column, on
+each part of a composite column, on the `numbers` block of a compound
+or affixed column and on the `numbers` block of each of an affixed
+column's `affix_variants`. Those four censuses
 name no count below `parsing.census_floor` either (P2, P5, P6b, P6c),
 and a pool of theirs is held by P6, P8 and P9c at every floor; the same
 list carries them. A pool of forms stands only where
@@ -1870,8 +1924,7 @@ and each value the block counts on no more forms than its spellings. Ten
 `007`, ten `+7` and ten `7e0` published a pool of 30 beside three
 spellings, three forms of ten each.
 
-**Amended by plan P4-D222 (stage 2 closed by the owner rulings of
-2026-09-17), and the list stands.** These six censuses count a name
+**Under plan P4-D222 (the same rulings) the list stands.** These six censuses count a name
 below `parsing.census_floor` into their commonest named count, so a
 `(withheld)` entry of theirs stands only alone, where no name reaches
 the line -- at a floor of one, a column whose population is one cell, or
@@ -1891,7 +1944,7 @@ the top-level rules, before any column block is read, because the
 floor is a top-level setting and what the rule states is a fact about
 the whole description.
 
-**On EIGHT of those positions the added thing is the ENTRY, not the
+**On the `(withheld)` positions the added thing is the ENTRY, not the
 field, and the difference matters.** At a floor of 1 a decimal column
 of two cells written at width 2 publishes `fraction_widths: {"2": 2}`,
 which is correct and must not be refused: at a floor of one every
@@ -1941,7 +1994,7 @@ rule: the multiplicity rules read `variants_withheld`'s keys against
 the range below the floor, and B4 holds `suppressed_rows` between
 `suppressed_levels` and `suppressed_levels` times one less than the
 floor, which at a floor of one is nought for both. For the others it
-is not. N2, D3, P2 and P6 each say a
+is not. N2, D3, P2 and P5 each say a
 PUBLISHED count is at least the floor, and each exempts the pooled
 `(withheld)` remainder — because the remainder is what the published
 counts were pooled OUT of, and at every floor above one no bound on it
@@ -1956,7 +2009,8 @@ number's occurrences and puts the ones below the floor into
 contract bounds at any floor. Four exemptions and two unbounded counts
 are what "below the floor" reaches at a floor of one, and no other
 rule of this contract reaches them. This one does (plan amendment
-A-P3-16).
+A-P3-16), save the remainders plans P4-D220 and P4-D221 took off its
+list.
 
 **Zero and below are still refused.** One is the smallest workable
 value, not a preference: "below the floor" at zero would name counts
@@ -2071,7 +2125,8 @@ contract:
    would read as a fact about the column. `true` and `false` are
    refused.
 2. **One of this package's own words.** The membership is closed at
-   TWENTY-SIX and is written out rather than gathered, because a tuple
+   FORTY-SEVEN (`taxonomy.NOTE_ARGUMENT_WORDS`) and is written out
+   rather than gathered, because a tuple
    written out is what stops a spelling of somebody's table from
    becoming an argument:
 
@@ -2087,22 +2142,37 @@ contract:
    `day-first`, `month-first`, the two reading names the
    day-and-month remark needs, and `hours_and_minutes`,
    `hours_minutes_and_seconds`, the two clock words NF46 names a form
-   by, and `rows` and `people`, the two units NF59 counts a population
-   in. No other string is a word of this class. **THE COUNT READ
-   TWENTY-ONE WHILE THE LIST HELD TWENTY-FOUR NAMES, AND THEN
-   TWENTY-SIX**: the clock words and then the two units were written
-   into the list without the count beside them moving, which is the
-   drift 14.8's own census exists to catch and did. **The two clock words
-   are NOT `format` members** and never stand at a `format` key; a
-   consumer that admitted only the twenty-one would refuse NF46, which
-   the shipped producer has written since the clock role landed.
+   by, `rows` and `people`, the two units NF59 counts a population
+   in, and the twenty-one words of dates written as counts (landing R4,
+   plan P4-D384): the twelve systems of 6.6.2, `excel-1900`,
+   `excel-1904`, `days-since-1960`, `seconds-since-1960`,
+   `milliseconds-since-1960`, `days-since-1970`, `seconds-since-1970`,
+   `milliseconds-since-1970`, `microseconds-since-1970`,
+   `nanoseconds-since-1970`, `days-since-1840` and `seconds-since-1582`;
+   the three rules of question Q3, `inside-a-band`, `at-midnight` and
+   `fixed-width-days`; and the six set-aside words of NF113, `0`, `-1`,
+   `1900-01-01`, `9999-12-31`, `60` and `(none set aside)`. A `format`
+   rule LY1 admits -- a layout, `layout <text>` -- is a word of this
+   class too, at the two positions a member stands at (landing R2a);
+   the layouts are a grammar's productions, not a list, and are not
+   counted among the forty-seven. No other string is a word of this
+   class. **The two clock words and the twenty-one words of dates
+   written as counts are NOT `format` members** and never stand at a
+   `format` key; a consumer that admitted only the `format` members
+   would refuse NF46, which the shipped producer has written since the
+   clock role landed.
 
    **Membership is not enough; the position is bound too** (NG18).
    A `format` member stands only where a form's argument table below
    names a format name — `evidence_dates` argument 3 and
    `said_read_as_dates` argument 2, and nowhere else. `day-first` and
    `month-first` stand only at
-   `remark_slashed_dates_read_against_your_declaration` argument 5.
+   `remark_slashed_dates_read_against_your_declaration` argument 5; the
+   two clock words only at `evidence_clock_times` argument 2; `rows`
+   and `people` only at `population_under_a_thousand` argument 2; the
+   twelve systems only at argument 1 of NF114, NF115 and NF116; the
+   three rules only at NF113 argument 1; and the set-aside words only
+   at NF113 arguments 2 to 6, each at its own place.
    Without that restriction a producer could build `evidence_dates`
    with the word `day-first` and render "are dates written as
    day-first" — a false sentence with a true form, which every other
@@ -2205,12 +2275,6 @@ consumer reading these positions therefore accepts either class there,
 which is why the census counts them as nested: a reader who admitted
 only whole numbers would refuse a document this producer writes at any
 floor.
-
-**This paragraph stated the count twice and the two disagreed** — 56
-whole numbers in one sentence and 53 in the next, which sum to 65 and
-62 against the same total. It was written that way before this phase
-and no guard compared them, which is the same silence that let four
-whole forms ship undefined. It states the count ONCE now.
 
 **C6-143 (the argument bindings, closed over every position).** A
 sentence may not carry a count a key withholds. Every published count
@@ -2437,7 +2501,7 @@ and why the sentence that cannot be withdrawn now has NF61 to say.
 | `said_written_as_numbers` | 1 | sum `n_numeric` + `n_out_of_range` + `n_contradictory` |
 | `said_written_as_numbers` | 2 | key `n_present` |
 
-**Two of those 113 positions are stated here and emitted by no producer
+**Two of those 129 positions are stated here and emitted by no producer
 this version ships**: argument 1 of `remark_every_number_is_different`
 and of `remark_every_value_is_different`, which
 `tests/test_p4d27_note_grammar_matches_the_code.py` carries as named
@@ -2512,6 +2576,13 @@ whole column as a quantity, the cells that are not numbers hold at
 least one value shared by that many rows or more, and so each half is
 described in its own terms.
 
+> «1» of this column's cells are ordinary numbers and «2» are not, out
+> of «4» rows; the numbers are too few a share to read the whole column
+> as a quantity, and the cells that are not numbers hold at least one
+> value shared by «3» rows or more -- so this column is numbers and
+> labels sharing one cell space, and each half is described in its own
+> terms
+
 **NF53. `evidence_numbers_with_a_few_labels`** — arity 4. Argument 1:
 how many present cells read as ordinary numbers. Argument 2: how many
 do not. Argument 3: how many DIFFERENT values those cells hold between
@@ -2524,12 +2595,19 @@ its values is shared by eleven rows or more when none is. One rule with
 two grounds needs two sentences, and each column carries the one that
 admitted it.
 
+> «1» of this column's cells are ordinary numbers and «2» are not, out
+> of «4» rows; the numbers are too few a share to read the whole column
+> as a quantity, and the cells that are not numbers hold «3» different
+> value(s) between them, which is a set of markers rather than free
+> writing -- so this column is numbers and labels sharing one cell
+> space, and each half is described in its own terms
+
 **NF49. `histogram_publishes_no_shape`** — arity 0.
 
 > the shape of this column's numbers is not published: the values
 > spread out far enough that at least one stretch between two edges
 > holds fewer rows than your smallest group size, and a shape published
-> in part would say less than nothing — it names some stretches and
+> in part would say less than nothing -- it names some stretches and
 > leaves the reader to guess where the rest of the values sit
 
 **NF59. `population_under_a_thousand` — the table-wide note** — arity
@@ -2541,11 +2619,13 @@ about the whole table rather than about a column, so a note carrying
 it stands under `publication_notes` with its `column` EMPTY (S10), and
 before every column's note (S11).
 
-> this description was made from a table of N rows, which is fewer
-> than a thousand. Every count here is a count over that population, so
-> each one narrows who a row could be further than the same count would
-> in a large table. Nothing in this description is excused by the size:
-> the same rules produced it, the smallest group size is the same
+> this description was made from a table of «1» «2», which is fewer
+> than a thousand. Every count here is a count of ROWS over that
+> population -- where your table holds several rows per person, a value
+> only one person has is published with the number of their rows -- so
+> each count narrows who a row could be further than the same count
+> would in a large table. Nothing in this description is excused by the
+> size: the same rules produced it, the smallest group size is the same
 > number, and every obligation it states is the same obligation
 
 Nothing in this document decides WHEN it is written: which populations
@@ -2564,10 +2644,12 @@ loader accepts a conforming document of any size.
 
 ---
 
-##### B. The detection-evidence forms (seventeen forms)
+##### B. The detection-evidence forms (twenty-six forms)
 
-**Its members are NF7 through NF16, NF45 through NF48, NF52, NF53 and
-NF125.** NF125 is the evidence of a column held as record numbers until
+**Its members are NF7 through NF16, NF45 through NF48, NF52, NF53,
+NF125 through NF128, NF130, NF131, NF133, NF138, NF139 and NF141.**
+NF125 onward are defined after section 5's marker, beside the other
+forms of the lanes that added them. NF125 is the evidence of a column held as record numbers until
 its question is answered (lane HX, plan P4-D401); it was defined
 beside the other forms of its landing and left off this list until
 that landing's review (Codex's review of lane HX, item 7). NF53 was defined and emitted for a landing before this
@@ -2631,14 +2713,20 @@ examples is closed:
 | `dotted-two-digit-month-first-date` | `03.17.24 (month first)` |
 | `dotted-two-digit-day-first-date` | `17.03.24 (day first)` |
 | `year-quarter` | `2024-Q1` |
+| `slashed-iso-date` | `2024/03/17` |
+| `iso-month` | `2024-03` |
+| `iso-mixed` | `2024-03-17 and 2024-03-17 14:05:00 together` |
+| `month-first-datetime` | `03/17/2024 14:05 (month first)` |
+| `day-first-datetime` | `17/03/2024 14:05 (day first)` |
+| `slashed-iso-datetime` | `2024/03/17 14:05` |
 
-A format name with no row of its own is written out as itself, so
-`slashed-iso-date`, `iso-month`, `iso-mixed`, `month-first-datetime`,
-`day-first-datetime` and `slashed-iso-datetime` render as their own
-wire spellings. The rendering is therefore fixed for all twenty members
-and two implementations cannot diverge, but the six that fall through
-the table read badly ("are dates written as slashed-iso-date"), and an
-example for each of them should be fixed and added to this table.
+The table is `parsing.format_example`'s and holds all twenty members. A
+layout LY1 admits is written as a date written in it at the same
+instant, 17 March 2024 at 14:05:00, a flexible field in as few figures
+as it takes (`parsing.layout_example`): `layout {DD}{MON}{YYYY}` renders
+`17MAR2024` and `layout {D}.{M}.{YYYY}` renders `17.3.2024`. The
+rendering is therefore fixed for every word this position admits, and
+two implementations cannot diverge.
 
 **NF12. `evidence_counts_things`** — arity 1. Argument 1: numeric-looking
 cells.
@@ -2712,26 +2800,31 @@ STRING — the fourth argument class — bound by identity to the
 `separator` key of the block this evidence sentence stands on, so the
 sentence names no spelling the block does not already publish.
 
-> «1» value(s) are «2» numbers written in one cell and joined by «3»
+> «1» value(s) are «2» numbers written in one cell and joined by '«3»'
 
 **NF48. `evidence_numbers_wearing_one_affix`** — arity 3. Argument 1:
 the prefix. Argument 2: the suffix. Both are BOUND AFFIX STRINGS, bound
 POSITIONALLY to `affix_prefix` and `affix_suffix` of the block this
 sentence stands on — the positional binding that review item P4-X5-F8
 required, so a swapped pair cannot render a sentence that misdescribes
-the column. Argument 3: present cells wearing the pair. **Three
-renderings, selected by which sides are empty**, because a column
-wearing only a suffix has no prefix to name and a sentence that named
-one would describe a shape no cell has:
+the column. Argument 3: present cells wearing the main pair, counted as
+NF35's argument 3 is. **Four renderings, selected by which sides are
+empty**, because a column wearing only a suffix has no prefix to name
+and a sentence that named one would describe a shape no cell has; an
+affix is written between two single quotation marks:
 
-> where both sides are written: «3» value(s) are written as «1», a
-> number, then «2»
+> where both sides are written: «3» value(s) are written as '«1»', a
+> number, then '«2»'
 >
-> where only the prefix is written: «3» value(s) are written as «1»
+> where only the prefix is written: «3» value(s) are written as '«1»'
 > followed by a number
 >
 > where only the suffix is written: «3» value(s) are written as a
-> number followed by «2»
+> number followed by '«2»'
+>
+> where neither is written -- the bare wrapper, which most cells may
+> wear (plan P4-D36): «3» value(s) are written as a number, with others
+> wearing text beside it
 
 ---
 
@@ -2891,7 +2984,7 @@ with a short piece of text beside it.
 > «1» of this column's values are a number with a short word or letter
 > beside it, and synthtwin cannot tell from the values alone which of
 > three things that means. It may be a MEASUREMENT that some cells
-> carry a marker beside — a laboratory result flagged high or low; it
+> carry a marker beside -- a laboratory result flagged high or low; it
 > may be numbers beside a small set of LABELS whose spellings hold a
 > figure, such as a stage; or the whole column may be a CODING SYSTEM,
 > some of whose codes end in a letter. The three are described very
@@ -2900,7 +2993,7 @@ with a short piece of text beside it.
 > only the values wearing
 > no marker are described that way; as codes, no average is published
 > at all, and the codes themselves are published under the
-> smallest-group size in force — at the default of 11, every code that
+> smallest-group size in force -- at the default of 11, every code that
 > 11 or more rows carried, with the rows that carried it. synthtwin has
 > described the unmarked values as numbers and the marked ones as
 > labels, and has not guessed further. If they are measurements, run
@@ -3028,7 +3121,7 @@ arity 9.
 | 3 | whole number | the parse line, as a count |
 | 4 | whole number | different values, counted after trimming and case folding |
 | 5 | whole number | the categorical ceiling |
-| 6 | whole number | present cells the affix reading accepted; 0 where no affix clause is written |
+| 6 | whole number | present cells the affix reading accepted (`taxonomy.affixed_reach`), written whatever its value, nought included |
 | 7 | whole number | cells stand-in judging removed where removal moved this column across a line; 0 where no such clause is written |
 | 8 | whole number | present cells a clock reading accepted under the form that came closest; 0 where no clock clause is written |
 | 9 | whole number | present cells covered by this column's floor-clearing non-numeric folded spellings; 0 where no advice is written |
@@ -3046,23 +3139,28 @@ The base sentence, always written:
 > measurements written with a currency sign, a per-cent sign, a unit
 > such as mg, or a clock time, write them as plain numbers -- one
 > column for the number, and the unit in the column name -- and run the
-> command again
+> command again. «6» of its values are numbers wearing one shared piece
+> of text, which is the reading that came closest
 
-Then FOUR conditional clauses, each written if and only if its own
-argument is nonzero, in argument order:
+Where «7» is not nought, this follows at once, with no stop before it:
+
+> , after «7» of them were read as stand-ins for 'no value' and taken
+> out -- which is what moved this column across a line, so the counts
+> above are of what was left
+
+Then TWO conditional clauses, each written if and only if its own
+argument is not nought, in argument order:
 
 | written when | clause |
 |---|---|
-| «6» ≠ 0 | Read as a prefix, a number and a suffix, «6» of these values wear one shared pair, and a reading needs «3». |
-| «7» ≠ 0 | «7» value(s) were read as stand-ins for 'no value' and taken out before this decision, which is what moved this column across a line. |
 | «8» ≠ 0 | «8» of these values read as a clock time, in a shape synthtwin does not describe. |
-| «9» ≠ 0 | «9» more are written one of a few ways that repeat often enough to name. If those «9» mean 'no value', run the command again with --missing-value and this column's distribution will be described. |
+| «9» ≠ 0 | «9» more are written one of a few ways that repeat often enough to name. If those values mean 'no value', run the command again with --missing-value and this column's distribution will be described. |
 
-**The composition is exact.** Where no clause is written the sentence is
-the base sentence alone, ending as it does, with no terminal full stop.
-Where any clause is written, a full stop and ONE space follow the base
-sentence, then the clauses that apply in argument order, each written
-exactly as the table above gives it and ending in a full stop,
+**The composition is exact.** Where neither of the two is written the
+sentence ends where the base sentence, or the clause on «7», ends, with
+no terminal full stop. Where either is written, a full stop and ONE
+space follow, then the clauses that apply in argument order, each
+written exactly as the table above gives it and ending in a full stop,
 separated from the next by ONE space, and no other punctuation,
 conjunction or joining word is added. A guard rebuilding the sentence
 therefore has one candidate string to compare, not a family of
@@ -3072,21 +3170,24 @@ equivalent spellings.
 column was declined is a set of counts rather than a verdict: how much
 of the column each reading accounted for, and how much each reading
 needed. Without it the person is told only that synthtwin declined,
-which is a report they cannot act on. The four clauses exist because
+which is a report they cannot act on. The affix clause and the three
+after it exist because
 four things can now go wrong quietly: a shared affix pair that fell
 short of the line; a shared affix pair, or a numeric reading, eaten
 below a line by stand-in removal; a clock shape this version does not
 describe; and a set of repeated non-numeric spellings that one
 declaration would turn into gaps. A column that fell to a later rule
-for any of those reasons must say so in its own evidence. The fourth
-clause is advisory and routes nothing: it is written exactly when the
+for any of those reasons must say so in its own evidence. The clause
+on «9» is advisory and routes nothing: it is written exactly when the
 arithmetic makes it TRUE rather than hopeful, and where the arithmetic
 does not hold no advice fires and nothing implies one declaration would
 suffice.
 
 **Arguments 6 to 9 are FLOORED** (C6-143): each is nought, or reaches
-the census line, or carries NF60 in the number's place -- and at
-argument 6 the fragment is capitalised, because it opens a sentence.
+the census line, or carries NF60 in the number's place, or NF61 or
+NF87 on NF61's terms -- and at argument 6 the fragment is capitalised,
+because it opens a sentence; at arguments 8 and 9 it is written in
+lower case, though each opens a clause after a full stop.
 
 **NF30. `remark_some_values_are_not_numbers`** — arity 1. Argument 1:
 unparsed cells.
@@ -3172,18 +3273,19 @@ takes.
 
 **NF35. `remark_affixed_numbers_may_be_codes`** — arity 3. Argument 1: a
 bound affix string — the block's `affix_prefix`. Argument 2: a bound
-affix string — the block's `affix_suffix`. Argument 3: `n_affixed`, how
-many present cells actually wore the pair.
+affix string — the block's `affix_suffix`. Argument 3: how many present
+cells wore the block's main pair -- `n_affixed` less the `count` of
+every wrapper under `affix_variants` (C6-143, main wrapper). SHAPE is
+the clause NF48 writes after "are", selected by which sides are empty:
 
-> «3» of this column's values are written as «1», a number, then «2»,
-> and synthtwin described those numbers as quantities: their average,
+> «3» of this column's values are SHAPE, and synthtwin described those numbers as quantities: their average,
 > their spread and their ends are in this profile. If these are codes
 > rather than measurements, run the command again with --code NAME,
 > where NAME is this column's name, and no average will be published
 > over them; each code a smallest-group's worth of rows share is kept
 > exactly as written, with the number of rows that carried it. If
 > instead they are record numbers nothing should publish, --identifier
-> NAME leaves them out of the profile altogether.
+> NAME leaves them out of the profile altogether
 
 **IT NAMES `--code`, NOT `--identifier`** (residual R-P4-72, landing
 L19). This sentence was written before `--code` existed (amendment
@@ -3317,7 +3419,10 @@ column whose owner has not noticed.
 
 ---
 
-##### E. The header-verdict forms (four forms)
+##### E. The header-verdict forms (six forms)
+
+**Its members are NF38 through NF41, NF58 and NF140**, the last two
+defined after section 5's marker.
 
 **NF38. `header_names_because_you_said_so`** — arity 0.
 
@@ -3381,7 +3486,7 @@ still told, and a pooled count of one was printed here by that route).
 > «1» of this column's values are written with a leading zero, and
 > synthtwin described them as quantities: their average, their spread
 > and their ends are in this profile. A number written `00100` is
-> usually a code rather than a measurement — nothing is assumed from
+> usually a code rather than a measurement -- nothing is assumed from
 > that, and the column is described as numbers either way, which keeps
 > its distribution. If these are codes, run the command again with
 > --code NAME, where NAME is this column's name, and no average will
@@ -3400,10 +3505,8 @@ profile named opposite declarations for one column: `--code` keeps
 every code with the rows that carried it, `--identifier` publishes
 none of them. The sentence names the route that keeps the codes
 first, and `--identifier` after it, for the column that really is a
-record number. **NF35's affixed sentence carries the same flaw and
-is NOT repaired here**: it is pinned by a frozen reference vector,
-so it moves with the code-wording landing that also moves the
-oracle, and residual R-P4-72 carries it until then.
+record number. NF35's affixed sentence carried the same flaw until
+landing L19 repaired it (residual R-P4-72).
 
 **IT DECIDES NOTHING, and the sentence says so** (plan P4-D16). The
 README's ratified rule is that no rule may DECIDE the identifier role
@@ -3444,13 +3547,13 @@ zero:
 
 > «1» of this column's values are written with a comma inside the
 > number that could be read either way, and synthtwin read every one of
-> them with the comma as a thousands separator — so `1,795` was read as
+> them with the comma as a thousands separator -- so `1,795` was read as
 > one thousand seven hundred and ninety-five. MANY COUNTRIES WRITE THE
 > DECIMAL POINT AS A COMMA, and if this table is one of them then
 > `1,795` means 1.795 and each of those values has been read as a
-> thousand times its real size, carrying any average, spread or ends
-> this profile publishes for this column with them. Nothing in this
-> column settles which was meant. If your file writes decimals with a
+> thousand times its real size, and every statistic this profile
+> publishes about this column was computed from those numbers. Nothing
+> in this column settles which was meant. If your file writes decimals with a
 > comma, run the command again with --decimal-comma and this column's
 > name, and this column is read that way. Rewriting the column with a
 > decimal point works too, and changes your file where the declaration
@@ -3459,8 +3562,8 @@ zero:
 and where it is not:
 
 > «2» of this column's values cannot be read with the comma as a
-> thousands separator — a thousands group is exactly three figures and
-> these are not — so THIS COLUMN CONTAINS VALUES WRITTEN WITH A DECIMAL
+> thousands separator -- a thousands group is exactly three figures and
+> these are not -- so THIS COLUMN CONTAINS VALUES WRITTEN WITH A DECIMAL
 > COMMA, and synthtwin does not read those as numbers at all. Of the
 > rest, «1» could be read either way and were read with the comma as a
 > thousands separator, so `1,795` was read as one thousand seven
@@ -3503,20 +3606,24 @@ says NOTHING, because without that guard `Hello.World,Foo` is a point
 before a comma and a column of names or addresses would be told, in
 capital letters, that this file writes the decimal point as a comma.
 
-**NEITHER SENTENCE PROMISES A PARTICULAR STATISTIC IS WRONG.** A
+**THE UNSETTLED SENTENCE PROMISES NO PARTICULAR STATISTIC IS WRONG.** A
 column whose values are symmetric about zero has the same mean under
 either reading, because a factor of a thousand applied to every value
 cancels — so "any average this profile publishes is wrong" is not
-universally true. What is true, and what both sentences say, is that
-every statistic was COMPUTED FROM those numbers.
+universally true. What is true, and what that sentence says, is that
+every statistic was COMPUTED FROM those numbers. The settled sentence
+says more, of the cells meant the way the proof cells are written: that
+any average, spread or ends this profile publishes are wrong with them.
 
 **NEITHER SENTENCE CLAIMS A STATISTIC THE COLUMN MAY NOT HAVE, AND
 NEITHER SPEAKS FOR THE FILE.** A column that PROVES a decimal comma is
 usually `free_text`, because the cells that prove it are not numbers
 this format reads and the column drops below the parse line because of
 them — so a sentence naming "this column's average" would be false
-exactly where it matters. Both say "any average, spread or ends this
-profile publishes", which is true whether it publishes them or none.
+exactly where it matters. The settled sentence says "any average,
+spread or ends this profile publishes", and the other "every statistic
+this profile publishes about this column", each true whether it
+publishes them or none.
 And two proof cells beside two hundred legitimate thousands-grouped
 ones do not make the FILE European: the settled sentence says what it
 saw, that this COLUMN contains such values.
@@ -3744,8 +3851,10 @@ one exception is all a guard needs to stop meaning anything.
 An argument that can disagree with another argument, or with the block
 the note names, is a way to write a false sentence with a true form. The
 checks below are part of the grammar: a form whose arguments fail any
-check that applies to it is refused, by a producer and by a loader
-alike, except where a row is marked *producer*.
+check that applies to it is one this contract does not describe, and a
+producer may not write it. A loader holds a sentence's text and not its
+form (4.5), so the shipped loader checks none of them; a row marked
+*producer* is one even a reader holding the form could not test.
 
 **The parse-line count, defined here because three checks depend on
 it.** For a population of *t* cells, the parse-line count is the
@@ -3829,7 +3938,7 @@ names:
 
 | id | statement |
 |---|---|
-| NG11 | argument 3 equals the named column block's `n_affixed` |
+| NG11 | argument 3 equals the named column block's `n_affixed` less the `count` of every wrapper under its `affix_variants` -- the cells wearing the main pair (C6-143, main wrapper) |
 | NG12 | argument 1 is character-for-character the block's `affix_prefix` and argument 2 character-for-character its `affix_suffix`, at those positions and not merely as members of the pair |
 
 **For `remark_a_label_is_a_built_in_stand_in`:**
@@ -3847,7 +3956,7 @@ names:
 | NG15 | the argument count equals that form's arity |
 | NG16 | every argument is of one of C6-119's four classes |
 | NG17 | re-rendering the form with those arguments writes the leaf's text character for character |
-| NG18 | every package word stands at a position C6-119's second class admits it at: a `format` member only at `evidence_dates` argument 3 or `said_read_as_dates` argument 2, and `day-first` or `month-first` only at `remark_slashed_dates_read_against_your_declaration` argument 5 |
+| NG18 | every package word stands at a position C6-119's second class admits it at: a `format` member, or a layout LY1 admits, only at `evidence_dates` argument 3 or `said_read_as_dates` argument 2, `day-first` or `month-first` only at `remark_slashed_dates_read_against_your_declaration` argument 5, and every other word only at the positions C6-119 names for it |
 
 NG17 is the one check that is not a pattern, and it is what the rest
 rests on: a sentence with a value of the table formatted into it fails
@@ -3859,85 +3968,66 @@ only the position rule refuses it.
 
 ### 4.6 `relationships` — the reserved manifest
 
-An object with exactly these eight keys, in this set, each with the JSON
-value `null` and nothing else.
+An object with exactly these eight keys, in this set. Six hold the JSON
+value `null` and nothing else; `statistical` and `grain` each hold `null`
+or the object their sections specify.
 
 | key | value |
 |---|---|
 | `deterministic` | `null` |
-| `grain` | `null` |
+| `grain` | `null`, or the patient layer (4.6c) |
 | `hierarchy` | `null` |
 | `keys` | `null` |
 | `missing_data_process` | `null` |
-| `statistical` | `null` |
+| `statistical` | `null`, or the chain (4.6b; its `moments`, 4.6d; beside `grain`, the patient chain of 4.6c.9) |
 | `temporal` | `null` |
 | `validation_targets` | `null` |
 
 **Invariant S12.** All eight keys are present. No ninth key may appear.
-Every value is exactly `null`. A loader refuses any non-null content,
-naming the key, and its message says that this version of synthtwin does
-not carry cross-column structure and that the person needs a newer
-synthtwin to read a profile that does.
+Every value but `statistical` and `grain` is exactly `null`; each of
+those two is `null` or the object its section specifies (4.6b, 4.6c, and
+4.6d for `statistical.moments`), which the loader holds to that
+section's invariants before it reads any column. A loader refuses any
+non-null content in the six other keys, naming the key (R18), and its
+message says that this version of synthtwin does not carry what that key
+would hold and that the person needs a newer synthtwin to read a
+description that does.
 
-**Why the block exists empty.** This version preserves no cross-column
-structure, and a block reserved in the shape it will eventually take is
-what lets a later phase fill one slot without moving any other key. The
-generator carries exactly one dispatch seam that verifies this block is
-empty and then generates columns independently (plan P2-D5). Filling any
-slot advances `profile_version`; version 6 is defined as a version in
-which all eight are null. No cross-column fact enters this version: not
-a correlation, not a formula between two columns, not a shared pattern
-of empty cells, not the order of two event dates.
+**Why the block exists.** A block reserved in the shape it will
+eventually take is what lets a later phase fill one slot without moving
+any other key. The landing that ships stage 6 (plan P4-D464, 2026-11-09)
+filled `statistical` and `grain` in place (A-P4-41): `profile_version`
+stays 6, and a description whose `statistical` and `grain` are both
+`null` loads and generates exactly as it did before that landing.
+Filling any of the six other slots advances `profile_version`.
 
-*Amended Monday 2026-11-09 (the landing that ships stage 6, plan P4-D464; lane
-CHON):* S12's third sentence is replaced by "every value but
-`statistical` and `grain` is exactly `null`; each of those two is
-`null` or the object its section specifies" (4.6b, 4.6c, and 4.6d for
-`statistical.moments`). The loader refuses any non-null content in the
-six other keys, naming the key, in the words above. Version 6 is
-extended in place (A-P4-41): `profile_version` stays 6, and a
-description whose `statistical` and `grain` are `null` loads and
-generates exactly as before. This paragraph's "this version preserves
-no cross-column structure" holds of such a description alone; until
-lane GRb's generator reads the patient layer, no shipped description
-publishes `grain` (4.6c's amendment of this date).
+### 4.6b `relationships.statistical` — the chain of floored family tables (stage 6, plan P4-D407; in force since plan P4-D464)
 
-### 4.6b `relationships.statistical` — the chain of floored family tables (specified for stage 6, plan P4-D407; NOT IN FORCE)
-
-**THIS SECTION DESCRIBES A SLOT NO BUILT SYNTHTWIN FILLS.** It is the
-wire shape, the producer's rules and the disclosure argument of stage
-6's first layer, the CHAIN (layer L1), written before any of its code,
-so that the profile side (lane CHa), the generator (lane CHb), the
-validator (lane CHv) and the oracle (lane CHo) are built against one
-text. Until the landing that ships stage 6, invariant S12 above stands
-word for word: `statistical` is `null`, a loader refuses anything else,
-and no description carries a fact between two columns. That landing
-replaces S12's third sentence with "every value but `statistical` and
-`grain` is exactly `null`; each of those two is `null` or the object its
-section specifies", amends section 9.1's `relationships` row to point
-here (4.6b.12), and extends version 6 in place (A-P4-41): a description
+**IN FORCE since the landing that ships stage 6 (plan P4-D464,
+2026-11-09; lane CHON).** This section is the wire shape, the producer's
+rules and the disclosure argument of stage 6's first layer, the CHAIN
+(layer L1), written before its code so that the profile side (lane
+CHa), the generator (lane CHb), the validator (lane CHv) and the oracle
+(lane CHo) were built against one text. Invariant S12 (4.6) admits the
+object this section specifies under `statistical`, its dispositions are
+4.6b.12's, and version 6 is extended in place (A-P4-41): a description
 whose `statistical` is `null` loads and generates exactly as before.
-Nothing in this section is a claim about what any twin carries today.
-
-*Amended Monday 2026-11-09 (plan P4-D464; lane CHON): THE LANDING HAS SHIPPED.* The
-sentence above is passed: S12's third sentence is replaced as it says,
-section 9.1's `relationships` row points here (4.6b.12), and version 6
-is extended in place (A-P4-41). Every `synthtwin profile` run is
-switched -- the installation's key, record and lock of 4.6b.4, the rule
-steps of 4.6b.7 on, the holds of 4.6c.12 and of the subject question
-shipped as built -- `synthtwin generate` loads the chain and
-`synthtwin validate` checks it (validation method `V12`). Only an
-internal setting that no option or environment variable reaches runs a
-command without the switch, for the tests that pin that path. A table
-whose chain no hold keeps back publishes it; a SIZE GUARD sized by the
-WHOLE RUN (4.6b.13, stated limit 4, amended Tuesday 2026-11-10) draws
-the chain over fewer columns, those whose pairs carry the most
-dependence, where the whole chain would take the projected run past
-its time or memory, and draws none only where not even two columns fit;
-and while the generator reads no patient layer, `grain` stays `null` on
-every shipped description (4.6c's amendment of this date; since lane
-W5-PL the shipped command publishes it on a table at the owner's floor,
-4.6c's amendment of 2026-11-20).
+Every `synthtwin profile` run is switched -- the installation's key,
+record and lock of 4.6b.4, the rule steps of 4.6b.7 on, the holds of
+4.6c.12 and of the subject question as built -- `synthtwin generate`
+loads the chain and `synthtwin validate` checks it (validation method
+`V12`). Only an internal setting that no option or environment variable
+reaches runs a command without the switch, for the tests that pin that
+path. A table whose chain no hold keeps back publishes it; a SIZE GUARD
+sized by the WHOLE RUN (4.6b.13, stated limit 4) draws the chain over
+fewer columns, those whose pairs carry the most dependence, where the
+whole chain would take the projected run past its time or memory, and
+draws none only where not even two columns fit. A table whose settings
+name a person column is described by the patient layer instead
+(4.6c): where the layer stands, `statistical` holds its patient chain
+beside `grain` (4.6c.9; on the shipped command, a table at the owner's
+floor, lane W5-PL, 4.6c's amendment of 2026-11-20), and elsewhere no
+chain is published.
 
 **What it replaces.** The held page of plan P4-D394 (a section 4.6a
 publishing every pair's table, a forest and a latent matrix; held at
@@ -3953,10 +4043,11 @@ O4, O7 and O8, the entries of `rules` that carry an order rule or a
 formula rule (their fields and when they are published; lane MR writes
 each rule kind's arithmetic), the search that chooses them, the
 invariants S23 to S28, the dispositions and the proofs. Three neighbours enter only where this
-section must name their place, each marked RESERVED: the moments (O5 and
-O6: correlations between fine columns, cell means; lane MPOL), several
-rows per patient (O9, the slot `grain`; lane MG) and the arithmetic of
-each rule kind (lane MR).
+section must name their place: the moments (O5 and O6 of 4.6d; lane
+MPOL; what is published is rule B's object of 4.6d.0 under
+`statistical.moments`), several rows per patient (O9, the slot `grain`;
+lane MG's page, 4.6c) and the arithmetic of each rule kind (lane MR's
+page, 4.6b.7, built for order rules alone).
 
 **The floor `f`.** `f` below is the description's
 `settings.small_cell_floor`: 11 unless the person set another. A SMALL
@@ -3999,10 +4090,12 @@ published facts (4.6b.9 (b), inventory row 34):
   than two bands over the tabled rows (`one_band`): each of its tables
   would have no degree of freedom;
 - a column a CARRIED rule computes (`computed`, 4.6b.7): it is written
-  from other columns, row by row, and publishes nothing read from its
-  cells but its role;
-- RESERVED for lane MG: a column of a table with several rows per
-  patient that its page declares position-like (`position_like`);
+  from other columns, row by row, and publishes no count read from its
+  cells, only its rule's role and its layout words (MR.6 (a));
+- `position_like`, reserved for lane MG's page and written by no
+  description: on a table of several rows per patient a position-like
+  column is named in `grain`'s `classes` (4.6c.6, 4.6c.9) and stands in
+  no chain;
 - a value column typed by a key column (`keyed`, contract 6.3k, lane KV,
   plan P4-D487): each row's value is a measurement of its key's kind,
   written from its key's block, so the column is no one distribution;
@@ -4023,7 +4116,9 @@ whose cells, read again as its description read them, do not give back
 its published counts. Before this amendment one such column turned the
 whole chain off; now it alone is left out, carried on its own and named,
 and the chain is drawn over the others, none of whose counts reads it.
-It publishes nothing in the chain, as every other reason here.
+It publishes nothing in the chain, as every other reason here. A column
+of numbers banded in people (NF141) is left out as `recount` too: its
+block describes its cells banded, not as the table writes them.
 
 A DERIVED column (4.6b.7) is made by the profiler, not read from the
 table: it is not a candidate, has no `ladder` entry, stands in no family
@@ -4066,7 +4161,7 @@ contradictory, cells without the affixes) and `labels` (on
   (the other three threats, 4.6b.9 (h)).
 - **Band order.** `other`, then `labels`, then `missing`, then the value
   bands in their own order; on a label column `missing`, then its levels
-  in published order.
+  in published order, then the held-back pool.
 - **`L0`'s totals** are the count of each `L0` band over the tabled rows
   (4.6b.5): the range bands count exactly the cells the generation
   method lays out for the column's readings (for a number column the `K`
@@ -4095,7 +4190,7 @@ contradictory, cells without the affixes) and `labels` (on
 - **Amended 2026-10-21 (lane CHa, plan P4-D418): the merge's order,
   which the text above leaves open, fixed as built.** A value band
   holding no row joins the value band above it (the one below it at the
-  top), its upper edge ceasing to be an edge. Then, while some band holds
+  top), the edge between the two ceasing to be an edge. Then, while some band holds
   1 to `f - 1` rows: on a number, date or clock column the EARLIEST such
   band in band order is joined with its neighbour holding fewer rows,
   ties to the earlier neighbour; on a label column the two smallest
@@ -4145,7 +4240,10 @@ contradictory, cells without the affixes) and `labels` (on
   a top category that fewer than `top_category_pooled` rows (or people
   of each column of `top_category_people`) hold written as the value
   below it (a block recording no pooling rule read as before lane SH3's
-  repair); where `top_coded_year` stands, every year up to it written as
+  repair), its ages read by the words and bands its block records
+  (`top_coded_words`, `top_coded_bands`) and its ends pooled as
+  `top_coded_ends` and `top_coded_band_values` record them (lanes HB2
+  and RX-1); where `top_coded_year` stands, every year up to it written as
   it; and every column the settings name in `forced_codes`,
   `forced_measurements` or `forced_decimal_commas` -- a comma the
   description inferred among them -- read so. A column whose block
@@ -4160,12 +4258,12 @@ contradictory, cells without the affixes) and `labels` (on
   group, reading or moment of the chain's families, and none of the
   patient layer's, is read on a value a description top-coded, set
   aside or held, and the totals above are the counts those rules made;
-  since batch 4r's merge one reading behind the chain's switch is
-  outside this: the rule steps (4.6b.7) read a candidate `B` that is
-  ineligible but not refused there (free text, empty, unrepresentable
-  or a sequence) on the cells as the file wrote them, so such a
-  column's held dates in disguise or cells counted absent reach those
-  steps as written (a stated limit, not measured; owner lane CHON).
+  since batch 4r's merge one reading is outside this: the rule steps
+  (4.6b.7) read a candidate `B` that is ineligible but not refused there
+  (free text, unrepresentable or a sequence) on the cells as the file
+  wrote them; a `B` whose dates in disguise are held, or whose cells are
+  counted absent, is refused there before any reading (OPEN1; batch 4u's
+  outside review, item 1).
   (Amended 2026-11-08, lane BT3a's repair 2, plan P4-D467: a column
   whose block carries no `top_coded` reads its dates in disguise in
   the unit its age question was answered in, as the description was
@@ -4262,9 +4360,10 @@ eligible when it is offered and:
 2. **RULE W1, read member by member and across the chain, in full at
    every step** (below);
 3. **RULE WE, the records holding nothing** (below);
-4. RESERVED for lane MG: a family counted in rows under a family counted
-   in patients passes PWIT, with its floored vector `R*` built from
-   published counts.
+4. on a table of several rows per patient (lane MG's page, 4.6c.8): a
+   family counted in rows under a family counted in patients holds the
+   certificate 4.6c.8 assigns it (PWIT, with its floored vector `R*`
+   built from published counts).
 
 **RULE W1 (the eligibility filter of plan P4-D407, which replaces the
 design's merge: a merged band that no level holds told the reader that
@@ -4326,14 +4425,16 @@ column that publishes no such count (a computed one) counting 0. Let
 `x0` be the cell of the full joint table (4.6b.9 (a)) that holds, for
 each eligible column, the `L0` band holding its blank cells; where some
 eligible column holds no blank cell on a tabled row, there is no such
-cell and the rule holds. An option other than "no family" or "not
-carried" (a root pair, a family, or a rule step's carried option) is
-eligible only where, with it placed, the cell bound `b(x0)` (4.6b.9
-(a)) is at most `Z + P`, every eligible column's `L0` totals counting
-as placed once any such option is, since the ladder is then published.
-A placed family only lowers `b(x0)`, so the rule binds at the first
-option that publishes anything: a carried rule's, or else the root
-pair. It holds on any table where a column outside the ladder
+cell and the rule holds. A root pair is eligible only where, with it
+placed, the cell bound `b(x0)` (4.6b.9 (a)) is at most `Z + P`, every
+eligible column's `L0` totals counting as placed, since the ladder is
+then published. A placed family only lowers `b(x0)`, so no later family
+is read against it. A rule step's carried option is not read against
+it at its step (4.6b.7); the loader reads RULE WE on the whole
+description (S24), so a RULES-ONLY description (above) that breaks it
+is refused, and `synthtwin profile`, which never writes a description
+its loader refuses, writes that table's description without its chain.
+It holds on any table where a column outside the ladder
 holds a cell on every tabled row (an identifier, the row sequence), so
 `P` is at least the tabled rows. Without it, the source's own census
 narrows the joint table beyond `Omega(D)`: on 133 rows of three columns
@@ -4376,15 +4477,17 @@ draw:
   **THE SCREEN RANKS TRIPLES TWICE (amended 2026-10-20, on lane `A0c`'s
   measurement).** It counts every triple of eligible columns on the
   sample, fits each with the model of no three-way term, and scores it
-  `(X2 - df) / sqrt(2 df)`, `df` being a quarter of the triple's cells
-  and at least 1 (the swap candidate's screen as lanes `A0b` and `A0c`
-  ran it). Its seeds are two lists: (i) the 10 best of ALL triples on
-  the finer codes, taken greedily, a pair of columns in at most two
-  seeds; and (ii) the 3 best, not already in (i), of the FEW-LEVEL
-  CLASS, the triples whose three members are each `binary` or a label
-  of at most 8 levels. Ranking once is not enough: the score's scale
-  favours triples of number columns, so on lane `A0c`'s 200,000-row
-  table about 180 of them outrank diabetes x current smoker x death
+  `(X2 - df) / sqrt(2 df)`, `X2` and `df` read over the cells whose
+  fitted count is above one half, `df` a quarter of them and at least 1
+  (the swap candidate's screen as lanes `A0b` and `A0c` ran it). Its
+  seeds are two lists: (i) the 10 best of ALL triples on the finer
+  codes, taken greedily, a pair of columns in at most two seeds; and
+  (ii) the 3 best, not already in (i), of the FEW-LEVEL CLASS, the
+  triples whose three members are each `binary` or a label of at most 8
+  levels, a pair in at most two of them. Ranking once is not enough:
+  the score's scale favours triples of number columns, so on lane
+  `A0c`'s 200,000-row table about 180 of them outrank diabetes x
+  current smoker x death
   (180th of 19,600 on the finer codes, 187th on the coarse ones: the
   codes do not bury it, correcting the library study's reading), while
   inside the few-level class it ranks second, found from the table
@@ -4434,9 +4537,9 @@ Every choice the search takes from the real table is DRAWN, never taken
 greedily: which option a step places (the root pair, each family, its
 level variant, or "no family"), whether each inferred order rule or
 formula rule is carried, with a derived column's level and its family
-(4.6b.7), and, RESERVED for their pages, lane MG's census structure and
-row-level families, and the chain lane L3 would choose (off in
-December). A greedy
+(4.6b.7), lane MG's census structure and row-level families (the
+patient layer, 4.6c.4 and 4.6c.8), and, reserved for its page, the chain
+lane L3 would choose (built by no step). A greedy
 choice tells the reader that a losing candidate scored lower, which is a
 fact about a table nobody publishes (the design review's third attack,
 items B1 and B2; plan P4-D407).
@@ -4524,10 +4627,11 @@ its pairs by the child's place, the parent's place and those levels.
 step of kind `place`: by the child's place in schema order, "no family"
 first, then by the anchor's place in chain order, the parents' places
 in schema order and the levels, finest first; a step of kind `rule`:
-"not carried" first, then each source carrier by the carrier column's
-place in schema order, then each derived option by the derived
-column's level, finest first, and then by `A`'s level, finest first,
-and last a formula rule's one carried option; so the order is total on
+"not carried" first, then each derived option by the derived column's
+level, finest first, and then by `A`'s level, finest first, then each
+source carrier by the carrier column's place in schema order and its
+unit, largest first (MR.2), and last a formula rule's one carried
+option; so the order is total on
 every field an option holds, Codex's item 10 of 2026-10-19), option
 `i` with raised score `v_i` (4.6b.3)
 takes the weight `w_i = E((v_max - v_i) / tau)`, where `v_max` is the
@@ -4574,12 +4678,13 @@ with the installation's key as `key`, `digest_size=16`,
 `person=b"synthtwin.draw.1"`, over the UTF-8 bytes of the JSON array
 `[name, kind, index, columns]` written with `separators=(",", ":")` and
 `ensure_ascii=False`: `name` the table's name (below), `kind` one of
-`place`, `rule`, `census`, `row` and `chain` (the last three RESERVED
-for lanes MG and L3), `index` the step's number (for `rule`, the rule's
-identity, the array `[kind, computed, inputs]` of 4.6b.5), and `columns`
-the eligible columns'
-names in schema order (for `rule`, the columns eligible before any rule
-step). The word is never keyed by a per-project key, the table's content
+`place`, `rule`, `census`, `row` and `chain` (`census` and `row` the
+patient layer's, keyed as 4.6c.4 (c) and 4.6c.8 state; `chain` reserved
+for lane L3 and used by no step), `index` the step's number (for
+`rule`, the rule's identity, the array `[kind, computed, inputs]` of
+4.6b.5), and `columns` the eligible columns' names in schema order (for
+`rule`, every column of the table in schema order, MR.12's departure
+(1)). The word is never keyed by a per-project key, the table's content
 or its content hash (ruling R6 as amended 2026-10-18).
 
 **The table's name** is the person's name for the dataset: by default
@@ -4660,7 +4765,8 @@ each gives another digest, and a description whose `statistical` is
 build digested `relationships.statistical` alone, which a floor of 12
 against 11 could leave unchanged while the column blocks moved). The
 ledger compares two descriptions of one table only where one of them
-publishes something between columns (`statistical` not `null`); two
+publishes something between columns (`statistical` not `null`, which
+each entry records beside its digest); two
 that both publish nothing between columns are the base product's, as
 today, and the second is recorded without a refusal. It is read before
 anything is published, and its decisions are printed on the screen of
@@ -4748,10 +4854,11 @@ and a key half written is removed. The questions file's one entry on the
 chain (`between_columns`) carries the pairs the person asks to `add` and
 to `drop`, each a list of two column names: a pair to drop shares no
 family table (no option places one of its columns as a parent of the
-other); a pair to add takes the rule weight's raise, `w_rule n`, a weight
-only, never forced; a request naming no two eligible columns, or not
-written as two names, is named on the screen; the next questions file
-writes the requests back as read. Nothing waits for them.
+other) and opens no rule step (4.6b.7); a pair to add takes the rule
+weight's raise, `w_rule n`, a weight only, never forced; a request
+naming no two eligible columns, or not written as two names, is named
+on the screen; the next questions file writes the requests back as
+read. Nothing waits for them.
 
 **One run at a time, and the entry before the description.** A run
 holds the installation's LOCK, a file it makes in the data folder with
@@ -4759,7 +4866,7 @@ holds the installation's LOCK, a file it makes in the data folder with
 on every platform), from the moment it reads the ledger until the
 description and its ledger entry are both written, and then removes it.
 A run that finds the lock refuses in plain words: "Another synthtwin
-profile is running on this installation. Run again when it has
+run is making a summary on this computer. Run again when it has
 finished. If none is running (the computer stopped during a run),
 delete <path> and run again." The ledger entry is written first, to a
 temporary file moved into place with `os.replace`, and the description
@@ -4787,18 +4894,29 @@ column name (stated limit 2).
 #### 4.6b.5 The chain and its tables (O2, O3)
 
 **Amended 2026-10-21 (lane CHa, plan P4-D418): where the producer
-publishes no chain.** `statistical` is also `null` (a) where a declared
-person column repeats a value (`settings.person_columns` not empty), or
-a column held by an open question offering `identifier`, or declared
-an identifier, repeats one: the table may hold several rows per person,
-which this section's proof does not cover (lane MG's page); nothing
-waits, the description is written without a chain until the question
-is answered; and (b) where a column's recount, cell by cell, disagrees
-with its own published counts (the range bands against `K`, `missing`
-against `n_missing`, a level against its count): the producer's own
-check that 4.6b.2's obligations hold. Each publishes nothing between
-columns, which the base product's description already is, so no proof
-moves; the private notes say which.
+publishes no chain.** `statistical` is also `null` (a) where a column
+held by an open question offering `identifier`, or declared an
+identifier, repeats a value: the table may hold several rows per
+person, which this section's proof does not cover (lane MG's page);
+nothing waits, the description is written without a chain until the
+question is answered. Under the subject question's answer
+`one row each` (4.6c.12) a repeating column held for another question
+no longer keeps the chain off, nor does one the open person question
+holds where it holds fewer different values than the owner's floor of
+people (`parsing.TABLE_PEOPLE_FLOOR`): it stays held and takes no part,
+named in the private notes; a repeating column answered `identifier`
+still keeps it off. A table whose settings name a person column is the
+patient layer's (4.6c): `statistical` is its patient chain where the
+layer stands, and `null` otherwise. (b) Where the records holding
+nothing that the description publishes outnumber the table's rows
+holding nothing, so that the tabled rows below cannot be read. (c)
+Where the chain drawn fails the producer's own check, RULE W1 and the
+floor read again on the whole chain. A column whose recount, cell by
+cell, disagrees with its own published counts (the range bands against
+`K`, `missing` against `n_missing`, a level against its count) is left
+out alone as `recount` (4.6b.1, amended 2026-11-17). Each publishes
+nothing between columns, which the base product's description already
+is, so no proof moves; the private notes say which.
 
 **Amended 2026-11-02 (lane CHa2, plan P4-D451): what (a)'s hold says.** A
 held or declared identifier column that repeats a value is not evidence
@@ -4810,13 +4928,14 @@ nor a table of one row a person from a long table with no person column
 (a unique record number stands on both), so (a) stands, measured in plan
 P4-D451: a table of several rows a person never chains in rows through
 this amendment. The release under the subject question's answer that
-each row is another person is lane GRa's (plan P4-D449).
+each row is another person, stated in (a), is lane GRa's (plan P4-D449)
+and lane CHON's (plan P4-D464).
 
 **Amended 2026-11-06 (lane BT3a, plan P4-D467): what (b)'s recount
 reads.** The recount reads each cell as 4.6b.2's amendment of this date
 says the description read it (the Safe Harbor readings, the inferred
 comma, the dates held, the columns counted absent); a column that still
-disagrees turns the chain off as before, its private note naming it.
+disagrees is left out as `recount` (4.6b.1), its private note naming it.
 Read as the file wrote them, the age top-code on a declared code, a
 placeholder set aside, an inferred comma and dates held turned whole
 tables' chains off: 30 columns on 15 of 85 invented tables at 20,000
@@ -4875,7 +4994,7 @@ at 200,000 rows.
 so a loader checks a description against its own rules and a later
 amendment moves no older description:
 `{k_max, tau, w_rule, w_te, w_seed, uniform_share_bits, l0_cut, selftest_sample}`,
-each weight a
+`tau` and each weight a
 fraction written as a string (`"1/20"`), `uniform_share_bits` 30 and
 `l0_cut` naming the rungs `L0` uses (`deciles` in December).
 **Amended 2026-11-02 (lane CHa2's repair, plan P4-D451):** the record
@@ -4889,21 +5008,29 @@ the description publishes, so a twin of either is judged by its own
 levels.
 
 **`rules`** lists each CARRIED rule (4.6b.7) once, in the order its step
-was taken: `{kind, computed, inputs, carrier, class, derived}`. `kind`
-is `order` or `formula` (lane MR adds the formula's arithmetic, which
-this section does not fix); `computed` names the column the rule
-computes (`B` of an order rule `A <= B`, or a formula's output);
-`inputs` names its other columns in schema order; `carrier` is `null`,
+was taken:
+`{kind, computed, inputs, carrier, class, derived, op, unit, grain}`.
+`kind` is `order` or `formula` (lane MR adds the formula's arithmetic,
+MR.8); the formula rule is lane RD's and not built, and the loader
+refuses a `kind` other than `order` (S28); `computed` names the column
+the rule computes (`B` of an order rule `A <= B`, or a formula's
+output); `inputs` names its other columns in schema order (an order
+rule's one column, `A`); `carrier` is `null`,
 or for an order rule the source column carrying its difference, or
 `derived`; `class` is `"phrase"`, or the count of failing rows where
 the carrier is `derived` (a source carrier and a formula rule take the
 phrase only, 4.6b.7);
 `derived` is `null` or the derived column's entry
-`{name, edges, totals, parent, table}`: its one level's edges and band
-totals, `parent` as `{column, level}` naming `A` and the level of `A`
-its family holds, and
+`{name, edges, totals, parent, table}`: `name` the level of `D` drawn
+(`L0`, `L1`, `L2` or `one`, 4.6b.7), its edges written as exact decimals
+and its value bands' totals, `parent` as `{column, level}` naming `A`
+and the level of `A` its family holds, and
 `table` the family `{D | A}`'s complete table laid out as a `chain`
-table is. An inferred rule that is not carried is not listed.
+table is, one row a band of `A` at that level, one column a value band
+of `D` in order and last `D`'s `missing` band; `op`, `unit` and `grain`
+are MR.2's and MR.8's, each `null` where it does not apply (`op` on
+every order rule, `unit` beside a derived carrier, `grain` on a number
+pair). An inferred rule that is not carried is not listed.
 
 #### 4.6b.6 Slopes (O4)
 
@@ -5021,15 +5148,20 @@ INPUTS, on every row but a few), is published only by a step of kind
 `rule` of the draw (4.6b.4): one step for each inferred rule, all of
 them taken before the chain is searched, in the schema order of the
 column the rule would COMPUTE (`B` of an order rule, `C` of a formula
-rule; ties by kind, `order` first, then by the inputs in schema order).
+rule; ties by kind, `formula` first (MR.7), then by the inputs in
+schema order). As built, only order rules are inferred (the formula
+rule is lane RD's, not built; MR.12).
 The step's options are "not carried", which is ALWAYS eligible, and the
 CARRIED options below. "Not carried" scores 0, and a carried option
 scores `w_rule n`, plus, where it places a family, that family's `u`
-(4.6b.3). A rule whose computed column a rule carried before it computes
-or reads as an input, or one of whose inputs a rule carried before it
-computes, has "not carried" as its only option, so a column is computed
-by at most one carried rule and no carried rule reads a computed
-column.
+(4.6b.3; MR.7 adds the source option's score and the score of an
+option not worth carrying). A rule whose computed column a rule carried
+before it computes or reads (as an input, or as the source column
+carrying it), or one of whose inputs a rule carried before it computes,
+has "not carried" as its only option, and a source option whose
+carrier a rule carried before it computes is not offered, so a column
+is computed by at most one carried rule and no carried rule reads a
+computed column.
 
 *Its failing rows.* Each carried option has its own count `v` of
 failing rows: for an order rule carried by a derived `D`, the rows where
@@ -5102,17 +5234,19 @@ measurement left the dates' censuses out in the same way.
 - *The implementation route* (the orchestrator's ruling of 2026-10-19,
   14:11, on lane MR's measurement): an exact integer solver, scipy's
   HiGHS, decided row 9 in 0.01 to 7.5 seconds a rule on the design's
-  emergency, lab and stay shapes; lanes MR and CHa take it, subject to
-  lane DEP's offline bundle (plan P4-D407). Every world a solver returns
-  is re-checked in whole-number arithmetic.
+  emergency, lab and stay shapes (plan P4-D407). As built no solver is
+  called: on a base that holds no family, the only base a carried rule
+  has, the test has MR.5's closed form, computed in integers
+  (`chain_rules.partition_passes`); the solver route stays named for a
+  base that holds a family.
 
-A CARRIED option is ELIGIBLE where RULE WE holds with it placed
-(4.6b.3), the partition passes the test, the
-real `v` lies in one of its classes, and the base forces the rule's
-ANTECEDENT (the rows where every base column, and for a derived `D` the
-difference, holds a reading) to at least `f` rows: for a derived `D` its
-value bands (rule 1 below); otherwise the base columns' present rows
-summed, less the tabled rows times one fewer than their number. Where
+A CARRIED option is ELIGIBLE where the partition passes the test, the
+real `v` lies in one of its classes, and, for a derived `D`, the base
+forces the rule's ANTECEDENT (the rows where `A` and the difference hold
+a reading) to at least `f` rows through `D`'s value bands (rule 1
+below); a source option is read against no such bound beyond the
+step's opening (OPEN3 as built, MR.3). RULE WE is not read at a rule's
+step: the root step and the loader read it (4.6b.3). Where
 the partition does not pass but the phrase-only partition does, the
 phrase-only partition is read the same way; where neither passes, only
 "not carried" is eligible. Lane MR's inference opens a rule's step on
@@ -5143,22 +5277,24 @@ present `A` would break the order on six twin rows, which the phrase
 promises it does not (Codex's item 3 of 2026-10-19).
 `B` is COMPUTED: in every row of the twin it is written as `A + D`,
 where both hold a reading, and absent elsewhere, so `B >= A` on every
-row where `D >= 0`; it is written in `A`'s published layout words (the
-generation method's G16.2 step 5), since `B` publishes none of its own
-(below). Where a source `D` carries the rule, the weight raise goes to
+row where `D >= 0`; it is written in its own first published layout
+(the generation method's G16.2 step 5), its layout words kept without
+their counts (MR.6 (a)). Where a source `D` carries the rule, the weight raise goes to
 the chain's option `{D | A}`. MR's page writes a formula rule's
 arithmetic and the layout of its output. In the phrase class the twin
 breaks the rule on no row; in a count class, which only a derived
 carrier takes, on exactly `v` rows, its readings below 0.
 
-**What a computed column publishes: its name, its place and its role,
-and nothing read from its cells.** A column a carried rule computes
-publishes no count, statistic, form or word of its cells, so no exact
-cumulative count of it exists (inventory row 9 and the third attack's
-B3) and no fact of its cells tells its failing rows from none. THE RULE:
-its block keeps `name`, `position` and `role`, and writes EVERY other
-key `null`, or `{}` where the key holds an object and `[]` where it
-holds a list: every universal key of section 5.1 that counts its cells
+**What a computed column publishes: its name, its place, its rule's
+role and its layout words, and no count read from its cells.** A
+column a carried rule computes publishes no count or statistic of its
+cells, and of its forms and words only the layout words MR.6 (a)
+keeps, without their counts, so no exact cumulative count of it exists
+(inventory row 9 and the third attack's B3) and no fact of its cells
+tells its failing rows from none. THE RULE: its block keeps `name`,
+`position` and `role`, and writes EVERY other key `null`, or `{}` where
+the key holds an object and `[]` where it holds a list, its layout
+words apart (MR.6 (a)): every universal key of section 5.1 that counts its cells
 or describes them in words (`n_present`, `n_missing`,
 `missing_by_class`, `missing_by_source`, `n_missing_blank`,
 `n_missing_withheld`, `n_distinct`, `n_distinct_folded`, `n_numeric`,
@@ -5177,7 +5313,8 @@ clocks `n_unparsed`, `datetime_separators`, `utc_offsets`, `zulu_case`,
 `quarter_marker_case`, `month_name_styles`, `date_field_widths`,
 `resolution_mix`, `heavy_dates` and the calendar censuses; the counts
 of `shape_forms` and `layout_forms` wherever its role lists them; and `integer_valued`,
-a format and a resolution, each read from its cells. Its `L0` totals,
+a format and a resolution, each read from its cells (a layout key among
+them keeps its words without their counts, MR.6 (a)). Its `L0` totals,
 any ladder and any family are withheld too. Why the census goes: `B`'s
 `numeric_styles` `{"integer": 980}` less `D`'s present rows (978, 975
 and 971) fixed "`A` absent, `B` recorded" at 2, 5 and 9 on the first
@@ -5187,18 +5324,17 @@ beside `A`'s fixes "`A` = 0 and `D` = 0"). Why the words go: with `A`
 and a source `D` publishing `integer_valued` true, `B`'s `false` would
 say that some row holds `B` other than `A + D`, a failing row, so the
 phrase "at most `f - 1`" would read 1 to `f - 1`. The twin writes the
-column in its rule's layout (an order rule's `B` in `A`'s published
-layout words; a formula's output as lane MR's page fixes), a move of a
+column in its own first published layout (MR.6 (a); a formula's output
+as MR.8 fixes), a move of a
 computed column's written forms that `K-S6-02` lists and the private
-report names. The landing that ships stage 6 amends section 5.1 and the
-role sections to allow `null`, `{}` and `[]` there on a column
-`ineligible` as `computed`, and nowhere else, and waives on it every
-invariant that reads a withheld key, among them P1 and P3
-(`numeric_styles`), D13 (`datetime_separators`), SF3 (`shape_forms`),
-and LF3 and LF4 (`layout_forms`). *Amended Monday 2026-11-09 (plan
-P4-D464): that landing leaves section 5.1's text to lane RD (computed
-columns); the loader reads such a column under this waiver
-(`contract.computed_columns`) on every shipped load.* `synthtwin validate` prints none of
+report names. The loader reads a column `ineligible` as `computed`
+under a waiver on every shipped load (`contract.computed_columns`; plan
+P4-D464): `null`, `{}` and `[]` stand on its withheld keys, there and
+nowhere else, and every invariant that reads a withheld key is waived
+on it, among them P1 and P3 (`numeric_styles`), D13
+(`datetime_separators`), SF3 (`shape_forms`), and LF3 and LF4
+(`layout_forms`); section 5.1's and the role sections' own text is
+left to lane RD (computed columns), not built. `synthtwin validate` prints none of
 its counts (validation method `V12.3`). Its absent cells are withheld
 with the rest: with `A`'s absent cells and `D`'s present rows
 published, the count of `B`'s absent cells would fix the rows where `A`
@@ -5222,10 +5358,12 @@ one value band, each with tied edges taken once; beside its value bands
 every level holds `D`'s `missing` band, the rows where `A` or `B` holds
 no reading. `A` stands at any of its three levels. The option is
 ELIGIBLE where:
-1. every value band of `D` holds at least `max(2 f, f + 4)` rows (this
-   reads `D`'s value bands only, never its `missing` band or the tabled
-   rows, which the first draft's "fewer than `max(2 f, f + 4)` tabled
-   rows" confused);
+1. every value band of `D` but the highest holds at least
+   `max(2 f, f + 4)` rows, the highest that many or 0, and the clause
+   between rungs holds (rule 1 as MR.2 repairs it; this reads `D`'s
+   value bands only, never its `missing` band or the tabled rows, which
+   the first draft's "fewer than `max(2 f, f + 4)` tabled rows"
+   confused);
 2. `A`'s `missing` band is a band of its own (its `L0` total 0 or at
    least `f`, never merged with a neighbour), so the family's row for
    `A` absent holds every such row in `D`'s `missing` band and 0 in every
@@ -5238,7 +5376,9 @@ ELIGIBLE where:
    as its coarsest;
 5. in a COUNT class, cutting `D`'s level at 0 (the band holding 0 split
    into its readings below 0 and the rest) leaves every band 0 or at
-   least `f`; in the phrase class this always holds (4.6b.9 (e)).
+   least `f`; in the phrase class this always holds (4.6b.9 (e));
+6. every inner band of `D` holds a multiple of the grain `g` (MR.2's
+   new rule 6).
 
 The carried option publishes `D`'s level (its edges and totals), the
 family's table and the rule's class, and no other count of `D`: no
@@ -5269,14 +5409,17 @@ force 1 to `f - 1` failing rows. The base above withholds those totals
 (a carried rule publishes none of them), so they force nothing and such
 a batch is no refusal under this section; the price here is a derived
 `D` whose family fails rule 2 or 3 at every pair of levels, which lane
-MR prices on the same shapes before lane CHa builds the step.
+MR priced on the same shapes (MR.9).
 
 **AMENDED 2026-11-01: THE RULES PAGE (lane MR, plan P4-D452).** What
 this section left to lane MR is settled here, each item with its proof
 or its measured refusal, under the owner's strict proof (ruling R10).
 Every sentence above stands except where a paragraph below names it and
 says what replaces it; where the two disagree, this page governs. No
-product code lands with it. Lanes RO, RD and RZ build from it (MR.12).
+product code lands with it. Lanes RO, RD and RZ build from it (MR.12):
+lane RO's order rules are built and in force on every shipped profile
+run (plans P4-D459, P4-D464); lane RD's formula rules and computed
+columns' text and lane RZ's inference of a zero are not built.
 `T` is a table, `DESC` a description, `D` always a difference, `n` the
 tabled rows, `f` the floor. MEASURED
 marks a figure a script printed; the scripts stay in the page's work
@@ -5339,8 +5482,8 @@ failing in two, meet it (MEASURED by skeptic 1). That line is the
 score's (MR.7: `v` above 1/100 of the rows where both read, or at least
 half of BREAK, is not worth carrying), which reads the real table
 freely because the draw masks it. Above `L` there is no rule, no step
-and no count; the private report reads such a pair as a NEAR-RULE where
-MR.10 says.
+and no count; the private report is to read such a pair as a NEAR-RULE
+where MR.10 says (not built: owed to lane RO2, MR.12).
 
 *MR.2 How a pair reads `D`.* Each column is read by the reader of `A`'s
 KIND, its layout read from that column's own cells; `D` is exact, in
@@ -5430,7 +5573,8 @@ is a change.
 2. **A rule that was never one is not a violated rule.** A pair over the
    limit opens no step: no count, no phrase, no published line, and
    `K-BC-10`'s PLACED and UNPLACED readings count it nowhere (its
-   private NEAR-RULE reading, MR.10, names it). A source column that
+   private NEAR-RULE reading, MR.10, owed to lane RO2, is to name it).
+   A source column that
    misses `B - A` on `f` or more rows is simply not named as `D` (rows
    10 and 9b): an inclusive count of days (`B - A + 1`), a rounded
    length, another unit. The order rule goes on to its derived option,
@@ -5575,8 +5719,14 @@ and only where:
   E-notation first (REPAIR 2: MR.2's table writes no sum in it; MEASURED
   through the product, `exponent_rows()` publishes `exponent_lower` as
   `B`'s only form, and the first words opened the step).
-  Nothing else of `B` is read here: not its role, not a fact, not
-  another word of its own block.
+  Nor is `B` a column its description holds, counts absent or reads as
+  an identifier: its block's `role` is not `empty` or `identifier`, its
+  `structural_role` is not `identifier`, its `n_present` is not `null`,
+  and its remarks do not say that its values that read as dates are
+  held (batch 4u's outside review, item 1: the rule steps read a
+  candidate `B` on the file's own cells, and a held column was computed
+  back from another). Nothing else of `B` is read here: no other role,
+  fact or word of its own block.
 - **OPEN2.** `v(T) <= L(n)`, `v` read over `T`'s own cells under MR.2's
   reading, for the rule's first option: an order rule by its derived
   count; a formula by its own.
@@ -5585,6 +5735,9 @@ and only where:
   (REPAIR 1: the first text read every column of the rule, `B` among
   them, which the base does not force; MEASURED by skeptic 1 at `f` = 3
   on 9 rows, 20 of 250 tables of 5 of 10 descriptions did not open).
+  As built, a step opens on `A`'s readings alone (at least `f`), and a
+  source option is offered without a count of the rows where `A` and
+  the source `D` both read.
 
 Why OPEN1 reads the top-code (REPAIR 1, HIPAA first). A column under
 the age top-code is not held, and the first text computed it: on two
@@ -5632,11 +5785,18 @@ only, until lane GR counts failing rows in people (4.6c.7), and off
 rows: a source carrier and a formula stand in the phrase, and no count
 class is published. MEASURED by skeptic 1: 12 failing rows of one person
 among 2,000 people on 20,000 rows would have published `count 12`, a
-count of rows about one person.
+count of rows about one person. As built, no description carries a
+rule on such a table: one whose settings name a person column is
+described by the patient layer, whose chain carries none (`rules`
+empty, S28 read over the patients; 4.6c), and one whose held or
+declared column repeats with nothing excusing it publishes no chain
+(4.6b.5 (a)).
 
-A declared rule (`D2r` (b)) opens its step by the declaration
-in place of OPEN2 and OPEN3, and is offered by the same words; a rule the person
-drops opens none. All of this may stop at the first `L + 1` failing rows.
+A declared rule (`D2r` (b)), opening its step by the declaration in
+place of OPEN2 and OPEN3, is not built: a pair the questions file asks
+to add takes the rule weight's raise alone (4.6b.4), and a pair the
+person drops opens no step. All of this may stop at the first `L + 1`
+failing rows.
 
 **A BUILDER MAY NOT ADD A CONDITION.** Opening a step and offering an
 option read OPEN1 to OPEN3, the partition, the three source conditions and
@@ -5995,7 +6155,9 @@ safe. A carried option scores `w_rule n` plus its family's `u`, and
 NOT WORTH, read on the real table, never published, named in the private
 report (every item reads the real table and none is a condition of the
 inference, so no proof moves; REPAIR 1 added the items so marked, and
-lane RO builds the list as written, nothing more):
+lane RO builds the list as written, nothing more; the items that read
+whole columns, BREAK, the association and the presence, read at most
+20,000 rows, evenly strided, `chain_order.SCORE_SAMPLE_ROWS`):
 - `B` is finer than `A` (a clock beside `A`'s dates; more places than
   `A`): computing it would erase what it writes. Limit 4. AMENDED
   2026-11-06 (lane RO's repair 2, the sibling check LANE RO RULINGS 6
@@ -6163,8 +6325,8 @@ the exact product on 132 of 400 rows, and sums of two 2-place amounts on
 4,210 of 20,000; read exactly, each was a failing row and the rule was
 lost on any such column. `K-S6-06` gains a leg written so (MR.10).
 
-*MR.9 THE PRICE, MEASURED* through the product's describe behind its
-switch, on invented emergency-visit, lab and hospital-stay shapes (their
+*MR.9 THE PRICE, MEASURED* through the product's describe, then behind
+its switch, on invented emergency-visit, lab and hospital-stay shapes (their
 makers in the work folder, every proportion a round number by hand), at
 20,000 rows, seed 1, `L` = 200, under the page as repaired
 (`price_probe2.py`, `out/price2.jsonl`; REPAIR 1 re-measured every
@@ -6172,8 +6334,8 @@ figure). The LIBRARY's path (`profile.build_document`, no answers, the
 top-code off) unless a row says THE COMMAND (`synthtwin profile`,
 unanswered, the path a person runs). A rule "read `implied`" is one a
 step opened and the draw would leave uncarried under MR.7. The
-inference is the probe's, reading the product's bands, since no rule is
-built.
+inference is the probe's, reading the product's bands, since no rule was
+built then.
 
 | shape, failing rows keyed into its main pair | order pairs tested | steps opened (both read on `f` rows or more) | carried: source / derived / formula | carried: phrase / count | implied: not worth / blocked / family refused |
 |---|---|---|---|---|---|
@@ -6379,7 +6541,8 @@ private only, never published): a pair over the limit, `L < v`, whose
 failing share over the rows where both read is under a fifth of BREAK:
 its twin rows breaking it are COUNTED in the private report beside the
 real `v`, and never fail the KPI. A pair over the limit that is no
-near-rule is in none of the three.
+near-rule is in none of the three. The NEAR-RULE reading is not built:
+it is owed to lane RO2 (MR.12).
 
 *MR.11 VERDICT-3's five items* (the plan's finding 11).
 
@@ -6416,11 +6579,11 @@ near-rule is in none of the three.
   breaking the rule, no count of the computed column). `chain_oracle`: the
   mirror (A-P4-59). The inference on arrays, with a time bar (limit 15).
   `K-S6-06` (i), (ii), (v), (vii); `K-BC-10`'s three readings.
-  **BUILT 2026-11-04 (lane RO, plan P4-D459)**, behind the chain's switch
-  and off unless a caller asks (`chain.ChainSwitch(..., rules=True)`;
-  every switched writer of today splices `statistical` alone, so a rule
-  carried there would leave a computed column's own block beside it:
-  lane CHON turns the steps on with the chain). The module
+  **BUILT 2026-11-04 (lane RO, plan P4-D459)**, and on in every shipped
+  profile run since lane CHON turned the steps on with the chain (plan
+  P4-D464: `cli._shipped_chain` asks for them,
+  `chain.ChainSwitch(..., rules=True)`, and the command writes each
+  computed column's block beside the chain, `chain.with_rules`). The module
   `chain_order` holds the inference and `computed_block`; `chain` names
   them `infer_rules` and `computed_block`. Each departure, with its
   reason: (1) the step's word reads `[kind, computed, inputs]` beside the
@@ -6495,11 +6658,15 @@ near-rule is in none of the three.
   oracle's mirror; section 5.1's `null`, `{}` and `[]` on a column `ineligible`
   as `computed`, `contract.py`'s waivers, the role sections' amendment; the
   list of `source` facts reading the column (limit 7). `K-S6-06` (iii),
-  (viii); `K-S6-11`.
+  (viii); `K-S6-11`. NOT BUILT: no formula rule is inferred and the
+  loader refuses one (S28); the waiver of a computed column's block is
+  lane RO's (`contract.computed_columns`).
 - **RZ (impossible combinations).** After RO. The inference of a zero
   (each level at least `f` rows, 0 together), the raise only; the word is
   already a function of the table. `K-S6-06` (iv); the private report's
-  unplaced zeros. No new published object.
+  unplaced zeros. No new published object. NOT BUILT: no zero is
+  inferred, so no zero raises a weight; a zero of a placed family is
+  published as its table's cell (MR.6 (d)).
 - **Shared:** `rule_limit`, `infer_rules`' reader of a pair, `computed_block`,
   the step's identity. RO lands them; RD and RZ call them and change none.
 - **RO2 (a chain of events; the orchestrator's ruling 1 (1) of 2026-11-02),
@@ -6550,7 +6717,7 @@ near-rule is in none of the three.
    computed column, so `a <= b <= c <= d` keeps `a <= b`, `a <= c`, `a <= d`,
    and `b <= c` is dealt apart: negative gaps in code written on the twin,
    `K-BC-10`'s kind of failure. MEASURED: in a model of the walk (each `D`
-   dealt inside `A`'s `L0` band; the probe's, since no rule is built),
+   dealt inside `A`'s `L0` band; the probe's, since no rule was built then),
    triage before provider breaks on 2,512 of 20,000 twin rows, provider
    before departure on 1,248 of 19,798, received before resulted on 1,581
    of 20,000, surgery before discharge on 1,475 of 5,914 (the statistics
@@ -6595,7 +6762,8 @@ near-rule is in none of the three.
    be written to `A`'s count of figures on every cell.
 5. **Rules on several rows a person** stand under 4.6c.7's route, not this
    page's theorem: until lane GR counts failing rows in people, no count
-   class and no derived option off that route (MR.3). Owner: GR with RO;
+   class and no derived option off that route (MR.3); as built, no rule is
+   carried on such a table at all (MR.3). Owner: GR with RO;
    `K-S6-06` (vi); `person_rows()`.
 6. **`B` held, or reached by the age top-code or the year pooling** is a
    fact of one column (row 28), read by OPEN1 and shown only through the
@@ -6669,8 +6837,9 @@ near-rule is in none of the three.
     of about 20,000 rows on the emergency and lab pairs, the statistics
     review), so a table one keyed row over `L` loses the order whole: at
     400 keyed rows the emergency shape's steps fall from 20 to 12 and its
-    main pair goes. The private report reads such a pair as a NEAR-RULE
-    (MR.10); nothing is published. Owner: RO.
+    main pair goes. The private report is to read such a pair as a
+    NEAR-RULE (MR.10; not built, owed to lane RO2); nothing is published.
+    Owner: RO.
 13. **What a computed column loses beside other columns** (REPAIR 1). A
     computed `B` keeps its relation to `A` and to nothing else: MR.9's two
     dependence shapes. A visit's length by acuity, the analyst's first
@@ -6799,9 +6968,11 @@ entries. Out of "open preconditions": all of it.
 **`words`: one STRUCTURAL WORD a candidate pair**, a function of the
 description alone (inventory row 30): `exact` where the two columns are
 members of one placed family; `pinned` where they are not and lane
-MPOL's object publishes a correlation between them (RESERVED: no pair
-reads `pinned` before that page lands); `implied` otherwise. `words`
-lists every candidate pair once, in schema order, as `{columns, word}`.
+MPOL's object publishes a correlation between them (RESERVED: no
+description of this version writes `pinned`; the correlations rule B
+publishes, 4.6d.0, leave every pair's word as the families give it);
+`implied` otherwise. `words` lists every candidate pair (every two
+eligible columns) once, in schema order, as `{columns, word}`.
 
 **`not_carried`** lists the pairs reading `implied`, with NO reason:
 which rule or draw left a pair out is never published (inventory rows 4
@@ -6809,23 +6980,32 @@ and 34). **`ineligible`** lists each ineligible column once, `{column,
 reason}`, with 4.6b.1's reasons only. **`withheld`** is RESERVED for
 lane MPOL: a column or pair and ONE moment-class word (`mean`, `spread`,
 `correlation`, `product`), never the rule that withheld it; it is empty
-in a description of this layer alone.
+in every description of this version, rule B's moments included (the
+moments rule B refuses are counted in the private report only), and
+the loader refuses an entry (S28).
 
-**The analysis families' grades** are constants of this version, written
-in the twin's report, not in the description: `E` (exact at the
-published bands) for rates, cross-tables and logistic models on banded
-predictors inside one family; `P` (pinned on the code scale) where lane
-MPOL's moments stand; `A` (approximate: as the chain implies) elsewhere;
-`N` where neither column of a pair takes part. By analysis family: rates
-and cross-tables, `E` inside a family at its bands and `A` across
-families; correlations and least squares among fine columns, `P` on the
-code scale where lane MPOL's moments stand and `A` on a skewed column's
-log or raw scale; logistic models, `E` on banded predictors in the
-outcome's family and `A` otherwise; survival models, `A`; several rows
-per patient, lane MG's; trees and boosting, `A`; missing data by other
-columns, `E` inside a family and `A` otherwise; code run unchanged, `E`
-within columns; three or more columns together, `E` inside a family and
-`N` otherwise.
+**The analysis families' grades** are constants of this version
+(`chain_grades`), written in the twin's report and the private report,
+not in the description: `E` (exact at the published bands) for rates,
+cross-tables and logistic models on banded predictors inside one family;
+`P` (pinned on the twin's number scale) only for a pair whose word is
+`pinned`, which no description of this version writes; `A`
+(approximate: as the chain implies) elsewhere; `N` (not carried) where
+the description carries nothing. By analysis family, `F1` to `F10`:
+rates and cross-tables (`F1`), `E` inside a family at its bands, `A`
+across families and `N` for three or more columns across families;
+correlations (`F2`) and linear regression (`F3`), `A`, and `A` on a
+skewed column's log or raw scale (`P` for a pinned pair); logistic
+models (`F4`), `E` on banded predictors in the outcome's family and `A`
+otherwise; count models (`F5`), survival models (`F6`) and trained
+models such as trees and boosting (`F8`), `A`; several rows a person
+(`F7`), `N` where no patient layer stands (with one, the private report
+reads `E` for patient-level rates inside a family, `P` for the trends
+over visits a published trend carries, `A` for mixed models and every
+other trend, and `N` between two repeated columns at one visit);
+missing data by other columns (`F9`), `E` inside a family, where an
+empty cell is a band, and `A` otherwise; code run unchanged (`F10`),
+`E` within columns and `A` between columns where no rule is published.
 
 **A grade `E` is owed only where the twin met the family's published
 table.** Where this twin's family was made against a MOVED target (the
@@ -6843,9 +7023,9 @@ the seed.
 R7 (2)).**
 - **The SHARED report** is the twin's report, written by `generate` and
   travelling with the twin. Its between-columns lines print structural
-  grades only: each pair's word, each analysis family's grade, and
-  example lines in that vocabulary ("Logistic models for died: exact for
-  age band and admission type, which share its family; implied for crp"). It prints
+  grades only: each analysis family's grade, one line a family, and each
+  pair's word, one line a pair (the block "What you can analyse on this
+  twin", below). It prints
   no real estimate, no rate, no gap and no reason a pair was left out,
   and it says, in one line, that each table should be described once, on
   one installation, under one name, with the same columns under the same
@@ -6873,52 +7053,51 @@ R7 (2)).**
   on (the judged grade, which was measured on this table; the structural
   grade is what the people the twin is shared with see), and ADVISES
   which twin to use for which analyses: where the twin's numbers can
-  stand in for the real table's (an `exact` or `pinned` pair, an
-  analysis judged carried), and where the twin is for developing code
-  only, which is then run unchanged on the real table (an `implied`
-  pair, an analysis judged approximate or not carried). It names why a
-  family was not placed or a rule not published, the rows each rule
-  fails on (`K-BC-10`), and the key file's path, never the key. Lanes ST
-  and TT build it; the owner's words are R7 (2). (The sentence on which
-  twin to use is amended 2026-11-05, in the self-test's amendments below.)
+  stand in for the real table's (a pair or an analysis JUDGED carried; a
+  pair whose word is `exact` is exact at its family's published bands,
+  so an analysis at those bands gives the real table's numbers and any
+  other analysis of the pair reads as its judged word says), and where
+  the twin is for developing code only, which is then run unchanged on
+  the real table (an `implied` pair, a pair or an analysis judged
+  approximate, not carried or not judged). It names why a family was not
+  placed or a rule not carried (the chain's private notes, which count
+  no failing row of a rule), and the key file's path, never the key.
+  Lanes ST and TT build it; the owner's words are R7 (2). (The sentence
+  on which twin to use is as amended 2026-11-05, lane ST's repair 1.)
 
-**The CONTENT HASH of a row** is BLAKE2b (`hashlib.blake2b`, unkeyed,
-`digest_size=32`, `person=b"synthtwin.row.1"`) over the row's cells as
-the reader parsed them, taken in the order of their column names, each
+**The CONTENT HASH of a row** is taken CELL BY CELL over the row's
+cells as the reader parsed them (`chain.row_hash_buffer`; lane CHa's
+repair 2 of 2026-10-21, plan P4-D418, Codex's item 4). Each cell is
 written as the column name's UTF-8 bytes and then the cell's text's
 UTF-8 bytes (a cell read as holding nothing is the empty text), each of
 the two preceded by its own length in bytes as 8 bytes big-endian: a
-LENGTH-FRAMED encoding, which no text can imitate. The first build's
-separator bytes `0x1f` and `0x1e` could stand inside a cell, so under
-columns `A` and `B` the rows `("x\u001eB\u001fy", "z")` and `("x",
-"y\u001eB\u001fz")` wrote the same bytes and took one hash with no
-collision of BLAKE2b (Codex's item 15 of 2026-10-19). **The table's content hash** is
-the sum of its rows' content hashes, each read as a big-endian whole
-number, modulo `2**256`: free of row order, of column order and of the
-file's form, since it reads parsed cells keyed by column name (lane CHa
-specifies "parsed" for each form, with a test that a CSV and a workbook
-of one table give one hash). It is used only as the ledger's index
-(4.6b.4). **Amended 2026-10-21 (lane CHa's repair 1, plan P4-D418):** a
-row whose cells all hold nothing is left out of the table's content
-hash, so a table with one more empty record is the same table to the ledger,
-which refuses it under a second name; measured by lane CHa's skeptic,
-`clinic.csv` with one line of empty cells added had proceeded under a
-new name with no refusal and published a different chain.
-**Amended 2026-10-21 (lane CHa's repair 2, plan P4-D418; Codex's item
-4):** a row's content hash is taken CELL BY CELL. Each cell's framed
-bytes (the column name's and the cell's text's UTF-8 bytes, each
-preceded by its length as 8 bytes big-endian, as above) are hashed
-alone, BLAKE2b (`digest_size=32`, `person=b"synthtwin.cel.1"`); the
-row's cell hashes, read as big-endian whole numbers, are summed modulo
-`2**256`; and the row's content hash is BLAKE2b (`digest_size=32`,
-`person=b"synthtwin.row.2"`) over that sum's 32 bytes. The framing,
-the freedom from column and row order and the reading of parsed cells
-stand as above. The first form needed a row's framed bytes whole, so a
-table read in groups of columns was held as its framed rows at once:
-about 1.25 kB a row at 50 columns (MEASURED), 3.2 GB of payload at
-2,000,000 x 50 by Codex's allocation count, over the 2.5 GB watchdog
-by itself; the cell-by-cell form walks the groups once, holding one
-whole number a row.
+LENGTH-FRAMED encoding, which no text can imitate. Each cell's framed
+bytes are hashed alone, BLAKE2b (`hashlib.blake2b`, unkeyed,
+`digest_size=32`, `person=b"synthtwin.cel.1"`); the row's cell hashes,
+read as big-endian whole numbers, are summed modulo `2**256`; and the
+row's content hash is BLAKE2b (`digest_size=32`,
+`person=b"synthtwin.row.2"`) over that sum's 32 bytes. The first
+build's separator bytes `0x1f` and `0x1e` could stand inside a cell, so
+under columns `A` and `B` the rows `("x\u001eB\u001fy", "z")` and
+`("x", "y\u001eB\u001fz")` wrote the same bytes and took one hash with
+no collision of BLAKE2b (Codex's item 15 of 2026-10-19). The next form
+hashed a row's framed bytes whole, in the order of the column names
+(`person=b"synthtwin.row.1"`), so a table read in groups of columns was
+held as its framed rows at once: about 1.25 kB a row at 50 columns
+(MEASURED), 3.2 GB of payload at 2,000,000 x 50 by Codex's allocation
+count, over the 2.5 GB watchdog by itself; the cell-by-cell form walks
+the groups once, holding one whole number a row. **The table's content
+hash** is the sum of its rows' content hashes, each read as a big-endian
+whole number, modulo `2**256`, a row whose cells all hold nothing left
+out (lane CHa's repair 1, plan P4-D418: so a table with one more empty
+record is the same table to the ledger, which refuses it under a second
+name; measured by lane CHa's skeptic, `clinic.csv` with one line of
+empty cells added had proceeded under a new name with no refusal and
+published a different chain): free of row order, of column order and of
+the file's form, since it reads parsed cells keyed by column name (lane
+CHa specifies "parsed" for each form, with a test that a CSV and a
+workbook of one table give one hash). It is used only as the ledger's
+index (4.6b.4).
 
 **The self-test's sample** (layer `L2b`, lane ST) is chosen by content and
 SORTED by content before anything is generated from it, so a whole-row
@@ -6940,29 +7119,35 @@ fell below a cut, which took or left every copy of a row together: on
 500,000 rows `0,0` beside 500,000 rows `1,1` it took no row, and on
 other tables with many equal rows half the table or no row of one
 category (Codex's item 8 of 2026-10-19); keyed by occurrence, that
-table gives about 100,000 rows of each. Counting occurrences holds one
-count for each different row while the sample is drawn; lane ST
-measures it under the 2.5 GB watchdog. Its simulation's words are SplitMix64
-outputs keyed by a constant and by the sampled rows' hashes (lane ST
-writes them). The triple screen's seeds (4.6b.3) read the same sample.
+table gives about 100,000 rows of each. Counting occurrences holds,
+while the sample is drawn, two maps of one bit for each value of the
+first 25 bits of a content hash (4 MiB each) and one count for each
+different row whose first 25 bits another row shares (`chain._selection`;
+lane CHs, plan P4-D462); its memory is measured below. Its simulation's
+words are SplitMix64 outputs keyed by a constant and by the sampled
+rows' hashes (THE WORDS, below). The triple screen's seeds (4.6b.3)
+read the same sample.
 No content hash is ever a draw input of RULE W5 (R6).
 
 **Amended 2026-11-04 (lane ST, plan P4-D458): the self-test `L2b`, its
 yardstick, its judged words and the two reports, as built behind the
-chain's switch.** Zone P (`synthtwin.chain_selftest`, the only zone P
+chain's switch (which every shipped `synthtwin profile` run holds since
+plan P4-D464).** Zone P (`synthtwin.chain_selftest`, the only zone P
 module, imported from one site, `cli._private_report`; plan P4-D409 part
 3 (b) as amended the same day). It reads the inputs `chain.describe`
 hands back beside its result and never publishes (`Chained.selftest`:
-each eligible column's `L0` band code, value codes and reading map on the
-sample rows, its ladder, its binary levels, its empty band, the quantile
-skew of its published rungs and its clip values; the placed families; the
-time-and-event pairs; the sampled rows' content hashes), and nothing it
-computes enters the description, the questions file, the summary, the
-twin or the shared report.
-- THE SAMPLE is selected as above in a bounded heap: one occurrence count
-  for each different row while the sample is drawn and at most `m` keyed
-  entries, the same rows in the same order as the first build. MEASURED
-  under the machine's guard (phys_footprint, an import-only step
+each eligible column's role, `L0` band code, value codes and reading map
+on the sample rows, its ladder, its binary levels, its empty band, the
+quantile skew of its published rungs and its clip values; the placed
+families; the time-and-event pairs; the count of tabled rows; the first
+8 bytes of each sampled row's content hash), and nothing it computes
+enters the description, the questions file, the summary, the twin or
+the shared report.
+- THE SAMPLE is selected as above, the occurrences counted as above and
+  at most `m` keyed entries held in a bounded heap, the same rows in the
+  same order as the first build. MEASURED at lane ST's landing (plan
+  P4-D458, before lane CHs's counting above), under the machine's guard
+  (phys_footprint, an import-only step
   subtracted): the selection's peak, less the content hashes `describe` already holds (13, 39, 76 and 154 MB), reads 20, 59, 147 and 241 MB at 200,000, 500,000, 1,000,000 and 2,000,000 rows of which a fifth repeat an earlier row (a sample of 20,000, then 200,000), in 0.6, 1.5, 6.0 and 10.1 s; the first build also held every row's keyed tuple and sorted them.
 - THE WORDS. Each sampled row has its own SplitMix64 stream (Steele, Lea
   and Flood 2014), seeded by `(0x53594E5448545354 XOR h) + p *
@@ -6973,46 +7158,65 @@ twin or the shared report.
   of sixteen and split `j`'s half is bit `j` (the four fixed half-splits);
   family `f` of the chain reads words `1 + 3 f` to `3 + 3 f` as G16.8's
   three words a row; column `c` of a chain of `F` families is shuffled by
-  ordering the rows by word `1 + 3 F + c`, ties by row. The words are a
+  ordering the rows by word `1 + 3 F + c`, ties by row (trial key `t` of
+  THE TRIAL KEYS, below, reads the constant plus `t`). The words are a
   function of the table's content; `tools/reference/selftest_oracle.py`
   and its frozen vectors hold them.
 - THE TRIAL TWIN is each eligible column's own sample cells, dealt into
   rows by the chain's walk through the shared module alone (generation
   method G16.9): a family's child dealt against the family's table counted
-  on the sample, on the parents' bands as dealt before it (the generator's
-  `_chain_family` orchestration, held equal to it by the gate's "one
-  walk" case, handed the same words), a column no family places dealt
-  alone. It is held in memory only. It is the arrangement the walk deals,
-  BEFORE the polish (lane MPg's), and the private report says so.
+  on the sample, on the parents' bands as dealt before it
+  (`chain_selftest.deal_family`: the generator's `_chain_family`
+  orchestration with every family's rows ordered by their hidden scores
+  alone, as the generator deals with its implied slope of G16.2 step 2
+  off; the self-test does not take that slope, lane MPg's, plan P4-D456,
+  so where it acts, on a family with a parent whose child holds a value
+  range, the trial twin is not the shipped walk's arrangement; the
+  gate's "one walk" case holds the two equal, handed the same words, on
+  a fixture where it does not act), a column no family places dealt
+  alone. It is held in memory only. It is the arrangement that walk
+  deals, BEFORE the polish (lane MPg's), and the private report says so.
 - THE PANEL, from the schema alone (S2's automatic panel as the product
   can afford it): `F1`, each two-valued column's rate in each `L0` band of
   every other column (at the published bands), in sixteen equal bins of
-  every fine column's linear code (between the published cuts) and in the
+  every fine column's linear code (between the published cuts), a
+  seventeenth holding its rows with no reading, and in the
   cells of two of its eight strongest partners' `L2` bands (three columns
   together); `F2`, Pearson's correlation of every pair of fine columns on
   the linear code and, where one is skewed, on the second code; `F3`, least
   squares of each fine number; `F4`, a logistic model of each two-valued
   column; `F5`, a Poisson model of each count (read back from its linear
-  code between its clip rungs); `F6`, a Cox model (Breslow's ties) of each
-  time-and-event pair; each model on its outcome's strongest partners by
-  |r| on the sample, at most six and at most events over ten less one,
-  numbers standardized on the sample, two-valued columns 0 and 1, at most
-  twelve models of a kind; `F9`, each column's empty cells by the bands of
-  every other column; `F10`, the panel's models that stop on the trial twin
-  (a singular system, no convergence, a separation) and not on the
-  sample, read at best `approximate` where two or more date or time
-  columns stand and no rule orders them (the rule step is lane RO's): code
-  reading one date against another may stop on a twin that does not keep
-  their order. `F7` reads `not judged` (the chain is published only where each
-  person has one row); `F8` reads `not judged` in December (a trained
+  code between its clip rungs; none where the clip is not published or
+  its lower rung is below nought); `F6`, a Cox model (Breslow's ties) of
+  each time-and-event pair; each model on its outcome's strongest
+  partners by |r| on the sample among the fine and two-valued columns (a
+  Cox model's by |r| with its event, its time and event aside), at most
+  six and at most a tenth, less one, of the outcome's rows holding a
+  reading (of the fewer of a two-valued outcome's two values; a Cox
+  model at most a tenth of its events), every predictor standardized on
+  the sample (a two-valued column read 0 and 1), at most twelve models of
+  a kind; `F9`, each column's empty cells (a fine column's rows holding
+  no reading) by the bands of every other column; `F10`, the panel's
+  models run on the trial twin: `not carried` where one of them stops
+  there (a singular system, no convergence, a separation, too few rows,
+  an outcome of noughts only, an exponential past binary64's range) and not on the
+  sample, `not judged` where none ran, otherwise `carried`, but at best
+  `approximate` where two or more date or time columns stand: code
+  reading one date against another may stop on a twin that does not
+  keep their order (a carried rule keeps it, 4.6b.7, and the self-test
+  reads no rule, so it reads this whether a rule is carried or not).
+  `F7` reads `not judged` (the chain is published only where each
+  person has one row); `F8` reads `not judged` in this version (a trained
   model's time is outside the self-test's). Newton's steps are solved by
-  `scipy.linalg.cho_factor` and `cho_solve`; the eight halves' logistic and
-  count models are one Newton step from the sample's fit, least squares
-  exact from each group's sums; the exponential is this section's stated
+  the Cholesky factor written out in Python floats (THE FITS' SOLVE,
+  below); the eight halves' logistic and count models are one Newton
+  step from the sample's fit, a Cox model is fitted on each half from
+  the sample's fit, least squares exact from each group's sums; the
+  exponential is this section's stated
   exponential (4.6b.4), so no library exponential or logarithm is admitted
   for zone P. MEASURED: on the battery's first table at 20,000 rows the stated exponential and the library's `exp` judged every family and every pair alike (0 of 10 and 0 of 136 differ), the stated one 50.2 s against 45.3 s, the two within 1.6e-13 of each other in relative terms over 0 to 700.
 - THE YARDSTICK. Of each estimate, `h`, the root mean square over the four
-  splits of half 0's value less half 1's (of a pair's `L0` table, the total
+  splits of half 0's value less half 1's (of a pair's table, the total
   variation distance between its two halves' tables), SCALED to the whole
   table, `h * sqrt(n_s / n)` (BC-ARCH 4.2 item 1). Supported estimates
   only: every defining cell at least 22 rows on the sample and 11 in every
@@ -7027,13 +7231,15 @@ twin or the shared report.
   stands more than `h` from its value were the columns unrelated (a rate's
   overall rate, nought for a correlation or a coefficient). A run judges
   nothing, every family and pair reading `not judged` with the reason in
-  the private report, where the replicate lands inside on less than half
-  of the supported estimates or the shuffle lands inside on the joint ones
-  within 25 points of the replicate's share there; a table where no
-  estimate is joint is judged, a twin without relationships missing none.
+  the private report, where no estimate is supported, where the
+  replicate lands inside on less than half of the supported estimates or
+  where the shuffle lands inside on the joint ones within 25 points of
+  the replicate's share there; where no estimate is joint, nothing
+  between columns is judged (amended 2026-11-05 again, below).
 - THE JUDGED WORDS (private only). An estimate is INSIDE where the trial
   twin's gap from the sample is within its scaled yardstick. A family, or
-  a part of one (`F1`'s three, `F2`'s two scales), of at least five supported
+  a part of one (`F1`'s four, the fourth each level of a label column,
+  below; `F2`'s two scales; `F9`'s one, at the published bands), of at least five supported
   estimates reads `carried` where its share inside stands at most 25
   points under the replicate's (`K-BC-01`'s family target) AND, over its
   estimates the shuffle moves beyond their yardstick (five or more), the
@@ -7044,40 +7250,46 @@ twin or the shared report.
   less, `approximate`; otherwise `not carried` where that median of the
   twin's is at least one half (THE LINE, decided on measurement: on the battery's ST1, ST4 and ST6 at 20,000 rows the replicate's median gap over the shuffle's read 0.03 to 0.56 family by family, the shuffle's own is 1 by construction, and the trial twin's read 0.42 to 0.79 on the families the product's chain twin misses its target on and 0.30 to 0.44 on those it meets);
   otherwise `approximate`; with fewer estimates `not judged`. A family with parts
-  reads the worst word of them. A pair reads `carried` where its `L0`
-  table's distance from the sample's is within its scaled yardstick, `not
-  carried` where it is at least half the shuffle's, `approximate`
-  otherwise. THE CEILING: a raw-scale analysis of a skewed column, and a
+  reads the worst of its own word, over all its estimates, and its parts'
+  words, a part reading `not judged` leaving it as it reads. A pair's
+  table (at the level A PAIR'S WORD, below, reads it) reads `carried`
+  where its distance from the sample's is within its scaled yardstick,
+  `not carried` where it is at least half the shuffle's, `approximate`
+  otherwise, and the pair the worst of its table's word and its
+  correlations' (below). THE CEILING: a raw-scale analysis of a skewed column, and a
   log-scale one of a skewed column with no second code, read at best
   `approximate` whatever the sample finds; a column is skewed where the
   quantile skew of its published `p10`, `p50` and `p90` reaches 1/5 in
   magnitude, the threshold at which section 4.6d gives a fine column its
   second code, decided on that measurement (plan P4-D455). The self-test
-  reads codes only (a fine column's raw scale is its linear code between
-  its clip rungs, its log scale its second code), so the private report
-  names the raw and log scales of each skewed column at best approximate
-  beside the family's word.
+  reads codes (a fine column's log scale is its second code), and its raw
+  scale beyond the clip as the readings stand (THE RAW SCALE, amended
+  2026-11-05 again, below), so the private report names beside the family's
+  word, at best approximate, the raw scale of each skewed column holding
+  a second code and the raw or log scale of one holding none.
 - THE PRIVATE REPORT is written by a switched `synthtwin profile` run once
   the ledger holds the run and the description is written, into the
   private folder (by default `private-reports` in the installation's data
   folder, beside the key file; made 0700, the file 0600; refused in plain
   words where the folder is or lies inside the description's folder or
-  holds a description or a twin), named `<the table's name>-private-report`
+  holds a description or a twin), named by the table name's letters, a
+  dash and twelve hexadecimal figures of a digest of the exact name
+  (THE PRIVATE FOLDER, amended 2026-11-05 again, below), then `-private-report`
   with the text file's ending; nothing is written where the ledger refuses
   the run. It holds the sentences on which grade to act on and which twin
   to use, the precision line ("Judged on a sample of N rows of your M-row
-  table, at the precision of your whole table."), the controls, each
+  table, at the precision of your whole table.", where the self-test
+  ran), the controls, each
   family `F1` to `F10` with its structural grade and its judged word (and its
   parts' words), each pair with the description's word and its judged
   word, every private note of `describe` (why a family was not placed, the
   refusals, why no chain is published), rule B's moments by kind and
   reason as `describe` counts them, never a value, the patient words of
-  4.6c.11 read from `grain` as 4.6c.9 writes it (built on hand-built
-  `grain` objects until lane GRa's layer merges), and the key file's path,
+  4.6c.11 read from `grain` as the description is written with its chain
+  (4.6c.9), and the key file's path,
   never the key. A run whose chain is off still writes it, naming the
   reason. *Amended Saturday 2026-11-07 (batch 4q's merge of lane ST
-  beside lane GRa's patient layer, plan P4-D458):* the patient words read
-  `grain` as the description is written with its chain; where a
+  beside lane GRa's patient layer, plan P4-D458):* where a
   description's chain is its patient layer's, the self-test, which judges
   a chain of one row a person, has no inputs, every family and pair reads
   not judged for that reason, and the structural grades are those of a
@@ -7085,7 +7297,7 @@ twin or the shared report.
   chain, the patient line gives the reason no chain is published and never
   says that each row is one person's.
 - THE SHARED REPORT, on a twin of a description loaded with the chain's
-  switch whose `statistical` stands, prints in the independence
+  switch whose `statistical` stands and whose `grain` is `null`, prints in the independence
   paragraph's first item's place the block "What you can analyse on this
   twin": one line for each family `F1` to `F10` in its structural grade (`P`
   only where the description's `words` reads `pinned`; code run unchanged
@@ -7103,7 +7315,11 @@ twin or the shared report.
   whose published `made_up_years` (7.12c) holds no run of the kind of year
   one of its date layouts, or its grain's reading, writes -- empty, or
   beside the remark NF137 -- since its twin writes those values as record
-  numbers and code reading the column as dates does not run there; both
+  numbers and code reading the column as dates does not run there, and
+  each held column whose grain reads dates, stamps or counted dates and
+  that publishes no `made_up_years` (lane ID-ROOM3, plan P4-D488: its twin
+  writes no date there, its dates and stamps blank and its counts record
+  numbers); both
   reports read the columns from the description's own facts by one rule,
   the twin's own (`generation.dates_written_as_record_numbers`), and every
   other word stands. `F10` names nothing for a column whose room is
@@ -7142,7 +7358,7 @@ self-test's word on every family and pair changes as follows.
 - F1'S PART OF ITS OWN. Each level of a label column holding 22 rows or
   more on the sample (its ten largest, its empty band aside) is read as a 0
   and 1 outcome in each `L0` band of every other column, a part of F1 judged
-  as the others, `F1` reading the worst of its parts. MEASURED (the battery's
+  as the others, `F1` reading the worst of its word and its parts' (above). MEASURED (the battery's
   tables at 20,000 rows, table seed 1, the machine loaded): the part took 0.8,
   1.4, 2.2, 2.8 and 3.2 s over the three keys on ST3, ST4, ST5, ST1 and ST6,
   beside 20, 86, 91, 182 and 226 s for the three keys' self-test whole; on ST3
@@ -7156,8 +7372,9 @@ self-test's word on every family and pair changes as follows.
   CODE-SCALE CORRELATION (Pearson's r of the fine column's linear code with
   the other's linear code or its 0 and 1, the correlation ratio by a
   label's levels, each of 22 rows and 11 in every half, and the same on the
-  second code where a column is skewed), and reads the WORST of its table's
-  word and its correlations'; the code scale of a pair holding a skewed
+  second code where a column is skewed; a correlation short of that
+  support, or with no spread, leaves the pair `not judged`), and reads the
+  WORST of its table's word and its correlations'; the code scale of a pair holding a skewed
   column reads at best `approximate` (THE CEILING, printed on the pair's
   line); a correlation reads `not carried` only where the sample shows the
   relationship (the estimate is joint), a table where the shuffle moves it
@@ -7177,9 +7394,10 @@ self-test's word on every family and pair changes as follows.
   200,000, 997 pairs read carried on their table alone and 280 on both (324
   under two keys).
 - THE TABLE WITHOUT RELATIONSHIPS. A family between columns (`F1` to `F6`,
-  `F9`) with fewer than five joint estimates, or whose share of joint
-  estimates stands under TWICE CHANCE, reads `not judged`, the panel seeing no
-  relationship it could carry or miss: chance is
+  `F9`) of at least five supported estimates whose share of joint
+  estimates stands under TWICE CHANCE reads `not judged`, too weakly
+  related to judge (a clause also leaving unjudged a family with fewer
+  than five joint estimates is withdrawn, amended 2026-11-05 again below): chance is
   0.116, the yardstick being read from four half-splits (the ratio of an
   estimate's distance from its null to `h` is Student's t with four degrees
   of freedom over two, P(|t_4| > 2) = 0.116, where a yardstick known exactly
@@ -7199,18 +7417,12 @@ self-test's word on every family and pair changes as follows.
 - THE CEILING names the skewed columns under `F2` to `F6` (logistic and Cox
   models with a skewed predictor on its raw scale included) and on each
   pair holding one.
-- WHICH TWIN TO USE. The sentence of this section's private report that
-  read "where the twin's numbers can stand in for the real table's (an
-  `exact` or `pinned` pair, an analysis judged carried), and where the twin
-  is for developing code only, which is then run unchanged on the real
-  table (an `implied` pair, an analysis judged approximate or not carried)"
-  reads from this date "where the twin's numbers can stand in for the real
-  table's (a pair or an analysis JUDGED carried; a pair whose word is
-  `exact` is exact at its family's published bands, so an analysis at those
-  bands gives the real table's numbers and any other analysis of the pair
-  reads as its judged word says), and where the twin is for developing code
-  only, which is then run unchanged on the real table (an `implied` pair, a
-  pair or an analysis judged approximate, not carried or not judged)". The
+- WHICH TWIN TO USE. The private report's sentence on which twin to use
+  reads, from this date, as the PRIVATE report's bullet above states it:
+  the twin's numbers stand in for the real table's only where a pair or an
+  analysis is JUDGED carried, and an `exact` pair is exact at its family's
+  published bands (it read before "an `exact` or `pinned` pair, an
+  analysis judged carried"). The
   private report prints an `exact` pair as "exact at its family's published
   bands", and the shared report's pair heading says exact at the published
   bands of the one family that holds both.
@@ -7222,14 +7434,16 @@ self-test's word on every family and pair changes as follows.
   statistics skeptic), so the line does not separate the controls; no
   advice rests on it, `approximate` and `not carried` alike saying develop
   the code on the twin and run it unchanged on the real table.
-- WHAT WAS LEFT OUT. The private report counts the rate cells,
+- WHAT WAS LEFT OUT. The private report counts, under the first trial
+  key, the rate cells,
   correlations, models and pairs' tables the support rule left out and the
   pairs RULE W2 left `not judged`, and says that RULE W2 binds only below the
   table floor: at 20,000 rows it refused none of 4,392 pair judgements
   (lane ST's statistics skeptic), and none on ST1 to ST6 and lane `A0b`'s
   50-column table at 20,000 rows (lane ST's repair 1). It names the panel's models by
   outcome and partners; at most twelve outcomes of a kind are modelled, the
-  first in the table's order (a STATED LIMIT, for the self-test's seconds
+  first in the table's order, the time-and-event pairs in the order of
+  their names, which the report's line also calls the table's order (a STATED LIMIT, for the self-test's seconds
   under G4), and no line says every column of a kind is. On a sample smaller
   than the table it says once that pairs read approximate more often than on
   a larger sample: an underclaim, never an overclaim (4.6b.14).
@@ -7239,8 +7453,9 @@ self-test's word on every family and pair changes as follows.
   every shared byte, as with the self-test replaced by a stub; the private
   report, where it can be written, reads every word `not judged` because the
   self-test stopped. A private folder that already stands with any group or
-  other permission (POSIX) is refused in plain words, as the installation's
-  own data folder is.
+  other permission (POSIX, off a network drive, whose permissions may not
+  be the person's to set: lane NET) is refused in plain words, as the
+  installation's own data folder is.
 - THE FITS' SOLVE. Newton's steps are solved by the Cholesky factor of
   the information matrix written out in Python floats (at most seven
   unknowns, a pivot that is not positive a singular system), no longer by
@@ -7281,8 +7496,9 @@ its reading, held in memory and never published or written.
   inside (none of three; the amendment of that date). The private report
   gives the family's counts ("only k of its m supported estimates stand
   beyond their yardstick from their value were the columns unrelated, under
-  twice the share chance gives, so it is not judged") and never says that
-  the panel sees no relationship or that nothing could be carried or missed;
+  twice the share chance gives, so it is not judged") and, for such a
+  family, never says that the panel sees no relationship or that nothing
+  could be carried or missed;
   where no estimate of the run is joint, nothing between columns is judged,
   and the report says that none stands beyond its yardstick. Whether the
   share is read per column and partner inside `F1` and `F9` is lane ST2's.
@@ -7290,7 +7506,15 @@ its reading, held in memory and never published or written.
   yardstick about as often as the replicate reads `carried` only where at
   least five of its estimates are moved beyond their yardstick by the
   shuffle and the trial twin keeps of them what a fresh half keeps; with
-  fewer it reads `not judged`, the comparison not made.
+  fewer it reads `not carried` where every one of those estimates reads
+  `not carried` on its own (outside its scaled yardstick, a relationship
+  shown, the trial twin's gap at least half the shuffle's), and `not
+  judged` otherwise (amended 2026-11-06, below); either way its reason
+  says how many of its estimates standing beyond their yardstick from
+  their value were the columns unrelated are inside on the trial twin
+  ('k of its j estimates ... are inside on the trial twin'), and, where it
+  reads `not judged` and fewer than five of them are joint, that the
+  share inside was read over all its supported estimates.
 - THE RAW SCALE. A pair holding a number also reads its correlation on the
   RAW SCALE (Pearson's r, or the correlation ratio by a label's levels): a
   reading beyond the clip as it stands, every other reading at its code's
@@ -7338,8 +7562,10 @@ its reading, held in memory and never published or written.
   file as they are and says so; the report's file and its temporary name
   are refused where either resolves onto the table, the answers file, the
   description, its summary or the questions file; the file is named by
-  the table name's letters, a dash and twelve figures of a digest of the
-  exact name, so two names never share one report.
+  the table name's letters (its first 80, any letter a file name may not
+  hold written `_`), a dash and twelve hexadecimal figures of a digest of
+  the exact name (`chain_selftest.report_stem`), so two names never share
+  one report.
 - RULE W2'S SCOPE. The report says that RULE W2 leaves a pair not judged
   where the table's rows times its yardstick fall under the floor: at the
   floor of 11 on a table of 20,000 rows or more, a pair whose yardstick on
@@ -7352,15 +7578,8 @@ its reading, held in memory and never published or written.
 **Amended 2026-11-06 (lane ST's follow-up, plan P4-D458; LANE ST RULINGS 7
 (1) to (3), on the scoped verify of repair 2): every comparison past the
 line, and the count in the reason.** The bullet A COMPARISON SKIPPED IS NO
-AFFIRMATION above read "with fewer it reads `not judged`, the comparison
-not made"; from this date it reads "with fewer it reads `not carried` where
-every one of those estimates reads `not carried` on its own (outside its
-scaled yardstick, a relationship shown, the trial twin's gap at least half
-the shuffle's), and `not judged` otherwise; either way its reason says how
-many of its estimates standing beyond their yardstick from their value were
-the columns unrelated are inside on the trial twin ('k of its j estimates
-... are inside on the trial twin'), and where fewer than five of them are
-joint, that the share inside was read over all its supported estimates".
+AFFIRMATION above reads as it does from this date; it read "with fewer it
+reads `not judged`, the comparison not made".
 So 'inside the yardstick about as often as the replicate' is never the
 whole of the reason. A comparison the trial twin keeps inside its scaled
 yardstick never stands past the line, whatever its gap over the shuffle's:
@@ -7392,11 +7611,19 @@ report keeps the independence paragraph and its heading word for word.
 The block "on a twin of a description made with the switch that
 publishes no chain" (amended 2026-11-05 above) stays the reading of a
 caller that names the switch (`load_profile(..., chain=True)`: the
-analyst battery, `K-BC-11` and the tests), and of a description where
-`grain` stands without a ladder. On a twin of a description that carries a chain, the section
-heading over the block reads "BETWEEN COLUMNS, AND TWO THINGS TRUE OF
-EVERY TWIN", and the block's own item 1 says what can be analysed (the
-words this lane's; lane CHc may refine them with the claim text). The private report's file is no file of the
+analyst battery, `K-BC-11` and the tests), and of every description
+where `grain` stands, whose ladder the twin's walk does not read
+(`contract.ladder_entries`); the private report grades such a
+description as one with a patient layer (amended 2026-11-07, above), so
+there the two reports' structural grades differ. Wherever the block is
+printed, the section heading over it reads "BETWEEN COLUMNS, AND TWO
+THINGS TRUE OF EVERY TWIN", and the block's own item 1 says what can be
+analysed (the words this lane's; lane CHc may refine them with the
+claim text); on a twin whose description carries a chain, the second of
+those two things (item 3: numbers computed on the twin are not research
+results) adds that the twin can show a relationship the table does not
+have, in the plain words of 4.6b.13 (lane CHON's repair 1, LANE CHON
+RULINGS 6 (1)(B); its figures lane CHG's). The private report's file is no file of the
 six a full run leaves beside the twin, and is never counted among them.
 *Amended Tuesday 2026-11-10 (plan P4-D464; LANE CHON RULINGS 2 (2)):*
 under the size guard's degraded chain (4.6b.13, stated limit 4) the
@@ -7561,7 +7788,9 @@ derived column's readings are dealt inside its bands likewise, and a
 table of `Omega(D)` builds a real one (`B` written as `A + D` where `D`
 holds a reading, absent where `A` does and `D` does not, and free where
 `A` is absent, since a computed `B` publishes nothing read from its
-cells but its role, 4.6b.7). That needs the
+cells but its layout words, each held by at least `f` rows and listed
+without counts, and its role is read from the rule (4.6b.7, MR.6 (a),
+which states the layout words' reach as rule B's accepted residual)). That needs the
 STRUCTURAL ZEROS of 4.6b.7 rule 2 to be published cells, so that
 `Omega(D)` holds no table in which `D` holds a reading beside an absent
 `A`: the first draft published `D`'s band totals alone, its `Omega(D)`
@@ -7598,13 +7827,13 @@ covers the rows marked MBC.
 | 12 | the triple screen's seeds: its two rankings (all triples on the finer codes, its 10; the few-level class, its 3) and its finer coding of few-level columns | (a): offered as weights only, never forced, both lists through W5's keyed draw; read on the self-test's sample, never published; on in December at `w_seed` = 1/20 (amended 2026-10-20, 4.6b.14) | MBC |
 | 13 | placed cuts | off in December; if ever on, each cut set enters as a level option, (a) | MBC |
 | 14 | a derived column's level and its family `{D \| A}` | (a): each pair of levels a carried option of the rule's step, eligible on the family's own table, `A`'s published totals and the class (4.6b.7, (e) below); the same PRECONDITION as rows 9, 9b and 10 | MBC with MR |
-| 15, 15a, 16 to 21 | the patient layer: whether it is on, `r`'s census, the KEY test, the modal values by position, visit order, ordered dates, patient-fixed columns, `r`'s level, derived patient-level parents | RESERVED: lane MG's page | MG |
-| 22 to 26 | FINE, the code's clip, cells of `2 f` rows, the second code's trigger, joint-space WIT, the second code, `M5`'s withholding | RESERVED: lane MPOL's page | MPOL |
-| 27 | a slope stands | (b): its 100 rows read from published cells; FINE bands are facts of one column (P4-D363); its value is a moment, (h) | MBC; MPOL for the value |
+| 15, 15a, 16 to 21 | the patient layer: whether it is on, `r`'s census, the KEY test, the modal values by position, visit order, ordered dates, patient-fixed columns, `r`'s level, derived patient-level parents | lane MG's page, 4.6c (its inventory, 4.6c.10) | MG |
+| 22 to 26 | FINE, the code's clip, cells of `2 f` rows, the second code's trigger, joint-space WIT, the second code, `M5`'s withholding | lane MPOL's page, 4.6d (the moments this version publishes are the owner's rule B's, 4.6d.0) | MPOL |
+| 27 | a slope stands | (b): its 100 rows read from published cells; FINE bands are facts of one column (P4-D363); its value is a moment, (h); no slope is published apart in this version (every family's `slopes` is `null`, S26) | MBC; MPOL for the value |
 | 28 | ineligibility | (b): published roles, the questions file's answers, facts of one column | MBC |
 | 29 | the self-test's sample, judged words and precision | never published: the private report only | ST |
 | 30 | structural words and analysis grades | (b): functions of the description | MBC |
-| 31 | lane L3's choice of chain | (a); not built in December | SL |
+| 31 | lane L3's choice of chain | (a); not built in this version | SL |
 | 32 | B3's straddle merge | never fires: no object of this layer gives exact cumulative counts of both columns of an order rule; a future object enters as (a) or (b) | MBC |
 | 33 | the key, the words and the ledger's decisions | the words: (a)'s randomness, independent of the table; the ledger's refusals and warnings (a second description of one content, under another name or key, or after an answer, a setting or a constant changed it) are shown only on the screen of the person who holds the table and never written into any published file, so they enter no preimage | MBC, CHa |
 | 34 | O8's names and reasons | (b): `not_carried` a function of the chain with no reason; `ineligible` with 4.6b.1's reasons; `withheld` one class word, the refusing rule in the private report only | MBC; MPOL for `withheld` |
@@ -7637,7 +7866,7 @@ whose failing rows lie in that class, and:
   family `{B | A}` placed read 0 leaking unions over 256 outcome
   classes), not proven.
 
-The patient layer's rows (15a, 16, 18b, 19) are lane MG's to argue.
+The patient layer's rows (15a, 16, 18b, 19) are lane MG's to argue, in 4.6c.
 
 **(c) RULE W1: a column's own small groups beside the tables.**
 
@@ -7762,8 +7991,8 @@ bands of `A`'s `L2`. But through `{D | A}` that band of `C` admits one
 band of `D` only, so "the six absent cells of `C` AND `D` below 15" is
 fixed at 6: the full check refuses `A | C` at that level, as it must.
 The case is a `K-S6-08` fixture, with the shortcut as its mutant, and
-`tests/test_chain_method_page.py` computes it. Lane CHa prices the full
-check beside the search.
+`tests/test_chain_method_page.py` computes it. The full check is priced
+beside the search in 4.6b.13's hours (`K-S6-15`, lane CHs).
 
 *Remainder, checked not proven.* None in the table layer beyond (h)'s;
 Lemma 3 is exact for the description without slopes and moments.
@@ -7780,7 +8009,8 @@ Lemma 3 is exact for the description without slopes and moments.
   0 to `f - 1` failing rows at once, so no word tells 0 from 1 to
   `f - 1`.
 - A COMPUTED column publishes no count of its own (4.6b.7's rule: its
-  name, place and role only, its absent cells withheld), so no exact cumulative
+  name, place, the rule's role and its layout words without their counts,
+  its absent cells withheld), so no exact cumulative
   count of it exists. A count of its rows below a value `x` is a count
   over `(A, D)`. With the readings free inside their bands, it reaches
   the count of the union of the cells of `A` and `D` whose rows may lie
@@ -7795,7 +8025,7 @@ Lemma 3 is exact for the description without slopes and moments.
 **(e) Derived columns: the family, its structural zeros and the class.**
 
 *Setting.* An order rule `A <= B` carried by a derived `D`, its option
-eligible under rules 1 to 5 of 4.6b.7: the description holds `A`'s
+eligible under rules 1 to 6 of 4.6b.7: the description holds `A`'s
 facts, `D`'s one level (edges and totals), the family `{D | A}` with its
 structural zeros, the class, and nothing of `B`. The FAILING rows are
 those where `D < 0`. The REFINED table is the full joint table of (a)
@@ -7810,16 +8040,20 @@ it.
 totals are published facts, each 0 or at least `f`. They form one more
 family whose one parent is `D`'s band, dealt last in Lemma 1's
 construction, so Theorem 1 holds for the refined table, which is (i).
-(ii) The phrase class, `v` at most `f - 1`. `D`'s lowest value band
+(ii) The phrase class, `v` at most `f - 1`. `D`'s bands close on the
+RIGHT (4.6b.7, MR.2 item 1; `chain_rules.derived_band_of`): a value band
+holds `edge(k) < x <= edge(k + 1)`. `D`'s lowest value band
 holds at least `max(2 f, f + 4)` rows (rule 1), more than `v`, so its
-upper edge lies above 0: were it at or below 0, every row of the band
-would fail. So every failing row lies in that band, and each edge's
-order statistics, whose ranks are at least that band's count, are no
-failing reading. Take any table `T` of the preimage and set each
+edge is at least 0: were it below 0, every row of the band would fail.
+So every failing row lies in that band, and an edge's lower order
+statistic is no failing reading (were it, that edge would hold at most
+`v` rows at or below it unless the two statistics tie, and a tie at a
+negative value is the case just excluded). Take any table `T` of the preimage and set each
 negative reading of `D` to 0, writing `B` as `A + D` there: `A` is
 unchanged, `D`'s readings change only below rank `v + 1`, so its edges
 and totals stand, every row keeps its band and so every family keeps its
-cells, `B` publishes nothing read from its cells, and the class holds with no failing row;
+cells, `B` publishes nothing read from its cells but its layout words
+(4.6b.7, MR.6 (a)), and the class holds with no failing row;
 every draw keeps its eligible options, which read only published facts.
 So the preimage holds, beside every table, one with no failing row, and
 there a union's count is the count of the band-level union of its HOLDS
@@ -7833,7 +8067,8 @@ rows where `A` holds a reading and `B` does not, band by band of `A`:
 the first review's measurement on 1,000 rows (`A` absent on 15 rows, `B`
 on 20, the two overlapping on 13, 10 or 6) read them fixed at 7, 10 or
 14 under the first draft. Rule 4 extends RULE W1 to `A`'s own small
-groups beside `D`. Rule 5 is (i).
+groups beside `D`. Rule 5 is (i). Rule 6, every inner band holding a
+multiple of the grain, keeps every reading inside its band (4.6b.7).
 
 *Finer than the bands.* An edge is interpolated between the two order
 statistics either side of its rank (the contract's ranges-class rule),
@@ -7841,10 +8076,11 @@ so each edge PINS at most two order statistics into known bands, at
 most four inside one band. The count of a derived column's rows at
 values inside one band, alone or crossed with the family, then has an
 upper end of at least the band's total less four, at least `f` since
-every value band holds `max(2 f, f + 4)` rows, so it is never bounded
+every value band holding a row holds `max(2 f, f + 4)` rows (rule 1, the
+highest band that many or none), so it is never bounded
 inside 1 to `f - 1`. The row 14 example: 1,000 whole-day stays, 195 at
 0 days, 7 at 1 and 400 at 2, `p20` = 1 pinning the rows ranked 200 and
-201 at 1 day and `p30` = 2: at the deciles the band `[1, 2)` holds 7
+201 at 1 day and `p30` = 2: at the deciles the band `(0, 1]` holds 7
 rows and that level is not eligible, so no option publishing it can be
 drawn. The bound "at most two order statistics an edge" is JUDGEMENT on
 the interpolation rule; `K-S6-08`'s fixture of a derived length of stay
@@ -7952,8 +8188,9 @@ and nothing in it enters a shared file.
 with a description only where the procedure of this section, run on it
 with SOME draw of W5 (every eligible option possible at every step,
 4.6b.4), publishes the same description: the same levels, families,
-anchors, rule words, structural words, names and, once their pages land,
-the same moments and refusals. Matching the published numbers is not
+anchors, rule words, structural words and names (rule B's moments,
+4.6d.0, are enumerated apart, by the counts each implies directly:
+4.6d.7). Matching the published numbers is not
 enough (the second red team's N3). On a fixture the enumeration lists
 every whole-number table of the fixture's size and every description
 each can publish, and a SMALL count leaks where it lies inside 1 to `f -
@@ -8022,31 +8259,43 @@ brings into the suite; plan P4-D407 gives their measured results):
   ("days 0 AND type A or C" at 6 in every table), reported as accepted
   under the orchestrator's ruling (limit 3).
 
-Lanes MPOL and MG add their fixtures for the moments and the patient
-layer; lane CHa stamps the table part.
+The moments' fixtures (rule B's, 4.6d.7) and the patient layer's
+(4.6c.10) stand beside these; lane CHa stamps the table part.
 
 #### 4.6b.11 The invariants a loader checks
 
-Each reads the description alone. A description failing one is refused,
-naming the family or the column and the invariant, in words a person can
-act on.
+Each reads the description alone. A description failing one is refused
+(R17), naming the family or the column and the invariant, in words a
+person can act on (`errors.profile_chain_broken`). The loader checks
+them on every load a shipped command makes (`contract.load_profile`'s
+shipped reading, plan P4-D464), before it reads any column.
 
 **Invariant S23 (the ladder).** Every eligible column has one `ladder`
-entry and no ineligible one has any. Every edge names a rung the column
+entry, in schema order, holding exactly `column`, `l0`, `l1`, `l2` and
+`totals`, and no ineligible one has any. Every edge names a rung the column
 publishes, is not `null`, and is among the rungs 4.6b.2 lists for its
 role and level; a column's edges strictly increase in its own order;
 `L1`'s edges are among `L0`'s and `L2`'s among `L1`'s, and each band of
-`l1` and `l2` is the run of `L0` bands between its edges; the bands of
+`l1` and `l2` is the run of `L0` bands between its edges (the loader
+reads `l1` and `l2` again through `l0` as 4.6b.2 does, `L2` under RULE
+ONE_BAND where `procedure` records `l2_cut`, and finds them equal); the bands of
 each level cover the column's cells once. Every `L0` total is 0 or at
 least `settings.small_cell_floor`, the totals sum to the tabled rows,
 and they agree with the column's own published counts where both count
 the same cells (the `missing` band with `n_missing` less `E`; a level
 band with its levels' published counts).
 
-**Invariant S24 (the chain).** Every eligible column is the child of
-exactly one entry of `chain`. A family's parents number at most
-`procedure.k_max`, each is a member of the family `anchor` names, which
-is the earliest family in chain order holding every one of them, and
+**Invariant S24 (the chain).** `statistical` holds exactly its nine
+keys, `chain`, `ineligible`, `ladder`, `moments`, `not_carried`,
+`procedure`, `rules`, `withheld` and `words`, and its `procedure` is this
+version's record of 4.6b.14's constants at the description's tabled
+rows, or the earlier record 4.6b.5 names; its `moments` are `null` or
+rule B's object, held to S39 to S43 (4.6d.0). Every eligible column is the child of
+exactly one entry of `chain`, each entry holding exactly `anchor`,
+`child`, `level`, `parents`, `slopes` and `table`. A family's parents number at most
+`procedure.k_max`, stand in schema order, each once, each is a member of the family `anchor` names, which
+is the earliest family in chain order holding every one of them (`null`
+where there is no parent), and
 each parent's level is its level there or coarser. The loader recomputes
 W3 and NE from the published totals and tables and finds each placed
 family's levels among the variants they offer (4.6b.3), and it
@@ -8054,12 +8303,19 @@ recomputes RULE W1's filter from the published tables and the columns'
 own published facts, and RULE WE's from the published counts, and
 finds every placed family eligible: which
 options are eligible is a function of the description (inventory rows 3
-to 5a), so the loader can check it. `statistical` is `null` only where
-the root step drew "no family" and no rule is carried, or where 4.6b.5's
-amendment of 2026-10-21 withholds the chain (lane CHa, plan P4-D418); a chain whose
+to 5a), so the loader can check it. A chain whose
 every family has no parent stands only beside a carried rule (the
-RULES-ONLY description, 4.6b.3), each eligible column then at `L0`, in
-schema order.
+RULES-ONLY description, 4.6b.3). The producer's to keep, since the
+loader reads a `null` `statistical` as a description that publishes
+nothing between columns: `statistical` is `null` only where
+the root step drew "no family" and no rule is carried, or where the
+producer holds the chain back (the holds of 4.6b.5, of 4.6c.12 and of
+the subject question; the size guard where not even two columns fit,
+4.6b.13, stated limit 4; its own check of the chain it drew, RULE W1
+and the floor read again; or the loader's refusal of the description
+it would write, which is then written without the chain); and a
+RULES-ONLY description places each eligible column at `L0`, in schema
+order.
 
 **Invariant S25 (the tables).** Every family table is complete, has the
 shape of its members' levels, sums to the tabled rows, and every cell is
@@ -8068,98 +8324,97 @@ its anchor's table summed to its parents at its levels; its sum over the
 parents equals the child's `L0` totals summed to its level. So two
 tables sharing a column agree on it.
 
-**Invariant S26 (slopes).** `slopes` stands only on a family whose child
-is ordered and whose slope parents are ordered, neither `binary` nor a
-label column, and only where the family's published cells whose bands
-hold no spread cell sum to at least 100 rows; `beta` and `sigma` are
-finite and `sigma` is not negative. FINE, and rule 3 of 4.6b.6, read
-counts the description does not publish in full: they are the producer's
-to keep and `K-S6-08`'s to check (the held page's Codex item 11).
+**Invariant S26 (slopes).** Every family's `slopes` is `null`, and the
+loader refuses any other value: this version publishes no slope apart,
+a slope of one number on another being derived from rule B's published
+moments (4.6b.6, 4.6d.0). 4.6b.6's rule on where a slope stands (a child
+and slope parents ordered, neither `binary` nor a label column, at least
+100 rows in the family's published cells whose bands hold no spread
+cell; FINE and its rule 3, which read counts the description does not
+publish in full, the held page's Codex item 11) moves nothing the
+loader reads.
 
 **Invariant S27 (words and names).** `words` names every candidate pair
 once, in schema order, with the word 4.6b.8 computes from the
 description (the loader recomputes it); `not_carried` is exactly the
-pairs reading `implied`; no entry anywhere carries a reason but
-`ineligible`'s, each one of 4.6b.1's; `withheld` names a column or pair
-and one class word only.
+pairs reading `implied`, in the same order; `ineligible` lists entries
+of exactly `column` and `reason`, each naming a column of this table
+with one of 4.6b.1's reasons; no entry anywhere carries a reason but
+`ineligible`'s. (`withheld` is S28's.)
 
 **Invariant S28 (rules, computed, derived and position-like columns).**
-Each entry of `rules` names a `computed` column that no other entry
-computes and no entry reads as an input, and its `class` is `"phrase"`,
+`withheld` is empty: this version carries no withheld class (4.6b.8).
+Each entry of `rules` (4.6b.7 with the rules page, MR.1 to MR.6, lane
+RO, plan P4-D459; `chain_check.check_rules`) holds exactly `carrier`,
+`class`, `computed`, `derived`, `grain`, `inputs`, `kind`, `op` and
+`unit`; its `kind` is `order` (a formula rule is lane RD's) with `op`
+`null` and one input, an eligible column of a role MR.2 reads with no
+E-notation; it names a `computed` column of the table, not first
+written in E-notation, that no other entry
+computes and no entry reads as an input or a carrier; its `grain` is the one the input's
+layouts and the computed column's first layout give, and the input's
+layouts give the pair a step; and its `class` is `"phrase"`,
 or a count from `settings.small_cell_floor` up where its `carrier` is
-`derived`; a source carrier's own block publishes `n_negative` 0; a
-column `ineligible` as `computed` is named by exactly one entry, has no
-`ladder` entry and no family, and its block holds `name`, `position`
-and `role` and every other key `null`, `{}` or `[]` (4.6b.7's rule,
+`derived` (to `L(n)`, its whole partition passing row 9's one test on
+the base: Proposition T). A derived carrier names no `unit`. A source
+carrier takes the phrase alone and no `derived` entry, is another
+eligible number column with no E-notation whose own block publishes
+`n_negative` 0, and meets MR.3's three source conditions on published
+facts. A column is `ineligible` as `computed` exactly where an entry
+computes it; it has no
+`ladder` entry and no family, and its block holds the keys of its
+rule's role: its `name`, its `position` and the rule's `role`, its
+layout words (lists of words, or single words) and, on a number column
+whose own block is affixed, its two affix words whatever the rule's
+role (lane RO's repair 2, LANE RO RULINGS 5 (1): so `B` written with a
+unit keeps it beside an `A` written bare), every other key `null`,
+`{}` or `[]` (4.6b.7's rule, MR.6 (a),
 checked key by key over section 5.1 and the role's keys of section
 6.11, never against a list; the invariants that read a withheld key,
-among them P1, P3, D13, SF3, LF3 and LF4, are not read on it). A derived column appears only in its entry's `derived`:
-one level, every value band holding at least `max(2 f, f + 4)` rows, its
-family's table complete, every cell 0 or at least
-`settings.small_cell_floor`, `A`'s `missing` band a band of its own
+among them P1, P3, D13, SF3, LF3 and LF4, are not read on it,
+`contract._computed_column`). A derived column appears only in its
+entry's `derived`, which names its level (`L0`, `L1`, `L2` or `one`),
+its edges as exact decimals strictly increasing (its level's rungs,
+tied edges taken once), its totals, its parent (the input, at a level)
+and the family's complete table, one row a band of the parent and one
+count a value band of the derived column and its `missing` band:
+`A`'s `missing` band an `L0` band of its own, `A`'s bands holding no
+reading each
 holding 0 in every value band of the derived column, the table's sum
 over the derived column equal to `A`'s `L0` totals summed to the
-family's level of `A`, and none of 4.6b.7's one-value counts; in a count
-class, its band holding 0 cut at 0 leaves both parts 0 or at least
-`settings.small_cell_floor`. RESERVED for lane MG: a
-position-like column publishes no block of its own beyond its values by
-position; the patient layer's objects are counted in their own units; no
-family counted in rows has a free visit-position parent.
+family's level of `A` and its sum over `A` to its own totals, every
+cell 0 or at least `settings.small_cell_floor`, and none of 4.6b.7's
+one-value counts; the option meets rules 1 to 6 of 4.6b.7 with its
+class (in a count class, its band holding 0 cut at 0 leaves both parts
+0 or at least `settings.small_cell_floor`), and RULE W1 (S24) reads it
+through its parent, `D` at its one level as its coarsest. The patient
+layer's own invariants (a position-like column's block, the objects
+counted in their own units, a row family's parents) are 4.6c's S29 to
+S33 (4.6c.10), read wherever `grain` stands, where S23 to S28 read the
+patient chain, counted in patients.
 
-AMENDED 2026-11-04 (lane RO, plan P4-D459): S28 AS THE RULES PAGE AMENDS
-IT (4.6b.7, MR.1 to MR.6), built in `chain_check.check_rules`, the one
-call that replaces this version's refusal of every rule. Each entry of
-`rules` holds exactly `carrier`, `class`, `computed`, `derived`, `grain`,
-`inputs`, `kind`, `op` and `unit`; `kind` is `order` (a formula rule is
-lane RD's) with `op` null and one input, an eligible column of a role
-MR.2 reads with no E-notation; rule identities are unique, a column is
-computed by at most one entry and no entry reads a computed column; the
-`grain` is the one the input's layouts and the computed column's first
-layout give. A derived carrier names no `unit`, its class is the phrase
-or a count from the floor to `L(n)` whose whole partition passes row 9's
-one test on the base (Proposition T), and its `derived` entry names its
-level (`L0`, `L1`, `L2` or `one`), its edges as exact decimals strictly
-increasing, its totals, its parent the input at a level, and a complete
-table summing to the input's totals at that level and to its own totals,
-meeting rules 1 to 6 with its class; RULE W1 (S24) reads it through its
-parent, `D` at its one level as its coarsest. A source carrier takes the
-phrase alone, is another eligible number column whose block publishes
-`n_negative` 0, and meets MR.3's three source conditions on published
-facts. A computed column's block holds the keys of its rule's role, its
-name, place and the rule's role, its layout words as lists, and every
-other key `null`, `{}` or `[]`, checked key by key; the loader reads such
-a block only behind the switch (`contract._computed_column`, the waiver
-in its minimal form) and reads no invariant of a withheld key on it.
-AMENDED 2026-11-06 (lane RO's repair 2, LANE RO RULINGS 5 (1), the
-outside review's item 1): a computed number column whose own block is
-affixed holds its two affix words beside its rule's role's keys,
-whatever that role, so `B` written with a unit keeps it beside an `A`
-written bare (computed at `A`'s role alone, it lost its unit on every
-twin cell); no other key is added.
+#### 4.6b.12 Dispositions (in force since the landing that ships stage 6, plan P4-D464)
 
-#### 4.6b.12 Dispositions (in force with the landing that ships stage 6; until then section 9.1's `relationships` row stands)
-
-*In force since Monday 2026-11-09 (the landing that ships stage 6, plan P4-D464):*
-section 9.1's `relationships` row points here.
+Section 9.1's `relationships` row points here for `statistical` (since
+Monday 2026-11-09, plan P4-D464); its `moments` are 4.6d.9's.
 
 | field | disposition | why |
 |---|---|---|
-| `procedure`, `ladder`, `chain[].parents`, `chain[].level`, `chain[].anchor`, `words`, `not_carried`, `ineligible`, `withheld`, `rules[].kind`, `rules[].computed`, `rules[].inputs`, `rules[].carrier` | LOADER-ONLY | they choose and name what is measured; checked on input (S23 to S28), owed by no twin |
+| `procedure`, `ladder`, `chain[].child`, `chain[].parents`, `chain[].level`, `chain[].anchor`, `words`, `not_carried`, `ineligible`, `withheld`, `rules[].kind`, `rules[].computed`, `rules[].inputs`, `rules[].carrier`, `rules[].grain`, `rules[].op`, `rules[].unit`, `rules[].derived` | LOADER-ONLY | they choose and name what is measured; checked on input (S23 to S28), owed by no twin |
 | `ladder[].totals` | EXACT-OBSERVABLE, given layer `L0` | each eligible column's twin holds exactly its `L0` totals over the tabled rows (lane BT; generation method G16.0); a column made without them reads MISSED, and the twin's DEVIATIONS name it (4.6b.8) |
 | `chain[].table` | EXACT-OBSERVABLE: HELD or MISSED | recounted on the written file at the published levels over its tabled rows and compared cell for cell with the PUBLISHED table, the verdict printed alone and only where validation method `V12.3` lets it stand; the validator computes no moved table: a family the generator made against a moved target (generation method G16.6) is not the published table, reads so, and is named in the twin's DEVIATIONS with the cells the move changed (4.6b.8) |
 | a pair reading `implied` | REPORT-ONLY | the table the chain implies is printed with its dealing spread, both from the description alone; nothing measured on the file is printed for it (validation method `V12.3`), and it is never a verdict |
 | `rules[].class` | EXACT-OBSERVABLE | the file's failing rows of the carried rule lie in the published class: at most `f - 1` under the phrase, exactly the count in a count class (a derived carrier only), the verdict printed alone and only where validation method `V12.3` lets it stand; the twin's own rows meet more (none under the phrase, generation method G16.2), which the oracle and `K-S6-01` check, never the report, since a verdict of "none" would tell 1 to `f - 1` failing rows on the real table from 0 |
 | `rules[].derived.table` | EXACT-OBSERVABLE: HELD or MISSED | the derived column recomputed on the file as `B - A` and its family counted at the published levels, compared cell for cell with the published table like a `chain` table (`V12`) |
-| a computed column's withheld keys | REPORT-ONLY, never checked | the column publishes `name`, `position` and `role` only (4.6b.7); the twin writes it in its rule's layout, and `K-S6-02` lists the move |
-| `chain[].slopes` | REPORT-ONLY | the twin's achieved slope printed beside the published one, in standard errors |
+| a computed column's withheld keys | REPORT-ONLY, never checked | the column publishes its `name`, `position`, the rule's `role` and its layout words without their counts (4.6b.7, MR.6 (a)); the twin writes every cell in the first layout its block lists, and `K-S6-02` lists the move |
+| `chain[].slopes` | LOADER-ONLY | `null` on every family in this version (S26), so no line reads it |
 
-**Its size.** The ladder under 30 KB at 50 eligible columns; the chain 0.1
-to 2 MB of text at 200,000 rows and up to about 10 MB at 2,000,000
-(JUDGEMENT; the owner's delegated answer accepts a description of up to
-about 10 MB). *(Amended Thursday 2026-11-12, plan P4-D464, LANE CHON
-RULINGS 6 (3), on the statistics check of the landing: the judgement
-above is passed by what the switched command writes. MEASURED on
-invented tables: the ladder of a 17-column table held 23,722 bytes, about
+**Its size.** What the switched command writes passes the design's
+JUDGEMENT (the ladder under 30 KB at 50 eligible columns; the chain 0.1
+to 2 MB of text at 200,000 rows and up to about 10 MB at 2,000,000; the
+owner's delegated answer accepts a description of up to about 10 MB).
+MEASURED on invented tables (plan P4-D464, LANE CHON RULINGS 6 (3), on
+the statistics check of the landing, Thursday 2026-11-12): the ladder of a 17-column table held 23,722 bytes, about
 1,400 bytes a column (about 70 KB at 50 eligible columns); the whole
 description of a 50-column numeric table 1.68 MB with each moment
 column's 24 partners and 2.33 MB with every partner at 20,000 rows, 2.54
@@ -8171,7 +8426,7 @@ adds about 523 bytes a moment entry, so the 302-column export with every
 partner would write about 54 MB, past the owner's "about 10 MB". Whether the
 partner rule of stated limit 4 is bounded by the description's size is
 the owner's call, stated in plan P4-D464 beside his question on every
-partner.)*
+partner.
 
 #### 4.6b.13 What this section promises, and its stated limits
 
@@ -8225,9 +8480,9 @@ twin (17.4 per cent of 413) against 9 on a fresh sample of the same
 patients (9.4) and 5 on the twin built column by column (5.3). The twin is
 for developing code and for effects that are really there: an effect it
 shows is checked on the table, and a negative finding is never read from
-it. `K-BC-03` stays OPEN with these numbers; the cause is the chain's
-generator (the polish), owned by lane CHG, whose measured words replace
-these once its fix lands.
+it. `K-BC-03` stays OPEN; these figures are the twin's before lane CHG's
+grouping gate (generation method G16.3, plan P4-D492), in the shipped
+generator, whose measured words below replace them.
 *Amended Wednesday 2026-11-11 (plan P4-D492, lane CHG): THE TWIN'S
 INVENTED ASSOCIATIONS.* With the chain switched on, the polish aimed at
 every published grouping moment, the table's chance pattern included, so
@@ -8246,11 +8501,12 @@ sample 10.8). Restated Friday 2026-11-13 from the lane's repair 1, whose
 2 through lane MU's current harness: the null table's share of pairs called associated 9.5, 9.5 and 5.7, then 5.7, 7.6 and 8.6, then 5.7, 3.8 and 9.5 per cent, a median of 7.6 and a largest of 9.5 (fresh samples' median 2.9); on the four structured cohorts of `K-BC-01`'s gain (ST1, ST3, ST4 and ST6) 0.585, 0.617 and 0.586 of the joint estimates inside the half-split yardstick at table seeds 1 to 3, against the gate's midpoints 0.569, 0.592 and 0.590; on ST1, ST4 and ST6 15.0, 14.0 and 16.1 per cent of the table's non-significant estimates significant on the twin, against 10.0, 9.9 and 10.6 on a fresh sample. Stated in plain
 words: on a table whose columns are unrelated, about one pair in thirteen tests as related on the twin, one in ten at the most (`K-BC-03`'s nine readings at table seeds 1 to 3 by twin seeds 0 to 2: a median of 7.6 per cent of the 105 pairs, the largest 9.5), against about one in thirty-five on a fresh sample of your patients (2.9) and about one in seven before the gate (13.3); on the battery's cohorts about 14 to 16 in 100 of your table's non-significant effects come out significant on the twin, against about 10 on a fresh sample (`K-BC-03`'s invented clause on ST1, ST4 and ST6: 15.0, 14.0 and 16.1 per cent at table seeds 1 to 3 against 10.0, 9.9 and 10.6, its bar of 2 points over a fresh sample not met), mostly interaction and curve terms of regression models (stated limit, owner part b of lane CHG); and about 60 in 100 of the battery's estimates on its four structured cohorts fall within a fresh sample's range (`K-BC-01`'s gain on ST1, ST3, ST4 and ST6: 0.600 over every table seed against 0.764 for a fresh sample and the gate's midpoint 0.585; by table seed 0.585, 0.617 and 0.586 against 0.569, 0.592 and 0.590, so the gain is kept at table seeds 1 and 2 and missed by half a point at table seed 3); a difference between groups in how widely a
 measurement spreads, with no difference in its average, is not
-reproduced; check such a difference on your table; and where the twin has
+reproduced (before part b, below); check such a difference on your table; and where the twin has
 to create the effect of a yes/no column that its chain does not carry,
 the effect's size after adjusting for other columns can come out a fifth
 to a third smaller on the twin (an exposure's effect on blood pressure 3.4
-against 4.0, on death 0.21 against 0.28): check such an effect on your
+against 4.0, on death 0.21 against 0.28; before part b, below, which
+brings it to about an eighth): check such an effect on your
 table (both owner part b of lane CHG). Use the twin to develop your code
 and to see effects that are really there, check on your table any effect
 the twin shows, and never read a negative result from the twin.
@@ -8276,13 +8532,11 @@ check them on your table.
 review of this page; JUDGEMENT): 2,000,000 x 50 described, generated
 and checked in about 7.3 to 10 hours on Python 3.13. From lane DEP-1
 the oldest Python synthtwin runs on is 3.11 (the owner, 2026-10-19,
-19:00), whose hours are not yet measured; the first build's figure for
+19:00); the first build's figure for
 Python 3.10 (about 7.3 to 11.2 hours with the two savings that remain)
-no longer applies, and `K-S6-15` measures 3.11 once. The search over
-every tabled row, the level variants and RULE W1's full check are not
-yet priced (plan P4-D407). (Amended 2026-11-05, lane CHs, plan P4-D462,
-its figures restated at the lane's repair 1 the same day: `K-S6-15`'s
-describe part prices the switched describe on Python 3.11, PROJECTED on
+no longer applies. `K-S6-15`'s describe part prices the switched
+describe on Python 3.11 (lane CHs, plan P4-D462, its figures restated
+at the lane's repair 1, 2026-11-05), PROJECTED on
 50 numbers, one head and one hash seed, at 2,000,000 x 50: about 4.0
 CPU hours through 20,000 and 200,000 rows with the screen read on the
 self-test's sample of 200,000 rows, and 4.1 to 4.2 through 200,000 and
@@ -8290,7 +8544,7 @@ self-test's sample of 200,000 rows, and 4.1 to 4.2 through 200,000 and
 over every tabled row, its level variants and RULE W1's full check
 about 48 minutes on the first line and 57 on the second, 7,869 tables
 counted at 500,000 rows; measured, never projected, on lane SX's
-nights.)
+nights.
 
 **Not promised:** a Bayesian reader's belief beyond full support (limit
 1); several descriptions of one table (limit 2); the reading of case
@@ -8369,13 +8623,12 @@ partner 1,672.8 and 8,877.8 on the numeric shape, 609.0 and 3,552.5 on
 the code-heavy one), each slope the
 largest of the shapes' and each intercept kept as a term, the largest,
 never below nought, so every measured run is projected from above.
-*(Amended Thursday 2026-11-12, plan P4-D464, LANE CHON RULINGS 6 (2), on
-the statistics check of the landing: until then each cost was one ratio
-through the origin, `s(d) = ceil(r (c 328,420 + p(d) q) / 10^9)` with `q`
-19,330 or 26,910, two of its three points taken at 20,000 rows where the
-fixed costs weigh most, so it projected 2,000,000 x 50 at 22.3 CPU hours
-with the 24 partners and 27.4 with every partner, where the fit projects
-19.1 and 22.5, and kept the 24 there.)* And the switched
+*(The fitted line since Thursday 2026-11-12, plan P4-D464, LANE CHON
+RULINGS 6 (2), on the statistics check of the landing: it projects
+2,000,000 x 50 at 19.1 CPU hours with the 24 partners and 22.5 with
+every partner, where the ratio through the origin it replaced, two of
+its three points taken at 20,000 rows where the fixed costs weigh most,
+projected 22.3 and 27.4 and kept the 24 there.)* And the switched
 describe's peak as `m(d) = 157,286,400 + 25 r e + 65,536 p(d)` bytes,
 `e` below (each column that could take part is read and its codes held
 before the chain's columns are chosen; lane CHs's 2,610 MB at 2,000,000
@@ -8411,11 +8664,8 @@ the columns kept stay at most `d`; the input of every carried rule and
 every source carrier it names (4.6b.7) are kept before any pair, every
 one of them even where they alone pass `d` (a carried rule is never
 dropped silently: the private notes then give the run as drawn against
-the allowance). *(Amended Thursday 2026-11-12, plan P4-D464, LANE CHON
-RULINGS 5 (1): until then only the first input of a carried rule's
-derived family was kept first, so a rule carried by a source column, or
-whose input paired weakly, lost a column it reads, and the loader refused
-the description the command had written (S28).)* Every other
+the allowance; the loader refuses a rule reading a column the chain does
+not hold, S28: LANE CHON RULINGS 5 (1), Thursday 2026-11-12). Every other
 eligible column is ineligible as `size` (4.6b.1), carried on its own, and
 the moments take the 24 partners. The choice publishes no count, cell or
 score, only which columns were kept: each column set aside is described
@@ -8436,7 +8686,9 @@ bound, not this guard's.
 
 The profile's constants, recorded in `procedure` (4.6b.5). Each was set
 by lane `A0a`'s bake-off legs at 20,000 and 50,000 rows, as its check
-re-derived them (plan P4-D407), never by a run of the product. Every
+re-derived them (plan P4-D407), never by a run of the product, but for
+those its row says were decided on the product (`w_te`,
+`selftest_sample`) and the draw's own `uniform_share_bits` (4.6b.4). Every
 `A0a` and `A0b` count below was measured by a greedy search, without the
 draw and without the design's disclosure rules beyond the floor (RULE W1
 as read here, the moments' witness rule): the product's figures will
@@ -8449,53 +8701,50 @@ written as a fraction and read on the scale of the score (4.6b.3).
 | setting | December value | status and evidence |
 |---|---|---|
 | `k_max` | 3 at every size | FIXED up to 50,000 rows: polished, `k` = 3 scored 393 and 140, `k` = 2 387 and 139, within noise of each other on both bases (`A0a`'s check, item 3); unpolished 286 and 98 against 285 and 95. KEPT at 3 above 50,000 rows too (amended 2026-10-20): at 200,000 rows x 50 columns lane `A0b`'s `k` = 4 scored 191 of 287 against `k` = 3's 188, inside one table's noise (lane `A0c`: a pooled difference under about 10 is not settled by one table and one seed), and recovered no interaction built into the test table (diabetes x current smoker -0.008 and the three-way xor -0.028, against -1.442 and -3.416 real). A larger `k` is NOT a lever for interactions: at 50,000 rows `k` = 3, 4 and 5 left the interactions built into the test table the same distance off (diabetes x current smoker 7.72 SE at each; the three-way xor 85.90, 86.38 and 86.38; blood pressure and a laboratory value on age by group 47.89 and 57.72 at each), since the search never puts the interacting columns in one family (the library study of 2026-10-19, MEASURED, greedy) |
-| the ladder | three levels: `L0` the deciles with `p25` and `p75`, `L1` four rungs, `L2` the median | FIXED. `L0` is the cut `A0a` measured, its `dec` ladder: the 10th, 20th, 25th, 30th, 40th, 50th, 60th, 70th, 75th, 80th and 90th percentiles. Three levels won every polished pair against four (placed cuts as a fourth level), while four win on the chain alone (303 against 286 at 20,000 rows, 103 against 98 at 50,000): this setting trades about 3 points of the chain alone for the polished result (`A0a`'s setting 2 and its check's item 2) |
+| the ladder | three levels: `L0` the deciles with `p25` and `p75`, `L1` four rungs, `L2` the median, or under RULE ONE_BAND (`l2_cut` `"one_band"`, 4.6b.2) the lowest `L1` cut with rows on both sides | FIXED (RULE ONE_BAND amended 2026-11-01, lane CHa2, plan P4-D451). `L0` is the cut `A0a` measured, its `dec` ladder: the 10th, 20th, 25th, 30th, 40th, 50th, 60th, 70th, 75th, 80th and 90th percentiles. Three levels won every polished pair against four (placed cuts as a fourth level), while four win on the chain alone (303 against 286 at 20,000 rows, 103 against 98 at 50,000): this setting trades about 3 points of the chain alone for the polished result (`A0a`'s setting 2 and its check's item 2) |
 | `L0`'s cut (`l0_cut`) | `deciles` at every size | FIXED up to 50,000 rows: every fifth percentile scored 366 against 387 at 20,000 rows and 137 against 136 at 50,000 (`A0a`'s setting 10). Above 50,000 rows the design's 100,000-row probe favoured every fifth percentile, 166 against 153 of 279, not on every seed; FIXED there too, every fifth percentile OFF (amended 2026-10-20): at 200,000 rows x 50 columns lane `A0b`'s leg `X5c`, polished, scored every fifth percentile 168 of 287 against the deciles' 188 |
 | placed cuts | off | FIXED (`A0a`'s setting 2; inventory row 13) |
-| `w_seed`, the triple screen's seeds | `"1/20"`, ON (amended 2026-10-20) | ON, by lanes `A0b` and `A0c` at 200,000 rows x 50 columns (one table and one seed; the chain at `k` = 3 with three levels, the deciles and the time-and-event pair first, polished by classes M-a and M-b with the second code at `P` = 4; greedy, without the draw, as above). `A0b`, the screen's 10 seeds on its coarse codes at 0.05 a seed: the three-way xor came back exactly (-3.416 against a real -3.416; -0.017 without seeds) and blood pressure's age-by-group interaction went from 0.036 to 0.206 of a real 0.296, at no pooled cost (186 of 287 with seeds, 188 without). `A0c`, the screen ranking triples twice (4.6b.3: its 10 over all triples on the finer codes and its 3 inside the few-level class, offered at the same 0.05): pooled 202 of 287 (a fresh sample 213, the design's every-pair swap candidate `A2` 215), the logistic models 30 of 38 (a fresh sample 25, `A2` 32), diabetes x current smoker -1.334 against a real -1.442 (1.0 SE, inside its yardstick; 13.3 SE off without its seed), intensive care x old age -0.489 against -0.732 (3.4 SE; 13.5 without), the xor exact. PRIVACY UNCHANGED (MEASURED in every twin of `A0c`): every published family cell 0 or at least 11 (14,740 cells at 200,000 rows, the smallest 11), 0 family cells off after the walk and the polish, the diabetes x smoking x death table's smallest cell 109; the floor judges every family table as before, and the screen adds only which columns sit together, through the draw. THE PRICE: below about 20,000 rows the smallest cell of such an interaction table reaches the floor (about 27 rows at 50,000 and 11 at 20,000, lane `A0c`'s arithmetic), so the floor coarsens or refuses the triple and the interaction is given up, never privacy; and a weight far above 1/20 reorders the chain and costs estimates elsewhere (at 1.0, 173 to 180 of 287; with the few-level seeds alone at 1.0 the offered columns were placed ahead of age, which left the death column's family). OWED: `K-BC-02` re-measured on W5's keyed draw (in the kits 0.05 acted with no draw; lane CHa's battery run); the screen's ranks on the self-test's sample of 4.6b.8 (20,000 rows below 1,000,000), since `A0c` read every row (lane CHa). The history: `A0a` measured seeds costing least squares (347 and 127 against 393 and 140, polished, at 20,000 and 50,000 rows); `A0b`'s early 50-column measurement (2026-10-19) had the seedless chain losing every interaction built into the test table that a fresh sample and `A2` keep (diabetes x current smoker 0.06 against a fresh sample's -1.76; the pure three-way -0.02 against -3.47; an age-by-group interaction in blood pressure 0.02 against 0.30) and question 9's trigger firing at 50,000 x 50 (`A2` ahead by 17.0 points on least squares and 26.5 on logistic models); the library study of 2026-10-19 (MEASURED, greedy, at 50,000 and 200,000 rows) offered the screen's seeds as weights: the three-way xor went from 85.90 and 173.88 SE off to 0.00, while diabetes x current smoker, which the screen ranks 187 to 190 of 19,600 triples on its coarse codes (the top two levels and a pool), stayed off (4.95 to 13.20 SE) and came back (0.00) only when its triple was offered. Seeds enter only as a weight raise, so turning them on changes no proof. A number's slope on another number changing with a yes/no column (blood pressure and a laboratory value on age by group) stays off with the screen's seeds and with M-d (28 to 30 and 43 to 47 SE at 200,000 rows; M-d in the polish 18.0 against 19.7 SE at 50,000 rows): lane MPOL's, with the two carriers of 4.6b.3 (the number's family holding the other number at a finer band with the yes/no column took blood pressure to 0.275 of 0.296, 6.6 SE, when its triple was offered) |
+| `w_seed`, the triple screen's seeds | `"1/20"`, ON (amended 2026-10-20) | ON, by lanes `A0b` and `A0c` at 200,000 rows x 50 columns (one table and one seed; the chain at `k` = 3 with three levels, the deciles and the time-and-event pair first, polished by classes M-a and M-b with the second code at `P` = 4; greedy, without the draw, as above). `A0b`, the screen's 10 seeds on its coarse codes at 0.05 a seed: the three-way xor came back exactly (-3.416 against a real -3.416; -0.017 without seeds) and blood pressure's age-by-group interaction went from 0.036 to 0.206 of a real 0.296, at no pooled cost (186 of 287 with seeds, 188 without). `A0c`, the screen ranking triples twice (4.6b.3: its 10 over all triples on the finer codes and its 3 inside the few-level class, offered at the same 0.05): pooled 202 of 287 (a fresh sample 213, the design's every-pair swap candidate `A2` 215), the logistic models 30 of 38 (a fresh sample 25, `A2` 32), diabetes x current smoker -1.334 against a real -1.442 (1.0 SE, inside its yardstick; 13.3 SE off without its seed), intensive care x old age -0.489 against -0.732 (3.4 SE; 13.5 without), the xor exact. PRIVACY UNCHANGED (MEASURED in every twin of `A0c`): every published family cell 0 or at least 11 (14,740 cells at 200,000 rows, the smallest 11), 0 family cells off after the walk and the polish, the diabetes x smoking x death table's smallest cell 109; the floor judges every family table as before, and the screen adds only which columns sit together, through the draw. THE PRICE: below about 20,000 rows the smallest cell of such an interaction table reaches the floor (about 27 rows at 50,000 and 11 at 20,000, lane `A0c`'s arithmetic), so the floor coarsens or refuses the triple and the interaction is given up, never privacy; and a weight far above 1/20 reorders the chain and costs estimates elsewhere (at 1.0, 173 to 180 of 287; with the few-level seeds alone at 1.0 the offered columns were placed ahead of age, which left the death column's family). OWED: `K-BC-02` re-measured on W5's keyed draw (in the kits 0.05 acted with no draw; lane CHa's battery run). The product's screen reads its ranks on the self-test's sample of 4.6b.8 (20,000 rows below 1,000,000), where `A0c` read every row (lane CHa). The history: `A0a` measured seeds costing least squares (347 and 127 against 393 and 140, polished, at 20,000 and 50,000 rows); `A0b`'s early 50-column measurement (2026-10-19) had the seedless chain losing every interaction built into the test table that a fresh sample and `A2` keep (diabetes x current smoker 0.06 against a fresh sample's -1.76; the pure three-way -0.02 against -3.47; an age-by-group interaction in blood pressure 0.02 against 0.30) and question 9's trigger firing at 50,000 x 50 (`A2` ahead by 17.0 points on least squares and 26.5 on logistic models); the library study of 2026-10-19 (MEASURED, greedy, at 50,000 and 200,000 rows) offered the screen's seeds as weights: the three-way xor went from 85.90 and 173.88 SE off to 0.00, while diabetes x current smoker, which the screen ranks 187 to 190 of 19,600 triples on its coarse codes (the top two levels and a pool), stayed off (4.95 to 13.20 SE) and came back (0.00) only when its triple was offered. Seeds enter only as a weight raise, so turning them on changes no proof. A number's slope on another number changing with a yes/no column (blood pressure and a laboratory value on age by group) stays off with the screen's seeds and with M-d (28 to 30 and 43 to 47 SE at 200,000 rows; M-d in the polish 18.0 against 19.7 SE at 50,000 rows): lane MPOL's, with the two carriers of 4.6b.3 (the number's family holding the other number at a finer band with the yes/no column took blood pressure to 0.275 of 0.296, 6.6 SE, when its triple was offered) |
 | `w_te`, the time-and-event raise | `"0"`, OFF (amended 2026-11-02, lane CHa2, DECIDED on the product, plan P4-D451; was `"1"`, ON (amended 2026-10-20; was `"0"`: no measured effect)) | DECIDED: on the product's own twins under the keyed draw, keys 1 to 3, `0` against `1`: lane `A0b`'s table at 20,000 rows, supported estimates inside their yardstick 124, 137 and 144 against 131, 124 and 136 of 273 (replicate 227, shuffle 139), death rates by age and gender 11 of 17 each against 3 to 5; at 200,000 rows 99, 94 and 98 against 87, 96 and 84 of 287 (replicate 213, shuffle 102: the chain's own twins stand near the shuffle at that size with either value, plan P4-D451), death rates by age and gender 7, 5 and 7 of 20 against 0; the analyst battery's ST1 at 20,000 rows, pooled 0.426, 0.439 and 0.431 against 0.434, 0.437 and 0.415, the survival family 0.67, 0.53 and 0.53 against 0.20, 0.13 and 0.13, truths recovered 5, 4 and 4 against 2, 2 and 2. WHAT IS PAID: the Kaplan-Meier curve of the pair on lane `A0b`'s table, largest gap in S(t) 0.012 against 0.006 at 20,000 rows (replicate 0.005, shuffle 0.028) and 0.010 against 0.006 at 200,000 (replicate 0.003, shuffle 0.030); and, at 200,000 rows on lane `A0b`'s table, one of `K-BC-02`'s three-way truths, intensive care by old age, recovered with `1` on every key (-0.80, -0.71 and -0.79 against the replicate's -0.655, shuffle -0.057) and lost with `0` (no estimate on keys 1 to 3; at 20,000 rows it is lost with either value, and the replicate gives none) (amended 2026-11-02, lane CHa2's repair; neither value wins on every family, so `K-BC-01` pooled decides, as the step's rule says); the survival models' four hazard ratios stay outside their yardstick either way on that table (0 or 1 of 4), since the pair no longer stands first in the chain; it stays a relation the chain may draw (`u` of the pair is large), and the detector stays, read at weight nought. BEFORE THIS AMENDMENT (the history): KEPT as lane `A0b` measured it, the time-and-event pair first: at 200,000 rows x 50 columns its chain `t1` (the pair offered first, the event its parent) scored 188 of 287 against `t0`'s 182 (no raise), polished, and every 200,000-row figure of this table was measured on `t1`. On that table the pair is NOT already the strongest option: `t0`'s root is blood pressure's two columns, scoring 0.756 `n`, the pair 0.046 `n`; a raise of `1 n` puts the pair first there, as `t1` did (JUDGEMENT on that one table; the value is PROVISIONAL until lane CHa's battery run measures it under the draw). The root pair's orientation stays schema order (on that table the follow-up time is the parent, where `t1` made the event the parent; `A0a`'s panel below found orientation alone moving only the walk). The history: `A0a`'s setting 4 raised no score: it placed the time-and-event pair as the root, the event its parent. On every table of its panel that pair was already the strongest option, by about three times (`X2 - df` of 9,962 to 9,986 at 20,000 rows against 3,234 to 3,408 for the next; 24,665 against 7,705 to 7,860 at 50,000), and its two chains t0 and t1 differ only in the root pair's orientation, every other family, parent and level being the same: the battery's 75 against 56 at 50,000 rows, and the reverse at 20,000, are differences between two walks of one set of tables, so `A0a`'s panel measures that orientation, not this raise. A raise is set only by a measurement on a table where the pair is not already first, which `A0b`'s 50-column table is. MEASURED UNDER THE PRODUCT'S DRAW 2026-10-21 (lane CHa's statistics skeptic, the product's search on that table, each step's best option, supported estimates inside their yardstick), `w_te` 1 against 0: 152 against 157 of 258 at 5,000 rows (inside the draw's spread of 11), 160 against 177 of 273 at 20,000 (keyed draws 156 to 163 against 176 to 177), 131 against 118 of 287 at 200,000. The sign changes with the table's size. At tau 2 a raise of `1 n` acts as a FORCE: the raised steps took a weight share of 0.998 to 1.0, so the detector, pairing `died` and `readmit` (both on the event list) with `fu`, placed `died` under the follow-up and its death rates by age and gender fell to 6 of 17 estimates against 13 of 17 at 0; raising the one pair (`fu`, `event`) alone did not repair 20,000 rows (159; draws 154 to 163) and gained 13 at 5,000 (165). PROVISIONAL, with an owner: the orchestrator rules on all three sizes before the stage-6 gate, after a 200,000-row leg of the one-pair detector and of the detector without the outcome words (`died`, `death`, `mortality`, `readmit`, `readmitted`, `outcome`), which lane CHa's night script names |
-| `w_rule`, the inferred rule's raise | `"1/20"` | PROVISIONAL: never measured (the design's raise of `10 tau` was not measured either, and on the scale of the score it would vanish). Lane CHa carries no rule (the rule step is lane MR's), so lane MR's leg measures it (re-owned 2026-10-21, lane CHa's repair 1) |
+| `w_rule`, the inferred rule's raise | `"1/20"` | PROVISIONAL: never measured (the design's raise of `10 tau` was not measured either, and on the scale of the score it would vanish). It raises, by `w_rule n`, the chain's options holding an opened rule's pair or a pair the questions file asks to add, and scores a rule step's carried options (lane RO's rule steps, plan P4-D459, on in every shipped run); lane MR's leg measures it (re-owned 2026-10-21, lane CHa's repair 1) |
 | `tau` | two, provisionally | PROVISIONAL: ruling R5 holds it until it is measured at 50 columns, and no leg of `A0b` measures it. Every figure above was measured greedily; at 5,000 rows, the suite tier of `K-S6-01` (ii), the last steps' scores shrink to about 6 to 27, where `tau` = 2 gives "no family" a real share of each step (the statistics review's arithmetic). Lane CHa's battery run measures the chain under the draw, at `tau` = 2 and with RULE W1 as read here, at 5,000 and 20,000 rows, before the stage-6 gate; a change is a measured amendment. MEASURED 2026-10-21 (lane CHa's statistics skeptic, the product's own search on `A0b`'s 50-column table, supported estimates inside their yardstick): the keyed draw at `tau` = 2 against the same search taking each step's best option, 152.8 (mean of five keys) against 152 of 258 at 5,000 rows, 160.0 against 160 of 273 at 20,000 and 131 against 131 of 287 at 200,000; the draw departs from the best option at 3 to 9 of about 48 steps, mostly among level variants of equal score, and never drew "no family". Two points is ruling R5's condition for moving `tau`; it is not met at any size, so `tau` stays 2 |
+| `uniform_share_bits` | 30 at every size | the draw's uniform share: `2**-30` of each step's chance is spread evenly over its eligible options (4.6b.4), so every eligible option has a chance above nought whatever the weights (4.6b.9 (b), full support in binary64) |
 | `selftest_sample` | 20,000 below 1,000,000 tabled rows, 200,000 from there | FIXED (amended 2026-11-04, lane ST, plan P4-D458). NOTE 2026-11-05 (lane ST's repair 1; LANE ST RULINGS 4 (4)): a 20,000-row sample UNDERCLAIMS PAIRS: on lane `A0b`'s 50-column table at 200,000 rows 805 of 1,128 pairs (71 per cent) read approximate on a 20,000-row sample where the 200,000-row sample reads carried, and on the statistics skeptic's eight-column table 4 of 28 at 20,000 rows and none at 100,000: the trial twin is dealt at the sample's precision and judged at the table's, so where the table holds ten times the sample an estimate the walk deals lands outside its scaled yardstick whatever the chain does. It is an underclaim, never an overclaim, and the private report says so once. The value is NOT re-decided here: lane ST2 decides, on measurement after lane CHs's move to arrays and lane MPg's polish, between 100,000 rows for tables of 200,000 to 999,999 rows (424 s more a key on that table, recovering 700 of the 805) and a deal-noise term from two trial keys. Decided on measurement on 2026-11-04: on lane `A0b`'s 50-column table at 200,000 rows (48 eligible columns, the machine loaded) the self-test took 149, 573 and 922 s on samples of 20,000, 100,000 and 200,000 rows, its own increment 281 and 481 MB at the two larger, a function of the sample alone; judged against the whole table, the 20,000-row sample read two families not carried that the whole reads approximate and the 100,000-row one one, and neither called a family carried that the whole did not (no overclaim). A quarter of an hour at 2,000,000 rows, projected, sits well inside the owner's hours, and the larger sample underclaims least, so 200,000 stands; 100,000 stays the lever, about six minutes and 200 MB less, should lane CHs's memory budget for `describe` at 2,000,000 x 50 need it. The history: PROVISIONAL, lane ST's: 100,000 at 2,000,000 rows is the lever behind the hours on the oldest Python synthtwin runs on, 3.11 from lane DEP-1 (plan P4-D407). The sample holds exactly that many rows, or every row of a smaller table, chosen by content and occurrence (4.6b.8). It is never published, so its size moves no proof |
-| the polish (lane MPOL's) | classes M-a and M-b cell means, with the second code on skewed fine columns, at `P` = 4 proposals a fine cell at every size, PROVISIONAL | recorded here for MPOL's page, which fixes them (`A0a`'s settings 5 to 8: M-d off, spreads off; section 4.6d's settings, generation G17): lane `A0b` measured `P` = 2 at 172 of 287 supported estimates against 188 at `P` = 4 at 200,000 rows x 50 columns, so no smaller `P` is taken at any size; lane MPp measures 2, 4 and 8 at 1,000,000 rows (aligned to section 4.6d's measured text at batch 4e's integration, 2026-10-21) |
+| the polish (lane MPg's) | onto rule B's published moments (generation method G16.3, plan P4-D456): after the walk, each number moment column's cells re-sorted inside its bands at its chain level, and each binary's two levels likewise, by a score aimed at the published means, spreads, correlations and shares, in eight rounds, behind lane CHG's grouping gate (plan P4-D492) | no constant of `procedure`: the generation method's. The bake-off's polish (classes M-a and M-b cell means, with the second code on skewed fine columns, at `P` = 4 proposals a fine cell; `A0a`'s settings 5 to 8: M-d off, spreads off), with which this table's polished figures were measured, is not the product's: lane `A0b` measured `P` = 2 at 172 of 287 supported estimates against 188 at `P` = 4 at 200,000 rows x 50 columns |
 
-### 4.6c `relationships.grain` — the patient layer: several rows per patient (specified for stage 6, plan P4-D412; NOT IN FORCE)
+### 4.6c `relationships.grain` — the patient layer: several rows per patient (stage 6, plan P4-D412; in force since plan P4-D464, published by the shipped command since plan P4-D507)
 
-**THIS SECTION DESCRIBES A SLOT NO BUILT SYNTHTWIN FILLS.** It is the
-wire shape, the producer's rules and the disclosure argument of the
-patient layer (the slot `grain`, object O9), written before any of its
-code, so that the profile side (lanes CHa and GR), the generator (lanes
-CHb and GR), the validator (lane CHv) and the oracle (lane CHo) are
-built against one text. It fills every place section 4.6b marks
+**THE PATIENT LAYER IS BUILT AND IN FORCE.** This section is the wire
+shape, the producer's rules and the disclosure argument of the patient
+layer (the slot `grain`, object O9). It was written before any of its
+code (plan P4-D412), so that the profile side (lanes CHa and GR), the
+generator (lanes CHb and GR), the validator (lane CHv) and the oracle
+(lane CHo) were built against one text; 4.6c.12 states where the build
+departs from it. It fills every place section 4.6b marks
 RESERVED for lane MG: the `position_like` reason of 4.6b.1, the fourth
 eligibility condition of 4.6b.3 (a family counted in rows under a
 family counted in patients), the draw's kinds `census` and `row` of
 4.6b.4, the inventory rows 15, 15a and 16 to 21 of 4.6b.9 (b), the
 patient layer's line of the invariants of 4.6b.11, and the grade
 "several rows per patient" of 4.6b.8. Section 4.6b is not edited: each
-of its clauses holds as written, and this section adds to it. Until the
-landing that ships stage 6, `grain` is `null` on every description, a
-loader refuses anything else, and nothing here is a claim about what any
-twin carries today.
+of its clauses holds as written, and this section adds to it.
 
-*Amended Monday 2026-11-09 (plan P4-D464; LANE CHON RULINGS 1 (6)):* the landing
-that ships stage 6 has landed and the loader reads `grain` by this
-section's rules (S29 to S33), but the shipped command publishes no
-patient layer yet: one sub-switch keeps `grain` `null` on every shipped
-description, and the chain off where it would stand (one person on
-several rows, the person named), until lane GRb's generator reads the
-layer and flips it in one line. The holds of 4.6c.12 ship as built:
-the person question with its `record` answer, the subject question,
-and a held column that repeats.
-
-*Amended Friday 2026-11-20 (lane W5-PL, plan P4-D507; batch 4y's fix round, plan P4-D513):* the
-sub-switch is on. The shipped command publishes `grain` on a table at
-the owner's floor (20,000 rows holding a value, 1,000 people where a
-person column repeats) where one person stands on several rows and the
-person is named; a table under the floor, described under a test's
-internal switch, publishes none, and a table the inside record's keyed
-zone models is described without the layer. The shipped generator
-makes its twin by the patient walk, and where the inside record stands
+Every shipped load reads `grain` by this section's rules (S29 to S33,
+with S34 for 4.6c.14 and S35 for 4.6c.15; plan P4-D464); a load with
+the chain's switch off, the internal unswitched setting, refuses a
+`grain` that is not `null` (R18). The shipped command publishes
+`grain` (lane W5-PL, plan P4-D507; batch 4y's fix round, plan P4-D513)
+on a table at the owner's floor (20,000 rows holding a value, 1,000
+people where a person column repeats) where one person stands on
+several rows, the person is named and the gate of 4.6c.3 holds; a table
+under the floor, described under a test's internal switch, publishes
+none; and a table the inside record's keyed zone models, or whose rows
+the inside record reads one stay of a patient at a time (a column
+answered `record` that repeats nested inside the person column; lane
+FIXH1, plan P4-D608), is described without the layer. The holds of
+4.6c.12 ship as built: the person question with its `record` answer,
+the subject question, and a held column that repeats. The shipped
+generator makes its twin by the patient walk, and where the inside record stands
 beside the description its trajectories zone and its dates zone set
 each patient's rows to the real census, number its visits in order and
 write its dates as one timeline. The validator holds a position-like
@@ -8535,19 +8784,26 @@ cap lemma of 4.6c.4.
 
 #### The setting, and the words used throughout
 
-- **Patients.** A PATIENT is a set of tabled rows sharing a folded
-  value of the person column (`settings.person_columns`; the gate of
-  4.6c.3 asks for exactly one). `N` is the number
+- **Patients.** A PATIENT is a set of tabled rows sharing a merged key
+  of the person column (`settings.person_columns`; the gate of 4.6c.3
+  asks for exactly one): its value folded, every character of the ASCII
+  range that is neither a letter nor a figure dropped and every zero
+  that opens a run of figures dropped (`parsing.merged_key`, the one
+  rule the product counts people by); the layer stands only where those
+  keys are the column's different values one for one. `N` is the number
   of patients and `n` the number of tabled rows (4.6b.5: the rows that
   are not records holding nothing). `r_p` is patient `p`'s number of
   rows, and `xr = n - N`, the EXTRA rows, is the sum of `r_p - 1`.
 - **The layer.** The patient layer is ON or OFF by the gate of 4.6c.3.
-  While it is OFF, `grain` is `null`, the table is described in rows by
-  section 4.6b alone, and the person column's block is section 5.3's.
+  While it is OFF, `grain` is `null` and so is `statistical`, since a
+  declared person column that repeats draws no chain in rows (4.6b.5's
+  amendment (a)): every column is described in rows alone, and the
+  person column's block is section 5.3's.
   Everything else in this section speaks of a layer that is ON.
 - **Visit position.** A patient's rows are ranked `1` to `r_p` by its
   POSITION column, the first dealt date column in schema order (4.6c.7),
-  ties and absent dates by row order; with no dealt date column, by row
+  ties by row order and rows whose date is absent after every dated row,
+  in row order; with no dealt date column, by row
   order. Position is a weight and an order, never a grouping: no
   published table has a band of position, and no family counted in rows
   has a parent that varies with position.
@@ -8556,14 +8812,19 @@ cap lemma of 4.6c.4.
   4.6c.5); POSITION-LIKE (4.6c.6); a DEALT DATE column (EVERY column of
   a date role that is neither patient-fixed nor computed by a carried
   rule, 4.6c.7: the KEY test of 4.6c.6 never reads a date-role column,
-  so no date is position-like); COMPUTED (4.6b.7); REPEATED (every other
-  eligible column); HELD (a repeated column the KEY test reads whose
-  class witness of 4.6c.5 (e) the draw does not take); or ineligible for
+  so no date is position-like); COMPUTED (4.6b.7; no column is classed
+  so at this version, 4.6c.7 (c)); REPEATED (every other
+  eligible column); HELD (a repeated or dealt date column that no row
+  family carries and whose one-cell family's certificate fails, the
+  class witness of 4.6c.5 (e) included where its class asks for one,
+  4.6c.8 (a); a column whose derived column stands beside no row family
+  of it, 4.6c.12 item 6; or a FINE run whose position list does not
+  stand whole, 4.6c.12 item 16); or ineligible for
   4.6b.1's other reasons. The class is published in `grain.classes`.
 - **The patient table.** One row per patient. Its columns are the
-  patient-fixed columns (each patient's value at its first position;
-  amended 2026-11-07, lane BT3a's repair 1, plan P4-D467: that value as
-  the rows' description read it, 4.6b.2's amendment of 2026-11-06, so a
+  patient-fixed columns (each patient's value at its first position, as
+  the rows' description read it, 4.6b.2's amendment of 2026-11-06 (lane
+  BT3a, plan P4-D467), so a
   year the rows top-coded is the cut, an age the mark, and a value they
   set aside or held is blank; the person column's keys as the file
   wrote them),
@@ -8572,19 +8833,28 @@ cap lemma of 4.6c.4.
   first-date band, an own-mean band). Because the patient table has one
   row per patient, section 4.6b applies to it word for word with "row"
   read as "patient": its ladder, the search, RULES W1, WE, W3 and NE,
-  the draw, the chain and its tables, the words and names. That chain,
+  the draw, the chain and its tables, the words and names; its chain
+  carries no rule of 4.6b.7, no moment and no withheld class (S28, read
+  in patients), and its families holding `r` or a derived column keep
+  the rules of 4.6c.8 (a) and 4.6c.12. That chain,
   counted in patients, is the PATIENT CHAIN, and its theorem is 4.6b.9
   (a) in patient units.
 - **The grain family.** `G` is the ONE family of the patient chain whose
-  members parent every row family; it holds `r` (4.6c.8), and `r` may
+  members parent every row family: the latest KEYED family, one with
+  parents whose members hold `r` or a derived column (4.6c.8 (a),
+  4.6c.12 item 3). It holds `r` wherever `r` is eligible, and `r` may
   stand in other families of the patient chain too, each holding its
-  other members in `G` (4.6c.8 (a)). Where no placed family holds `r`
+  other members in `G` (4.6c.8 (a)). Where no keyed family stands
   (the census leaves `r` one nonempty band, so `r` is constant and
-  ineligible under 4.6b.1's `one_band`, or no family took it), `G` is
+  ineligible under 4.6b.1's `one_band`, and no derived column is placed,
+  or no family took `r` with parents), `G` is
   `r`'s census itself: its cells are the census's bands, one cell
-  holding every patient where `r` is constant (4.6c.8 (a)). A family
+  holding every patient where `r` is constant (4.6c.8 (a)); where `r` is
+  constant and a keyed family holds a derived column, that family is
+  `G` and each of its cells holds the one value of `r`. A family
   counted in ROWS, a ROW FAMILY, has as its child one repeated or dealt
-  date column at one of its levels and as its parents some members of
+  date column at one of its levels and as its parents one to `k_max`
+  members of
   `G` at levels no finer than in `G`; a row family has no parent counted
   in rows (a stated limit of December, 4.6c.11). A cell of `G` is a
   GRAIN CELL; the cells of a row family's parents are its PARENT CELLS,
@@ -8602,17 +8872,20 @@ cap lemma of 4.6c.4.
   rung at `tails.low.percent` and `H` the rung at `tails.high.percent`
   (`p01` and `p99` on a column of enough readings, a wider pair on a
   smaller one, where TL1 withholds `p01` and `p99` themselves); `u` is
-  the column's published resolution (its grid step: `0.1` for a reading
-  kept to one decimal; for a column with none, `(H - L) / 4095`); and
+  the column's published resolution (its grid step: `1` where every
+  reading is whole, `integer_valued`; `10^-w` where every reading is
+  written to `w` decimal places, one `fraction_widths` entry, so `0.1`
+  for a reading kept to one decimal; for a column with neither,
+  `(H - L) / 4095`; 4.6c.12 item 9); and
   `K = (H - L) / u` rounded to the nearest whole number. A reading below
   `L` or above `H` takes the end code `0` or `K`. `u`, `L` and `K` are
   facts of the column alone. One grid step of a reading is one code
   unit. *Where the grid is not defined:* where `tails` is `null`, or
   either side of it is `null` (only the moments published), the column
   has no grid; where `H = L` (a zero central span) `u` and `K` are 0 and
-  the column has no grid either. A column with no grid, or with `K < 1`,
-  carries no trend (4.6c.1 (e)) and its own mean's patterns are read in
-  the band model alone (4.6c.2 (c)). No rule of this section reads `min`
+  the column has no grid either; nor has a top-coded column (4.6c.12
+  item 19). A column with no grid, or with `K < 1`,
+  carries no trend (4.6c.1 (e)) and no own mean (4.6c.12 item 5). No rule of this section reads `min`
   or `max`, which TL1 publishes only where at least max(`f`, 3) rows
   hold that end.
 - **The searches' bounds (the codex review of 2026-10-20, item 7).**
@@ -8623,13 +8896,18 @@ cap lemma of 4.6c.4.
   is ever relied on). The bounds are this section's own constants,
   PROVISIONAL until lane CHa measures their refusals on the zoo and
   lane `E0b`'s battery: `TRIES_MAX = 1,000,000` steps of the census's
-  deficit search (4.6c.4 (b)); `PATTERNS_MAX = 4,096` patterns a class
-  in a floored split, taken in the fixed order of 4.6c.8 (a); and
+  deficit search (4.6c.4 (b)); `SPLIT_TRIES_MAX = 200,000` trials of a
+  share in one certificate's floored splits, and `OPTIONS_READ_MAX = 64`
+  options read for one row family, in their fixed order (4.6c.12 items
+  4 and 23), so that the loader re-running a search reaches the
+  producer's outcome. The design's other two bounds read nothing in the
+  build, whose floored split enumerates no pattern list and calls no
+  solver (4.6c.12 item 4): `PATTERNS_MAX = 4,096` patterns a class
+  in a floored split, taken in the fixed order of 4.6c.8 (a), and
   `NODES_MAX = 10,000` branch-and-bound nodes of the exact integer
-  search, run on one thread by the solver lane DEP's bundle pins (the
+  search the design ran through the solver lane DEP's bundle pins (the
   scipy route of plan P4-D407, subject to lane DEP's bundle and lane
-  MDEP's zones of plan P4-D409), so that the loader re-running a search
-  reaches the producer's outcome.
+  MDEP's zones of plan P4-D409).
 
 **The two models of a world.** A WORLD is a table consistent with
 every published fact. The arguments below are carried out in one of two
@@ -8668,11 +8946,12 @@ measured them (plan P4-D412).
 
 **(a) The object.** Let `x` be a FINE repeated column holding a reading
 on every row of the table, and carrying no row-level product moment of
-lane MPOL (item (e)). `F_S` is the placed family of the patient chain
-that holds `r` and every member of `G` that is a parent of `x`'s row
-family and is not derived (4.6c.2), at the finest level of `r` among
-such families; where none holds them all, the one holding `r` with the
-most of them; ties by chain order. For each cell `P` of `F_S` holding
+lane MPOL (item (e)). `F_S` is the first placed family of the patient
+chain, in chain order, that holds `r` and every member of `G` that is a
+parent of `x`'s row family and is not derived (4.6c.2); `r` stands at
+its census's bands in every family (4.6c.12 item 2), so no such family
+holds it finer than another. Where none holds them all, `x` carries no
+trend. For each cell `P` of `F_S` holding
 ONE value `r >= 2`, the description may carry
 
     Q_P = floor(S_P / 2),   S_P = sum over p in P of
@@ -8770,9 +9049,16 @@ worlds). Step (d) 2 says why: the window holds both parities.
    counted on published facts alone as
    `O_free = n - sum |P| r - n_one`, the sum over the cells of `F_S`
    holding one `r >= 2` (their `|P|` and `r` published) and `n_one` the
-   rows of `x` in bands of ONE code at its `L0` levels (each such row's
-   code is fixed by its band, and every one of them is taken, at worst,
-   to lie outside).
+   outside rows that a WORLD of the description leaves in bands of ONE
+   code at `x`'s `L0` levels (each such row's code is fixed by its band):
+   each parent cell's outside rows, its rows less its one-`r` cells',
+   are placed, within that cell's published rows in each band of the row
+   family's child, on the band's rows that its `L0` totals do not fix at
+   one code, the band with the least such room first, and `n_one` is
+   what is left (`patient_rules.free_rows`, a fixed function of
+   published counts; 4.6c.12 item 17). Taking every row of a one-code
+   band to lie outside limited the real table, not the set of worlds,
+   and on a reading of rungs one grid step apart it refused every cell.
    No published fact sums `x`'s codes over fewer rows than the whole
    column but a cell's own `Q` (a tail's pair, a heap's count and a
    listed value count rows of the whole column and place none of them
@@ -8780,10 +9066,6 @@ worlds). Step (d) 2 says why: the window holds both parities.
    code: in the grid model each other outside row takes any code of its
    band of two or more codes, and the outside total takes values of both
    parities. Step (d) 4 says what this closes and what stays open.
-   *Amended 2026-11-02 (4.6c.12 item 17, by measurement): `O_free` reads
-   a world, not the worst case: the sentence "taken, at worst, to lie
-   outside" limited the real table, not the set of worlds, and on a
-   reading of rungs one grid step apart it refused every cell.*
 
 `Q_P` is ELIGIBLE when SWING passes, item 6 holds and `x`'s row family
 is eligible under its own certificate (4.6c.8). Every quantity read is
@@ -8914,10 +9196,11 @@ is in the grid model for `x` (4.6c's setting). Fix a cell `P` whose
    lie one apart, and a certificate valid in every world must take each
    class's worst multiset; as written it carries no trend. So the lemma
    at the level of exact readings is OPEN, a stated limit (4.6c.11 limit
-   9) whose owner is the orchestrator's ruling (R1 read at the level of
-   exact readings, against the owner's principle of 2026-10-01 that the
-   threat is HIPAA exposure and not reconstruction) and lane CHa's
-   product-scale `K-S6-08` run (4.6c.10) before the stage-6 gate.
+   9), ruled so by the orchestrator (LANE GRa RULINGS 2 (4), 2026-11-05):
+   its residue is a count worked out by combining `Q_P` with exact
+   moments, which the owner's principle of 2026-10-01 (the threat is
+   HIPAA exposure, not reconstruction) and rule B accept; its owner is
+   lane GRb's stack.
 5. **The census tie.** In an `r`-band parent cell the witness worlds use
    the floored vector `R*` of 4.6c.8, which is tied to every published
    table holding `r`; `F_S`'s cells are cut by single values of `r`, and
@@ -8938,11 +9221,16 @@ is in the grid model for `x` (4.6c's setting). Fix a cell `P` whose
 every row (its published `n_missing` over tabled rows is 0), has a grid
 of two or more codes (`tails` standing on both sides and `K >= 1`, the
 setting), and carries no placed row-level product moment of lane MPOL;
+where `x` is the child of a row family that takes it at two bands
+(4.6c.12 item 7) and `r` is a member of `G`; where `x` holds no entry of
+`grain.trajectory` (4.6c.15: a column whose own trajectory stands is
+offered no own mean and no trend, LANE GRb2 RULINGS 17 (2));
 for cells of `F_S` (row 35c, a function of the placed chain); with the
 grid code (row 35d, facts of `x` alone). A row-level product moment of lane MPOL on the
 same column is one more equation the moves of (d) would have to keep:
 until lanes MG and MPOL write that joint argument, `Q_P` and such a
-moment on one column are exclusive options of the draw.
+moment on one column are exclusive; the patient chain carries no moment
+at this version (S28), so none stands beside a `Q_P`.
 
 **(f) What it carries, MEASURED** (invented test tables `ST2`, about
 3,000 patients and 20,000 rows, and 15,000 patients and 100,000 rows,
@@ -9014,11 +9302,16 @@ under it needs the argument below.
   mean of its present readings of `x`, read at a ladder of its own, the
   `L0` cut of 4.6b.14 (the deciles with `p25` and `p75`) taken over
   patients, with `L1` and `L2` as 4.6b.2 builds them. A patient holding
-  no reading is in its `missing` band. Its rungs are percentiles of
+  no reading is in its `missing` band (none does at this version: the
+  own mean is offered only on a column holding a reading on every
+  tabled row, with a grid, 4.6c.12 item 5). Its rungs are percentiles of
   patients' means, made by the profiler and never read from a column,
   so it is a derived column under 4.6b.7's rule read in patients: every
   value band of a published level holds at least `max(2 f, f + 4)`
   patients, and only the drawn level's edges are published.
+
+No derived column is made of a column of the counting process
+(4.6c.14) or of a column whose own trajectory stands (4.6c.15).
 
 **(b) Which level is published (inventory row 21; class (a)).** Each
 derived column enters the patient chain as an ordinary member of the
@@ -9043,6 +9336,10 @@ derived kind]]`), among the levels `l` where:
    wherever `N b >= 42` (an own-mean level of two value bands holds `N
    >= 44`; the census draw's scores were repaired the same way, 4.6c.4
    (c); the codex review of 2026-10-20, item 15).
+A first date is offered at one level only, the finest that passes items
+1 and 2 with two or more bands holding patients; an own mean at each of
+its levels of two or more bands; and a level is eligible only where a
+keyed family can hold the column (4.6c.12 item 3).
 Both tests read published totals only, so a drawn level's eligibility is
 a function of the description. The test of item 2 is needed: the
 source's total and the derived total are both published, and their
@@ -9098,7 +9395,8 @@ rows of its own source column, never another column's rows.
   a column with no grid (the setting) the same test is read in values:
   `lo_beta` and `hi_beta` are band `beta`'s published lower and upper
   edges and `b`'s interval is read as a sum of readings, which moves
-  continuously between those ends.
+  continuously between those ends (a case the build never reaches: it
+  offers no own mean on a column with no grid, 4.6c.12 item 5).
 - A row family whose child is NOT the derived column's source has its
   patterns unrestricted by it. A row family whose child IS the source is
   restricted whether or not the derived column is its parent, since
@@ -9134,14 +9432,20 @@ rows of its own source column, never another column's rows.
      of `rho` rows;
   3. such that, summed over the classes inside `P`, the patterns' rows
      in each band equal the published `s_beta`.
-  The row family is eligible when the producer finds such a split; it
-  searches by exact integer search over the allowed patterns of every
+  The row family is eligible when the producer finds such a split. The
+  build searches by a deterministic band-by-band dealing, each band's
+  rows shared among the blocks in proportion to their room and each
+  share split by the deficit search, with an exact bounded subset sum
+  where the proportional shares fail, within `SPLIT_TRIES_MAX` trials a
+  certificate, and re-checks a split it finds in whole numbers before
+  relying on it (4.6c.12 items 4 and 23). The design searched by exact
+  integer search over the allowed patterns of every
   class in the fixed order of 4.6c.8 (a), at most `PATTERNS_MAX` a
   class, within `NODES_MAX` nodes (the setting's bounds; lane CHa's,
   through the scipy route plan P4-D407 names, subject to lane DEP's
   bundle and lane MDEP's zones of plan P4-D409; patterns, class totals,
   the ties of `R*` and the parent cells' row counts are linear, each
-  pattern's count 0 or at least `f` one binary beside it), and its
+  pattern's count 0 or at least `f` one binary beside it). Either way
   failure, or a search ending at a bound, means "not eligible", which
   the draw masks. Every allowed pattern of a class is NOT enumerated:
   a class of 1,000 rows over 20 levels has about `10**40` (the codex
@@ -9201,18 +9505,22 @@ rows of its own source column, never another column's rows.
 
 **(e) The coarser offers of the row family (the within-patient
 correlation's route; inventory row 4 for MG).** A row family is offered
-at the levels W3 and NE fix and at every coarser published level of its
-child and of each parent, each a separate option of the draw's kind
-`row`; an option is eligible when its table holds 0 or at least `f`
+at each level of its child (`L0` alone for a column the KEY test reads,
+4.6c.5 (e)) with every set of one to `k_max` members of `G` as parents,
+each at its level in `G` or coarser (`r` and a first date at their own
+level there); W3 and NE are not read. Each is a separate option of the
+draw's kind `row`, scored `u = X2 - df` on its table as 4.6b.3 scores an option, at most
+`OPTIONS_READ_MAX` of them read in a fixed order (more parents first,
+then finer levels; 4.6c.12 item 23); an option is eligible when its table holds 0 or at least `f`
 rows in every cell, RULE W1 holds on it in rows (4.6b.3, the child's
 own-fact groups), and its certificate holds in patients (4.6c.8 (a)
 says which). A coarser option is eligible on its own published table
 and counts, so the draw may take it where a finer one fails, and the
 failure is masked. *The child at the median.* A row family whose child
 is the source of an own mean takes its child at the median, the
-two-band level of its ladder, whenever that level is not finer than
-the one W3 and NE fix: its options are the median of the child with
-each coarser option of its parents, and finer levels of the child are
+two-band level of its ladder, `L2`, and only where that level holds two
+bands: its options are the median of the child with
+each option of its parents, and finer levels of the child are
 not offered. The rule is a function of the placed chain and the
 child's published ladder (class (b)), and run 3 measured why: with the
 child free to move to quartiles and the 90th percentile once the
@@ -9250,7 +9558,7 @@ percentile; the published one stayed at 0.855 to 0.87.
 
 **(a) The rule (inventory row 15a; items 1 to 3 class (b) on published
 facts, item 4 class (a)).** The patient layer is ON exactly when all
-four hold:
+four hold and none of the producer's holds below stands:
 1. `settings.person_columns` names exactly ONE column, the PERSON
    column;
 2. no tabled row lacks a person value: the person column's published
@@ -9261,16 +9569,26 @@ four hold:
 4. the census draw of 4.6c.4 (c), whose options are every eligible
    candidate census AND "off" (always eligible, scored 0), does not draw
    "off".
-Otherwise it is OFF: `grain` is `null`, the person column's block is
-section 5.3's as today, and the table is described in rows by section
-4.6b alone, the person column ineligible for families (4.6b.1).
+The producer also keeps the layer OFF, each reason named in the private
+notes only, where a column of the table wears a name the layer gives
+its own columns (S29), an open question holds another column whose
+values repeat, the person column's patients (its rows grouped by
+`parsing.merged_key`, the one rule the product counts people by) number
+other than its published `n_distinct` or `n_distinct_folded` (spellings
+of one person merge), or a column's recount disagrees with its
+published counts (4.6b.5 (b)).
+Otherwise it is OFF: `grain` is `null`, and so is `statistical`, since
+a declared person column that repeats draws no chain in rows (4.6b.5's
+amendment (a)); the person column's block is section 5.3's, and every
+column is described in rows alone.
 
 **(b) What the person column publishes while the layer is ON (the
 contract text that replaces its repetition census).** Section 5.3 and
 invariant I2 give a person column's block `n_distinct_by_occurrences`,
 its repetition multiset (how many patients hold exactly one row, two
-rows, and so on), exactly and under no floor. That multiset IS the
-exact census of `r`. While the layer is ON:
+rows, and so on), counted in people with every entry of 1 to `f - 1`
+people pooled (plan P4-D406). That multiset IS a census of `r`, exact
+wherever nothing is pooled. While the layer is ON:
 - the person column's `n_distinct_by_occurrences` is `null`, and
   `grain.census` (4.6c.4), the drawn census of `r`, stands in its place:
   it is the ONLY census of `r` the description holds;
@@ -9287,15 +9605,19 @@ exact census of `r`. While the layer is ON:
 - invariant I2's two equations (the map's values sum to `n_distinct`,
   its keys weighted by its values sum to `n_present`) are read on
   `grain.census` instead: its patients sum to `N` and its rows to `n`;
-- `n_distinct`, `n_missing`, the lengths and the literal prefix of
-  section 7.12a stay as section 5.3 publishes them: none of them is a
-  count of rows grouped by patient. *Amended 2026-11-02 (4.6c.12 item
-  21): the lengths and the prefix are read over the patient table with
-  the forms they stand beside, and a pool of forms of 1 to `f - 1`
-  patients is not published.*
-While the layer is OFF the person column's exact multiset stays
-published, as today, by the base product: a fact of one column (plan
-P4-D363), whose flooring in patients is lane HX2's (plan P4-D406).
+- `n_missing` and the other keys of absent cells (`n_missing_blank`,
+  `n_missing_withheld`, `missing_by_class`, `missing_by_source`) stay
+  as section 5.3 publishes them, counted in rows: none of them is a
+  count of rows grouped by patient. `n_distinct` is the patients either
+  way. The lengths and the literal prefix of section 7.12a are read over
+  the patient table with the forms they stand beside, and a pool of
+  forms of 1 to `f - 1` patients is not published: the smallest named
+  form joins it until it reaches `f`, its prefix and exclusions going
+  unnamed with it (4.6c.12 item 21).
+While the layer is OFF the person column's census of rows a person
+stays published by the base product (section 5.3): a fact of one column
+(plan P4-D363), counted in people with every entry of 1 to `f - 1`
+people pooled (plan P4-D406, lane HX2).
 
 **(c) Every other census of `r` (the design's 10.7 item 4 (ii)).** A
 multiplicity map counts how many values cover one row, two rows, and so
@@ -9304,20 +9626,22 @@ of `r` again: a free-text column holding each patient's name on every
 row has the map of `r` exactly, and a column holding it on most rows
 has a map close to it. So while the layer is ON:
 - a PATIENT-FIXED column (4.6c.5) publishes its block over the patient
-  table, its map counting PATIENTS a value covers (amended 2026-11-07,
-  lane BT3a's repair 1, plan P4-D467: the block keeps the rows' remark
-  that the column's dates in disguise are held, which the patient
-  table's own description, finding them blank, does not write; and,
-  amended 2026-11-08 by its repair 2, each of the rows' Safe Harbor
-  marks its own block lacks, `top_coded`, `top_category_pooled`,
-  `top_category_people` and `top_coded_year`, its cells already
+  table, its map counting PATIENTS a value covers; the block keeps the
+  rows' remark that the column's dates in disguise are held, which the
+  patient table's own description, finding them blank, does not write,
+  and each of the rows' Safe Harbor marks its own block lacks
+  (`top_coded`, `top_category_pooled`, `top_category_people`,
+  `top_coded_words`, `top_coded_ends`, `top_coded_year`,
+  `top_coded_bands` and `top_coded_band_values`), its cells already
   top-coded, pooled or cut, so the column's Safe Harbor question and
-  its summary's sentence stand as with the switch off);
+  its summary's sentence stand as with the switch off (lane BT3a's
+  repairs 1 and 2, plan P4-D467; lane CZ-E, plan P4-D472);
 - every other column's `n_distinct_by_occurrences` is `null` unless its
   every present value covers one row (the map `{1: n_present}`, which
   `n_distinct` and `n_present` already state); the twin writes such a
   column's present cells as the generation method's G16.13 says, and
-  the private report names the given-up map.
+  the given-up map is published nowhere (the private report does not
+  name it).
 Then `grain.census` is the only census of `r` and of any sum of `r` over
 a published grouping of patients that the description holds (the row
 census of a patient-fixed column is 4.6c.5's).
@@ -9339,9 +9663,9 @@ published.**
   whatever the census is, and so bounds no count beside the person
   column's own block. In particular the OFF description reads nothing
   of the exact census: the person column's census stays whatever the
-  base product publishes for it, today its exact multiset (a fact of
-  one column, plan P4-D363) and, once plan P4-D406 (lane HX2) lands, its
-  census in people with every entry of 1 to `f - 1` people pooled. The
+  base product publishes for it (a fact of one column, plan P4-D363),
+  its census in people with every entry of 1 to `f - 1` people pooled
+  (plan P4-D406, lane HX2). The
   first build read item 4 on the exact multiset, which P4-D406 removes
   (the page's first skeptic, item 5: whether `lo = 3` or `lo = 4` is
   eligible can turn on how a pooled remainder splits); the draw makes
@@ -9368,7 +9692,8 @@ published.**
 **(e) The price, a stated limit (4.6c.11).** A table with exactly one
 person column whose patients repeat on 1 to `f - 1` extra rows, or whose
 census admits no eligible candidate, or with a tabled row lacking a
-person value, or with two or more person columns, is described in rows:
+person value, or with two or more person columns, is described in rows
+with no chain (4.6b.5's amendment (a)):
 its patients' fixed facts may then differ between their rows, and the
 layer carries nothing. A table with an eligible candidate is described
 in rows only when the draw takes "off". Under the census draw's scores
@@ -9410,9 +9735,9 @@ patients and `n_top` rows, from which the reader has the top band's
 excess `q = n_top - lo m`. The top band's largest value is never
 published. The
 candidates are every `lo` from 1 to one more than the largest `r` held
-(at the last, the top band is empty). *Amended 2026-11-02 (4.6c.12 item
-15): and at most 13, so at most 12 single values stand below the top
-band.*
+(at the last, the top band is empty), and at most 13, so at most 12
+single values stand below the top band (4.6c.12 item 15; S29 refuses a
+larger `lo`).
 
 **(b) Eligibility (inventory row 15; the excess rule for every `q`).**
 A candidate is ELIGIBLE when
@@ -9509,10 +9834,12 @@ such a value can only sit inside the top band of a candidate whose `lo`
 lies at or below it.
 
 **(d) `r` in the patient chain (inventory row 20; class (b)).** `r` is a
-column of the patient table whose `L0` is the drawn census's bands
-(every value below `lo`, then the top band), with coarser levels made by
-4.6b.2's rule over those bands; W3 and NE fix its level in each family
-from those published totals, as for any member.
+column of the patient table, named `(rows per patient)`, whose `L0` is
+the drawn census's bands that hold patients (every value below `lo`,
+then the top band), and whose `L1` and `L2` equal its `L0` (4.6c.12
+item 2), so every family holding `r` holds it at the census's own bands
+(S23 read in patients); it is ineligible under `one_band` where fewer
+than two of those bands hold patients.
 
 #### 4.6c.5 Patient-fixed columns, and their row census (ruling R8 (1))
 
@@ -9529,7 +9856,8 @@ value and an absent cell). Its outcome reads, for that count `V_K`,
 >= f - 1`). A patient-fixed column is a column of the patient table,
 its value for each patient the one at the patient's first position; the
 twin writes it on every row of the patient, and the `V_K` patients'
-other values are given up, named in the private report only. *The
+other values are given up, published nowhere (the private report
+does not name them). *The
 price:* up to `T` patients' second values, where `T` reaches `floor(N2
 / 100)` on large tables (141 on the design's `ST2` at 100,000 rows,
 `N2` = 14,196; 29 on its long table at 3,000 patients, `N2` = 2,987;
@@ -9542,7 +9870,8 @@ counts, rungs, heaps, tails and multiplicity map are facts of one
 column of a table with one row per patient (plan P4-D363 read in
 patients), and its `L0` totals in `ladder` count patients. Its ROW
 CENSUS is every count of it taken over rows instead, READ ON THE PATIENT
-TABLE: for each value, band, heap or absent cell, the sum of `r` over
+TABLE: for each band of the column at the level the census is read at
+((c); `grain.fixed_rows` names that level), the sum of `r` over
 the patients whose patient-level value (the one at the first position)
 lies there, which is the count of rows the twin writes it on. It is NOT
 the file's own count of rows holding each value: up to `T` patients
@@ -9561,19 +9890,23 @@ meets its own census.
 (ruling R8 (1); its computable form).** Let `D0` be the description
 with the row census left out. The row census is published only where
 it is a FUNCTION of `D0`; otherwise it is withheld while the layer is
-ON (a fact of one column given up only then, named in the private
-report only). The producer's test, read on `D0` alone, has TWO clauses,
+ON (a fact of one column given up only then, published nowhere).
+The producer's test, read on `D0` alone, has TWO clauses,
 and passes where either holds (the page's verify, item 6.7: the loader
 of S30 recomputes both):
 1. *by `r`'s single values:* some published table of the patient chain
    counts patients by the column at the census's level and by `r` at
    single values, and the census of `r`'s top band is empty or lies
-   wholly in one of the column's bands at that level. Then each band's
+   wholly in one of the column's bands at that level (the census's
+   level is the column's level in the first such family, in chain
+   order). Then each band's
    row count is `sum over rho of rho` times its published patient count
    at `rho`, plus, for the one band holding the top band, the top
    band's rows, all read from `D0`;
-2. *by a row family's parent totals:* some placed row family has the
-   column as a parent at the census's level or finer. Its table counts
+2. *by a row family's parent totals:* where clause 1 finds no family,
+   some placed row family has the column as a parent, the census read
+   at that parent's level (the first such row family in placement
+   order). Its table counts
    rows in each (parent cell, band of its child), so each parent cell's
    row total is the sum of its row counts, and summed over the parent
    cells inside one band of the column it is that band's row census,
@@ -9613,7 +9946,7 @@ parent cell's row total is published, and summed over the parent cells
 inside one band of the column it IS the column's row count of that band
 (the page's first skeptic). That is the test's clause 2: the row census
 is published wherever some placed row family has the column as a parent
-at the census's level or finer, a function of `D0` by summation, and
+(at that parent's level), a function of `D0` by summation, and
 the twin must meet it (the generation method's G16.14 deals the top
 band's excess grain cell by grain cell to those totals). Both clauses
 read the census as defined in (b), a sum of `r` over patients, which
@@ -9629,11 +9962,11 @@ published. On a long table the top band is open, its excess is spread
 over the column's bands, and where no row family has the column as a
 parent the row census is withheld: the twin then meets the column's
 census in PATIENTS exactly and its rows only as its patients' `r` fall,
-and the private report names the column. Limit 6 gives the twin's
+and no report names the column. Limit 6 gives the twin's
 misses, the expected one of a proportional split and the one
 G16.14's dealing actually gives. Both figures are on the design's
 invented `ST2` and long table only; the price on real shapes (R8 (1)
-asked for it there) is lane CHa's count, before the stage-6 gate, of
+asked for it there) is lane CHa's count of
 the patient-fixed columns whose row census each clause publishes and
 withholds on the health data zoo's 14 tables the gate turns on (the
 page's verify, item 6.8).
@@ -9671,7 +10004,7 @@ with both rows in the first band" at 1, where the counts alone allow 0
 to 6. So a class read on a threshold is published only beside a world
 that keeps it:
 1. *A column the KEY test reads* (a label, a binary column or a number
-   column that is not FINE, 4.6c.6 (a)) classed `repeated` is the child
+   or clock column that is not FINE, 4.6c.6 (a)) classed `repeated` is the child
    of a row family only under the FLOORED SPLIT of 4.6c.2 (d) taken at
    its `L0` levels inside each parent cell (patterns of `L0` levels,
    summing in each band to the row family's table and over the parent
@@ -9684,28 +10017,39 @@ that keeps it:
    counts (the skeptic's example is one grain cell). Every count read
    from the split's patterns is published, so the witness's existence
    is a function of the description. Its search is the floored split's,
-   bounded as the setting says (at most `PATTERNS_MAX` patterns a class
-   in 4.6c.8 (a)'s order, within `NODES_MAX` nodes; a witness found
-   among them is a witness): a label of 20 levels on 1,000 rows a
+   bounded as the setting says (the build reads `V` and `V_K` off the
+   split's blocks, after swinging blocks of at least `2 f` patients
+   holding two bands into halves of at least `f` that each move one row
+   the other way, so that more patients hold a band twice, every band's
+   rows and every class kept (`patient_rules.swung`); within the split's
+   `SPLIT_TRIES_MAX`; a witness found is a witness): a label of 20 levels on 1,000 rows a
    patient has `C(1019, 19)`, about `9.9 * 10**39`, patterns a class,
    which the first build's "every pattern" would have enumerated (the
    codex review of 2026-10-20, item 7). Where no such split exists for
    any option, the column is drawn HELD (inventory row 19a, class (a)):
    its description in rows is an option of the draw eligible only with
-   the witness, and HELD (its block and `ladder` entry `null`, its class
-   `held`, the twin writing it as plan P4-D401 writes a held column) an
-   option always eligible and scored 0. MEASURED: the skeptic's rule
+   the witness, and "no family" an option always eligible and scored 0;
+   a column the draw leaves with no row family is HELD (its block
+   emptied to its name, place and role, no `ladder` entry, its class
+   `held`, the twin writing it as plan P4-D401 writes a held column, or,
+   where the inside record stands beside the description, from the
+   record's model, `contract.held_by_the_layer`)
+   unless its one-cell family's certificate, the witness included,
+   holds (4.6c.8 (a)). MEASURED: the skeptic's rule
    refuses all 330 leaking descriptions.
 2. *A FINE number column or a date column* classed `repeated` or
    `dealt_date` (the KEY test does not read it, so its class reads `V_K`
    alone) keeps `V_K >= T + 1` in every band-model world in which every
    band of it, at its row family's level, spans two or more of its
-   published readings (its edges at least one grid step apart): a
+   published readings (its edges MORE than one grid step apart: a band
+   `[low, high)` holds the readings from `low` up to and not including
+   `high`, so `[7, 8)` at a step of 1 holds 7 alone; 4.6c.12 item 28): a
    patient of two or more rows then holds two rows that can take two
    different readings, so `V_K = N2`, and `N2 >= T + 1` (the real `V_K
    >= T + 1` patients each hold two or more rows). Where some band holds
-   one reading, item 1's floored split is required, `V_K` read from its
-   patterns.
+   one reading, item 1's floored split is required, `V_K` alone read
+   from its patterns (the swing, which raises `V`, is not read for it),
+   on the producer's and the loader's paths alike.
 Each witness is the certificate of its row family as well (4.6c.8 (a)):
 one world serves the class and every union of types.
 
@@ -9713,31 +10057,48 @@ one world serves the class and every union of types.
 
 **(a) The levels (inventory row 16).** The KEY test reads an eligible
 column (4.6b.1) that is not patient-fixed, is not of a date role and,
-if it is a number column, is not FINE (4.6b.6): a label or a binary
-column at each of its levels, a number column at each of its readings
-(at most 20, by FINE's definition), `missing` a level of its own. A
+if it is a number or clock column, is not FINE (4.6b.6): a label or a binary
+column at each of its levels, a number or clock column at each of its
+readings, read on its own cells as described whatever grain its block
+publishes, `missing` a level of its own. A number or clock column whose
+rows hold more than 20 different readings is REPEATED and never tested
+(release 38, lane CAT-B, plan P4-D552): a twelve-hour clock published
+by blocks of hours (several rows a person, few people holding each
+value) read as not FINE while holding 878 readings, no patient held one
+twice, and the test called it position-like; its twin wrote three modal
+clocks and 4,459 blank cells where the real held no blank. A
 FINE number column, a column of a date role and a column with no ladder
-(an ineligible one) are never tested and never position-like. *Why not
+(an ineligible one) are never read at their levels: a date and an
+ineligible column are never tested and never position-like, and a FINE
+number column takes the run test of (b) instead (4.6c.12 item 16). *Why not
 those:* a FINE column's or a date's levels in the test would be its
 `L0` bands, at most 13, computed on its own readings; a world built for
 another argument changes those readings and so their bands, so no
 witness of the class could be exhibited from published facts, and a
 patient of more rows than bands must repeat one. Visit numbers, event
 names in schedule order and encounter sequences are labels or numbers
-of few readings, which the test reads. The first build tested dates
+of few readings, which the test reads, or, on the long tables this
+layer exists for, FINE runs, which the run test reads. The first build tested dates
 and FINE numbers at their `L0` bands and defined a dealt date as "not
 position-like" while the test skipped dealt dates (the page's first
 skeptic, item 6); a date is now never tested.
-*Amended 2026-11-02 (4.6c.12 item 16, by measurement): "visit numbers
-are numbers of few readings" fails on the long tables this layer exists
-for, and a FINE number column IS now tested, by its own `V` on ranks.*
-*Amended 2026-11-28 (release 38, lane CAT-B, plan P4-D552): "a number column at each of its readings (at most 20)" is read on the column's own cells, whatever grain its block publishes: a number or clock column whose rows hold more than 20 different readings is REPEATED and never tested. A twelve-hour clock published by blocks of hours (several rows a person, few people holding each value) read as not FINE while holding 878 readings, no patient held one twice, and the test called it position-like: its twin wrote three modal clocks and 4,459 blank cells where the real held no blank.*
 
 **(b) The test (class (b) on a threshold).** With `N2` and `T` as in
 4.6c.5 (a), let `V` be the patients of `N2` holding some level of the
 column on two of their rows. The column is POSITION-LIKE when `V <= T`
-and, for a number column, the readings its witness uses (item (d)) are
-at most 20. Visit numbers, event names in schedule order and encounter
+and, for a number or clock column, the readings its witness uses (item
+(d)) are at most 20; one whose witness would use more is REPEATED. *The
+run test of a FINE number column* (4.6c.12 item 16), read where more
+than `T` patients hold two different cells in it: its `V` is the
+patients of two or more present readings that do not read as a RUN,
+where a patient's readings read as a run when its `d` different
+readings, read as their ranks among the column's different readings,
+span at most `d + floor(d / 4) + 1` ranks and at most a quarter of its
+readings repeat another of them (none where it holds two, one where it
+holds three to seven). At `V <= T` it is position-like whatever its
+readings' number, and its list stands whole or not at all: a `null`
+entry, or an order neither strictly rising nor strictly falling, leaves
+the column HELD, never a block. Visit numbers, event names in schedule order and encounter
 sequences pass in any row order; a repeated measurement fails, since a
 patient's readings share levels. The outcome reads `V` in `[0, T]`
 (0-able) or, not position-like, a class whose own witness (4.6c.5 (e))
@@ -9745,10 +10106,13 @@ holds `V` at least `T + 1 >= f`. *The price:* up to `T = max(f - 1,
 floor(N2 / 100))` patients' repeats are not rebuilt (141 patients on
 the design's `ST2` at 100,000 rows; MEASURED by the page's statistics
 skeptic), and the column's whole block is replaced by its modal list
-(item (c)); both are named in the private report only.
+(item (c)); neither is published, and the private report counts the
+position-like columns without naming them.
 
 **(c) Its one object.** A position-like column publishes NO block of
-its own: no levels, rungs, histogram, bins, tails, mode or counts. Its
+its own: no levels, rungs, histogram, bins, tails, mode or counts (its
+block keeps its name, place and role and the marks its list was read
+through, S30). Its
 only object, `grain.positions[column]`, is the list of its MODAL VALUE
 at positions 1 to `L`: `L` is the top band's lower edge `lo` where the
 top band holds patients, and otherwise the largest value of `r` the
@@ -9756,11 +10120,14 @@ census publishes. The list runs to `L`; it has no end rule. The modal
 value at position `j` is the value held at `j` by the most patients.
 An entry is `null` where that value is held by fewer than `f` patients
 at `j`, where two or more values tie for the most patients at `j` (no
-order breaks a tie), or where it lies in a level an earlier listed
-entry's value lies in. Rows beyond `L` take one stated rule: for a
-number, the last listed value plus the difference of the last two
-listed values (the last listed value where only one is listed); for a
-label, the last listed value. *What the twin writes where nothing is
+order breaks a tie), where it is an absent cell, or where it lies in a
+level an earlier listed entry's value lies in. Rows beyond `L` take the
+column's stand-in (below), but where every entry is listed, each a
+whole number written plainly, with one step between them that is not
+nought (a visit number `1, 2, ..., L`), the run goes on: at position
+`L + k` the twin writes the last listed value plus `k` steps
+(the generation method's G16.13 step 5; no published fact reads those
+rows). *What the twin writes where nothing is
 listed* (the codex review of 2026-10-20, item 8: 100 patients of two
 rows, half on the schedule A, B and half on B, A, make the column
 position-like with the list `[null, null]`, and the first build defined
@@ -9770,7 +10137,7 @@ the twin writes the column's STAND-IN, the cell plan P4-D401 writes for
 a held column (no value of the table), so a list of `null` entries
 writes stand-ins on every row; the validator judges the listed entries
 only (the validation method's `V12.7`). The column's values that a `null`
-entry hides are given up, named in the private report.
+entry hides are given up, published nowhere.
 
 **(d) Proof that the list carries no count, position `L` included.**
 `L` is a function of the census, and the number of patients holding a
@@ -9844,7 +10211,7 @@ date that is sometimes older than the visit before) loses its real
 within-patient order, and a comparison between it and the position
 column on one row is changed. Its own counts and its row family's
 tables are exact. The share of patients whose readings decrease is
-counted in the private report only, which names each column. MEASURED
+neither counted nor published by the build. MEASURED
 by this page's repair on the health data zoo (`zoo_dates.py`,
 `tests/health_zoo.py` at b075342a): of the 14 tables the gate turns ON,
 one holds a date column beside its position column, `encounters`,
@@ -9867,13 +10234,19 @@ chance), where the role rule leaves none; on `encounters` that is at
 least 50 per cent against a real 4.85 to 6.57, where the role rule
 gives 0. December keeps the role rule. *The trigger:* a dealt date
 column on which more than half the real patients of two or more rows
-decrease, where the dealt order is the nearer twin; lane CHa's count on
-the zoo's long tables names any such column before the stage-6 gate,
-and the data test is then taken for it (none on the zoo today: the
-largest share is 6.57 per cent).
+decrease, where the dealt order is the nearer twin, for which the data
+test would be taken. The data test is not built: the build declares
+every dealt date column ordered by its role (none on the zoo reached the
+trigger when it was measured: the largest share was 6.57 per cent).
 
 **(c) Computed dates in the patient layer (inventory rows 9, 9b, 14;
-the design's 10.7 item 7).** A date `B` computed by a carried order rule
+the design's 10.7 item 7).** The patient chain carries no order rule at
+this version: S28, read in patients, refuses any rule, so no column is
+classed `computed`, every date column that is not patient-fixed is
+dealt and declared ordered, and no row family has a difference as its
+child (4.6c.12 item 12). The rest of this item is the rule a carried
+difference takes once the patient chain carries one.
+A date `B` computed by a carried order rule
 from a dealt date `A` and a difference `D` (4.6b.7) publishes nothing
 of its own but its name, place and role, as 4.6b.7 states. While the
 layer is ON, `A` is counted in rows, so 4.6b.7's family `{D | A}` would
@@ -9891,8 +10264,9 @@ holding one value of `r`, and the floored split of 4.6c.2 (d) on `R*`
 otherwise, as 4.6c.8 (a) assigns to any child; it takes NO class
 witness, since `D` has no class read on a threshold (it is computed,
 4.6b.7, never tested by the KEY test or for being patient-fixed); and
-S31 and `grain.rows` admit "a carried rule's difference" as a child
-beside a repeated or dealt date column. `B` is never declared ordered. The generator sorts `A` within
+S31's words and `grain.rows` name "a carried rule's difference" as a
+child beside a repeated or dealt date column, a child the loader
+refuses while no rule is carried. `B` is never declared ordered. The generator sorts `A` within
 each patient and swaps `D`'s readings between the rows of ONE patient
 only where `A + D` would pass the patient's next `A`, the nearest swap
 that removes the overlap and makes none (the generation method's
@@ -9910,20 +10284,24 @@ counts both residuals.
 **(a) What is published, and where it may stand.** The patient chain is
 section 4.6b run on the patient table, in patients (the setting). `G`,
 the GRAIN FAMILY, is the family of the patient chain whose members
-parent the row families: the latest family in chain order that holds
-`r` (a function of the placed chain, class (b)).
+parent the row families: the latest KEYED family in chain order, one
+with parents whose members hold `r` or a derived column (4.6c.12 item
+3; a function of the placed chain, class (b)).
 
 *Where no family holds `r` (the codex review of 2026-10-20, item 1).*
 100 patients of two rows each have an eligible census whose only
 nonempty band is `r = 2`: `r` is then constant, ineligible for families
 under 4.6b.1's `one_band`, and the first build had no `G` and no
-`grain_family`. So: where no placed family of the patient chain holds
-`r`, because `r` is constant or because no step took it, `G` is `r`'s
+`grain_family`. So: where no keyed family of the patient chain stands,
+because `r` is constant and no derived column is placed or because no
+step took `r` with parents, `G` is `r`'s
 census itself, with no family of `statistical.chain` behind it
 (`grain.grain_family` is then `null`): its cells are the census's bands,
 and where `r` is constant its ONE cell holds every patient and one
-value of `r`. A row family's parents are then `r` alone, at the
-census's bands or coarser, or none. The census is published anyway
+value of `r`. A row family's parent is then `r` alone, at the census's
+bands, where `r` is eligible; where `r` is constant no row family
+stands, and every repeated or dealt date column takes its one-cell
+family (below). The census is published anyway
 (4.6c.4), so this `G` publishes nothing new. *`statistical` is never
 `null` while the layer is ON:* where the patient chain's root step draws
 "no family" (4.6b.4) and no rule is carried, every eligible column of
@@ -9933,11 +10311,13 @@ table is that column's own `L0` totals in patients, which its block
 already publishes, so it adds no count.
 
 *Every family holding `r` holds its other members in `G` (the codex
-review of 2026-10-20, item 6, and the page's verify, item 5).* A family
-of the patient chain that holds `r` is offered only with every member
-of every EARLIER family holding `r` among its own members, each at the
-earlier family's level or finer (a rule on the offered options, a
-function of the placed chain, class (b)). Then `G`, the latest such
+review of 2026-10-20, item 6, and the page's verify, item 5).* A keyed
+family of the patient chain is offered only with every member
+of every EARLIER keyed family among its own members, each at the
+earlier family's level or finer, and, where `r` is eligible, a family
+with parents holding a derived column holds `r` (a rule on the offered
+options, a function of the placed chain, class (b); 4.6c.12 item 3
+widened the design's rule on families holding `r`). Then `G`, the latest such
 family, holds every member of every family holding `r`, so every family
 holding `r` has its other members in `G` at `G`'s level or coarser, and
 each of its cells is a union of grain cells crossed with values of `r`: `R*`'s tie
@@ -9949,18 +10329,24 @@ count "`r = 2`, `A1`, `B1`" at 6 in every table that meets them
 (MEASURED by this page's second repair, `wave6/MG/repair2/repro.py`, an
 exact integer search: least and greatest both 6), the cross the
 theorem below claims. The price, families refused that the first build
-offered, is unmeasured: lane CHa counts it on the zoo and lane `E0b`'s
-battery before the stage-6 gate.
+offered, is unmeasured (lane CHa's count on the zoo and lane `E0b`'s
+battery).
 
 A ROW FAMILY `{y | parents}` has as its child one repeated or dealt
 date column `y`, at one of `y`'s levels, or a carried rule's difference
-`D` at 4.6b.7's levels (4.6c.7 (c)), and as parents some members of
-`G`, each at its level in `G` or coarser (or `r` at the census's bands
-or coarser, where `G` is the census); its table counts ROWS in each
+`D` at 4.6b.7's levels (4.6c.7 (c); none at this version), and as
+parents one to `k_max` members of
+`G`, each at its level in `G` or coarser (`r` and a first date at their
+own level there; `r` at the census's bands where `G` is the census);
+its table counts ROWS in each
 (parent cell, band of `y`), each cell 0 or at least `f` rows. Row families are placed after the patient
-chain, one step of kind `row` for each eligible column `y` in schema
+chain, one step of kind `row` for each repeated or dealt date column
+`y` outside the counting process (4.6c.14), in schema
 order (word keyed over `[name, "row", index, [y]]`), the options every
-offered (parents, levels) and "no family", always eligible. A derived
+offered (parents, levels) of 4.6c.2 (e) and "no family", always
+eligible; at most `OPTIONS_READ_MAX` options are read, and each must
+also leave one `R*` standing for the whole description (4.6c.12 items
+18 and 23). A derived
 column of the patient table ties its source's rows whether or not it is
 a parent, so: a derived column whose source is the child of a row family
 is a member of `G`; a row family whose child is the source of a first
@@ -9985,6 +10371,14 @@ the child's class, class (b)).*
   difference `D` (4.6c.7 (c)), whose every parent cell is one grain cell
   holding one value of `r`, its class kept by 4.6c.5 (e) item 2 (`D`
   has no class).
+The build reads the certificate parent cell by parent cell: PWIT (or
+residual PWIT) in a parent cell that is one grain cell holding one value
+of `r`, where the child takes no class witness (a FINE number or date
+child no derived column restricts, every band of it spanning two
+readings, or a first date's source); the floored split on `R*`, with
+the class witness where the child's class asks for one, in every other
+parent cell and for every other child (a date column that is not FINE
+among them).
 Each is read on published counts, so each option's eligibility is a
 function of the description, and a failed certificate is masked by the
 draw.
@@ -10002,9 +10396,12 @@ table the column's `L0` totals (a band of 1 to `f - 1` rows merged,
 for the certificate only, with the next band in ladder order: its own
 count is the column's own fact in rows, plan P4-D363, whose count in
 patients is lane PS's, (d)), and takes that family's certificate:
-PWIT where every patient holds one value of `r`, the floored split on
-`R*` otherwise (a column the KEY test reads already takes it, with its
-class witness, 4.6c.5 (e) item 1). PWIT here covers the cross of step 5
+PWIT where every patient holds one value of `r` and the column is FINE,
+not read by the KEY test, with every band spanning two readings; the
+floored split on the description's one `R*` otherwise, read after every
+row family is placed (a column the KEY test reads already takes it, with its
+class witness, 4.6c.5 (e) item 1; a column some band of which holds one
+reading takes it with the `V_K` witness, item 2). PWIT here covers the cross of step 5
 as well, though the one cell joins every grain cell: there every
 patient holds the same `r`, so any `f` patients' patterns, each at most
 `floor(s_x / f)` in every band, sum to at most `s_x`, and the `f`
@@ -10015,8 +10412,9 @@ price: PWIT in one cell holds for every band once the table holds at
 least `2 f` patients (a band of `s_x >= f` rows has `floor(s_x / f) >=
 s_x / (2 f)` and `|P| >= 2 f`), so on one `r` it refuses only tables of
 fewer than 22 patients; the floored split's refusals on tables of
-several `r` are unmeasured, lane CHa's count on the zoo and lane `E0b`'s
-battery before the stage-6 gate.
+several `r` are unmeasured here (lane CHa's count on the zoo and lane
+`E0b`'s battery; 4.6c.12's measurements give the split's pass rate on
+the zoo's exports).
 
 *The floored split's patterns, in order* (the setting's bound). For a
 class `(C, rho)` and a family whose child has `B` bands at the
@@ -10029,7 +10427,8 @@ bands in order); every pattern holding all `rho` rows in one band;
 every pattern of two bands, `a` rows in the earlier and `rho - a` in
 the later, `a` ascending, pairs of bands in order; then the rest in
 lexicographic order of the band counts. A split found among them is a
-split; one not found is "not eligible".
+split; one not found is "not eligible". This order is the design's: the
+build enumerates no pattern list and reads it nowhere (4.6c.12 item 4).
 
 **(b) The theorem (the design's 10.7 items 1 and 2).** *Let every placed
 row family hold 0 or at least `f` rows in every cell, pass RULE W1 in
@@ -10164,7 +10563,14 @@ plan P4-D409, within the setting's `NODES_MAX`) may replace it; either
 way failure means "not eligible", never a leak. MEASURED by the design:
 small supports found an `R*` on 24 of 24 cells at each of three seeds of
 `ST2`, in about 2 ms against 48 s for a capped search (the tie was not
-part of that run; lane CHa measures it).
+part of that run). *The build's construction* runs no integer program:
+`r` stands at its census's bands in every family, so each grain cell
+holds one census band and `R*` is read a cell at a time, a band of one
+value giving every patient that value and the open top band's excess
+shared among its cells, each share split by the deficit search under
+its block's tight cap; one `R*` stands for the whole description, read
+at the finest cut of the top band any placed row family makes (4.6c.12
+items 2, 18 and 25).
 
 **Step 5: a patient-level union crossed with a union of types (the
 design's argument (v)).** Let `Z` be a union of cells of the patient
@@ -10275,21 +10681,30 @@ patient table. `grain` holds everything counted in rows or by position:
 | key | what it holds |
 |---|---|
 | `person` | the person column's name |
-| `census` | `r`'s drawn census: `lo`; `bands`, one `{r, patients}` for each value from 1 to `lo - 1`; `top`, `{patients, rows}` of the open band "`r` at least `lo`" (4.6c.4) |
-| `classes` | one `{column, class}` for each column of the table, the class one of `person`, `patient_fixed`, `position_like`, `dealt_date`, `computed`, `repeated`, `held`, `ineligible` (4.6c's setting) |
+| `census` | `r`'s drawn census: `lo`, at most 13; `bands`, one `{r, patients}` for each value from 1 to `lo - 1`; `top`, `{patients, rows}` of the open band "`r` at least `lo`" (4.6c.4) |
+| `classes` | one `{column, class}` for each column of the table, in schema order, the class one of `person`, `patient_fixed`, `position_like`, `dealt_date`, `computed`, `repeated`, `held`, `ineligible` (4.6c's setting; no column is classed `computed` at this version) |
 | `position` | the position column's name, or `null` where row order gives position (4.6c.7) |
-| `positions` | one `{column, values}` for each position-like column: its modal values at positions 1 to `L`, `null` where the modal value is held by fewer than `f` patients, where two or more values tie for it, or where its level is an earlier listed entry's (4.6c.6); the twin writes the column's stand-in at a `null` entry, and beyond `L` where nothing is listed (4.6c.6 (c)) |
-| `ladder` | for each repeated and dealt date column, its ladder as 4.6b.2 builds it, its totals counted in ROWS |
-| `derived` | one `{name, kind, source, level, edges}` for each derived column, `kind` one of `first_date` and `own_mean`; a first date's `edges` are rungs of its source (4.6c.2) |
-| `grain_family` | the index in `statistical.chain` of the grain family `G`; `null` where no placed family holds `r` and `G` is `r`'s census itself (4.6c.8 (a)) |
-| `rows` | the row families, in placement order: each `{child, level, parents, table}`, the child a repeated or dealt date column or a carried rule's difference (4.6c.7 (c)), every parent a member of `G` at its level there or coarser (or `r` at the census's bands or coarser where `G` is the census), the table complete, every cell 0 or at least `f` rows (4.6c.8) |
-| `fixed_rows` | for each patient-fixed column whose row census is a function of the rest (4.6c.5 (c), either clause of its test), that census, read on the patient table (the sum of `r` over the patients holding each value, 4.6c.5 (b)); the column is absent here otherwise |
-| `grid` | for each FINE column carrying a trend, `{column, u, L, K}` (the setting's grid code), the numbers written as decimal strings |
-| `trend` | each published `Q_P`: `{column, cell, q}`, `cell` the labels of `F_S`'s cell (4.6c.1) |
+| `positions` | one `{column, values}` for each position-like column: its modal values at positions 1 to `L`, `null` where the modal value is held by fewer than `f` patients, where two or more values tie for it, where it is an absent cell, or where its level is an earlier listed entry's (4.6c.6); the twin writes the column's stand-in at a `null` entry, and beyond `L` unless the list is a whole-number run, which goes on (4.6c.6 (c)) |
+| `ladder` | for each repeated and dealt date column, in schema order, its ladder as 4.6b.2 builds it, its totals counted in ROWS |
+| `derived` | one `{name, kind, source, level, edges}` for each derived column, `kind` one of `first_date` and `own_mean`, `level` one of `L0`, `L1` and `L2`; a first date's `edges` are rungs of its source, an own mean's exact decimal texts (`p/q` where the number has no finite decimal) (4.6c.2) |
+| `grain_family` | the index in `statistical.chain` of the grain family `G`, the latest keyed family; `null` where no placed family holds `r` or a derived column with parents, and `G` is `r`'s census itself (4.6c.8 (a)) |
+| `rows` | the row families, in placement order: each `{child, level, parents, table}`, the child a repeated or dealt date column or a carried rule's difference (4.6c.7 (c); none at this version), one to `k_max` parents, each `{column, level}` a member of `G` at its level there or coarser (`r` at the census's bands), the table complete, one row a parent cell and one entry a band of the child, every cell 0 or at least `f` rows (4.6c.8) |
+| `fixed_rows` | for each patient-fixed column whose row census is a function of the rest (4.6c.5 (c), either clause of its test), `{column, level, rows}`: that census, read on the patient table at `level` (for each band of the column there, the sum of `r` over its patients, 4.6c.5 (b)); the column is absent here otherwise |
+| `grid` | for each FINE column carrying a trend, `{column, u, L, K}` (the setting's grid code), the numbers written as text: `K` a whole number, `u` and `L` exact decimals (`p/q` where the number has no finite decimal) |
+| `trend` | each published `Q_P`: `{column, cell, q}`, `q` a whole number and `cell` the labels of `F_S`'s cell, one text `member=b` for each member of `F_S` in its order, `b` the number, from 0, of the cell's band of that member at its level there (for `r`, the cell's value of `r`) (4.6c.1) |
+
+Beside these twelve, `grain` holds the counting process's four keys,
+`intervals`, `switches`, `end_events` and `hazard`, all four or none
+(4.6c.14), and `trajectory` only where an entry stands (4.6c.15); it
+holds no other key (S29).
 
 No key of `grain` carries a reason: why a candidate census, a row
-family, a derived level, a trend or a row census was not published goes
-to the private report only (inventory row 4). `grain` is `null`
+family, a derived level, a trend or a row census was not published is
+published nowhere (inventory row 4): the private report says why the
+layer is off, the census's top edge drawn, how many families with
+parents the patient chain placed, where the counting process stands,
+how many columns each class holds and which groups a published trend
+carries (4.6c.11 limit 2), and no more of the layer. `grain` is `null`
 whenever the layer is OFF.
 
 #### 4.6c.10 The invariants a loader checks, the inventory, and `K-S6-08`'s cases
@@ -10300,61 +10715,115 @@ whenever the layer is OFF.
 patients equal its `n_distinct`, its rows equal the tabled rows, and the
 extra rows are at least `settings.small_cell_floor` (it is also `null`
 where the census draw took "off", which the loader neither can nor
-needs to tell). Where `grain` stands, the person column's
+needs to tell). Where `grain` stands it is an object holding exactly
+the twelve keys of 4.6c.9, with the counting process's four beside them
+or none of them, and `trajectory` only where an entry stands; its
+`person` is the one person column; no column of the table is named as
+the layer names its own columns (`(rows per patient)`, or a label that
+opens `(own mean of ` or `(first date of ` and closes `)`); the census
+has the shape 4.6c.9 writes, `lo` at most 13; the person column's
 `n_distinct_by_occurrences` is `null`, every key of its block that
 counts rows but `n_present` is counted over the patient table,
 `n_present` equals the census's rows, every other column's
 multiplicity map is `null` or `{1: n_present}`, the census is
 eligible as 4.6c.4 (b) computes it from the census alone (the bounded
-deficit search, repeated), and `statistical` is not `null`.
+deficit search, repeated), and `statistical` is not `null`: it holds
+the patient chain's nine keys, its `procedure` read over the patients,
+and no rule, no moment and no withheld class (S24 and S28, read in
+patients).
 
 **Invariant S30 (classes, positions and the patient table).** Every
-column has one class. A position-like column is a label, a binary
-column or a number column that is not FINE, never of a date role; it
+column has one class, `grain.classes` listing them in schema order, and
+the person column alone is classed `person`. A position-like column
 has no `ladder` entry, no family and no block key but `name`,
-`position` and `role` (every other `null`, `{}` or `[]`), and one
+`position` and `role` (every other `null`, `{}` or `[]`) and the marks
+its list was read through (`top_coded`, `top_category_pooled`,
+`top_category_people`, `top_coded_year`, `present_count_withheld` and a
+`remarks` list holding the dated remark alone; 4.6c.12's amendment of
+2026-11-10), and one
 `positions` entry of exactly `L` entries, its listed (non-`null`)
-values in pairwise different levels, and for a number column the
+values pairwise different; no other column has a `positions` entry.
+Which columns are position-like is the producer's rule, which the
+loader does not read again: a label, a binary column or a number or
+clock column that is not FINE, or a FINE run, never of a date role, and
+for a number or clock column that is not FINE the
 readings of 4.6c.6 (d)'s tie world at most 20. A `held` column has
-the same empty block and no `ladder` entry, family or `positions`
-entry. A patient-fixed column's block and `L0` totals count patients; it
+the same empty block, without the marks, and no `ladder` entry, family
+or `positions` entry. `grain.position` is the first column in schema
+order that is a dealt date column or a held column of a date role, or
+`null` where there is none. A patient-fixed column's block
+and `L0` totals count patients; it
 appears in `fixed_rows` only where 4.6c.5 (c)'s test holds on the rest
 of the description, by either clause of that test (the loader
 recomputes both, the summation clause from the placed row families'
-parent totals), and its census there is read on the patient table.
+parent totals), at the level the entry names, and its census there,
+whole numbers summing to the tabled rows, is read on the patient table
+and equals the one recomputed.
 Every dealt date column is declared ordered.
 
 **Invariant S31 (row families).** Each entry of `rows` has a repeated or
 dealt date child, or a carried rule's difference at 4.6b.7's levels
-(4.6c.7 (c)), parents that are members of `G` at their level in `G` or
-coarser (or `r` at the census's bands or coarser where
-`grain_family` is `null`), and a complete table whose every cell is 0
+(4.6c.7 (c)) where a rule is carried (none is at this version, so the
+loader refuses any other child), each column the child of one entry at
+most; one to `k_max` parents, each `{column, level}` a member of `G` at
+its level in `G` or coarser (`r` at the census's bands where
+`grain_family` is `null`), a first date's source holding the first date
+among them; and a complete table, one row a parent cell and one entry a
+band of the child at the entry's level, whose every cell is 0
 or at least `settings.small_cell_floor` rows and whose sum over the
 parents is the child's `L0` totals summed to the entry's level (for a
 difference, its 4.6b.7 totals). No parent is a column counted in rows.
-Every family of the patient chain that holds `r` holds its other
-members among `G`'s, each at `G`'s level or coarser (4.6c.8 (a)). The loader recomputes each entry's certificate from
+`grain.ladder` holds one ladder in rows for each repeated and dealt
+date column, in schema order. `grain_family` is the index of the
+patient chain's latest keyed family, or `null` where none stands
+(4.6c.12 item 26). Every keyed family holds every member of every
+earlier keyed family at its level there or finer, a family with parents
+holding a derived column holds `r` where `r` is eligible, and before any
+derived column a family whose parents hold `r` takes its child at `L2`
+(4.6c.12 items 3 and 22); so every family of the patient chain that
+holds `r` holds its other
+members among `G`'s, each at `G`'s level or coarser (4.6c.8 (a)). A
+column whose derived column stands is the child of a row family. One
+`R*` meets every table holding `r`: no row family's cut of the top band
+crosses another's (4.6c.12 item 18). The loader recomputes each entry's certificate from
 published counts, the one 4.6c.8 (a) assigns (PWIT; residual PWIT; the
-floored split by exact integer search, with the class witness of
+floored split by the build's bounded search, with the class witness of
 4.6c.5 (e) where the child's class asks for one), and finds it passes,
 and finds RULE W1 holding in rows. A repeated column the KEY test reads
 that is the child of no row family carries its one-cell class witness,
 which the loader recomputes the same way; every other repeated or dealt
 date column that is the child of no row family carries its one-cell
 family's certificate (4.6c.8 (a): PWIT where every patient holds one
-value of `r`, the floored split otherwise), recomputed the same way.
+value of `r` and the column is FINE, not read by the KEY test, with
+every band spanning two readings; the floored split otherwise),
+recomputed the same way.
 Every search the loader repeats is bounded as 4.6c's setting states,
 and reaches the producer's outcome.
 
-**Invariant S32 (derived columns).** A first date's edges are rungs of
-its source, at a level where every difference of 4.6c.2 (b) is 0 or at
-least `f` rows; an own mean's value bands each hold at least
-`max(2 f, f + 4)` patients. A derived column is a member of the patient
-chain and of no row family's child.
+**Invariant S32 (derived columns).** Each entry of `derived` holds
+`name`, `kind`, `source`, `level` and `edges`: a `first_date` or an
+`own_mean` of a column of the table, at `L0`, `L1` or `L2`, its edges
+rising strictly (decimal numbers for an own mean, one kind of date text
+or number for a first date) and one for each band they open (an own
+mean's, one a band but the first; a first date's, one a band whose
+first starting band opens at a rung; 4.6c.12 item 29). A first date's
+edges are rungs of its source at its level, where the source's block
+stands, and every difference of 4.6c.2 (b) is 0 or at least `f` rows
+(read in each parent cell of its source's row family, S31); the
+derived column's ladder holds two or more bands, each 0 or at least
+`f` patients, an own mean's at least `max(2 f, f + 4)`, its totals
+summing to the patients. A derived column is a member of the patient
+chain and is no row family's child.
 
-**Invariant S33 (trends).** Each `trend` entry names a FINE column with
-`n_missing` 0 over tabled rows and no row-level product moment, a cell
-of `F_S` holding one value `r >= 2`, and a `grid` entry whose `u`, `L`
+**Invariant S33 (trends).** Each `trend` entry names a column carrying
+a `grid` entry (the producer offers only a FINE one), with
+`n_missing` 0 over tabled rows and no row-level product moment, that is
+the child of a row family taking it at two bands (4.6c.12 item 7); a
+cell of `F_S` (the first family in chain order holding `r` and every
+member of `G` that parents that row family and is not derived, its
+members all members of `G`) holding
+patients and one value `r >= 2`, named by one `member=b` text for each
+member of `F_S`; a whole-number `q`; and the `grid` entry's `u`, `L`
 and `K` agree with the column's block, `L` and `H` read on its tail
 boundary rungs and `K >= 1`; either some tail of the column publishes
 neither its pair nor its values (its code total is then not fixed), or
@@ -10362,7 +10831,8 @@ neither its pair nor its values (its code total is then not fixed), or
 published counts and the column's `L0` totals, is at least
 `settings.small_cell_floor` (4.6c.1 (b) 6; no rule reads `min` or
 `max`); the loader recomputes SWING (4.6c.1 (b)) and finds it passes.
-*Amended 2026-11-02: `O_free` as 4.6c.12 item 17 reads it.*
+`n_one` is the one 4.6c.1 (b) 6 defines, a world placed on the row
+family's table (`patient_rules.free_rows`).
 
 **The inventory rows this section proves (4.6b.9 (b)'s rows owned by
 lane MG, and its new rows).** Each row's decision, its class, and the
@@ -10387,15 +10857,25 @@ argument that the decision removes no witness world of any count
 | 35b | the trend's latent term, its one rescale, the extension and the close | none: generation only | the generation method's G16.15 |
 | 35c | the family `F_S` | (b): a function of the placed chain | 4.6c.1 (a) |
 | 35d | the grid code's `u`, `L` and `K` | (b): facts of one column | the setting |
-| 36 | the grain family `G`, or `r`'s census where no placed family holds `r` | (b): a function of the placed chain | 4.6c.8 (a) |
+| 36 | the grain family `G`, the latest keyed family, or `r`'s census where no keyed family stands | (b): a function of the placed chain | 4.6c.8 (a) |
 | 37 | a multiplicity map withheld, a person column's row counts read in patients | (b): the class and the layer | 4.6c.3 (b), (c) |
 | 38 | a patient-fixed column's row census published | (b): read on `D0`, either clause | 4.6c.5 (c) |
-| 39 | a family of the patient chain holding `r` offered only with every member of every earlier such family | (b): a function of the placed chain | 4.6c.8 (a), step 5 |
+| 39 | a keyed family of the patient chain (one with parents holding `r` or a derived column) offered only with every member of every earlier keyed family | (b): a function of the placed chain | 4.6c.8 (a), step 5; 4.6c.12 item 3 |
 | 40 | a repeated or dealt date column that is no row family's child: its one-cell family's certificate, or HELD | (a): HELD eligible on every table; the certificate read on published counts | 4.6c.8 (a), step 5 |
 
-**`K-S6-08`'s patient cases.** Lane CHa adds them to 4.6b.10's preimage
+**`K-S6-08`'s patient cases.** The design's list for 4.6b.10's preimage
 enumeration, at `f = 11` unless a case names its own floor, each with
-its expected reading:
+its expected reading. At this version `tests/patient_enumeration.py`
+(lane GRa, plan P4-D449) enumerates, of them, item 1's census scan of
+11 to 20 patients, item 2's two fixtures, item 3's fifteen visit-trend
+fixtures and `attack_scale.py`'s cell, item 4's trend beside the
+column's exact facts (4.6c.12 item 17), item 5's `key_class_leak.py`
+and its FINE child with a band of one reading, item 6's one-cell
+pigeonhole, PWIT on every cell of 3 to 6 patients of one `r` and the
+floored split on every cell of two classes of 3 to 6 patients of two
+values of `r`, both at `f = 3` (4.6c.12 item 4), and the crossing cuts of
+4.6c.12 item 18; item 7 stays a stated limit of candidate (c), cited
+and never passed; the other cases are not enumerated:
 1. the design's patient fixtures, re-run under this section's rules:
    the band of 30 patients with visit cells 30, 25 and 22; the "visit
    4+" cell of 11 rows from one patient; the 12-patient cell of 21 rows;
@@ -10414,7 +10894,7 @@ its expected reading:
    rigid rule of 4.6c.1 (b) 2 as repaired, which reads no class of them
    rigid); under `S` exact, reported as the reason `S` is never
    published (220 leak);
-4. NEW, owed by lane CHa before the stage-6 gate: a trend fixture
+4. NEW, the design's: a trend fixture
    publishing `x`'s exact mean, spread and one heap beside `Q_P` (the
    within-column lemma of 4.6c.1 (d) 4); a label column at `V = T` and
    `T + 1` for the KEY test and for the patient-fixed class, under the
@@ -10461,7 +10941,9 @@ its expected reading:
    (about 200 readings): its grid read on the tail boundary rungs, and a
    column of zero central span: no grid, no trend; 100 patients of two
    rows (`r` constant): `G` the census's one cell, `grain_family`
-   `null`, every row family under it certified by PWIT; Codex's chain
+   `null`, no row family standing (its one parent would be `r`, constant)
+   and every column's one-cell family certified by PWIT where it is FINE
+   with every band spanning two readings; Codex's chain
    `{r_fine, A}`, `{B | A, r_coarse}`, `{C | B, r_coarse}` on 248
    patients: the third family refused, since with it "`r = 2`, `A1`,
    `B1`" is fixed at 6; the census of 99 patients of 10,000 rows and one
@@ -10583,9 +11065,14 @@ visit beyond what their patient-level parents imply.
    on the gap-coded date is January's); a column with a reading on every
    row; cells of one `r`; FINE columns only; no row-level product moment
    on the same column; a grid of two or more codes on the tail
-   boundary rungs; and NO trend where the rows outside the trend's
+   boundary rungs; a row family taking the column at two bands
+   (4.6c.12 item 7); and NO trend where the rows outside the trend's
    cells are too few to leave their code total free (4.6c.1 (b) 6:
    fewer than `f` free rows outside them beside a fixed code total).
+   This limit is `Q_P`'s: where a column's own trajectory stands
+   (4.6c.15), its change over its patients' positions or over the years
+   is carried by that entry's rounded moments instead, and the column
+   takes no `Q_P` and no own mean.
    *Complete follow-up, a December limit* (the orchestrator's ADDENDUM
    4 of 2026-10-20, 17:35): On a table where every patient has every
    visit, change over visits is not published in December. There
@@ -10756,8 +11243,9 @@ visit beyond what their patient-level parents imply.
 5. **Tables the gate turns off** (4.6c.3 (e)): two or more person
    columns, a tabled row lacking a person value, 1 to `f - 1` extra
    rows, or no eligible census (and, with the draw's uniform share, about
-   one table in a billion that has one). They are described in rows, as
-   today. MEASURED on the health data zoo's 25 tables: 14 ON, the two new
+   one table in a billion that has one), and the producer's other holds
+   of 4.6c.3 (a). They are described in rows with no chain (4.6b.5's
+   amendment (a)). MEASURED on the health data zoo's 25 tables: 14 ON, the two new
    conditions turning none off.
 6. **A patient-fixed column's row census on a long table** (4.6c.5 (c)).
    MEASURED by this page's probe (`ST2` at 20,000 rows, seeds 1 to 3, and
@@ -10778,13 +11266,13 @@ visit beyond what their patient-level parents imply.
    parent, the census is published by summation and the twin meets it
    (G16.14 deals the excess grain cell by grain cell). On real shapes
    the price is lane CHa's count on the health data zoo's 14 tables the
-   gate turns on, before the stage-6 gate (4.6c.5 (c)).
+   gate turns on (4.6c.5 (c)).
 7. **Dates ordered by role** (4.6c.7 (b)): a non-monotone dealt date
    column comes back sorted within each patient. MEASURED on the zoo's
    `encounters`: 4.85 per cent of patients at 600 rows and 6.57 per
    cent at 20,000 hold a decreasing discharge, which the twin sorts; the
    data test's trigger (more than half) is met by no zoo column.
-8. **Given up while the layer is on, named in the private report only:**
+8. **Given up while the layer is on, published nowhere:**
    a patient-fixed column's other values held by its `V_K` patients; a
    position-like column's repeats held by its `V` patients; every
    repeating multiplicity map; a row census that is not a function of
@@ -10805,21 +11293,19 @@ visit beyond what their patient-level parents imply.
    to 3, `f` of 2 or 3); at product scale the moments are four equations
    over thousands of readings, and nothing is measured there yet. The
    exchange form that would prove the lemma carries no trend as written.
-   *Owner:* the orchestrator's ruling on whether R1 reaches counts of
-   patients by their exact readings (the owner's principle of
-   2026-10-01: the threat is HIPAA exposure, not reconstruction), and
-   lane CHa's product-scale `K-S6-08` run before the stage-6 gate; until
-   the ruling, `Q_P` and the own-mean parent stand as this page writes
-   them, NOT IN FORCE like the rest of the section.
-   *Ruled 2026-11-05 (the orchestrator's LANE GRa RULINGS 2 (4); 4.6c.12
-   item 17's note): a stated limit, owner lane GRb's stack.* The residue
+   *Ruled a stated limit, owner lane GRb's stack* (the orchestrator's
+   LANE GRa RULINGS 2 (4), 2026-11-05, on whether R1 reaches counts of
+   patients by their exact readings; 4.6c.12 item 17's note): the residue
    is a count worked out by combining `Q_P` with exact moments, which the
-   owner's principle of 2026-10-01 and rule B (D1 = B) accept; plan
+   owner's principle of 2026-10-01 (the threat is HIPAA exposure, not
+   reconstruction) and rule B (D1 = B) accept, so `Q_P` and the own-mean
+   parent stand as this page writes them; plan
    P4-D449 states its figures at 20,000 rows and above.
 
-#### 4.6c.12 Amendments of 2026-10-30: the profile side as built (lane GRa, plan P4-D449; NOT IN FORCE)
+#### 4.6c.12 Amendments of 2026-10-30: the profile side as built (lane GRa, plan P4-D449; IN FORCE)
 
-Lane GRa built 4.6c.1 to 4.6c.8 behind the chain's switch
+Lane GRa built 4.6c.1 to 4.6c.8, in force on every shipped run (plans
+P4-D464 and P4-D507; the opening of 4.6c)
 (`src/synthtwin/patient_layer.py`, the producer, one call site in
 `chain.describe`; `src/synthtwin/patient_rules.py`, the arithmetic the
 producer and the loader share, the loader's S29 to S33 through one call
@@ -10872,8 +11358,9 @@ eligible on every table:
    deterministic band-by-band dealing, each band's rows shared among the
    blocks in proportion to their room and each share split by the
    deficit search, with an exact bounded subset sum over the valid shares
-   where the proportional shares fail; `TRIES_MAX` bounds the whole
-   (deficit-search steps and subset-sum shifts), its give-up counted. No
+   where the proportional shares fail; `SPLIT_TRIES_MAX` bounds each
+   certificate's whole search (every trial of a share, its deficit-search
+   steps and subset-sum shifts, item 23), its give-up counted. No
    pattern list is enumerated, so `PATTERNS_MAX` and `NODES_MAX` read
    nothing, and scipy's HiGHS is not called: a split found is re-checked
    in Python integers before it is relied on, and one not found is "not
@@ -10884,7 +11371,8 @@ eligible on every table:
    `r`, none leaking, and the 38 it refuses all leak.
 5. **The own mean's edges** are the patients' means at their nearest
    ranks kept to a thousandth of the column's grid step (`u / 1000`) and
-   written as exact decimals; a patient's band reads its exact mean
+   written as exact decimals (`p/q` where the number has no finite
+   decimal); a patient's band reads its exact mean
    against them. The own mean is offered only for a FINE column with a
    reading on every tabled row and a grid.
 6. **A column whose derived column stands and which draws no row family
@@ -10915,11 +11403,14 @@ eligible on every table:
     emptied block as publishing no value; the row walk's ladder and
     families (`contract.ladder_entries`, `chain_families`) read none on
     a description where `grain` stands (lane GRb's generator reads it).
-12. **Computed dates** (4.6c.7 (c)): lane MR's rule inference is not
-    built, so no order rule is carried, no column is classed `computed`
+12. **Computed dates** (4.6c.7 (c)): the patient chain carries no rule
+    (S28, read in patients, refuses one; the rule steps of 4.6b.7, lane
+    RO, plan P4-D459, run on the table chain alone), so no order rule is
+    carried, no column is classed `computed`
     and no row family has a difference as its child; every date column
     not patient-fixed is dealt and declared ordered. S31's words for a
-    carried rule's difference, and G16.16's swaps, wait for lane MR.
+    carried rule's difference, and G16.16's swaps, wait for a rule
+    carried in the patient chain.
 13. **A keyed family that leaves `R*` no world is not offered** (4.6c.8
     step 4, beside departure 2). The open top band's excess must be shared
     among the family's cells with a floored split in each; a family with
@@ -10945,15 +11436,20 @@ than the page allows, or corrects a sentence by measurement.**
     census, departure 2 pins `r` at those bands in every family, and on a
     long table at 200,000 rows no row family stood at all. S29 repeats it.
 16. **A FINE number column is tested** (4.6c.6 (a), (b)): its `V` is the
-    patients of two or more present readings whose readings do not all
-    differ or, read as their RANKS among the column's different readings,
-    span more than `r + floor(r / 4) + 1` ranks. At `V <= T` it is
+    patients of two or more present readings that do not read as a RUN,
+    a patient's readings reading as a run where its `d` DIFFERENT
+    readings, read as their RANKS among the column's different readings,
+    span at most `d + floor(d / 4) + 1` ranks and at most a quarter of
+    its readings, one where it holds three, repeat another of them (as
+    amended 2026-11-05 by lane GRa's repair 2, below). At `V <= T` it is
     position-like whatever its readings' number: it publishes the list to
     `L`, no block, no own mean and no row family. Its list stands whole or
     not at all: a `null` entry or an order neither rising nor falling leaves
     the column HELD, never a block; its tie world holds each patient on
     the list and each row beyond `L` on the run's next value (a step of one
-    reading where one is listed, lane GRb's to write), so `V = 0` there.
+    reading where one is listed), so `V = 0` there; the twin goes on with
+    the run only where the list is a whole-number run of one step, and
+    writes the stand-in beyond `L` otherwise (4.6c.6 (c)).
     *Why:* the block of a visit number IS the census of `r`: rows at a
     value are the patients with `r` at or above it. MEASURED (the first
     skeptic, 20,000 rows, 1,379 patients): `n_distinct` 833, `tails.high`
@@ -10964,11 +11460,10 @@ than the page allows, or corrects a sentence by measurement.**
     (the level of limit 9), so it fixes no union of types; held to the
     gate's mutant "FINE never tested". A date is still never tested.
     *Amended 2026-11-05 (lane GRa's repair 2, by measurement; the verify of
-    repair 1, item 2): a visit written twice is a row written twice.* A
-    patient's readings read as a run where its `d` DIFFERENT readings span
-    at most `d + floor(d / 4) + 1` ranks and at most a quarter of its
-    readings, one where it holds three, repeat another of them; "do not
-    all differ" no longer breaks a run by itself. MEASURED (the verify's
+    repair 1, item 2): a visit written twice is a row written twice.* The
+    first build read a patient whose readings do not all differ, or span
+    more than `r + floor(r / 4) + 1` ranks, as no run; "do not all
+    differ" no longer breaks a run by itself. MEASURED (the verify's
     table: 20,242 rows, one patient of 900 visits beside every other at
     most 600, 53 patients with one visit written twice): the visit number
     read `repeated`, and its block published `n_distinct` 900 and the high
@@ -11190,7 +11685,7 @@ visits whose age reads 92 at the first and 80 to 89 after published the
 list `90, 80, ..., 89`, and the validation method's `V12.7` read the source
 itself MISSED against it.
 
-#### 4.6c.14 The counting process: start-stop rows, a treatment that starts during follow-up, an end on the last row (lane GRb2-b, plan P4-D491 part b; NOT IN FORCE)
+#### 4.6c.14 The counting process: start-stop rows, a treatment that starts during follow-up, an end on the last row (lane GRb2-b, plan P4-D491 part b; IN FORCE)
 
 *Added Wednesday 2026-11-11.* A long table often holds one row an
 interval of a patient's follow-up: a start and a stop counted from the
@@ -11202,7 +11697,7 @@ time, no switch that happens once and no event on the last row, so its
 twin breaks each of them on most patients and a Cox model with a
 time-varying treatment reads the shuffled table's answer. Built in
 `src/synthtwin/patient_intervals.py` (one call site in
-`patient_layer.describe`, behind the switch; the loader reads it through
+`patient_layer.describe`, read wherever the layer stands; the loader reads it through
 `contract.counting_process`, its invariants S34 through
 `patient_rules.counting_checked`).
 
@@ -11431,46 +11926,62 @@ between its updates) and its link to the hazard are not carried; effects
 are main effects of each column's bands (no interaction, no curve inside
 a band); Fine-Gray and sampled Bayesian models are lane MU2's.
 
-#### 4.6c.15 A patient's own trajectory: rounded, floor-gated moments of a repeated column and of a dealt date (lane GRb2-c, plan P4-D491 part c; method G16.20; NOT IN FORCE while the patient layer's sub-switch is off)
+#### 4.6c.15 A patient's own trajectory: rounded, floor-gated moments of a repeated column and of a dealt date (lane GRb2-c, plan P4-D491 part c; method G16.20; IN FORCE wherever the patient layer stands)
 
-`grain.trajectory`, one optional list, holds one entry for each repeated number
-column and each dealt date column outside the counting process, in the schema's
-order. An entry names its `column`, its `axis` (`position`, or `years` beside a
-dated position column), its `scale` (`linear` for a date and for a number whose
+`grain.trajectory`, one optional list, written only where an entry stands,
+holds one entry for each repeated number
+column and each dealt date column outside the counting process whose entry
+stands, in the schema's
+order. An entry names its `column`, its `axis` (`position`; or, for a repeated
+column beside a dealt date position column, `years`, where each patient's own
+line leaves less about it on the years than on the positions; a date column's
+own entry reads positions), its `scale` (`linear` for a date and for a number whose
 published quantile skew is under 1/5, `normal` otherwise) and its moments on
 that scale, each written as a decimal text rounded half away from nought to its
 places: `level_sd`, `slope_sd`, `corr`, `noise_sd`, `lag1`, the fixed `trend`
-and `curve`, and `by`, one record for each patient-fixed column of the patient
-chain read at the finest of its levels whose every band holds twice the floor of
-patients, with each band's `shift`, `trend` and `curve`. No count is written.
+and `curve`, and `by`, one record `{column, level, shift, trend, curve}` for
+each patient-fixed column of the patient chain read at the finest of its levels
+whose every band holds twice the floor of patients (a column with no such level
+is left out), with each band's `shift`, `trend` and `curve`, the first band's
+`0`. No count is written.
 THE FLOOR IS THE SUPPORT OF EACH COEFFICIENT (the outside review of batch 4v,
 item 2): an entry stands only where twice the floor of patients hold four
 consecutive readings at two or more times; a band's `trend` rests on twice the
-floor of patients whose readings span two times (a band without that support is
-not kept), and a `curve` rests on twice the floor of patients whose readings span
-three (otherwise it is written `0`). The loader's check S35 reads the shape,
+floor of patients whose readings span two times (a level with a band lacking that
+support is not read: the column is read at its next coarser level, or left out),
+and a `curve` rests on twice the floor of patients whose readings span
+three (otherwise it is written `0`). An entry stands only beside a column the
+layer still describes in rows (a column drawn HELD after its entry was measured
+publishes none), and a column whose entry stands is offered no own mean, no
+first date and no trend (4.6c.1 (e), 4.6c.2 (a)). The loader's check S35 reads the shape,
 keys, order, class and role of the column (the three affixed, joined and labelled
 number roles included), the axis and scale rules, the places, the bounds and the
-grouping columns with their band counts. `validate` writes one `trajectory` line
+grouping columns with their band counts: an entry holds exactly its eleven keys;
+its moments are decimal texts of at most 3 places for `level_sd`, `noise_sd`,
+`corr` and `lag1`, 4 for `slope_sd`, `trend` and each band's `shift` and
+`trend`, and 6 for a `curve`; a spread lies in 0 to 10, `corr` in -0.95 to
+0.95, `lag1` in -0.9 to 0.95, and every `trend`, `curve` and band value in -10
+to 10. `validate` writes one `trajectory` line
 for each entry, with no verdict: a trajectory's moments are not recounted by the
 check.
 
-### 4.6d `relationships.statistical.moments` — the moment layer: numbers read finer than the bands (specified for stage 6, plan P4-D413; NOT IN FORCE)
+### 4.6d `relationships.statistical.moments` — the moment layer: numbers read finer than the bands (stage 6, plan P4-D413; in force since plan P4-D464 as 4.6d.0's rule B)
 
 **AMENDED Monday 2026-11-02 by the owner's rule B (plan P4-D455; lane
 MPp; 4.6d.0 below).** Between strict proof (ruling R10), exact moments
 beside the floor and rounded moments beside the floor, the owner chose
 rounded moments beside the floor. 4.6d.0 states rule B as built, and
-`chain.describe` now fills `moments` with its object behind the chain's
-switch. For the moments it governs IN PLACE OF this section's GATE, offers,
+`chain.describe` fills `moments` with its object on every shipped
+`synthtwin profile` run (the chain's switch, on since plan P4-D464).
+For the moments it governs IN PLACE OF this section's GATE, offers,
 regions, draw, witness, Theorem 2 and their premises (4.6d.1 to 4.6d.8
-and 4.6d.10): those clauses stay below, unedited, as the record of the
+and 4.6d.10): those clauses stay below as the record of the
 strict-proof design, and no description synthtwin writes carries their
-objects (`codes`, `regions`, `sums`, `procedure.classes`). Where a
-sentence below says `moments` is `null` or a slope is withheld, 4.6d.0
-governs.
+objects (`codes`, `regions`, `sums`, `procedure.classes`, an entry of
+`withheld`, the word `pinned`). Where a sentence below says `moments` is
+`null` or a slope is withheld, 4.6d.0 governs.
 
-**THIS SECTION DESCRIBES A SLOT NO BUILT SYNTHTWIN FILLS.** It is lane
+**WHAT THIS SECTION IS, AND WHAT IS BUILT.** This section is lane
 MPOL's page of the December plan, the place section 4.6b marks RESERVED
 for the moments (O5 and O6), the word `pinned`, the list `withheld` and
 inventory rows 22 to 26: the averages, spreads, products and
@@ -11481,17 +11992,25 @@ kernel), the validator (lane CHv) and the oracle (lane CHo) are built
 against one text. It extends section 4.6b and edits none of its
 clauses but two, 4.6b.6 and 4.6b.9 (h), which ruling R12 (the
 orchestrator, 2026-10-20) amends, each marked and dated there, so that
-a slope is published only inside a publishing region (4.6d.5 (d));
-every other rule of 4.6b holds here as written, and where this section
-adds a condition it says so. Until the landing that ships stage
-6, invariant S12 stands word for word, `statistical` is `null`, and no
-description carries any number of this section. *Amended Monday 2026-11-09
-(plan P4-D464): that landing has shipped; a description's `moments` is
-`null` or this section's object, and the shipped generate polishes
-towards it (generation method G17).* Nothing here is a claim
-about what any twin carries today. Lane MG's page, written beside this
-one, numbers its patient layer 4.6c; this section takes 4.6d and its
-invariants start at S34, so that the two pages share no number.
+a slope is published only inside a publishing region (4.6d.5 (d); rule
+B withdraws R12, 4.6d.0); every other rule of 4.6b holds here as
+written, and where this section adds a condition it says so. Since the
+landing that shipped stage 6 (plan P4-D464, Monday 2026-11-09), a
+description's `moments` is `null` or 4.6d.0's object, which the loader
+holds to S39 to S43 and the shipped generate polishes the twin towards
+(generation method G16.3); `withheld` is empty, `words` reads `exact` or
+`implied` only, and every family's `slopes` is `null` (S26). Of the
+strict-proof design, the product computes the codes, the `mean` offers,
+the regions and the sums (`chain.moment_inputs`), counted for a
+measurement driver and handed back to its caller, and publishes none of
+them; no witness, draw or exact route runs in it, and no polish towards
+those sums (generation method G17) is built. Lane MG's page, written
+beside this one, numbers its patient layer 4.6c; this section takes
+4.6d. Its invariants are S34 to S38 (4.6d.8, the strict-proof design's,
+which no loader checks) and S39 to S43 (4.6d.0 (6)); the patient
+layer's later sections 4.6c.14 and 4.6c.15 number their loader checks
+S34 and S35 as well, so a refusal naming S34 or S35 is the patient
+layer's.
 
 **The floor, the reader and what a leak is** are 4.6b's: `f` is
 `settings.small_cell_floor`; the PREIMAGE of a description `D` is every
@@ -11501,7 +12020,8 @@ LEAKS when it lies inside 1 to `f - 1` on every table of the preimage,
 fixed or bounded at both ends (rulings R1 and R3). A reader's weighing of
 the preimage is not a leak (4.6b.13, stated limit 1).
 
-**What this section adds, in one paragraph.** A FINE column (4.6b.6)
+**What the strict-proof design adds, in one paragraph (its record:
+4.6d.0 governs every published moment).** A FINE column (4.6b.6)
 may have numbers read on its value code inside cells of the chain:
 the sum of its codes in each cell of a family (class `mean`), the sum of
 their squares (class `spread`), the sum of the products of two fine
@@ -11528,7 +12048,7 @@ whose argument is not proven for a description is not offered on it.
 (4.6d.10, stated limit 3, MEASURED): the layer's yield rests on lane
 CHo's oracle class.
 
-#### 4.6d.0 The owner's rule B for moments (amendment, Monday 2026-11-02; plan P4-D455; built behind the chain's switch; repairs 1 and 2 of Tuesday 2026-11-03)
+#### 4.6d.0 The owner's rule B for moments (amendment, Monday 2026-11-02; plan P4-D455; in force on every shipped run since plan P4-D464; repairs 1 and 2 of Tuesday 2026-11-03)
 
 **The owner's choice.** Asked to choose between C, strict proof (ruling
 R10), A, exact moments beside the floor of 11, and B, rounded moments
@@ -11548,16 +12068,17 @@ NE, WE and the floor) on its families; D7.
 
 **(1) What is published.** `relationships.statistical.moments` is `null`
 or the object `{columns, correlations, partners, rule, scales, within}`,
-`rule` `"B"`, `partners` 24 (*amended Tuesday 2026-11-10, plan
-P4-D464, LANE CHON RULINGS 2 (4):* or, where the size guard allows every
-partner, 4.6b.13 stated limit 4, the eligible columns less one wherever
-that passes 24, so a table of at most 25 eligible columns writes 24
-either way) and `scales` `{column_sd: 1000,
+`rule` `"B"`, `partners` 24 or, where the size guard allows every
+partner (4.6b.13 stated limit 4; plan P4-D464, LANE CHON RULINGS 2 (4),
+Tuesday 2026-11-10), the eligible columns less one wherever that passes
+24, so a table of at most 25 eligible columns writes 24 either way, and
+`scales` `{column_sd: 1000,
 correlation: 1000000000000, fisher_z: 10000, mean: 10, sd: 10, share:
 10000}`, this version's
 constants: a published whole number `k` reads `k / u`, where `u` is the
 moment's UNIT at its own count `n` (3): the scale, times ten for each
-100-fold, or part of one, that `n` exceeds 20,000.
+100-fold, or part of one, that `n` exceeds 20,000 (a printed `r`
+excepted: it reads `k / 10^12` at every count).
 - `columns`: each MOMENT COLUMN once, in schema order. A NUMBER is an
   eligible FINE column (4.6b.6) of a number role, read on its linear code
   of 4.6d.1 (0 to 255): `{column, kind: "number", n, mean, sd}`, its
@@ -11576,7 +12097,8 @@ moment's UNIT at its own count `n` (3): the scale, times ten for each
   Fisher's z, `atanh` of the exact correlation, in whole units of `1 / s`,
   `s` the `fisher_z` scale's unit at `n`, half away from nought, at most
   the grid point whose tanh is 0.999999 (an exact linear tie reads that
-  top); or `null` where it is refused. Where those `n` rows are fewer
+  top); or `null` where it is refused ((2), or where either column holds
+  one code on every one of those rows). Where those `n` rows are fewer
   than either column's readings, the entry is `[r, n, [sd, sd]]`: the
   pair's own two standard deviations over the `n` rows, of row `i`'s
   number and then of the earlier one, in the `column_sd` unit at `n`
@@ -11635,7 +12157,8 @@ noughts beside a flag constant in their band). No moment involves a
 held, identifier, sequence or free-text column (4.6b.1 makes them
 ineligible). The counts are counts of people: the chain is published
 only where no person column repeats (4.6b.1, `OFF_PERSON`), and lane
-GRa's patient layer counts people where several rows a person stand. And
+GRa's patient layer counts people where several rows a person stand
+(its patient chain publishes no moment: (9) (f)). And
 no tail value enters a moment: a number is read on its linear code,
 clipped at the outermost published rungs whose tails hold at least `f`
 readings (4.6d.1), so an extreme person enters at a published rung, a
@@ -11768,7 +12291,8 @@ There the COUNT of the people between them is known exactly, by one
 subtraction of two published counts, and the two rounded means give
 their mean to within the rounding; for a binary, two shares in
 ten-thousandths pin both groups' counts of each level wherever a group
-holds at most 5,000 readings, so a nested binary pair yields the count
+holds at most 10,000 readings (and, in the finer unit of (3), 20,001 to
+100,000), so a nested binary pair yields the count
 of each level between them EXACTLY. Finer units at larger counts (3)
 tighten that residual, and so do a column's spread in thousandths of a
 code and a pair's own spreads (repair 2): a spread is a sum of squares
@@ -11796,7 +12320,7 @@ takes a correlation. A moment column takes `within` in at most
 between their bands (the correlation ratio, exact, ties by schema
 order), among the ones whose every band passes (2). THE CAP'S COST,
 MEASURED on lane `A0b`'s table at 20,000 rows (key `k0`, twin seed 0,
-the reference script's moved twin): with 24 partners the moved twin met 177 of 273 estimates (the walk 135, a fresh sample 227; the build's run in thousandths of r read 181 at the same seed, the reference script's own spread a few estimates), with 1,056 `within` entries and 439 kB of moments in a 1.31 MB description; with 48, every other eligible column, it met 193, with 2,068 entries and 751 kB in 1.76 MB, the chain with its moments 123 s against 86 s. The cap binds on every moment column of that table (44 times 24 is 1,056) and of the wide copies; raising it is one constant, the orchestrator's to choose. *Amended Tuesday 2026-11-10 (plan P4-D464, LANE CHON RULINGS 2 (4)):* the orchestrator chose EVERY PARTNER wherever the size guard allows it (4.6b.13, stated limit 4: where the whole run with every partner fits its time and memory), the 24 elsewhere; `partners` writes which, and the cost is measured in that plan. ONE PASS, NO LIST
+the reference script's moved twin): with 24 partners the moved twin met 177 of 273 estimates (the walk 135, a fresh sample 227; the build's run in thousandths of r read 181 at the same seed, the reference script's own spread a few estimates), with 1,056 `within` entries and 439 kB of moments in a 1.31 MB description; with 48, every other eligible column, it met 193, with 2,068 entries and 751 kB in 1.76 MB, the chain with its moments 123 s against 86 s. A cap of 24 binds on every moment column of that table (44 times 24 is 1,056) and of the wide copies, so the orchestrator chose EVERY PARTNER wherever the size guard allows it (4.6b.13, stated limit 4: where the whole run with every partner fits its time and memory), the 24 elsewhere (plan P4-D464, LANE CHON RULINGS 2 (4), Tuesday 2026-11-10); `partners` writes which, and the cost is measured in that plan. ONE PASS, NO LIST
 OF ROWS (repair 1): a column's band sums are read in one pass over the
 grouping's band codes, grouping by grouping, and the partners are ranked
 afterwards, so the layer holds no list of row numbers; MEASURED with the
@@ -11809,7 +12333,7 @@ and 1,238 MB with the row lists; the skeptic's row-list shape (1,000,000 rows, 5
 so at 1,000,000 rows the layer takes about 4 minutes at 50 columns and
 about 75 minutes at 230 (203 moment columns, 230 groupings); at
 2,000,000 rows by 50 columns about 8 minutes, inside the owner's 12 to
-18 hours (G4) and under the guard's 1.9 GB. At 20,000 rows (build, lane `A0b`'s table and copies of it): at
+18 hours (G4) and under the guard's 1.9 GB. At 20,000 rows (build, lane `A0b`'s table and copies of it, 24 partners): at
 50 columns, 44 moment columns, 528 correlations and 1,056 `within`
 entries, 420 kB of a 1.28 MB description; at 230 columns, 203 moment
 columns, 11,628 correlations and 4,872 `within` entries, 2.4 MB of a
@@ -11823,13 +12347,18 @@ of a wide table's time.
 **(6) The loader's invariants, S39 to S43 (for rule B's object, in place of 4.6d.8's S34 to S38).**
 `chain_check.check_moments` refuses, naming the column or pair:
 **S39** a `moments` object of other keys, rule, scales or partners
-(the partners 24, or the eligible columns less one past 24: amended
-2026-11-10);
-**S40** a moment of a column that is not eligible, a number that is not
-a FINE column of a number role, a binary whose `L0` is not two
-one-level bands, or columns out of schema order; **S41** a count under
-the floor or a direct count of 1 to `f - 1` (a column's `n`; a pair's
-four presence cells, a column's own unread count beside a complete
+(the partners 24, or the eligible columns less one past 24), or one
+whose `columns` lists no column;
+**S40** a moment of a column that is not eligible, an entry of other
+keys or of another kind (a number `{column, kind, mean, n, sd}`, a
+binary `{column, kind, n, share}`), a number that is not a FINE column
+of a number role, a binary whose `L0` is not two one-level bands,
+columns out of schema order, or a `within` entry whose column is not
+one of `columns` or whose grouping column is not another eligible
+column; **S41** a count under
+the floor or a direct count of 1 to `f - 1` (a column's `n`, at most
+the tabled rows; a pair's rows, at most either column's readings, and
+its four presence cells, a column's own unread count beside a complete
 column standing, read on the column whose outside count is checked, in
 either pair order (repair 2: the check read the other column and refused
 a lab with 1 to 10 blanks beside a complete number), and beside such a
@@ -11841,7 +12370,10 @@ totals; a share some count of 1 to
 `f - 1` rounds to, on either level, with no other count rounding to it;
 RULE W1 wherever the column's block settles it: a binary's band holding
 an own-fact group the block lists, published with one part only);
-**S42** a value off its units or range at its count (a correlation that
+**S42** an entry of another shape (a correlation other than `[r, n]`
+or `[r, n, [sd, sd]]`, a group other than `[0]`, a number's `[n, mean,
+sd]` or a binary's `[n, share]`, each of whole numbers), or a value off
+its units or range at its count (a correlation that
 is not exactly the tanh of a grid point of z at its count as printed to
 12 decimals, compared on the grid integer, or above 0.999999: near
 |r| = 0.999999 neighbouring grid points stand `(1 - r^2)` times the step
@@ -11866,16 +12398,21 @@ pairs before it; one group a band at the level read, `level` present
 only as 2; each `within` pair once, in order; at most `partners` a
 column). THE COMMAND'S FAIL-SAFE (repair 2, LANE MPp RULINGS 6 (1)):
 `synthtwin profile` checks the description it is about to write with
-the chain's own check; where that refuses it with its moments and passes
-it without them, it writes the description without them and says why in
-a caution, so the command never writes moments its loader refuses. No
+the whole shipped loader (`contract.load_profile_text`, the chain's S23
+to S43 among its checks); where that refuses it with its moments and
+passes it without them, it writes the description without them and says
+why in a caution, and where it refuses it even without them, it writes
+the description without the chain, one private note naming the refusal;
+so the command never writes moments its loader refuses. No
 test table needs it: the 2,000 seeded tables of (8)'s round trip, every
 `K-S6-14` table and every gate case load as written.
 
-**(7) The twin, and the interface lane MPg builds against.** The
-generator does not yet read them: the chain's walk (generation G16)
-writes the twin from the families alone, so a published moment buys
-nothing until lane MPg's polish (G16.3) moves the twin onto it. The
+**(7) The twin, and the interface lane MPg built against.** The
+generator reads them: after the chain's walk (generation method G16)
+writes the twin from the families, G16.3's polish (lane MPg, plan
+P4-D456) re-assigns the cells of each moment column it aims at among
+the rows of its frame, every family table and `L0` total kept, towards
+the published moments. The
 interface is fixed here: the fields of (1), each value read in its own
 count's unit, a correlation as the published `r` (the grid of z it
 stands on, ten-thousandths of z at the floor and finer by the count
@@ -11895,10 +12432,12 @@ equal to the product on the same coded rows. A pairwise correlation matrix built
 pairs over different rows, and rounded, need not be positive
 semidefinite (lane MPp's skeptic measured a column computed from two
 others, with correlations in thousandths of r, at 25 of 300 draws not
-so at 20,000 rows): before calibration MPg
+so at 20,000 rows): before the polish the generator
 projects such a target to the nearest positive semidefinite matrix
-(negative eigenvalues set to a small floor, the diagonal rescaled to 1)
-and states the projection's size (LANE MPp RULINGS 3 (7)). A pair
+(every eigenvalue under a small floor, `1e-4`, set to it, the diagonal
+rescaled to 1) and names, among the twin's deviations, each published
+correlation the projection moved past its rounding, beside its aim
+(LANE MPp RULINGS 3 (7)). A pair
 refused is never a target. MEASURED (lane MPp's reference script, which
 re-assigns each moment column's own twin cells among the rows holding
 one, keeping every column's cells and blanks but not the family tables;
@@ -11932,13 +12471,14 @@ the moved twin 144 (kept inside each `L0` band, 130), a fresh sample 213
 and the shuffled twin 102: the moved twin closes about half the walk's
 gap to a fresh sample (50 % and 45 %). The missing-data family loses
 (the ninth): the script ignores how one column's blanks sit beside another's
-values, which the polish must keep. *Amended Wednesday 2026-11-11 (plan
-P4-D492, lane CHG, LANE CHG RULINGS 1 (2)):* the generator aims only at
-the moments G16.3's grouping gate keeps: every published correlation, and
-a `within` entry (a number's band means, a binary's band shares, a
-binary's split of a number) only where its group chi-square on the
-published facts lies above the 0.001 point; the rest is left to the walk.
-Nothing published changes.
+values, which the polish must keep. The generator aims only at the
+moments G16.3's grouping gate keeps (plan P4-D492, lane CHG, LANE CHG
+RULINGS 1 (2), Wednesday 2026-11-11): each number's `partners` largest
+published correlations in size, and a `within` entry (a number's band
+means, a binary's band shares, a binary's split of a number) only where
+its group chi-square on the published facts lies above the 0.001 point
+(G16.3 states the gate in full); the rest is left to the walk. Nothing
+published changes.
 
 **(8) How it is checked.** `K-S6-08`'s moment fixtures (4.6d.7) are
 restated under rule B: by exhaustive enumeration through the product's
@@ -11991,10 +12531,14 @@ few-valued column within groups; only two-level binaries take a share
 here, and a column of 3 to 8 levels only groups: 9 such columns on
 `K-S6-14`'s tables; the chain's family tables carry such a column's
 association with the others, and a within-group proportion of its
-levels is owner MPg's. (d) The twin meets no moment until lane MPg's
-polish. (e) Dates, clocks and labels of more than two levels take no
+levels is owner MPg's. (d) Only G16.3's polish moves the twin towards
+the moments, at what its grouping gate keeps ((7)); no validation line
+reads a moment on the twin (validation method `V13`'s lines are not
+built). (e) Dates, clocks and labels of more than two levels take no
 moment (lane RO for the order of dates). (f) Several rows a person: no
-chain, so no moment, until lane GRa's patient layer reaches the chain.
+moment. Where the patient layer stands (4.6c), its patient chain's
+`moments` is `null` and the loader refuses any other (S28); elsewhere
+no chain is drawn.
 (g) A column takes at most `partners` grouping columns (5). (h) THE
 GRID'S PRINTING: past 200,000,000 rows, near |r| = 0.999999,
 neighbouring points of the grid of z print alike at 12 decimals; owner
@@ -12099,6 +12643,11 @@ chain's families counted in patients, and a correlation between a
 patient-fixed and a repeated column is not offered (4.6d.5 (f)).
 
 #### 4.6d.2 What is published (O5, O6)
+
+*The strict-proof design's object, which no description carries: what
+is published is 4.6d.0 (1)'s, and the loader refuses a `moments` object
+of these keys (S39), any entry of `withheld` (S28) and the word
+`pinned` (S27).*
 
 `moments` is a key of `statistical`, `null` where no region has a
 published class, otherwise `{procedure, codes, regions}`:
@@ -13104,8 +13653,12 @@ section, each with the mutant that must fail:
 
 #### 4.6d.8 The invariants a loader checks
 
-Each reads the description alone; a description failing one is refused,
-naming the region, column or pair and the invariant.
+*No loader checks these five: they read the strict-proof design's
+objects, which no description carries (S39, S28 and S27 refuse them), and rule B's
+object is held to S39 to S43 (4.6d.0 (6)); the S34 and S35 a loader
+names are the patient layer's (4.6c.14, 4.6c.15).* Each reads the
+description alone; a description failing one would be refused, naming
+the region, column or pair and the invariant.
 
 **Invariant S34 (codes).** Each `codes` entry names a column that is a
 region column by 4.6d.1's published tests (not derived, not computed,
@@ -13157,9 +13710,13 @@ column a `rules` entry names, or, while `grain` is not `null`, a
 repeated column; no `correlation` pairs a patient-fixed column with a
 repeated one.
 
-#### 4.6d.9 Dispositions (in force with the landing that ships stage 6)
+#### 4.6d.9 Dispositions (of the strict-proof design's fields, which no description carries)
 
-*In force since Monday 2026-11-09 (plan P4-D464).*
+*No description carries a field of this table: the loader refuses each
+(S39, S28, S27). Rule B's object (4.6d.0) is checked on input (S39 to
+S43) and is what G16.3's polish aims at, where its grouping gate keeps a
+target (4.6d.0 (7)); no validation line reads it (validation method
+`V13`'s lines are not built).*
 
 | field | disposition | why |
 |---|---|---|
@@ -13167,6 +13724,10 @@ repeated one.
 | `regions[].sums` | REPORT-ONLY | HELD or MISSED against the published sum on the shared report, its distance in standard errors in the private report only (validation method `V13`); the polish is greedy, so no sum is promised exactly, and each line is printed only where `V13`'s rule lets it stand |
 
 #### 4.6d.10 What this section promises, its stated limits, its settings, and what it owes
+
+*The strict-proof design's: no description records these settings
+(`moments.procedure` is never written), and rule B's constants and
+stated limits are 4.6d.0's ((1), (3), (5) and (9)).*
 
 **Promised, when in force** (the floor read as `f`): for a table with
 one row per patient, for a reader without the key, given one
@@ -13698,12 +14259,14 @@ sentence carries a count no key of the block publishes. Its own
 argument is a setting of the run and not a count of any table, which is
 what makes the fragment sayable where the number it replaces is not.
 
-**Where it starts a sentence it is capitalised**, and only there: NF29
-argument 6 stands immediately after a full stop, and the first letter
-of the fragment is written in upper case so that the sentence does not
-begin in the middle of itself. Nothing else about the rendering
-changes, and a whole number standing at that position is written as its
-own digits, which have no case.
+**At NF29 argument 6 it is capitalised**, and only there: that argument
+stands immediately after a full stop, and the first letter of the
+fragment is written in upper case so that the sentence does not begin
+in the middle of itself. Nothing else about the rendering changes, and
+a whole number standing at that position is written as its own digits,
+which have no case. At NF29 arguments 8 and 9, which open clauses after
+a full stop too, the fragment is written in lower case
+(`taxonomy._count_said`).
 
 **Where the line is two, the sentence is not written at all.** At a
 smallest group size of one or two the line is two, and "fewer than 2"
@@ -13743,9 +14306,8 @@ key it can disagree with. What it says is what the clause around it
 already asserts — that the group is not empty, and that it is not the
 whole column — so it adds no number to the document.
 
-**Where it starts a sentence it is capitalised**, on NF60's rule and
-for NF60's reason: NF29 argument 6 stands immediately after a full
-stop.
+**At NF29 argument 6 it is capitalised**, on NF60's rule and for
+NF60's reason: that argument stands immediately after a full stop.
 
 **It is written in every sentence whose count falls in this case**
 (owner, 2026-09-23; plan P4-D347), and NO SENTENCE IS WITHDRAWN. It
@@ -13905,7 +14467,9 @@ refusal it said (plan P4-D365).
 > the two distances of the values beyond this column's upper tail boundary are not published because together they would give back at least how many rows hold one of those values
 
 **WHAT A PINNED SIDE'S OWN PAIR WOULD GIVE BACK, SAID** (plan P4-D357 A,
-review item 5 of follow-up A). A side withheld because its own pair,
+review item 5 of follow-up A). Since plan P4-D375 no producer withholds
+a side for its own pair, so these six are read, as NF62 to NF65 are, on
+a description written before it. A side withheld because its own pair,
 beside its rows, the edge and whether its distances are all different,
 pins what the floor protects carries NF79 or NF80 where those facts
 allow one multiset of distances and no other, NF81 or NF82 where every
@@ -13939,7 +14503,7 @@ It stands where NF61 stands, at NF44 argument 1, where NF44 says: its
 census of marks counts every present cell, so the table writing each of
 them with a comma reads every present cell either way and NF61's "not
 all" is false there. It is accepted at any floored position, on NF61's
-terms, and capitalised where it starts a sentence.
+terms, and capitalised, as `Some`, at NF29 argument 6.
 
 **NF108. `remark_some_clocks_written_another_way` — cells on another clock face, counted unread** — arity 0 (landing T1, plan P4-D370). A remark, carried by a column of clock times or of slashed stamps some of whose cells write their clock on another face than the column's, or, on the declared 12-hour face, an hour of 0 or past 12 (C6-10a); `n_unparsed` already says how many.
 
@@ -14175,8 +14739,11 @@ argument, the census line; the others none.
 **NF112. `remark_two_figure_years_are_read_in_a_declared_century` — the century the person gave** — arity 1 (landing R2a, plan P4-D383). A remark, carried in place of NF42 on a column whose two-figure years are read in a window the person chose (question Q5, `settings.century_windows`, S8e). Argument 1 is the window's first year, `1900`, `1930` or `1940`, a SETTING (C6-143); the window runs from it to that year and ninety-nine more.
 
 > this column writes its years with two figures, which do not say which
-> century they are in; as you said, they are read as 1930 to 2029, so
+> century they are in; as you said, they are read as «1» to LAST, so
 > any year this table means outside those is read as the wrong one
+
+LAST is «1» and ninety-nine more, written as its own digits: `1930`
+renders "1930 to 2029".
 
 <!-- anchor 3b-R2b (P4-D383) -->
 <!-- anchor 3b-R2c (P4-D383) -->
@@ -14206,7 +14773,7 @@ and then, always:
 
 **NF115. `remark_counted_dates_not_read` — a declaration that read no dates** — arity 1 (landing R4, plan P4-D384). Carried by a column `settings.forced_date_counts` names whose cells did not read as the dates its system counts (CD1) -- among them one writing dates as ISO text beside its counts, and one whose counts no form holds by the checker's own rule, which the sentence tells to write every date one way and name it again (the Codex review of landing R4, items 1 and 3): «1» the system's word, a package word. Since plan P4-D406 `synthtwin profile` holds a column a person so declared (NF127) and names it here no more, so this remark is carried by a description written before that, which still loads.
 
-> you said this column writes its dates as MEANS («1»), but its cells did not read as such dates -- too few of them are counts that name a date, the dates they name are too few to be described as dates, or the figures after the point step between the units a date is written to -- the day, the minute, the second and its thousandths -- as one to three figures of a day or tenths of a second do, so no unit keeps them all -- so it is described as it reads without that, and the declaration decided nothing about it
+> you said this column writes its dates as MEANS («1»), but its cells did not read as such dates -- too few of them are counts that name a date, the dates they name are too few to be described as dates, the figures after the point step between the units a date is written to -- the day, the minute, the second and its thousandths -- as one to three figures of a day or tenths of a second do, so no unit keeps them all, some cells are written as dates in text beside the counts, or the counts are not written one way, as a whole count written bare beside one written with a point and a nought, or an exponent form keeping zeros at its end -- so it is described as it reads without that, and the declaration decided nothing about it. To have it read as dates, write every date in the column the same way -- all as counts in one spelling, or all as text -- and name it again
 
 **NF116. `remark_dates_written_as_counts` — dates written as counts, read as dates** — arity 1 (landing R4, plan P4-D384). Carried by a column `settings.forced_date_counts` names whose cells read as the dates they count, the column that carries a `count_form` (6.6.2, dates written as counts): «1» the system's word, a package word.
 
@@ -14242,7 +14809,7 @@ and then, always:
 
 **NF132. `labels_pooled_in_people` — levels pooled because too few people hold them** — arity 2 (lane PL, plan P4-D453). A note on a label block carrying `pool_in_people` (B4e): `suppressed_levels` and `suppressed_rows`, the levels the block holds back whatever their rows, a level one to `floor` - 1 people hold among them.
 
-> {0} value(s) of this column are each held by too few people or rows to publish, so they are counted together instead of being published ({1} rows in total), and the twin writes made-up values in their place
+> «1» value(s) of this column are each held by too few people or rows to publish, so they are counted together instead of being published («2» rows in total), and the twin writes made-up values in their place
 
 **NF133. `evidence_counted_absent` — a column too few people fill, counted absent** — arity 0 (lane PL, plan P4-D453; the orchestrator's LANE CZ-D RULINGS 1 (2)). The detection evidence of a column whose present cells one to `floor` - 1 people hold, or, where no subject column repeats on a table of at least `TABLE_ROW_FLOOR` rows, one to `floor` - 1 rows. Its block is role `empty` and carries `present_count_withheld` (5.1's exception): `n_present` is 0, and every present cell is counted among the blanks of `missing_by_class`, because that count is itself a group of one to ten, and for a column of one possible value a NAMED group. Where a present cell reads as no number, the block also carries `withheld_words_from`, the one word its twin writes in the floor's number of cells so that the column stays a column of words (lane PL's repair 1, the orchestrator's LANE PL RULINGS 1 (1)): the countdown's `Z`, widened past any spelling read as no value, a function of published facts alone. A column declared or answered a record number is counted absent the same way (repair 1, skeptic 1's item 2); only a column an open question offering `identifier` holds keeps its count (P4-D401). The sentence says the count is not published, never that the real table is empty; a validator reads a checked file's present cells of this column as blank, so the real table meets its own description (the validation method's section on pools counted in people and columns counted absent).
 
@@ -14278,35 +14845,56 @@ and then, always:
 
 **Amended by release 40m's landing (plan P4-D611).** The inside record that `synthtwin profile` writes beside such a description bands the column's real cells by this rule itself -- the same person columns read the same way, the same floor, spellings of nothing, decimal comma, unit and top code's mark -- and keeps, inside, each value the bands joined and the value its band is written as; a twin drawn from it writes no joined value as it stands: each cell holding one is written as its band's value in the cell's own form, after every step of the twin that writes a number of its own and before every step that only moves or places one, and the column's outcome in the twin's report is measured again on its finished cells. Nothing more is published; a twin built from the description alone draws the column inside its published bins, as before.
 
-**TG1. The key `time_grain` -- the grain a column was pooled at, chosen by its own published facts** (lane PS, plan P4-D417). The ONE key a column block carries only where it says something (5.1's exception): on a block NF128, NF129, NF130 or NF131 describes, and on no other, so every description without such a column is the one written before. An object of eight keys: `rung`, one of `year`, `quarter`, `month`, `day`, `four hours`, `hour`, `minute`, `second`, or `held` on a record-number block and on no other role; `finest`, the column's own precision, a rung; `kind`, `date`, `stamp`, `clock` or `counted`; `reading`, the date member (a member of 6.6 or a layout), the clock form or the counting system its cells read under, the block's own `format` or `clock_form` where it publishes one; `mark`, a count's decimal mark; `rows`, the block's own `n_present`; `people`, the people the subject columns name (the fewest, under several: the population the description counts), never more than the table's rows (repair round 2 of lane PS, Codex's item 5); and `spans`, a list of `[rung, first, last]`, the starts of the first and the last bucket at that rung that the floor's number of people hold under every subject column that counts in people, written `YYYY-MM-DD`, `YYYY-MM-DD HH:MM:SS` or `HH:MM:SS`, first at most last. The ladder runs, coarsest first, `year`, `quarter`, `month`, `day` for dates; on to `hour`, `minute`, `second` for stamps; `four hours`, `hour`, `minute`, `second` for clock times; down to `finest`. THE SPANS ARE A WALK THE RECORD'S OWN FACTS ALLOW, and a loader refuses any other: the spans are the walk's, one a rung from the top, and each finer span REACHES both ends of the one before (its first bucket inside the coarser first, its last inside the coarser last) and holds at most the buckets the whole square root of `rows` times `people` -- an estimate of the visits, between the people and the rows -- covers at twice the floor a bucket (`grains.estimate`, `grains.walk_holds`); a pooled record's rung is its last span's, and a held one's spans stop where its walk stopped. WHERE THE WALK STOPPED IS NOT RECORDED (repair round 1 of lane PS): it goes no finer where the finer rung has no span, its span reaches no end or holds too many buckets, or the description there would publish or leave to subtraction a count one to ten people hold (NF128's STEP BACK), and the record says none of these -- so a record stopping above where its spans would let it go is the step back, and loads. So the grain is a function of published facts and of one fact more, that the column is not described finer, which fixes no count of one to ten people (plan P4-D417, its proof). Each span's ends are points of the description, counted in people as every point is.
+**TG1. The key `time_grain` -- the grain a column was pooled at, chosen by its own published facts** (lane PS, plan P4-D417). A key a column block carries only where it says something (5.1): on a block NF128, NF129, NF130 or NF131 describes, and on no other, so every description without such a column is the one written before. Two of its rules a loader refuses under names of their own, which are also the numbers of two note forms: NF128, a grain's `reading` is the block's own `format` or `clock_form` where the block publishes one; and NF129, `rung` is `held` exactly on a block of the `identifier` role. An object of eight keys: `rung`, one of `year`, `quarter`, `month`, `day`, `four hours`, `hour`, `minute`, `second`, or `held` on a record-number block and on no other role; `finest`, the column's own precision, a rung; `kind`, `date`, `stamp`, `clock` or `counted`; `reading`, the date member (a member of 6.6 or a layout), the clock form or the counting system its cells read under, the block's own `format` or `clock_form` where it publishes one; `mark`, a count's decimal mark; `rows`, the block's own `n_present`; `people`, the people the subject columns name (the fewest, under several: the population the description counts), never more than the table's rows (repair round 2 of lane PS, Codex's item 5); and `spans`, a list of `[rung, first, last]`, the starts of the first and the last bucket at that rung that the floor's number of people hold under every subject column that counts in people, written `YYYY-MM-DD`, `YYYY-MM-DD HH:MM:SS` or `HH:MM:SS`, first at most last. The ladder runs, coarsest first, `year`, `quarter`, `month`, `day` for dates; on to `hour`, `minute`, `second` for stamps; `four hours`, `hour`, `minute`, `second` for clock times; down to `finest`. THE SPANS ARE A WALK THE RECORD'S OWN FACTS ALLOW, and a loader refuses any other: the spans are the walk's, one a rung from the top, and each finer span REACHES both ends of the one before (its first bucket inside the coarser first, its last inside the coarser last) and holds at most the buckets the whole square root of `rows` times `people` -- an estimate of the visits, between the people and the rows -- covers at twice the floor a bucket (`grains.estimate`, `grains.walk_holds`); a pooled record's rung is its last span's, and a held one's spans stop where its walk stopped. WHERE THE WALK STOPPED IS NOT RECORDED (repair round 1 of lane PS): it goes no finer where the finer rung has no span, its span reaches no end or holds too many buckets, or the description there would publish or leave to subtraction a count one to ten people hold (NF128's STEP BACK), and the record says none of these -- so a record stopping above where its spans would let it go is the step back, and loads. So the grain is a function of published facts and of one fact more, that the column is not described finer, which fixes no count of one to ten people (plan P4-D417, its proof). Each span's ends are points of the description, counted in people as every point is.
 
-**TC1. The key `top_coded` -- the Safe Harbor top-code** (lane SH, plan P4-D427; 45 CFR 164.514(b)(2)(i)(C); lane ZR-b's page, ZS.1, as the orchestrator's LANE SH addenda of 2026-10-23 correct it). The second key a column block carries only where it says something (5.1's exceptions): the number 90, on the block of a column that `synthtwin profile` described while the column's Safe Harbor question was open and whose present cells, judged on their bulk, may be ages (`taxonomy.safe_harbor_reach`): set aside whatever their share are words, the column's absent cells, placeholders written as nines alone (`-9`, `-99`, `999`, `9999`), one-figure negatives and up to three values outside 0 to 125 that the floor's rows repeat (`888`; the most held first: a measurement's tail past 125 is many such values and is not set aside); the cells that remain read, by the profiler's own number reader, as numbers from 0 to 125 with or without a unit word after it (`95 years`) but for fewer than the floor's rows or at most one in twenty, at most half of them written with a leading zero unless a person said the column is a measurement or a code (P4-D401's padded question answered, or declared: NAACCR's three-figure ages; a code too since lane SH's third repair, the orchestrator's ruling R2 of 2026-10-25, so a column in the reach is top-coded whatever its other answer) or an open question holds it meanwhile (it publishes nothing, and that question is the one put), and one at least is 90 or more (an age is counted in whole years, so 89.5 is 89); a cell the point reads as no number is read with its comma for the point where no decimal comma is declared (`94,8`). It stands on a block of ANY role (a constant 90, two values, numbers, labels such as `90 years`, or a record number held from those cells by an open question or by the count in people), and every fact of such a block is a fact of the column with every value from 90 to 125 written 90 in its cell's own form (its sign, decimals, decimal comma, padding -- as wide as the column pads its numbers, `103` among `064` written `090` -- and unit word kept; a cell read as absent kept as written): no rung (`max` included), mode, tail value, level, layout, bin, mean or spread is of an age over 89, and 90 reads "90 or more"; a value above 125 is no age and is read as written. EACH PLACEHOLDER SO SET ASIDE THAT IS A NUMBER -- nines alone, a one-figure negative, or one of the up to three values outside 0 to 125 that the floor's rows repeat -- IS READ AS A BLANK CELL, absent, before any rung is read (`taxonomy.age_placeholders_set_aside`; lane SH2's repair 2, the orchestrator's LANE SH2 ADDENDUM 1: ages beside `999` on 1 in 100 rows printed p99 99.09, and on 1 in 20 a mean of 106.8), so no fact of the block (`mean` and `max` included) is above 90; a stray past 125 that fewer rows hold is read as written. LANE SH2'S CLOSE ROUND (plan P4-D434, the orchestrator's LANE SH2 RULINGS 2 (1) and (2) and ADDENDUM 4), AMENDING THE ABOVE: the placeholders set aside are nines alone, one-figure negatives and EVERY value outside 0 to 125 written as a placeholder is (`taxonomy._a_placeholder_spelling`: a whole number below nought, or one of three figures or more repeating one figure or nines and one last figure: `888`, `998`, `-88`), whatever their rows and however many (`998` on 5 cells and `997` on 10 of 20,000 were published as tail values), each read blank before any rung, and any other value outside 0 to 125 is a stray, however many rows hold it (site codes `230` on a fifth of the rows beside `101`, and measurements `200.25` and `300.25` beside `100.25`, are not reached, and keep their values); and in a block the key stands on, a value past 125 written as an age is (bare, a unit letter against it, or a word of years after it) and no placeholder is read as 90 too (a value such as `130` may be a real age mistyped: 200 of 20,000 cells were published as a tail value and twinned), so no fact of the block and no twin cell is above 90. A number with one unit letter against it (`090Y`, `006M`, `003W`, `010D`, DICOM's age string) is read in years, and its leading zeros are its form's, not a code's: DICOM ages `091Y` to `104Y` answered `keep` to the person question were published as levels. The twin writes no value above 90 there (method G7.14), and the validator reads a checked file's column the same way (validation method `V15`), so the table the description was made from meets it. Absent on every other block, so every description without such a column is the one written before. A loader refuses the key with another value. LANE SH3 (plan P4-D454, 2026-11-02), AMENDING THE ABOVE: an age may be counted in months, weeks or days, and `top_coded` is then the MARK of its unit -- the smallest whole number of the unit that may be 90 years, each rounded down: 1,080 months, 4,695 weeks (a person 4,695 weeks old has lived 32,865 to 32,871 days), 32,871 days (90 times 365 and the fewest leap days 90 years hold, 21) -- standing for "90 years or more" as 90 does, every value at or past it read as it in the cell's own form; a loader takes the four numbers 90, 1,080, 4,695 and 32,871 (`contract.TOP_CODE_MARKS`) and refuses any other. The unit is the one the column's name states (`age` and a unit word read whole: `age_in_months`, `AgeDays`, `age (days)`), else the one its Safe Harbor question was answered with (`months`, `weeks`, `days`), else, for a column named `age` whose values are no years, the coarsest unit they fit, months before weeks before days, the most cautious; a cell writing its own unit (`14 months`, `3 d`, `6 wk`, a unit word after the number, a space between or not) is read in it whatever the column's, and a week is 4,695 over 90 of a year and a day 32,871 over 90 (lane SH2 read 52.1775 and 365.25, so `4695W` and `32872D` were published). A column whose name states its unit is never read as ZIP codes. A TOP CATEGORY FEWER ROWS THAN THE FLOOR HOLD is pooled with the largest value below it before the column is described (`taxonomy.top_category_pooled`), on a table of `parsing.TABLE_ROW_FLOOR` rows or more (below them the command refuses the table), so it is never named; beside a subject column the count in people holds as P4-D406 says. The answer `yes` keeps the key (an age over 89 is pooled, not the column held); `no` lifts it. LANE SH3'S REPAIR 1 (2026-11-03), AMENDING THE ABOVE (the orchestrator's LANE SH3 RULINGS 1 and 2): the unit comes from the cell (a unit word, a letter against the number, or an age's own affix: `100 y/o`, `9 m/o`, `92-year-old`, `3 months old`), then the name (`age` and a unit word, or a unit word before `old`: `months_old`), then the unit answered; a column with none stated is read in YEARS whatever share of its cells lies past 125, and the coarsest-unit reading above is withdrawn; its one question offers `years`, `months`, `weeks` and `days` beside `no` and `yes`, and a column whose cells or name state a unit is offered none; a stated unit excludes the ZIP and the birth-year readings. A number with decimals at or past 32,871 days in its unit (89.9959 years, 1,079.95 months) is read as the mark. `yes` keeps the key only where a unit in the cells, the name or a unit answered establishes the column as ages; where its values alone read as ages `yes` holds it whole, as before lane SH3. A top category fewer than the floor's rows, or than the floor's PEOPLE of a subject column that repeats, hold is pooled; and every block carrying `top_coded` that `synthtwin profile` writes carries `top_category_pooled`, a whole number from 0 -- the floor it pooled under at the table floor's rows and more, 0 below them, written WHETHER OR NOT A CATEGORY WAS POOLED, so it tells nothing of how many people are old -- and, where a subject column was counted, `top_category_people`, the list of those columns' names; a loader refuses either key on a block without `top_coded`, `top_category_people` without `top_category_pooled`, and another value. A top-coded block carrying neither was written before the repair and is read as it was then (validation method `V15`). LANE HB2 (plan P4-D477, 2026-11-10), AMENDING THE ABOVE: AGES WRITTEN WITH THEIR WORDS are read as ages. One closed vocabulary (`taxonomy.AGE_VOCABULARY`, read alike by the reach, its question, the top-code, the validator, the chain's reader and the generator's bound) names the words before one age's number, read whole in any case (`age`, `aged`), the marks that may stand between (`:`, `=`, `-`, spaces beside; a hyphen after a space and before a figure is the number's sign), the pairs of round or square brackets that may enclose the whole, or the number after the word, or a unit word after the number (`(95 yrs)`, `Age (95)`, `95 (years)`), and the units after it (the unit words and affixes above); the words are kept in the cell's head and tail, so the top category is written in the source's own form (`Age 90`). A frame stands only beside an age word or a unit: `(95)` alone, `Stage 2`, `Grade 3`, `Room 101`, `Week 95` and `Score 95` are read as before. A column whose cells mostly write an age word before their numbers is established as ages as its name would establish it, so its one question offers the units where no cell states one and `yes` keeps the key. A block whose cells hold such words carries `true` under the key `top_coded_words`, only beside `top_coded`; its validator and its generator read the words, and a top-coded block without the key is read without them, as it was made, so every description whose cells hold none keeps its bytes. A loader refuses the key with another value or on a block without `top_coded`. THE AGES' ENDS POOLED IN PEOPLE: beside a subject column that repeats, at the table floor's rows and more, a top-coded column the count in people (P4-D406) would hold, its values read as ages by their cells and not by its name alone, has its ends pooled in people where that frees it -- from each end inward the values fewer than the floor's people hold join one band until the band and the value beside it each hold the floor's people, the low band written as its highest value and the top band as its lowest, each cell in its own form, never past the top code -- and the column is described from those cells and counted in people again, held as before where a value it publishes is still held by 1 to `floor` - 1 people; the block so described carries `top_coded_ends`, the two values the bands are written as (two whole numbers from 0, the first at most the second, the second at most the mark), only beside `top_coded`, read by the validator and the chain as the description was made; a loader refuses the key otherwise. LANE RX-1 (the fidelity plan, 2026-11-17), AMENDING THE ABOVE: where the column so described with each band at the mean age of its rows (rounded half up in whole units of the mark; rule B, a mean over the band's people, the floor's or more) still publishes no value, remainder or bin group 1 to `floor` - 1 people hold, each band is written at that mean instead of its edge -- every whole age at or below the first end as the first mean, at or above the second as the second -- and the block carries `top_coded_band_values`, the two means (two whole numbers, the first from 0 to the first end, the second from the second end to the mark), only beside `top_coded_ends`, read by the validator, the chain and the patient layer as the description was made; a loader refuses the key otherwise, and a block without it is read with each band at its edge, as it was made. LANE HB2'S REPAIR 1 (plan P4-D477, 2026-11-10), AMENDING THE ABOVE: the vocabulary's spaces are every character Python's `str.isspace()` reads as one and the zero-width and format spaces U+200B to U+200F, U+2060 and U+FEFF, and its dashes every dash of the identifier forms' marks (a hyphen, a non-breaking hyphen, a figure dash, an en or em dash, a minus sign, a small or full-width hyphen-minus), each read as the space or the hyphen it stands for wherever the words stand -- between the word, its mark and the number, inside a frame's brackets, before a unit word and at the cell's edges -- and kept as written, so `Age<U+00A0>95` is top-coded and written `Age<U+00A0>90`; a dash after a space and before a figure is the number's sign as the hyphen is. BATCH 4s'S MERGE OF LANE HB2 (2026-11-11), AMENDING THE SENTENCE BEFORE: the vocabulary's spaces are the product's one definition (`taxonomy._SCREEN_SPACE_RANGES`: every character `str.split()` cuts at and every control and format character, the soft hyphen among them) and its dashes the dashes named beside it (`taxonomy._SCREEN_DASHES`, the marks of the identifier forms that are no space: the hyphen-minus, the hyphen, the non-breaking hyphen, the figure dash, the en and em dashes, the horizontal bar, the minus sign, the small em dash and the small and full-width hyphen-minus), read as above. `taxonomy.age_words_split` sets aside exactly what the reader reads before a number -- the spaces and an opening bracket around the whole, the word, its spaces, one mark and its spaces, and an opening bracket before the number -- or, where a band's own mark (`>`, `<`, `+`) stands there instead, the same parts before it. And where a round of the ends finds no value the block publishes held by 1 to `floor` - 1 people but the count in people still holds the column on its remainder (the cells that read as no published value), the remainder's whole ages are taken into the nearer band as such a value is; and so are the ages of a bin group the block publishes that 1 to `floor` - 1 people hold (its interior rows read by rank, each in its bin between the tails' boundary rungs), so every group of a block whose ends were pooled is held by the floor's people. LANE HB2'S REPAIR 2 (plan P4-D477, 2026-11-11), AMENDING THE ABOVE: inside each frame the number is read as the profiler's number reader reads it (a sign, a leading or trailing point, an exponent, marks between thousands: `Age .95e2` is 95), and a pair of brackets around the number alone before an age's unit is the frame's (`Age (95) years` is 95, `(95)` beside no word and no unit read as before); an age word before a column's numbers establishes it as ages before its reach is decided, so strays past 125 never take a worded column out of it as they never take a column named as an age; the two values of `top_coded_ends` are whole numbers of the unit of `top_coded` (years where the mark is 90), each cell counted, pooled and compared in that unit and written back in its own (`960 months` is 80 years beside the mark 90); and a block carrying `top_coded_words` or `top_coded_ends` beside no `top_category_pooled` -- which `synthtwin profile` never writes, and a loader admits -- is read with its words and its ends by the validator, the chain's reader and the generator alike, none with the reading of a description written before lane SH3's repair. LANE CZ-E (plan P4-D472, 2026-11-10, and its repair 2 of 2026-11-11), AMENDING THE ABOVE: a column of bands of ages (`90-94`, `>= 95 yrs`, `100 and over`, `(89, 94]`), two in three of its present cells holding a figure, read as ages by a unit word of years, its name or its spans, and holding a band past 89, is in the reach too; every band from 90 years -- a band with no unit word of years read in the column's unit, so a closed band of months, weeks or days is not one (a band of months, weeks or days written with open words, `100 months and over`, is still read in years by the number path and written `90 months and over`: 71 of 4,000 generated columns, not new against the public head, owner lane CZ-H) -- and, in a column of bands, a band holding 90 years, is written as the column's ONE band past 89 in the source's form (`90+`, `>= 90 yrs`; `75+` where `75-99` holds 90), a form taken only where it reads in years (since batch 4s's fix round: a band open upward in months, weeks or days is never that form, and where it is the column's only band open upward the one band is written `90+` with the bands' own unit word of years); a bound open downward written `<`, `under`, `below` or `less than` ends one below its age (`<90` holds 0 to 89), one written `<=` holds it. A block whose top-code wrote such a band carries `top_coded_bands`, the value `true` and nothing else, only beside `top_coded`; a loader refuses it on a block without `top_coded` and with another value, and a top-coded block without it was written before the band reading, or wrote no band so, and is read with its bands as written (validation method `V15`; the orchestrator's LANE CZ-E RULINGS 6 (3)); a block recording `top_coded_bands` beside no `top_category_pooled` is read with its bands by the validator, the forced description and the chain's reader, as its generator reads it and as a block recording the age words or the ends is read (batch 4s's fix round). BATCH 4s'S MERGE OF LANE CZ-E (2026-11-12), AMENDING THE ABOVE: a band of ages is read with the age vocabulary's words, marks and brackets as the reach reads them, and with `ages` (`Age: 90-94`, `[Age 90-94]`, `Age (=> 90)`), in the unit its unit word or affix names, so a closed band in months, weeks or days is never past 89 years (one written with open words, `100 months and over`, is still read in years by the number path: the fix round's carry, owner lane CZ-H); a band among an age column's numbers is an age of the reach, one past 89 an age past 89 (since batch 4s's fix round, beside a number of 0 to 125 the column reads as an age; a column of bands alone is decided by the band reader alone), so a column of `Age 18` to `Age 89` beside `Age 90-94` and `age >= 95` is top-coded and its bands from 90 are written as its one band past 89; and the value readers read the product's one definition of a space and a dash (`taxonomy._SCREEN_SPACE_RANGES`, `taxonomy._SCREEN_DASHES`). LANE CZ-G (plan P4-D493, 2026-11-12), AMENDING THE ABOVE: a band's last age written after `<` that follows its join ends one below it (`90-<95` and `90 to <95` hold 90 to 94); the bands of a closed list of five languages are bands of years (the unit words `años`, `anos`, `ans`, `Jahre` and `anni`, the joins `a`, `al`, `à` and `bis`, and the open words `y más`, `o más`, `ou mais`, `e mais`, `et plus`, `ou plus`, `und älter`, `und mehr`, `e oltre`, `e più` and `o più`, a few written without their accents); a column read as ages by its spans alone is read so too where every band past 89 is closed, starts at a multiple of five, spans five or ten years and ends at 125 or less, or is open upward from 90 to 120, a closed band starts before 90, no two closed bands overlap, a closed band holding 90 that starts before it starts at 60 or later and ends at 94 or 99, and no closed band starting after 0 and before 90 spans more than 75 years (the age-groups rule: `25-44, 45-64, 65-89, 90-94, 95+` beside stray cells past the reach's one in twenty); and a closed band whose first figures name an age past 89 and whose last figures pass 125 is an age past 89 as it was before, beside any other cell (`95-150` and `100-199` after `0-17, 18-44, 45-64, 65-94` or `65-99` are pooled, beside a cell `2019-2020`, `555-0100`, `150+`, `200+` or `126-199` too; the rule that read it as a band of a measure beside a band whose first figures pass 125 is withdrawn, the orchestrator's LANE CZ-G RULINGS 7 (1), so banded amounts `5-9 ... 100-199, 200+` are pooled until `no` as before); and a cell holding the soft hyphen or another character that prints nothing is read too with each such character set aside and with each soft hyphen as `-` (`90<U+00AD>94` is the band `90-94`; LANE CZ-G RULINGS 3). LANE HB3-a (plan P4-D482, 2026-11-11; the orchestrator's LANE HB3-a RULINGS 1 (2) and 4 (2)), AMENDING THE ABOVE: AN AGE'S PHRASE is read where neither the frame nor the bare reading reads a cell whole (`taxonomy._phrase_age`): a word of the vocabulary read whole anywhere in the cell, and not followed next by a group's word (`AGE_VOCABULARY.grouped`: `Age group 3`, `Aged care 2`), makes the first number after it within its clause (a line break or a semicolon with a letter after it ends one) and `AGE_VOCABULARY.reach` characters (40) the age, whatever words, brackets of any kind, marks or approximation signs stand between (`Age at diagnosis: 95`, `Pt age: 95`, `Age (yrs): 95`, `Age ~95`, `{{Age 95}}`, `Age<U+FF1A>95`), a number held by a clock, a date or a word passed over; and a number standing first with an age's unit or a gender after it (`95 years 3 months`, `95 y/o F`). A dash between the word and its number is a mark, never a sign (`Age -95` is 95), a point against the word is its mark (`Age.95` is 95), an age word makes leading zeros the form's (`Age 095` is in the reach whatever share is padded), and a letter or word of `AGE_VOCABULARY.genders` after an age is a gender, never a unit (`Age 95 M` is 95 years; a unit letter written against the number, `095M`, and a small `m` apart, `6 m`, stay months); the parts of smaller units after the age's unit (`3 months` after years) are written `0` by the top code (`90 years 0 months`), and a comma or a point after the number stays the tail's (`Age 90, male`). Such a cell records `top_coded_words` as a framed one does. LANE HB3-a'S REPAIR 1 (plan P4-D482, 2026-11-12; the orchestrator's LANE HB3-a RULINGS 6 (1) and 7 (1)), AMENDING THE ABOVE: EVERY age word of the cell opens its own clause and EVERY number in it is an age (a number past 125 years in its unit, a year or a register number, passed over unless the cell holds no other: `Age in 2024: 95` is 95; a figure right after the word is its number, `Pt age95`), and a unit word named right after the word is the unit of each number of the clause that writes none (`Age (months): 1100` is 1,100 months, `Age in days: 33000`); WHEREVER IT STANDS, a number with an age's unit or affix after it, or a gender after a comma, a slash, a dash or an opening bracket, is an age (`A 95-year-old man`, `Female, 95 years old`, `95/F`, `(95, F)`); the cell is read, reached and top-coded by its LARGEST age in years, and every other one of 90 years or more is written as its unit's mark in its own form, the parts after it `0` (`Onset age 90, current age 90`, `Age 90 (onset 90)`). An age's unit word or affix after a zero-filled number makes its zeros the form's (`095 years`, `095 y/o F` are in the reach). A capital M with a point, or alone in brackets, is a gender (`Age 95 M.`, `Age 95 (M)`); a gender letter after a unit and a slash, or against a unit of years, ends the unit (`95y/F`, `100 y/oF`); and WHERE A COLUMN'S CELLS WRITE BOTH GENDER LETTERS AFTER THEIR AGES, or a gender word (`taxonomy.genders_beside_ages`, one pass over the column's different spellings, read alike by the reach, the top code, the validator and the generator), a lone `m` of either case after an age, glued, apart, bracketed or with a point, is a gender, never months (`Age 95 m` beside `Age 60 f`); a column writing neither keeps its months (`095M`, `6 m`). THE CELL'S EDGES are cut at every space of the one definition, a character that prints nothing among them (`<U+200B>95`, `95<U+200B>`), and a cell holding a character that prints nothing is read a second time with each such character set aside (`Ag<U+200B>e 95`, `9<U+200B>5`), the larger age taken unless both readings stand on the same number. No description key is added: `top_coded_words` is recorded as before. LANE HB3-a'S REPAIR 2 (plan P4-D482, 2026-11-13; the orchestrator's LANE HB3-a RULINGS 9 (1)), AMENDING THE ABOVE: a line break is a space to an age's clause, so only a semicolon with a letter after it ends one (`Age<LF>at diagnosis: 95` is 95, and so is `Age: not given<LF>Room 95`, the generous reading's price); and the column's gender rule reads every gender word of `AGE_GENDERS`, `girl` and `boy` among them, so a lone `m` beside them is a gender (`Age 95 m` beside `Age 60 girl`). LANE HB3-a2 (plan P4-D486, 2026-11-11), AMENDING THE ABOVE: (W) a column whose name says it holds ages, whose present cells are all whole numbers from 0 to 89 written bare, beside a subject column that repeats, at the table floor's rows and more, and that the count in people would hold, is read in the reach though no cell is 90 or more, so its ends are pooled in people as above and it carries `top_coded` and `top_coded_ends`; where no round frees it, it is held from its own cells, as before; never a column an open question holds. (R) A column nothing says holds ages -- not its name, not a unit its name states or an answer gives, and no cell writing an age word, an age's unit word, unit letter or affix, or a band's mark -- leaves the reach where at least half of its present cells write, right after their first number, a unit no age is written with (`taxonomy.NO_AGE_UNITS`: kg, mg, mcg, lb, lbs, oz, bpm, /min, breaths/min, mmHg, mm Hg, cmH2O, kPa, %, the degree sign with F or C, degF, degC, cm, mm, mL, dL, mg/dL, mmol/L, mEq/L, g/dL, U/L, IU; in any case, the product's one definition of a space and its dashes between); never one letter alone -- an age's unit, a trailing M or F, or the `g` and `l` that years are written with in other languages (lane HB3-a2's repair 1) -- and never where one cell writing no unit of the list reads as a number from 90 to 125, an age past 89 the reach keeps (lane HB3-a2's repair 1). A block written before carries `top_coded` as it was made, and the validator reads it so. THE OWNER'S RULINGS OF 2026-12-11, AMENDING THE ABOVE ("If the dataset already gives us ranges, that is fine and already deidentified, we just need to keep what is done by the original file"): a column whose present cells holding a figure are all bands of ages, only one of which holds an age of 90 years or more in its own unit -- open upward, or ending at 90 years or later -- keeps every band as the table writes it (`taxonomy.age_groups_kept`): that band is already the one category of 90 and over (`[90-100)` beside `[80-90)`, `[95-100)`, `>= 95`, `90-99 years`, `Age 90-99`), so the description, its summary and the twin write it as written, and the block still carries `top_coded` and `top_coded_bands`; two or more bands holding such ages, and a column holding a cell with a figure that is no band (an exact age, `90-999`), are read as above, until the owner rules otherwise. Such a kept band fewer rows than the floor hold is written as the one band past 89 above (`taxonomy.top_category_pooled`), so a kept band's label stands in a description only where its column's bands are kept, and no number is read in a kept column's bands by the top category's pooling. A loader reads such a block as before; the validator reads a checked file's cells the same way (validation method `V15.1`).
+**TC1. The key `top_coded` -- the Safe Harbor top-code** (lane SH, plan P4-D427; 45 CFR 164.514(b)(2)(i)(C); lane ZR-b's page, ZS.1, as the orchestrator's LANE SH addenda of 2026-10-23 correct it). A key a column block carries only where it says something (5.1): the number 90 -- or, for an age counted in months, weeks or days, that unit's mark, 1,080, 4,695 or 32,871 (lane SH3, below; `contract.TOP_CODE_MARKS`) -- on the block of a column that `synthtwin profile` described while the column's Safe Harbor question was open and whose present cells, judged on their bulk, may be ages (`taxonomy.safe_harbor_reach`): set aside whatever their share are words, the column's absent cells, placeholders written as nines alone (`-9`, `-99`, `999`, `9999`), one-figure negatives and up to three values outside 0 to 125 that the floor's rows repeat (`888`; the most held first: a measurement's tail past 125 is many such values and is not set aside); the cells that remain read, by the profiler's own number reader, as numbers from 0 to 125 with or without a unit word after it (`95 years`) but for fewer than the floor's rows or at most one in twenty, at most half of them written with a leading zero unless a person said the column is a measurement or a code (P4-D401's padded question answered, or declared: NAACCR's three-figure ages; a code too since lane SH's third repair, the orchestrator's ruling R2 of 2026-10-25, so a column in the reach is top-coded whatever its other answer) or an open question holds it meanwhile (it publishes nothing, and that question is the one put), and one at least is 90 or more (an age is counted in whole years, so 89.5 is 89); a cell the point reads as no number is read with its comma for the point where no decimal comma is declared (`94,8`). It stands on a block of ANY role (a constant 90, two values, numbers, labels such as `90 years`, or a record number held from those cells by an open question or by the count in people), and every fact of such a block is a fact of the column with every value from 90 to 125 written 90 in its cell's own form (its sign, decimals, decimal comma, padding -- as wide as the column pads its numbers, `103` among `064` written `090` -- and unit word kept; a cell read as absent kept as written): no rung (`max` included), mode, tail value, level, layout, bin, mean or spread is of an age over 89, and 90 reads "90 or more"; a value above 125 is no age and is read as written. EACH PLACEHOLDER SO SET ASIDE THAT IS A NUMBER -- nines alone, a one-figure negative, or one of the up to three values outside 0 to 125 that the floor's rows repeat -- IS READ AS A BLANK CELL, absent, before any rung is read (`taxonomy.age_placeholders_set_aside`; lane SH2's repair 2, the orchestrator's LANE SH2 ADDENDUM 1: ages beside `999` on 1 in 100 rows printed p99 99.09, and on 1 in 20 a mean of 106.8), so no fact of the block (`mean` and `max` included) is above 90; a stray past 125 that fewer rows hold is read as written. LANE SH2'S CLOSE ROUND (plan P4-D434, the orchestrator's LANE SH2 RULINGS 2 (1) and (2) and ADDENDUM 4), AMENDING THE ABOVE: the placeholders set aside are nines alone, one-figure negatives and EVERY value outside 0 to 125 written as a placeholder is (`taxonomy._a_placeholder_spelling`: a whole number below nought, or one of three figures or more repeating one figure or nines and one last figure: `888`, `998`, `-88`), whatever their rows and however many (`998` on 5 cells and `997` on 10 of 20,000 were published as tail values), each read blank before any rung, and any other value outside 0 to 125 is a stray, however many rows hold it (site codes `230` on a fifth of the rows beside `101`, and measurements `200.25` and `300.25` beside `100.25`, are not reached, and keep their values); and in a block the key stands on, a value past 125 written as an age is (bare, a unit letter against it, or a word of years after it) and no placeholder is read as 90 too (a value such as `130` may be a real age mistyped: 200 of 20,000 cells were published as a tail value and twinned), so no fact of the block and no twin cell is above 90. A number with one unit letter against it (`090Y`, `006M`, `003W`, `010D`, DICOM's age string) is read in years, and its leading zeros are its form's, not a code's: DICOM ages `091Y` to `104Y` answered `keep` to the person question were published as levels. The twin writes no value above 90 there (method G7.14), and the validator reads a checked file's column the same way (validation method `V15`), so the table the description was made from meets it. Absent on every other block, so every description without such a column is the one written before. A loader refuses the key with another value. LANE SH3 (plan P4-D454, 2026-11-02): an age may be counted in months, weeks or days, and `top_coded` is then the MARK of its unit -- the smallest whole number of the unit that may be 90 years, each rounded down: 1,080 months, 4,695 weeks (a person 4,695 weeks old has lived 32,865 to 32,871 days), 32,871 days (90 times 365 and the fewest leap days 90 years hold, 21) -- standing for "90 years or more" as 90 does, every value at or past it read as it in the cell's own form; a loader takes the four numbers 90, 1,080, 4,695 and 32,871 (`contract.TOP_CODE_MARKS`) and refuses any other. The unit is the one the column's name states (`age` and a unit word read whole: `age_in_months`, `AgeDays`, `age (days)`), else the one its Safe Harbor question was answered with (`months`, `weeks`, `days`), else, for a column named `age` whose values are no years, the coarsest unit they fit, months before weeks before days, the most cautious; a cell writing its own unit (`14 months`, `3 d`, `6 wk`, a unit word after the number, a space between or not) is read in it whatever the column's, and a week is 4,695 over 90 of a year and a day 32,871 over 90 (lane SH2 read 52.1775 and 365.25, so `4695W` and `32872D` were published). A column whose name states its unit is never read as ZIP codes. A TOP CATEGORY FEWER ROWS THAN THE FLOOR HOLD is pooled with the largest value below it before the column is described (`taxonomy.top_category_pooled`), on a table of `parsing.TABLE_ROW_FLOOR` rows or more (below them the command refuses the table), so it is never named; beside a subject column the count in people holds as P4-D406 says. The answer `yes` keeps the key (an age over 89 is pooled, not the column held); `no` lifts it. LANE SH3'S REPAIR 1 (2026-11-03), AMENDING THE ABOVE (the orchestrator's LANE SH3 RULINGS 1 and 2): the unit comes from the cell (a unit word, a letter against the number, or an age's own affix: `100 y/o`, `9 m/o`, `92-year-old`, `3 months old`), then the name (`age` and a unit word, or a unit word before `old`: `months_old`), then the unit answered; a column with none stated is read in YEARS whatever share of its cells lies past 125, and the coarsest-unit reading above is withdrawn; its one question offers `years`, `months`, `weeks` and `days` beside `no` and `yes`, and a column whose cells or name state a unit is offered none; a stated unit excludes the ZIP and the birth-year readings. A number with decimals at or past 32,871 days in its unit (89.9959 years, 1,079.95 months) is read as the mark. `yes` keeps the key only where a unit in the cells, the name or a unit answered establishes the column as ages; where its values alone read as ages `yes` holds it whole, as before lane SH3. A top category fewer than the floor's rows, or than the floor's PEOPLE of a subject column that repeats, hold is pooled; and every block carrying `top_coded` that `synthtwin profile` writes carries `top_category_pooled`, a whole number from 0 -- the floor it pooled under at the table floor's rows and more, 0 below them, written WHETHER OR NOT A CATEGORY WAS POOLED, so it tells nothing of how many people are old -- and, where a subject column was counted, `top_category_people`, the list of those columns' names; a loader refuses either key on a block without `top_coded`, `top_category_people` without `top_category_pooled`, and another value. A top-coded block carrying neither was written before the repair and is read as it was then (validation method `V15`). LANE HB2 (plan P4-D477, 2026-11-10), AMENDING THE ABOVE: AGES WRITTEN WITH THEIR WORDS are read as ages. One closed vocabulary (`taxonomy.AGE_VOCABULARY`, read alike by the reach, its question, the top-code, the validator, the chain's reader and the generator's bound) names the words before one age's number, read whole in any case (`age`, `aged`), the marks that may stand between (`:`, `=`, `-`, spaces beside; a hyphen after a space and before a figure is the number's sign), the pairs of round or square brackets that may enclose the whole, or the number after the word, or a unit word after the number (`(95 yrs)`, `Age (95)`, `95 (years)`), and the units after it (the unit words and affixes above); the words are kept in the cell's head and tail, so the top category is written in the source's own form (`Age 90`). A frame stands only beside an age word or a unit: `(95)` alone, `Stage 2`, `Grade 3`, `Room 101`, `Week 95` and `Score 95` are read as before. A column whose cells mostly write an age word before their numbers is established as ages as its name would establish it, so its one question offers the units where no cell states one and `yes` keeps the key. A block whose cells hold such words carries `true` under the key `top_coded_words`, only beside `top_coded`; its validator and its generator read the words, and a top-coded block without the key is read without them, as it was made, so every description whose cells hold none keeps its bytes. A loader refuses the key with another value or on a block without `top_coded`. THE AGES' ENDS POOLED IN PEOPLE: beside a subject column that repeats, at the table floor's rows and more, a top-coded column the count in people (P4-D406) would hold, its values read as ages by their cells and not by its name alone, has its ends pooled in people where that frees it -- from each end inward the values fewer than the floor's people hold join one band until the band and the value beside it each hold the floor's people, the low band written as its highest value and the top band as its lowest, each cell in its own form, never past the top code -- and the column is described from those cells and counted in people again, held as before where a value it publishes is still held by 1 to `floor` - 1 people; the block so described carries `top_coded_ends`, the two values the bands are written as (two whole numbers from 0, the first at most the second, the second at most the mark), only beside `top_coded`, read by the validator and the chain as the description was made; a loader refuses the key otherwise. LANE RX-1 (the fidelity plan, 2026-11-17), AMENDING THE ABOVE: where the column so described with each band at the mean age of its rows (rounded half up in whole units of the mark; rule B, a mean over the band's people, the floor's or more) still publishes no value, remainder or bin group 1 to `floor` - 1 people hold, each band is written at that mean instead of its edge -- every whole age at or below the first end as the first mean, at or above the second as the second -- and the block carries `top_coded_band_values`, the two means (two whole numbers, the first from 0 to the first end, the second from the second end to the mark), only beside `top_coded_ends`, read by the validator, the chain and the patient layer as the description was made; a loader refuses the key otherwise, and a block without it is read with each band at its edge, as it was made. LANE HB2'S REPAIR 1 (plan P4-D477, 2026-11-10), AMENDING THE ABOVE: the vocabulary's spaces are every character Python's `str.isspace()` reads as one and the zero-width and format spaces U+200B to U+200F, U+2060 and U+FEFF, and its dashes every dash of the identifier forms' marks (a hyphen, a non-breaking hyphen, a figure dash, an en or em dash, a minus sign, a small or full-width hyphen-minus), each read as the space or the hyphen it stands for wherever the words stand -- between the word, its mark and the number, inside a frame's brackets, before a unit word and at the cell's edges -- and kept as written, so `Age<U+00A0>95` is top-coded and written `Age<U+00A0>90`; a dash after a space and before a figure is the number's sign as the hyphen is. BATCH 4s'S MERGE OF LANE HB2 (2026-11-11), AMENDING THE SENTENCE BEFORE: the vocabulary's spaces are the product's one definition (`taxonomy._SCREEN_SPACE_RANGES`: every character `str.split()` cuts at and every control and format character, the soft hyphen among them) and its dashes the dashes named beside it (`taxonomy._SCREEN_DASHES`, the marks of the identifier forms that are no space: the hyphen-minus, the hyphen, the non-breaking hyphen, the figure dash, the en and em dashes, the horizontal bar, the minus sign, the small em dash and the small and full-width hyphen-minus), read as above. `taxonomy.age_words_split` sets aside exactly what the reader reads before a number -- the spaces and an opening bracket around the whole, the word, its spaces, one mark and its spaces, and an opening bracket before the number -- or, where a band's own mark (`>`, `<`, `+`) stands there instead, the same parts before it. And where a round of the ends finds no value the block publishes held by 1 to `floor` - 1 people but the count in people still holds the column on its remainder (the cells that read as no published value), the remainder's whole ages are taken into the nearer band as such a value is; and so are the ages of a bin group the block publishes that 1 to `floor` - 1 people hold (its interior rows read by rank, each in its bin between the tails' boundary rungs), so every group of a block whose ends were pooled is held by the floor's people. LANE HB2'S REPAIR 2 (plan P4-D477, 2026-11-11), AMENDING THE ABOVE: inside each frame the number is read as the profiler's number reader reads it (a sign, a leading or trailing point, an exponent, marks between thousands: `Age .95e2` is 95), and a pair of brackets around the number alone before an age's unit is the frame's (`Age (95) years` is 95, `(95)` beside no word and no unit read as before); an age word before a column's numbers establishes it as ages before its reach is decided, so strays past 125 never take a worded column out of it as they never take a column named as an age; the two values of `top_coded_ends` are whole numbers of the unit of `top_coded` (years where the mark is 90), each cell counted, pooled and compared in that unit and written back in its own (`960 months` is 80 years beside the mark 90); and a block carrying `top_coded_words` or `top_coded_ends` beside no `top_category_pooled` -- which `synthtwin profile` never writes, and a loader admits -- is read with its words and its ends by the validator, the chain's reader and the generator alike, none with the reading of a description written before lane SH3's repair. LANE CZ-E (plan P4-D472, 2026-11-10, and its repair 2 of 2026-11-11), AMENDING THE ABOVE: a column of bands of ages (`90-94`, `>= 95 yrs`, `100 and over`, `(89, 94]`), two in three of its present cells holding a figure, read as ages by a unit word of years, its name or its spans, and holding a band past 89, is in the reach too; every band from 90 years -- a band with no unit word of years read in the column's unit, so a closed band of months, weeks or days is not one (a band of months, weeks or days written with open words, `100 months and over`, is still read in years by the number path and written `90 months and over`: 71 of 4,000 generated columns, not new against the public head, owner lane CZ-H) -- and, in a column of bands, a band holding 90 years, is written as the column's ONE band past 89 in the source's form (`90+`, `>= 90 yrs`; `75+` where `75-99` holds 90), a form taken only where it reads in years (since batch 4s's fix round: a band open upward in months, weeks or days is never that form, and where it is the column's only band open upward the one band is written `90+` with the bands' own unit word of years); a bound open downward written `<`, `under`, `below` or `less than` ends one below its age (`<90` holds 0 to 89), one written `<=` holds it. A block whose top-code wrote such a band carries `top_coded_bands`, the value `true` and nothing else, only beside `top_coded`; a loader refuses it on a block without `top_coded` and with another value, and a top-coded block without it was written before the band reading, or wrote no band so, and is read with its bands as written (validation method `V15`; the orchestrator's LANE CZ-E RULINGS 6 (3)); a block recording `top_coded_bands` beside no `top_category_pooled` is read with its bands by the validator, the forced description and the chain's reader, as its generator reads it and as a block recording the age words or the ends is read (batch 4s's fix round). BATCH 4s'S MERGE OF LANE CZ-E (2026-11-12), AMENDING THE ABOVE: a band of ages is read with the age vocabulary's words, marks and brackets as the reach reads them, and with `ages` (`Age: 90-94`, `[Age 90-94]`, `Age (=> 90)`), in the unit its unit word or affix names, so a closed band in months, weeks or days is never past 89 years (one written with open words, `100 months and over`, is still read in years by the number path: the fix round's carry, owner lane CZ-H); a band among an age column's numbers is an age of the reach, one past 89 an age past 89 (since batch 4s's fix round, beside a number of 0 to 125 the column reads as an age; a column of bands alone is decided by the band reader alone), so a column of `Age 18` to `Age 89` beside `Age 90-94` and `age >= 95` is top-coded and its bands from 90 are written as its one band past 89; and the value readers read the product's one definition of a space and a dash (`taxonomy._SCREEN_SPACE_RANGES`, `taxonomy._SCREEN_DASHES`). LANE CZ-G (plan P4-D493, 2026-11-12), AMENDING THE ABOVE: a band's last age written after `<` that follows its join ends one below it (`90-<95` and `90 to <95` hold 90 to 94); the bands of a closed list of five languages are bands of years (the unit words `años`, `anos`, `ans`, `Jahre` and `anni`, the joins `a`, `al`, `à` and `bis`, and the open words `y más`, `o más`, `ou mais`, `e mais`, `et plus`, `ou plus`, `und älter`, `und mehr`, `e oltre`, `e più` and `o più`, a few written without their accents); a column read as ages by its spans alone is read so too where every band past 89 is closed, starts at a multiple of five, spans five or ten years and ends at 125 or less, or is open upward from 90 to 120, a closed band starts before 90, no two closed bands overlap, a closed band holding 90 that starts before it starts at 60 or later and ends at 94 or 99, and no closed band starting after 0 and before 90 spans more than 75 years (the age-groups rule: `25-44, 45-64, 65-89, 90-94, 95+` beside stray cells past the reach's one in twenty); and a closed band whose first figures name an age past 89 and whose last figures pass 125 is an age past 89 as it was before, beside any other cell (`95-150` and `100-199` after `0-17, 18-44, 45-64, 65-94` or `65-99` are pooled, beside a cell `2019-2020`, `555-0100`, `150+`, `200+` or `126-199` too; the rule that read it as a band of a measure beside a band whose first figures pass 125 is withdrawn, the orchestrator's LANE CZ-G RULINGS 7 (1), so banded amounts `5-9 ... 100-199, 200+` are pooled until `no` as before); and a cell holding the soft hyphen or another character that prints nothing is read too with each such character set aside and with each soft hyphen as `-` (`90<U+00AD>94` is the band `90-94`; LANE CZ-G RULINGS 3). LANE HB3-a (plan P4-D482, 2026-11-11; the orchestrator's LANE HB3-a RULINGS 1 (2) and 4 (2)), AMENDING THE ABOVE: AN AGE'S PHRASE is read where neither the frame nor the bare reading reads a cell whole (`taxonomy._phrase_age`): a word of the vocabulary read whole anywhere in the cell, and not followed next by a group's word (`AGE_VOCABULARY.grouped`: `Age group 3`, `Aged care 2`), makes the first number after it within its clause (a line break or a semicolon with a letter after it ends one) and `AGE_VOCABULARY.reach` characters (40) the age, whatever words, brackets of any kind, marks or approximation signs stand between (`Age at diagnosis: 95`, `Pt age: 95`, `Age (yrs): 95`, `Age ~95`, `{{Age 95}}`, `Age<U+FF1A>95`), a number held by a clock, a date or a word passed over; and a number standing first with an age's unit or a gender after it (`95 years 3 months`, `95 y/o F`). A dash between the word and its number is a mark, never a sign (`Age -95` is 95), a point against the word is its mark (`Age.95` is 95), an age word makes leading zeros the form's (`Age 095` is in the reach whatever share is padded), and a letter or word of `AGE_VOCABULARY.genders` after an age is a gender, never a unit (`Age 95 M` is 95 years; a unit letter written against the number, `095M`, and a small `m` apart, `6 m`, stay months); the parts of smaller units after the age's unit (`3 months` after years) are written `0` by the top code (`90 years 0 months`), and a comma or a point after the number stays the tail's (`Age 90, male`). Such a cell records `top_coded_words` as a framed one does. LANE HB3-a'S REPAIR 1 (plan P4-D482, 2026-11-12; the orchestrator's LANE HB3-a RULINGS 6 (1) and 7 (1)), AMENDING THE ABOVE: EVERY age word of the cell opens its own clause and EVERY number in it is an age (a number past 125 years in its unit, a year or a register number, passed over unless the cell holds no other: `Age in 2024: 95` is 95; a figure right after the word is its number, `Pt age95`), and a unit word named right after the word is the unit of each number of the clause that writes none (`Age (months): 1100` is 1,100 months, `Age in days: 33000`); WHEREVER IT STANDS, a number with an age's unit or affix after it, or a gender after a comma, a slash, a dash or an opening bracket, is an age (`A 95-year-old man`, `Female, 95 years old`, `95/F`, `(95, F)`); the cell is read, reached and top-coded by its LARGEST age in years, and every other one of 90 years or more is written as its unit's mark in its own form, the parts after it `0` (`Onset age 90, current age 90`, `Age 90 (onset 90)`). An age's unit word or affix after a zero-filled number makes its zeros the form's (`095 years`, `095 y/o F` are in the reach). A capital M with a point, or alone in brackets, is a gender (`Age 95 M.`, `Age 95 (M)`); a gender letter after a unit and a slash, or against a unit of years, ends the unit (`95y/F`, `100 y/oF`); and WHERE A COLUMN'S CELLS WRITE BOTH GENDER LETTERS AFTER THEIR AGES, or a gender word (`taxonomy.genders_beside_ages`, one pass over the column's different spellings, read alike by the reach, the top code, the validator and the generator), a lone `m` of either case after an age, glued, apart, bracketed or with a point, is a gender, never months (`Age 95 m` beside `Age 60 f`); a column writing neither keeps its months (`095M`, `6 m`). THE CELL'S EDGES are cut at every space of the one definition, a character that prints nothing among them (`<U+200B>95`, `95<U+200B>`), and a cell holding a character that prints nothing is read a second time with each such character set aside (`Ag<U+200B>e 95`, `9<U+200B>5`), the larger age taken unless both readings stand on the same number. No description key is added: `top_coded_words` is recorded as before. LANE HB3-a'S REPAIR 2 (plan P4-D482, 2026-11-13; the orchestrator's LANE HB3-a RULINGS 9 (1)), AMENDING THE ABOVE: a line break is a space to an age's clause, so only a semicolon with a letter after it ends one (`Age<LF>at diagnosis: 95` is 95, and so is `Age: not given<LF>Room 95`, the generous reading's price); and the column's gender rule reads every gender word of `AGE_GENDERS`, `girl` and `boy` among them, so a lone `m` beside them is a gender (`Age 95 m` beside `Age 60 girl`). LANE HB3-a2 (plan P4-D486, 2026-11-11), AMENDING THE ABOVE: (W) a column whose name says it holds ages, whose present cells are all whole numbers from 0 to 89 written bare, beside a subject column that repeats, at the table floor's rows and more, and that the count in people would hold, is read in the reach though no cell is 90 or more, so its ends are pooled in people as above and it carries `top_coded` and `top_coded_ends`; where no round frees it, it is held from its own cells, as before; never a column an open question holds. (R) A column nothing says holds ages -- not its name, not a unit its name states or an answer gives, and no cell writing an age word, an age's unit word, unit letter or affix, or a band's mark -- leaves the reach where at least half of its present cells write, right after their first number, a unit no age is written with (`taxonomy.NO_AGE_UNITS`: kg, mg, mcg, lb, lbs, oz, bpm, /min, breaths/min, mmHg, mm Hg, cmH2O, kPa, %, the degree sign with F or C, degF, degC, cm, mm, mL, dL, mg/dL, mmol/L, mEq/L, g/dL, U/L, IU; in any case, the product's one definition of a space and its dashes between); never one letter alone -- an age's unit, a trailing M or F, or the `g` and `l` that years are written with in other languages (lane HB3-a2's repair 1) -- and never where one cell writing no unit of the list reads as a number from 90 to 125, an age past 89 the reach keeps (lane HB3-a2's repair 1). A block written before carries `top_coded` as it was made, and the validator reads it so. THE OWNER'S RULINGS OF 2026-12-11, AMENDING THE ABOVE ("If the dataset already gives us ranges, that is fine and already deidentified, we just need to keep what is done by the original file"): a column whose present cells holding a figure are all bands of ages, only one of which holds an age of 90 years or more in its own unit -- open upward, or ending at 90 years or later -- keeps every band as the table writes it (`taxonomy.age_groups_kept`): that band is already the one category of 90 and over (`[90-100)` beside `[80-90)`, `[95-100)`, `>= 95`, `90-99 years`, `Age 90-99`), so the description, its summary and the twin write it as written, and the block still carries `top_coded` and `top_coded_bands`; two or more bands holding such ages, and a column holding a cell with a figure that is no band (an exact age, `90-999`), are read as above, until the owner rules otherwise. Such a kept band fewer rows than the floor hold is written as the one band past 89 above (`taxonomy.top_category_pooled`), so a kept band's label stands in a description only where its column's bands are kept, and no number is read in a kept column's bands by the top category's pooling. A loader reads such a block as before; the validator reads a checked file's cells the same way (validation method `V15.1`).
 
-**TC2. The key `top_coded_year` -- the Safe Harbor years** (lane SH2, plan P4-D434; 45 CFR 164.514(b)(2)(i)(C), "all elements of dates (including year) indicative of such age"). The third key a column block carries only where it says something (5.1's exceptions): a whole year from 1850 to 9999, on the block of a column that `synthtwin profile` described while the column's Safe Harbor question was open and whose present cells, judged on their bulk as TC1's are (`taxonomy.safe_harbor_years`: words, absent cells, nought, negatives, nines alone and up to three values outside the years that the floor's rows repeat set aside whatever their share; of the cells that remain, two in three at least -- lane SH2's repair 1), are four-figure whole years from 1850 to the reference year (`taxonomy.SAFE_HARBOR_REFERENCE_YEAR`, 2027, the last year this release is used in: synthtwin reads no clock), with no thousands mark or exponent, written alone or beside a word or a mark (`born 1930`, `1930?`), one at least at most 90 years before it, beside fewer other numbers than the floor's rows (more, and the column is held whole); and that lane SH's ZIP hold does not take (a column of four-figure years and nothing else is ZIP-shaped too, and stays held). The key is that latest year, the reference year less 90: every fact of the block is a fact of the column with every year from 1850 to it written as it, in the cell's own form (its decimals, decimal comma, sign and spaces kept), so no rung, mode, tail value, level, bin, mean or spread is of an earlier year, and the year reads "that year or earlier", as TC1's 90 reads "90 or more". The year is written into the block, so the twin (method G7.15) and the validator (validation method `V15.4`) read the description and never the clock. Absent on every other block. A loader refuses the key with a value that is no whole year from 1850 to 9999.
+**TC2. The key `top_coded_year` -- the Safe Harbor years** (lane SH2, plan P4-D434; 45 CFR 164.514(b)(2)(i)(C), "all elements of dates (including year) indicative of such age"). A key a column block carries only where it says something (5.1): a whole year from 1850 to 9999, on the block of a column that `synthtwin profile` described while the column's Safe Harbor question was open and whose present cells, judged on their bulk as TC1's are (`taxonomy.safe_harbor_years`: words, absent cells, nought, negatives, nines alone and up to three values outside the years that the floor's rows repeat set aside whatever their share; of the cells that remain, two in three at least -- lane SH2's repair 1), are four-figure whole years from 1850 to the reference year (`taxonomy.SAFE_HARBOR_REFERENCE_YEAR`, 2027, the last year this release is used in: synthtwin reads no clock), with no thousands mark or exponent, written alone or beside a word or a mark (`born 1930`, `1930?`), one at least at most 90 years before it, beside fewer other numbers than the floor's rows (more, and the column is held whole); and that lane SH's ZIP hold does not take (a column of four-figure years and nothing else is ZIP-shaped too, and stays held). The key is that latest year, the reference year less 90: every fact of the block is a fact of the column with every year from 1850 to it written as it, in the cell's own form (its decimals, decimal comma, sign and spaces kept), so no rung, mode, tail value, level, bin, mean or spread is of an earlier year, and the year reads "that year or earlier", as TC1's 90 reads "90 or more". The year is written into the block, so the twin (method G7.15) and the validator (validation method `V15.4`) read the description and never the clock. Absent on every other block. A loader refuses the key with a value that is no whole year from 1850 to 9999.
 
-**Question Q3, "number or date?"** (landing R4, plan P4-D384). A column of numbers is asked whether it holds dates written as counts where one of three rules holds over its present cells, each system's set-aside numbers taken out first (6.6.2, dates written as counts) and the rest at least nine tenths of the present cells and at least eleven, with text cells standing to the date role's own line: `inside-a-band` -- at most one in a hundred of the rest (one at least) lies outside where the system writes 1 January 1990 to 31 December 2050, and the whole figures of those inside are all one width; counts of a system of days that are not whole write four figures after the point or more, or fifteen significant figures, as a spreadsheet's date-times do and a salary in cents does not; and a column read as `days-since-1840` writes no contact number on at least half of the rest, as a day's first contact does and a charge in cents does not, or writes one on more than half of it where nine in ten of the cells writing one write at most two figures after the point, their trailing noughts aside, a contact index from `.01` to `.99` (lane CZ-H, plan P4-D446: a column seventy in a hundred of whose counts write `.01` to `.40` is asked, Codex's review of its first repair, item 6); `at-midnight` -- the rest are whole counts of a system finer than the day, every one at midnight UTC, at least eleven different, inside 1900 to 2050 but for one in a hundred, more than half of them a year or more from the system's first day, and not every one a whole thousand days from it -- a length of stay kept as whole days of seconds names days of 1970, and whole days of milliseconds read as seconds stand every thousand days; `fixed-width-days` -- the rest, strays outside the band among them, are written in figures alone, all one width of at least five, so the column is one the fixed-width question asks already, set-aside numbers aside, and a system counting days reads them inside 1900 to 2050 but for one in a hundred (the second review of landing R4, item 4: letting the strays stand at another width asked five-figure record numbers with half a percent six-figure on 37 of 40 draws). The systems OFFERED are every system counting in the unit of one a rule held for whose band from 1900 to 2050 holds the column on the same terms, so a column of SAS days from 1985 is offered the 1960 system beside the 1970 one -- and, on a column some count of which is not whole, only a system whose declaration would keep every figure the column writes (6.6.2, dates written as counts; NF115): Unix seconds written with tenths, or four figures of a day of moments off the whole minute, are offered none and not asked, since every answer would be refused (the review of landing R4, item 2). Each rule is taken to its end -- its numbers, its text and the systems it would offer -- before the next is tried, and the first that offers one is the one NF113 names (the Codex review of landing R4, item 6: Unix counts at midnight crossing from nine figures to ten held the band's numbers, failed its text, and were asked nothing); `at-midnight` asks integrality and midnight of a count reduced, so `315532800.0` is midnight (item 5); and a column some cell of which writes an ISO date is not asked (item 1). A column under `--date-count` is not asked. The person answers in the questions file or with `--date-count NAME SYSTEM`; the answer is recorded under `settings.forced_date_counts`. Limits are stated, not repaired: a date kept at LOCAL midnight comes back as instants at the zone's offset and is not asked by `at-midnight`; a column whose counts cross a power of ten inside the band -- SAS seconds of 1987 to 1991 -- is two widths, and is not asked by `inside-a-band`; a column of spreadsheet date-times every one of which falls on a quarter of a day writes one or two figures and is not asked; and a length of time of a year or more kept as whole days of seconds or of milliseconds -- an age, a follow-up, a survival time -- reads as a date and is asked, Enter keeping it as numbers; so are identifiers of one width with half a percent one figure shorter (`inside-a-band` lets a stray of another width stand outside the band, so that a century slip -- Excel's 2016 keyed as 1916, four figures -- silences no question), a salary in the band of 1840 days a third of it in cents, and five-figure codes whose "none" is `0` (`inside-a-band`) or `-1` (`fixed-width-days`): the second review of landing R4, item 4, each pinned in `tests/counted_dates.py`'s `STATED`. A count written with more figures than the rest, one in a hundred at most, is a stray, held to its own last figure (6.6.2, dates written as counts), and silences nothing.
+**Question Q3, "number or date?"** (landing R4, plan P4-D384). A column of numbers is asked whether it holds dates written as counts where one of three rules holds over its present cells, each system's set-aside numbers taken out first (6.6.2, dates written as counts) and the rest at least nine tenths of the present cells and at least eleven, with text cells standing to the date role's own line: `inside-a-band` -- at most one in a hundred of the rest (one at least) lies outside where the system writes 1 January 1990 to 31 December 2050, and the whole figures of those inside are all one width; counts of a system of days that are not whole write four figures after the point or more, or fifteen significant figures, as a spreadsheet's date-times do and a salary in cents does not; and a column read as `days-since-1840` writes no contact number on at least half of the rest, as a day's first contact does and a charge in cents does not, or writes one on more than half of it where nine in ten of the cells writing one write at most two figures after the point, their trailing noughts aside, a contact index from `.01` to `.99` (lane CZ-H, plan P4-D446: a column seventy in a hundred of whose counts write `.01` to `.40` is asked, Codex's review of its first repair, item 6); `at-midnight` -- the rest are whole counts of a system finer than the day, every one at midnight UTC, at least eleven different, inside 1900 to 2050 but for one in a hundred, more than half of them a year or more from the system's first day, and not every one a whole thousand days from it -- a length of stay kept as whole days of seconds names days of 1970, and whole days of milliseconds read as seconds stand every thousand days; `fixed-width-days` -- the rest, strays outside the band among them, are written in figures alone, all one width of at least five, so the column is one the fixed-width question asks already, set-aside numbers aside, and a system counting days reads them inside 1900 to 2050 but for one in a hundred (the second review of landing R4, item 4: letting the strays stand at another width asked five-figure record numbers with half a percent six-figure on 37 of 40 draws). The systems OFFERED are every system counting in the unit of one a rule held for whose band from 1900 to 2050 holds the column on the same terms, so a column of SAS days from 1985 is offered the 1960 system beside the 1970 one -- and, on a column some count of which is not whole, only a system whose declaration would keep every figure the column writes (6.6.2, dates written as counts; NF115): Unix seconds written with tenths, or four figures of a day of moments off the whole minute, are offered none and not asked, since every answer would be refused (the review of landing R4, item 2). Each rule is taken to its end -- its numbers, its text and the systems it would offer -- before the next is tried, and the first that offers one is the one NF113 names (the Codex review of landing R4, item 6: Unix counts at midnight crossing from nine figures to ten held the band's numbers, failed its text, and were asked nothing); `at-midnight` asks integrality and midnight of a count reduced, so `315532800.0` is midnight (item 5); and a column some cell of which writes an ISO date is not asked (item 1). A column under `--date-count` is not asked. The person answers in the questions file or with `--date-count NAME SYSTEM`; the answer is recorded under `settings.forced_date_counts`. Limits are stated, not repaired: a date kept at LOCAL midnight comes back as instants at the zone's offset and is not asked by `at-midnight`; a column whose counts cross a power of ten inside the band -- SAS seconds of 1987 to 1991 -- is two widths, and is not asked by `inside-a-band`; a column of spreadsheet date-times every one of which falls on a quarter of a day writes one or two figures and is not asked; and a length of time of a year or more kept as whole days of seconds or of milliseconds -- an age, a follow-up, a survival time -- reads as a date and is asked, the question left unanswered keeping it as numbers; so are identifiers of one width with half a percent one figure shorter (`inside-a-band` lets a stray of another width stand outside the band, so that a century slip -- Excel's 2016 keyed as 1916, four figures -- silences no question), a salary in the band of 1840 days a third of it in cents, and five-figure codes whose "none" is `0` (`inside-a-band`) or `-1` (`fixed-width-days`): the second review of landing R4, item 4, each pinned in `tests/counted_dates.py`'s `STATED`. A count written with more figures than the rest, one in a hundred at most, is a stray, held to its own last figure (6.6.2, dates written as counts), and silences nothing.
 
 ## 5. The column block
 
 A column block is an object. Its key set is the union of the universal
-keys (section 5.1) and the keys its role adds (section 6). No other key
-may appear; a loader refuses an unknown key, naming it and the column.
+keys (section 5.1) and the keys its role adds (section 6), with the keys
+section 5.1 writes down as carried only where they say something. No
+other key may appear; a loader refuses an unknown key, naming it and
+the column.
 
 ### 5.1 Universal keys — present on every column, every role
 
 There are **twenty-two** universal keys. Every one is present in every
 column block of every role, on every run, including when its content is
-zero or empty. This format has no optional keys, on purpose: a key that
-appears only sometimes is a key a consumer comes to guess about, and the
-guess is what fails silently. THREE EXCEPTIONS, written down: `time_grain`
-(TG1, plan P4-D417), present only on a column described at a grain or
-held with the record its twin writes valid dates from, `top_coded`
-(TC1, plan P4-D427), present only on a column described under the Safe
-Harbor top-code (with TC1's `top_category_pooled` and
-`top_category_people` beside it, lane SH3's repair), and `top_coded_year` (TC2, plan P4-D434), present only
-on a column of years of birth described under the Safe Harbor years, so
-that every description holding none of these is byte for byte the one
-written before it.
+zero or empty. A key that appears only sometimes is a key a consumer
+comes to guess about, and the guess is what fails silently, so the keys
+a block carries only where they say something are written down here,
+each specified at its own site, and a block holding none of them is
+byte for byte the one written before them:
+
+- read apart from the role's own keys: `time_grain` (TG1, plan P4-D417),
+  on a `datetime`, `time_of_day`, `constant`, `binary` or `identifier`
+  block; `top_coded` (TC1, plan P4-D427) and `top_coded_year` (TC2, plan
+  P4-D434), on a block of any role, and, only beside `top_coded`, TC1's
+  `top_category_pooled` with `top_category_people` (lane SH3's repair),
+  `top_coded_words`, `top_coded_ends` and `top_coded_bands`, and
+  `top_coded_band_values` only beside `top_coded_ends`;
+  `present_count_withheld`, with `withheld_words_from`, on an `empty`
+  block (NF133); `pool_in_people` (B4e) and `keyed` (section 6.3k) on a
+  `binary`, `categorical` or `long_tail_labels` block; `by_key` (section
+  6.3k) on a block of any role; `shape_forms_absorbed` and
+  `shape_form_places` (C6-31g, C6-31h) on the four label roles;
+  `made_up_years` (section 7.12c) on an `identifier` block; and
+  `few_values` (section 7.14) on a `count` or `continuous` block;
+- among a role's own keys: `tails` and `bin_groups`, carried both or
+  neither (section 6.7a); and the keys a loader reads as empty where a
+  block omits them -- `[]`, `null` for `count_form` and `clock_step`, and
+  no rule for `offset_rule` -- nine on `datetime` (section 6.6.2), five on
+  `time_of_day` (section 6.13), `figure_openings` and `figure_noughts` on
+  `free_text`, and those two and `held_back_names` on the four label
+  roles (section 6.3).
+
+A loader refuses each of them, as an unknown key (R13), on a block it is
+not named for.
 
 | key | JSON type | range / permitted values | meaning | disposition |
 |---|---|---|---|---|
@@ -14428,19 +15016,19 @@ case where the role name and the shape of the values are not the same
 fact.** An `empty` column has no shape to report and no usable values;
 a `numeric_unrepresentable` column was written as numbers and holds
 none this format can carry; an `identifier` column holds codes; and
-`free_text` holds text. The other ten name their own shape. The table
+`free_text` holds text. The other eleven name their own shape. The table
 is written out row by row rather than derived from the role string,
 because a mapping a reader can check is worth more than one line of
 cleverness.
 
-**C6-19.** `time_of_day`, `affixed_number`, `long_tail_labels` and
-`joined_numbers` each name themselves. That is a stated cost rather than an oversight: for
-these three the shape axis buys nothing over the role name, and the
+**C6-19.** `time_of_day`, `affixed_number`, `long_tail_labels`,
+`joined_numbers` and `numbers_with_labels` each name themselves. That is a stated cost rather than an oversight: for
+these five the shape axis buys nothing over the role name, and the
 axes' value here is the totality discipline, not extra information.
 Each carries `quality_state` `ok`, and each carries `structural_role`
-`data` — no declared column can reach any of the three, because the
-declaration is decided at rule 2 of the order below and these three
-rules are tested at 9, 10 and 11.
+`data` — no declared column can reach any of the five, because the
+declaration is decided at rule 2 of the order below and these five
+rules are tested at 8b, 9, 10, 11 and 12.
 
 **`structural_role` is `identifier` exactly when the column was named
 with `--identifier`, and `data` otherwise.** This includes a declared
@@ -14468,7 +15056,7 @@ or `empty`.
 
 **A2 and A3 stay narrow across all fifteen roles, and here is why they
 are still total.** Both quantify over the types `code` and `unknown`
-and the roles `identifier` and `empty`, and the three roles this
+and the roles `identifier` and `empty`, and the five roles this
 version adds widen neither set: the declaration is decided at rule 2 of
 the order below, ahead of every rule that can reach a new role, so a
 declared column reaches only `empty` (settled at rule 1) or
@@ -14510,9 +15098,10 @@ takes is decided by testing these rules in order, first match wins:
 8b. `numbers_with_labels`;
 9. `time_of_day`;
 10. `affixed_number`;
-11. `long_tail_labels`;
 12. `joined_numbers`, read from the values in the one shape section
-    6.15 names — two plain whole numbers joined by a slash;
+    6.15 names — two plain whole numbers joined by a slash — and tested
+    ahead of rule 11;
+11. `long_tail_labels`;
 13. `free_text`.
 
 Fifteen roles in fourteen rules: `count` and `continuous` are decided
@@ -14523,7 +15112,15 @@ every whole-cell level clears the floor and few enough stand for rule
 8: that column keeps its exact list (plan P4-D438). This list was
 restated whole by plan P4-D438, which added rule 8b (plan P4-D33's
 role, missing from it while the rule shipped; numbered so that every
-rule this document names by its number keeps it).
+rule this document names by its number keeps it). Rule 12 is tested
+ahead of rule 11 since lane STATS-E, its number kept for the same
+reason: tested after it, a column of slashed pairs was a long tail of
+readings wherever one reading repeated on the long-tail line's rows --
+a property of the sample, not of the column -- and its twin wrote the
+held-back readings as stand-ins. `time_of_day` is also reached, after
+rule 6 and ahead of rule 7, where the person answered `clock-figures`
+and every present cell is one shape of figures on the clock's grid
+(C6-10b, plan P4-D473).
 
 **`categorical` stands aside for a number beside a unit** (plan
 P4-D438). Rule 8 declines a column it would claim where (i) an affix
@@ -14642,16 +15239,20 @@ time on every row but one, nothing is counted out (plan P4-D390).
 **Why rules 9 through 12 sit after `categorical`.** They are tested
 last before the fallback, so they claim only columns every earlier rule
 declined; no column an earlier rule can claim is diverted into one of
-them, and no earlier rule's reach depends on them -- save the one
-exception above: since plan P4-D373 rule 9 is asked before rule 8 on a
-column rule 8 would claim, and only there. Their internal order
+them, and no earlier rule's reach depends on them -- save the
+exceptions above: rule 8 stands aside for a number beside a unit (plan
+P4-D438) and for clocks a workbook stores (plan P4-D382), and since
+plan P4-D373 rule 9 is asked before rule 8 on a column rule 8 would
+claim, and only there. Their internal order
 is `time_of_day` before `affixed_number` — clock text rarely splits as
 an affixed number, but the time reading is the more specific claim —
 and `affixed_number` before `long_tail_labels`, because a distribution
-beats labels where both could fire. `joined_numbers` comes last before
-the fallback (plan P4-D40): a column of slashed pairs that repeat often
-enough to be labels keeps the label reading it had, and the rule claims
-only a column that would otherwise publish nothing.
+beats labels where both could fire. `joined_numbers` read from the
+values comes after `affixed_number` and ahead of `long_tail_labels`
+(lane STATS-E; plan P4-D40 had placed it last): a column within the
+categories ceiling keeps rule 8's exact list, `--code` silences the
+rule, and a column of slashed pairs past the ceiling is two numbers at
+every size.
 
 **The order is a PRODUCER rule.** It decides what a producer writes. A
 loader holds one document and never the table it describes, so it
@@ -14696,7 +15297,7 @@ always has named quantities to check them against.
 | published map | what it counts | where its bounds are stated |
 |---|---|---|
 | `n_distinct_by_occurrences` | different RAW present values of one column | invariants U3 (`numeric_unrepresentable`), I2 (`identifier`) and F2 (`free_text`); its shape, class and disposition at section 7.2 |
-| `variants_withheld` | different spellings of one published label that stayed below the floor — empty at every raised floor since plan P4-D275 counted them into the level's commonest spelling | section 7.4: W4 closes its weighted sum inside the level entry, W5 holds every key between 1 and `small_cell_floor - 1` |
+| `variants_withheld` | different spellings of one published label that stayed below the floor — empty at every raised floor since plan P4-D275 counted them into the level's commonest spelling | section 7.4: W4 closes its weighted sum inside the level entry, W5 holds every key between 1 and `small_cell_floor - 1`, and W5b refuses a key of 1 |
 
 The sizes of a label column's held-back levels were the same CLASS of
 fact — sizes of unnamed groups — published as a sorted array rather
@@ -14773,10 +15374,10 @@ block of every role, each an integer at least 0:
 | key | meaning |
 |---|---|
 | `(blank)` | the cell was empty or held only spaces |
-| `(date-sentinel)` | a calendar placeholder the column-level pass of 6.6.4 judged to mean "no value" |
+| `(date-sentinel)` | a calendar placeholder the column-level pass of 6.6.2 judged to mean "no value" |
 | `(declared-missing)` | the person named this value with `--missing-value` |
 | `(numeric-sentinel)` | a stand-in number the column-level rule judged to mean "no value" |
-| `(text-code)` | one of the spellings of the published vocabulary (14.9) |
+| `(text-code)` | one of the spellings of the published vocabulary (14.4) |
 | `(withheld)` | the pooled remainder of the classes above whose own counts fell below the floor |
 
 **Invariant N1.** The six values sum to `n_missing`.
@@ -14795,10 +15396,11 @@ is what separates this map from the next one.
 
 An object mapping an exact absent-value spelling to how many rows of
 this column held it. Every key is a spelling that at least
-`small_cell_floor` rows shared, written character for character as the
-file held it, having passed through the display boundary that turns a
-line, control or bidirectional formatting character into a printable
-form that shows itself (2.4).
+`small_cell_floor` rows shared, stored character for character as the
+file held it. The display boundary that turns a line, control or
+bidirectional formatting character into a printable form that shows
+itself (2.4) applies where a key is SHOWN, never to what is stored
+(C6-95).
 
 **It carries no `(blank)` key and no `(withheld)` key.** Those two are
 `n_missing_blank` and `n_missing_withheld`, fields of their own beside
@@ -14837,6 +15439,9 @@ BOUND rather than a total** (C6-126):
 sum(missing_by_source.values()) + n_missing_blank + n_missing_withheld
     <= n_missing
 ```
+
+and every key of its map names a member of the published vocabulary,
+under C6-32's one operation; a loader refuses a key naming none (N3).
 
 Such a column used to publish `{}` with both counts at 0 whatever
 `n_missing` was, on the reasoning that naming a spelling there would
@@ -14922,7 +15527,7 @@ exactly these five keys:
 
 | key | JSON type | permitted values |
 |---|---|---|
-| `candidate` | string | the stand-in number as text; the canonical ISO day spelling of a calendar placeholder (6.6.4); or exactly `(withheld)` |
+| `candidate` | string | the stand-in number as text; the canonical ISO day spelling of a calendar placeholder (6.6.2); or exactly `(withheld)` |
 | `verdict` | string | `read_as_missing`, `kept_as_a_number` |
 | `reason` | string | `outlier_and_frequent`, `not_an_outlier`, `too_rare`, `too_few_other_values`, `kept_by_you` |
 | `n_occurrences` | integer ≥ 1 | how many rows held the candidate |
@@ -14935,9 +15540,9 @@ count is the one field of this format that records a thing held back in
 its NAME rather than under the `(withheld)` word, and at a floor of one
 it is zero under S13, because no candidate can be below one.
 
-**Invariant V2.** `candidate` is `(withheld)` on exactly the columns
-where `missing_by_source` is `{}` for N3's reason — a column whose
-publication class permits no value of the table anywhere in its block.
+**Invariant V2.** `candidate` is `(withheld)` on exactly the
+nothing-publishing columns (6.10) — a column whose publication class
+permits no value of the table anywhere in its block — and on no other.
 
 **Invariant V3.** `verdict` is `read_as_missing` only when `reason` is
 `outlier_and_frequent`. The other four reasons all keep the candidate
@@ -15056,16 +15661,23 @@ inputs would canonicalize to different bytes.
 
 ### 5.6 The ladder
 
-Two fields carry a ladder: `percentiles` on the numeric roles and
-`date_percentiles` on `datetime`. Both are objects with exactly the
+Three fields carry a ladder: `percentiles` on the numeric roles,
+`date_percentiles` on `datetime` and `clock_percentiles` on
+`time_of_day` (section 6.13). All three are objects with exactly the
 eleven keys `min`, `p01`, `p05`, `p10`, `p25`, `p50`, `p75`, `p90`,
-`p95`, `p99`, `max`, no more and no fewer.
+`p95`, `p99`, `max`, no more and no fewer. Beside `percentiles` a
+numeric block carries `percentiles_between`, the ninety rungs from
+`p02` to `p98` the eleven do not name, held with them by Q19 (section
+6.7).
 
 **Invariant L1 (non-decreasing).** Read in ladder order — `min`, `p01`,
 `p05`, `p10`, `p25`, `p50`, `p75`, `p90`, `p95`, `p99`, `max` — the
-values never decrease. For `percentiles` the comparison is numeric; for
-`date_percentiles` it is plain text comparison, which is why the
-canonical datetime forms are chosen to sort as text (6.6.2).
+values never decrease, a null rung skipped. For `percentiles` the
+comparison is numeric; for `date_percentiles` it is plain text
+comparison, which is why the canonical datetime forms are chosen to
+sort as text (6.6.2). `clock_percentiles` is held to the same order by
+T3, which compares the clock times as instants of their form (section
+6.13).
 
 **Invariant L2 (endpoints).** `min` is the smallest value and `max` the
 largest. They are the two rungs the generator pins by fixed rule, and
@@ -15079,7 +15691,8 @@ value -- a HEAPED end, a value of a group -- and they are then the
 smallest and the largest exactly as here, checked ONE-SIDED: no cell of
 a file beyond them. Where they are withheld they carry no obligation at
 all and the tail facts of 6.7a carry what the description says about
-those rows.
+those rows. A `date_percentiles` or `clock_percentiles` ladder publishes
+neither end (D11, T2).
 
 **Invariant L3 (null rungs).** A `percentiles` rung may be `null`, and
 means the exact rung is not a finite binary64 value. No producible
@@ -15091,7 +15704,8 @@ rung and says so in the report. **The value a generator uses in its
 place is fixed by `docs/spec/generation-method-v1.md` G5.1**, so a null
 rung is one rule and not two: the loader accepts it here, the method
 says what is written for it there, and neither document leaves it to an
-implementation. `date_percentiles` rungs are never null.
+implementation. A `date_percentiles` or `clock_percentiles` rung is null
+only where the tail rule withholds it (D11, T2).
 
 **A NULL RUNG OUTSIDE A TAIL'S BOUNDARY MEANS SOMETHING ELSE** (stage
 3, section 6.7a). On a block carrying `tails`, a rung outside
@@ -15111,13 +15725,14 @@ null rung INSIDE the two boundaries keeps the meaning above.
 There are **fifteen** roles. In the order section 5.2's rules test
 them, they are `empty`, `identifier`, `numeric_unrepresentable`,
 `constant`, `binary`, `datetime`, `count`, `continuous`,
-`categorical`, `time_of_day`, `affixed_number`, `long_tail_labels`,
-`joined_numbers`, `numbers_with_labels`, `free_text` — fifteen roles
+`categorical`, `numbers_with_labels`, `time_of_day`, `affixed_number`,
+`joined_numbers`, `long_tail_labels`, `free_text` — fifteen roles
 in fourteen rules,
 because `count` and `continuous` are decided by one rule that then
-chooses between the two. `joined_numbers`, like `identifier`, is
-reached only where the person declared the column and never from the
-values (section 6.15). This is the same fifteen the axis table of section 5.2 carries,
+chooses between the two. `identifier` is reached only where the person
+declared the column; `joined_numbers` is read from the values in one
+shape only, and in its full reading only where the person declared the
+column (section 6.15). This is the same fifteen the axis table of section 5.2 carries,
 and invariant A5 requires the two to name the same roles.
 
 **This section does not fix the ORDER the rules are tested in.** That
@@ -15128,27 +15743,29 @@ a reading order, not the rule order: `identifier` is tested second and
 specified late, because it is the one role no rule reads out of a
 column's values.
 
-**The three rules tested last claim only what every earlier rule
-declined.** `time_of_day`, `affixed_number` and `long_tail_labels` sit
-after the categorical rule, so no column an earlier rule can claim is
-diverted into one of them, and no earlier rule's reach depends on
-them. That is what makes the role vocabulary safe to grow: holding the
-reading of a column's cells fixed, a column the constant, binary,
-datetime, numeric or categorical rules read is read by the same rule
-with those three beside it. The order and their internal ordering are
-section 5.2's.
+**The rules tested after the categorical rule claim only what every
+earlier rule declined.** `numbers_with_labels`, `time_of_day`,
+`affixed_number`, `joined_numbers` and `long_tail_labels` sit after it,
+so, holding the reading of a column's cells fixed and a declaration
+aside, a column the constant, binary, datetime or numeric rules read is
+read by the same rule with those five beside it. The categorical rule
+itself declines a column for them where section 5.2 says so: a column
+with a real numeric half (rule 8b), clock times it would claim (plan
+P4-D373) or a workbook stores where a level would be held back (plan
+P4-D382), and a number beside a unit (plan P4-D438). The order and
+their internal ordering are section 5.2's.
 
 Each part below gives the keys the role ADDS to the universal set of
 section 5.1. **Every key not listed for a role — universal or
 role-specific — is FORBIDDEN on that role**, and a loader refuses an
 unknown key, naming the key and the column. That sentence is written
 down because "forbidden" is the half of a contract a loader can only
-enforce if it is written down, and it is the whole of the
-forbidden-key discipline: the per-role listings below ARE the matrix,
-and there is no second table of it to fall out of step with them. A
-fact that does not apply to a role is a key ABSENT from that role,
-never a key sometimes present, because this format has no optional
-keys.
+enforce if it is written down. The per-role listings below and the
+matrix of section 6.11 state it, and `tests/test_p4d18_role_topology.py`
+holds that matrix to the loader's own key sets. A fact that does not
+apply to a role is a key ABSENT from that role, never a key sometimes
+present; the keys a block carries only where they say something are
+the exceptions section 5.1 writes down.
 
 Some parts below cover more than one role, where roles share a shape:
 the label roles are specified once and each then states only what it
@@ -15162,9 +15779,11 @@ one of the spellings that mean "no value", or removed by a
 declaration. Which reason each cell was counted absent for is what
 `missing_by_class` records.
 
-**Added keys:** none. An `empty` block is exactly the twenty-two
-universal keys of section 5.1, with the values below fixed by the
-role itself.
+**Added keys:** none. An `empty` block is the twenty-two universal
+keys of section 5.1, with the values below fixed by the role itself,
+and beside them only the keys section 5.1 admits on a block of any
+role and, on a column counted absent, `present_count_withheld` with
+`withheld_words_from` (NF133).
 
 | fact | value |
 |---|---|
@@ -15231,8 +15850,11 @@ did blankness, so the whole count is pooled.
 On a DECLARED `empty` column — `structural_role` `identifier`, which
 the empty rule leaves standing — the structural override makes the
 block a nothing-publishing column whatever its role, so
-`missing_by_source` is `{}` and `n_missing_blank` and
-`n_missing_withheld` are both `0`, whatever `n_missing` is.
+`missing_by_source` names only the spellings at or above the floor
+that are members of the published vocabulary (C6-126), the two counts
+are written as on the undeclared column, and N3's sum is an upper
+bound: the cells wearing any other spelling are counted in `n_missing`
+and accounted for by nothing.
 
 **`empty` is in no value-publishing class, and that is not the same as
 being nothing-publishing.** The role publishes no value because it
@@ -15245,8 +15867,8 @@ restated here.
 The consequence for the twin follows from the source map alone: on the
 undeclared column the recorded spellings are written back into the
 twin's absent cells under the twin's reproduction rule (C6-115); on the
-declared column there is nothing recorded and the twin writes empty
-fields.
+declared column only the vocabulary's own spellings are recorded and
+written back, and every other absent cell is written empty.
 
 ### 6.2 `numeric_unrepresentable`
 
@@ -15376,7 +15998,8 @@ the twin invents digit strings that are themselves outside binary64
 range, reproduces the whole/fraction and sign counts and the
 multiplicity map, and writes them inside the published range with both
 ends carried. Every count in this block is EXACT-OBSERVABLE, and so
-are the two lengths (section 9).
+are the two lengths (section 9), except where the twin's spellings are
+written wider (above).
 
 **And no CROSS-TABULATION of the three count families is published**
 (review item P2-C3-F1). This block carries three separate divisions of
@@ -15445,17 +16068,19 @@ stand-ins page's ZS.3 (ii)*). ABSENT
 where nothing is named, and a block without it reads as every block before it.
 A block carrying it counts its census `shape_forms` over the published levels'
 cells alone, carries no `shape_form_places` and no `figure_openings`, and its
-`suppressed_numbers` is the empty scale (B4h): the twin writes the names
-themselves (generation method G8.3e) and the validator holds them to the
-published ones (validation method `V18`). *Amended by lane FIXG1 (plan
-P4-D602): the twin writes a made-up stand-in in each such row, never the
-name, and validation method `V18` reads a file holding back every
-published name or none of them.*
+`suppressed_numbers` is the empty scale (B4h): the twin writes a made-up
+stand-in in each such row, never the name (generation method G8.3e;
+lane FIXG1, plan P4-D602), and validation method `V18` reads a file
+holding back every published name or none of them.
 
 `constant`, `binary`, `categorical` and `long_tail_labels` all publish
-LEVELS. Their FIVE shared keys are specified once here; sections 6.4
+LEVELS. Their EIGHT shared keys are specified once here: the five of the
+table below, present on every block of the four, and the three the
+paragraphs above add -- `figure_openings`, `figure_noughts` and
+`held_back_names` -- each carried only where it says something and read
+as `[]` where absent. Sections 6.4
 and 6.5, section 6.6.1, and the section for `long_tail_labels` state
-only what each adds or restricts. The five are the labels publication
+only what each adds or restricts. The eight are the labels publication
 class, and the forbidden-key matrix admits `levels` on no other role.
 
 **THE FOURTH SHARED KEY IS `shape_forms`, AND IT STANDS ON ALL FOUR**
@@ -15538,8 +16163,9 @@ multiplicity map.
 
 #### 6.3.3 The scale of the held-back numbers
 
-An object with exactly these TWO keys. A loader refuses a block that
-carries any other key inside it, or that is missing one of these.
+An object of these TWO keys, and a producer writes no other. A loader
+refuses a block that is missing either of them (R14); it reads no
+other key inside it and refuses none.
 
 | key | JSON type | meaning |
 |---|---|---|
@@ -15710,10 +16336,12 @@ than the ceiling moved quietly.
 
 #### 6.3.2 Label invariants
 
-**These eight invariants are stated over a block that carries
-`levels`, not over a list of roles.** None of them names a role, so
-each binds every one of the four label roles identically, and none of
-them needs restating or widening for any of the four.
+**These invariants -- B1 to B8, and B4d to B4h beside B4, B4b and B4c
+being retired -- are stated over a block that carries `levels`, not
+over a list of roles.** None of them but B4e names a role, so each
+other binds every one of the four label roles identically, and none of
+them needs restating or widening for any of the four; B4e names the
+three a pool counted in people stands on.
 
 **Invariant B1 (published identity is normalized).** Every `label` is a
 folded identity — trimmed and case-folded — so a published label may
@@ -15734,7 +16362,10 @@ none blank, in sorted order.
 **Invariant B4g (every held-back level named, and no other).** The folded
 spellings of `held_back_names` are exactly `suppressed_levels` labels, none of
 them a published level's, in no more spellings than `suppressed_rows`; a block
-carrying `pool_in_people` carries no `held_back_names`. *Amended 2026-11-10 by
+carrying `pool_in_people` carries no `held_back_names` unless it also carries
+`keyed` -- the pool in people of a key column (6.3k), named after its Safe
+Harbor `no` under the owner's answer of 2026-11-10 (lane KV, plan P4-D487).
+*Amended 2026-11-10 by
 lane CODES-2's repair 2 (Codex's items 4 and 5 on the build, the orchestrator's
 LANE CODES-2 RULINGS 6 (3)):* the pair is refused where the block's reader holds
 both, before it sets `pool_in_people` aside; and the names share the pool's rows
@@ -15748,15 +16379,9 @@ as it, none owes rows that no name reads as, and the words take the rest of
 is refused when it is read, so the twin writes every pooled row once and no
 more.
 
-*Amended 2026-11-12 by lane KV (plan P4-D487, contract 6.3k):* a block carrying
-`pool_in_people` may carry `held_back_names` where it also carries `keyed`, the
-pool in people of a column that says which measurement each row is, named after
-its Safe Harbor `no` under the owner's answer of 2026-11-10; every other rule of
-B4g binds it unchanged.
-
 **Invariant B4h (a named pool publishes no scale).** A block carrying
-`held_back_names` carries `suppressed_numbers` with `n_cells` nought and no
-`mean`.
+`held_back_names` carries `suppressed_numbers` with `n_cells` nought and
+`mean` `null`.
 
 #### 6.3k Values typed by a key (lane KV, plan P4-D487)
 
@@ -15862,7 +16487,10 @@ with a sign before its figures or a point and figures after them: the
 figures before the point are widened to four and take the free opening
 (`+8888` beside `+1` to `+5` and one person's rare `+88`, `8888.8` beside
 `1.1` to `5.1` and a rare `88.8`; `+9888` where the openings keep `8`
-back), and `parsing.is_a_stand_in_start` admits such a start.
+back), and `parsing.is_a_stand_in_start` admits such a start. B4e also
+holds the `withheld_words_from` of an `empty` block counted absent
+(NF133): a spelling `parsing.is_a_stand_in_start` admits that reads as
+no number.
 
 **Amended by lane FIXF1 and release 40l's landing (plans P4-D605 and P4-D607).** A pool counted in people whose cells read as numbers out of range or contradictory gives each such class a level of its own and its own rows (`parsing.pool_straggler_split`); the levels its numbers and words cannot hold, more than their rows, go to those classes, the out-of-range class first, each up to its rows, and each class's levels are written in method G10.3's first free spellings (`1e999`, `2e999`, ...; `(-1)`, `(-2)`, ...), none a published level. B4e refuses a pool whose split cannot give every level a row, and one where a class has fewer free spellings than the levels it takes; the profiler holds such a column instead, as before lane FIXF1.
 
@@ -15881,7 +16509,8 @@ twin then wrote none of it. From 2026-09-18 such a pool was not written
 at all -- the owner's ruling of 2026-09-17, item 5 (plan P4-D231) counted
 the cells that would leave it as missing, and invariant B4b refused it --
 until plan P4-D390 retired that ruling's pass and B4b with it: a pool of
-one row is published like any other pool.
+one row is published like any other pool. On a block carrying
+`pool_in_people` the upper bound is not read (B4e).
 
 **Invariant B4b (retired by plan P4-D390, 2026-10-06).** It refused a
 pool that forces a count of one: held-back labels covering fewer rows
@@ -15950,16 +16579,18 @@ then equals `suppressed_levels` and `n_present` equals `suppressed_rows`.
 EXACT-OBSERVABLE: the twin writes each published label at exactly its
 count and invents exactly `suppressed_levels` neutral labels covering
 exactly `suppressed_rows` rows together, at the sizes the generation
-method reads off that pooled total (method G8.3), each below the floor.
+method reads off that pooled total (method G8.3), each below the floor
+on a pool the floor made by rows; a pool counted in people shares its
+rows as evenly as they go (B4e, method G8.3d).
 
 ### 6.4 `constant`
 
 Every present cell is the same folded identity.
 
-**Added keys:** the four shared label keys of section 6.3 and nothing
-else. `level_ceiling` is FORBIDDEN on this role: it is `categorical`'s
-own key, and this format has no optional keys, so it is absent rather
-than sometimes-present.
+**Added keys:** the shared label keys of section 6.3 and nothing
+else, beside the keys section 5.1 writes down as carried only where
+they say something. `level_ceiling` is FORBIDDEN on this role: it is
+`categorical`'s own key, so it is absent rather than sometimes-present.
 
 **Invariant C1.** `n_distinct_folded == 1`.
 
@@ -15972,9 +16603,10 @@ value itself is not published. C2 is what C1 and B2 come to together.
 
 Exactly two folded identities.
 
-**Added keys:** the four shared label keys of section 6.3 and nothing
-else. `level_ceiling` is FORBIDDEN on this role, for the reason section
-6.4 gives.
+**Added keys:** the shared label keys of section 6.3 and nothing
+else, beside the keys section 5.1 writes down as carried only where
+they say something. `level_ceiling` is FORBIDDEN on this role, for the
+reason section 6.4 gives.
 
 **Invariant Y1.** `n_distinct_folded == 2`.
 
@@ -16002,7 +16634,7 @@ At most a ceiling of different folded identities, each shared by rows.
 It is rule 8 of the order in section 5.2, so it claims only a column
 every earlier rule declined.
 
-**Added keys:** the four shared label keys of section 6.3, plus:
+**Added keys:** the shared label keys of section 6.3, plus:
 
 | key | JSON type | range | meaning | disposition |
 |---|---|---|---|---|
@@ -16039,10 +16671,9 @@ reproduces counts, not the rule that produced them.
 role, under the rule that every key not listed for a role is FORBIDDEN
 on that role (FKM). `long_tail_labels` is named here because it is the
 role a reader will ask about: its columns lie PAST the ceiling, so G1
-is exactly the invariant such a column violates by definition, and
-this format has no optional keys — the key is absent there rather than
-sometimes-present, and the ceiling that column passed is recorded in
-its `detection_evidence` sentence instead.
+is exactly the invariant such a column violates by definition, so the
+key is absent there rather than sometimes-present, and the ceiling that
+column passed is recorded in its `detection_evidence` sentence instead.
 
 A column above the ceiling is therefore not necessarily free text. It
 is offered to the later rules of section 5.2's order, and the
@@ -16075,10 +16706,10 @@ text, and the twin of the person's own table missed its own description.
 **Added keys: twenty-nine** (stage 3: `earliest`, `latest`,
 `earliest_utc_offset` and `latest_utc_offset` are gone, and `tail_unit`,
 `low_tail` and `high_tail` stand in their place; landing 3b.1 adds
-`weekday_census`; plan P4-D364 reserves seven more and the second key
-cut, plan P4-D386, one, `count_form`, all eight stated after the closed
-vocabularies below; lane DST, plan P4-D474, adds `offset_rule`, written
-only where it applies).
+`weekday_census`; plan P4-D364 adds seven more and the second key
+cut, plan P4-D386, one, `count_form`, each filled by its own landing,
+all eight stated after the closed vocabularies below; lane DST, plan
+P4-D474, adds `offset_rule`, written only where it applies).
 
 | key | JSON type | permitted values | meaning |
 |---|---|---|---|
@@ -16095,8 +16726,8 @@ only where it applies).
 | `utc_offsets` | object | offset → count | how often each UTC offset appeared, under the floor |
 | `offset_rule` | string, absent where none | a family -- `us`, `eu`, `au` or `nz` -- a space and the zone's standard offset written `+HH:MM`, from `-12:00` to `+13:00`, its minutes `00`, `30` or `45` (one definition in inference, publication and the loader, `offset_rules.admitted`; lane DST's repair 2) | the rule each stamp's offset follows its date by (lane DST, plan P4-D474, invariant OR1): written only on a column read on the shared clock whose census names exactly that offset and the one an hour east of it, every stamp of it -- on a pooled column every cell as written, before the grain -- wearing the offset its family puts in force on its date, read off the cells as parsed, never off offsets the census absorbed; never on a column pooled at the minute or the second across an hour the clocks repeat, which keeps the description it had before the rule (lane DST's repair 2); absent on every other column, read as none (generation method G7.4r) |
 | `resolution_mix` | object | format member → count | how many parsed cells wore each form |
-| `datetime_separators` | object | `lower_t`, `space`, `upper_t` or `(withheld)` → count | how many parsed cells wrote each mark between the day and the clock, under the floor; `{}` where `resolution` is not `datetime` |
-| `all_at_midnight` | boolean | — | `true` where every parsed cell of a datetime column names exactly midnight on its own wall clock, the parsed cells reach the floor, and on the `utc` clock no offset is pooled |
+| `datetime_separators` | object | `lower_t`, `space`, `upper_t`, on a slashed stamp one of the nineteen words of D12a naming its written clock, or `(withheld)` → count | how many parsed cells wrote each mark between the day and the clock, under the floor; `{}` where `resolution` is not `datetime` |
+| `all_at_midnight` | boolean | — | `true` where every parsed cell of a datetime column names exactly midnight on its own wall clock, the parsed cells reach the floor and two, and on the `utc` clock no offset is pooled |
 | `n_at_midnight` | integer ≥ 2, or `null` | — | how many parsed cells name exactly midnight on their own wall clock, where at least the floor — never fewer than two — did and at least that many did not, or every parsed cell did and they reach that floor; `null` otherwise, a real nought included (landing 2b.6) |
 | `date_field_widths` | object | `padded`, `unpadded`, `first-padded`, `second-padded`, `first-field-padded`, `first-field-unpadded`, `second-field-padded` or `second-field-unpadded` → count | how many parsed cells wrote each width convention — a JOINT word where both month and day are below ten, the word of the one field that showed otherwise — counted only over the cells that could show one, a one-field count folded into the joint word agreeing with it (P4-D139), under the disclosure rule of P4-D131; `{}` on a member whose fields are of fixed width, and where the census is withheld whole (landing 2b.6) |
 | `month_name_styles` | object | one of the THIRTY-SIX joint style words → count | how many parsed cells wrote a month NAME in each joint style — case, length, field mark, and whether a comma followed the day — a name of May counted under the length its column's other cells of that case, mark and comma wrote, or as `either` where none did (P4-D133, P4-D139), under the disclosure rule of P4-D131; `{}` outside the two textual members, and where the census is withheld whole (landing 2b.6) |
@@ -16106,7 +16737,8 @@ only where it applies).
 
 **Eight closed vocabularies stand in that table** — `format` with
 TWENTY members, `resolution` with FOUR, `time_precision` with SIX,
-the `datetime_separators` names with THREE, and the four written-form
+the `datetime_separators` names with THREE and, on a slashed stamp, the
+NINETEEN words of D12a beside them, and the four written-form
 vocabularies landing 2b.6 added: `date_field_widths` with EIGHT,
 `month_name_styles` with THIRTY-SIX, `quarter_marker_case` with TWO and
 `zulu_case` with TWO — and the first three are
@@ -16115,18 +16747,17 @@ twenty formats are the rows of the next table, where D1 fixes each one's
 resolution; the four resolutions are the rows of the canonical-forms
 table, which fixes what each one's instants are written as, and of D6's
 table; and the six precisions are named in D6's table, which admits no
-pair outside it. The three separator names are bound by D12, which
-refuses any other key. A closed list copied with nothing binding the copies
+pair outside it. The separator names are bound by D12 and D12a, which
+refuse any other key. A closed list copied with nothing binding the copies
 is a list two implementations can read differently; each copy here is
 the subject of a rule, so a member missing from one of them is a defect
 that rule catches. Section 14 indexes all four.
 
-**The seven keys stage 3b reserves** (plan P4-D364). Each is `[]` on
-every block until the landing its row names fills it, and the loader
-refuses anything else, so a description carrying one was written by a
-newer synthtwin. A description written before plan P4-D364 carries none
-of the seven, and each absent one is read as `[]` (C6-45a). Each
-landing restates its own rows below its own line.
+**The seven keys stage 3b added** (plan P4-D364). Each is filled by the
+landing its row names and held by that row's invariants; each is `[]`
+where nothing is published. A description written before plan P4-D364
+carries none of the seven, and each absent one is read as `[]`
+(C6-45a). Each landing restates its own rows below its own line.
 
 <!-- anchor 3b-D1 (P4-D365) -->
 <!-- anchor 3b-D0 (P4-D366) -->
@@ -16226,13 +16857,13 @@ The fields, a closed table: `YYYY` (1800 to 2299 -- a four-figure year outside t
 
 | key | JSON type | permitted values | meaning |
 |---|---|---|---|
-| `count_form` | object or `null` | `null` on every column but one named under `settings.forced_date_counts` whose cells read as dates (CD1, CD2); there, an object of exactly the six keys below | how the column spells its counts |
+| `count_form` | object or `null` | `null` on every column but one named under `settings.forced_date_counts` whose cells read as dates (CD1, CD2); there, an object of exactly the six keys below -- `places`, `trimmed`, `significant`, `exponent`, `mark` and `contacts` | how the column spells its counts |
 | `count_form.places` | integer | 0 to 17 | the most figures after the mark any of the column's usual counts writes -- a stray written with more, one in a hundred at most, is held to its own last figure and not counted here (the second review of landing R4, item 5) |
 | `count_form.trimmed` | boolean | | whether a count drops the zeros at the end of its figures after the mark, and the mark with them, as `%g`, `repr` and R write, rather than always writing `places` of them as `%.6f` and pandas' `45000.0` do |
 | `count_form.significant` | integer or `null` | `15`, `17` or `null` | where each count is written to that many significant figures, trimmed (`%.15g`, `repr`) -- so a column crossing serial 10,000 writes one figure fewer after the point on the far side, and at seventeen a whole count is written as `repr` writes a whole double, `45123.0`; `null` otherwise (CD5) |
 | `count_form.exponent` | boolean | | whether a count is written in exponent form where that is shorter, as R writes a whole number of milliseconds (CD5) |
 | `count_form.mark` | string | `.` or `,` | the decimal mark |
-| `count_form.contacts` | object or `null` | `null`, or a census of contact numbers: each key figures alone, at most nine, or `(none)`, each count at the disclosure line (CD3, CD4) | on `days-since-1840` alone, how many dates write each contact number after the point -- the 1840 count's figures after the point number a contact, not a time -- the counts below the line folded into the commonest; `null` where no contact number reaches the line -- where no date writes one, or each is rarer than the line, as on a column of 1840 days of fewer dates than the line, whose twin then writes each date's day count alone (the second review of landing R4, item 1) |
+| `count_form.contacts` | object or `null` | `null`, or a census of contact numbers: each key figures alone, at most nine, or `(none)`, one key at least a contact number, each count at the disclosure line, the counts adding up to the dates the column reads, `n_present - n_unparsed` (CD3, CD4) | on `days-since-1840` alone, how many dates write each contact number after the point -- the 1840 count's figures after the point number a contact, not a time -- the counts below the line folded into the commonest; `null` where no contact number reaches the line -- where no date writes one, or each is rarer than the line, as on a column of 1840 days of fewer dates than the line, whose twin then writes each date's day count alone (the second review of landing R4, item 1) |
 
 **The twelve systems**, the closed list a `[name, system]` pair names, each with its unit, its first day and the words NF114 to NF116 say it in:
 
@@ -16417,7 +17048,8 @@ R-P4-6), not an oversight.
 counts. Its permitted key sets are closed: on a single-format column,
 exactly one key — the column's own `format` member — carrying the full
 parsed count; on an `iso-mixed` column, exactly the two members
-`iso-date` and `iso-datetime`. No other key set conforms. The counts
+`iso-date` and `iso-datetime`. No other key set conforms, but a
+layout's own partial forms beside its name (LY6). The counts
 are exact, and the disclosure rule is asked of them BEFORE they are
 counted rather than of the mapping afterwards (plan P4-D250). This
 paragraph said no floor governed them, because with a two-member space
@@ -16442,7 +17074,9 @@ permits for the column's own `format`.
 **Invariant RM2.** `resolution_mix` values sum to
 `n_present - n_unparsed`. On an `iso-mixed` column the chosen format IS
 the joint reading, so `n_unparsed` there counts the cells that read
-under neither ISO member.
+under neither ISO member. On a layout counting partial forms, the
+layout's own count is `n_present - n_unparsed` and the partial forms
+count cells among `n_unparsed` (LY7).
 
 **Invariant RM3.** Where more than one form carries cells, every
 non-nought `resolution_mix` count is at least `census_floor` of the
@@ -16497,11 +17131,15 @@ rows. Only a cell that writes a clock is counted, so the map
 is `{}` where `resolution` is not `datetime`, and the whole-date cells
 of an `iso-mixed` column are left out. A `month-first-datetime`,
 `day-first-datetime` or `slashed-iso-datetime` cell counts as `space`,
-the one mark its reader takes. D12 and D13 hold the map.
+the one mark its reader takes, and its column names that mark `space`
+or, where its clock is written in another style than the two-figure
+24-hour one, the one word of D12a naming that style. D12, D12a and D13
+hold the map.
 
 **C6-25b (`all_at_midnight`).** Every datetime block carries
 `all_at_midnight`. It is `true` only where `resolution` is `datetime`,
-the parsed cells number at least `small_cell_floor`, and every parsed
+the parsed cells number at least `small_cell_floor` and never fewer
+than two, and every parsed
 cell names exactly midnight on its own wall clock: clock `00:00`,
 seconds `00`, every fractional digit zero. A whole-date cell of an
 `iso-mixed` column counts as midnight. On the `utc` clock it is asked of
@@ -16681,13 +17319,14 @@ form and said nothing about the calendar would carry a cost: a
 generator does whole-day and whole-second arithmetic on these fields,
 so an accepted `2024-99-99` is not refused and is not preserved either
 — it is normalized into a real date somewhere else entirely, and the
-exact endpoint text a published fact promises is silently lost. The
+exact text a published moment promises is silently lost. The
 producer writes no such value: the shipped date reader refuses a
 thirty-first of February before it reaches a description.
 
-**The offset forms.** An offset key or endpoint value is one of: `Z`; a
-signed offset exactly as the source wrote it, such as `+02:00` or
-`-05:00`; `(none)` for a cell that carried no offset at all; or
+**The offset forms.** An offset key is one of: `Z`; a
+signed offset written `+HH:MM`, such as `+02:00` or `-05:00` -- exactly
+as an ISO cell wrote it, and a layout's `+HHMM`, `+HH` or zone word
+read into that form; `(none)` for a cell that carried no offset at all; or
 `(withheld)` for the pooled remainder. **A signed offset carries its
 own range**, for the same reason and enforced the same way: the hour
 field runs from `00` to `14`, the minute field from `00` to `59`, and
@@ -16715,10 +17354,10 @@ the line into the smallest named offset, and one `Z` among `+01:00` and
 `+02:00` then folded `+01:00` in and the twin wrote half the column with
 no offset. The producer now counts an offset below the line into the
 commonest named offset and reads those values at it -- the clock the
-column is published on, its ends and their offsets follow
+column is published on and the moments it publishes follow
 (`parsing.absorbed_census`) -- and where no offset reaches the line the
-map is one pool, beside which the clock is `utc` and both ends are held
-back, but only where `parsing.census_pools` lets it stand: no more
+map is one pool, beside which the clock is `utc`, but only where
+`parsing.census_pools` lets it stand: no more
 offsets than the column's different spellings, less one where a present
 cell stands outside it (plan P4-D356). Eleven offsets of ten rows, each
 one moment written alike, are eleven offsets of ten; the producer counts
@@ -16796,7 +17435,10 @@ resolution of their own name: the resolution vocabulary and its sibling
 precision vocabulary carry `month` for the reason the quarter precedent
 already had, that a column written `YYYY-MM` has a whole month as its
 finest written detail exactly as a column written `YYYY-Qn` has a
-quarter.
+quarter. D6 has one clause more, about the FORMAT: on a
+`month-first-datetime`, `day-first-datetime` or `slashed-iso-datetime`
+column `time_precision` is never `subsecond`, because the clock their
+reader takes carries no fraction (C6-10a).
 
 **Why `date` beside `datetime` is refused, and not merely unusual.** No
 twin cell can hold that pair: written `2024-03-15` the column
@@ -16810,10 +17452,11 @@ column read that way never has a whole date as its finest detail —
 which is why refusing it costs nothing a real table can express.
 
 **Invariant D9 (an offset needs a time of day to move).** Every key of
-`utc_offsets`, and both endpoint offset fields, are `(none)` or
-`(withheld)` unless `resolution` is `datetime` AND `format` is one of
-the three ISO members. A whole date, a month and a quarter carry no
-clock; `month-first-datetime` and `day-first-datetime` carry a clock
+`utc_offsets` is `(none)` or `(withheld)` unless `resolution` is
+`datetime` AND `format` is one of the ISO members or a layout, whose
+own offset field LY4 then holds each key to. A whole date, a month and
+a quarter carry no clock; `month-first-datetime`, `day-first-datetime`
+and `slashed-iso-datetime` carry a clock
 in the `time_of_day` role's forms (C6-10a) and NO offset, because that is
 the whole of what their own reader takes; the date reader reads none
 of them with an offset, and a twin cell written `2024-03-15+02:00`
@@ -16845,7 +17488,8 @@ implies `subsecond_digits > 0`.
 `date_percentiles` is a ladder over the cells that parsed, and the
 checkable form of it is `n_unparsed < n_present`. When `n_present ==
 n_unparsed` the column has no parsed cell and cannot reach the datetime
-role at all, so both endpoints are always real values.
+role at all, so the ladder and the tails are always read from cells
+that parsed.
 
 **Invariant D10 (a published moment the column's own recorded shape can
 show).** *Stage 3: no end is published, so the moments this is stated
@@ -16907,7 +17551,7 @@ the construction pins to a boundary, nor a rung outside the range the
 twin's body is drawn in, and the twin's own re-description gives the
 same rungs back.
 
-**Invariant TL1 (a tail's shape).** `low_tail` and `high_tail` are each
+**Invariant DT1 (a tail's shape).** `low_tail` and `high_tail` are each
 `null` or a block of exactly five keys: `boundary` (canonical text of
 this column's resolution), `rows` (a whole number of one or more),
 `mean_distance` and `rms_distance` (each a number or `null`), and
@@ -16915,7 +17559,9 @@ this column's resolution), `rows` (a whole number of one or more),
 both distances and no values, OR its values with at most its mean
 distance beside them: the values and the spread together settle how many
 cells hold each value, which is the count the floor protects (plan
-P4-D329, the owner's ruling of 2026-09-22).
+P4-D329, the owner's ruling of 2026-09-22). A tail of a description
+written before plan P4-D375 may publish neither distance and no values
+(plan P4-D349), and a loader reads it.
 
 **WHICH TAIL MAY LIST ITS VALUES -- THE ONE RULE, ASKED BY EVERY ROLE**
 (plans P4-D342 and P4-D346). The owner's ruling of 2026-09-22 is a
@@ -17042,8 +17688,8 @@ too small to name its word is `(withheld)`, and that column's twin writes
 the two-figure 24-hour clock -- a stated limit.
 
 **Invariant D12 (the separator names and the floor).** Every key of
-`datetime_separators` is `upper_t`, `space`, `lower_t` or
-`(withheld)`. Every key other than `(withheld)` maps to a count at
+`datetime_separators` is `upper_t`, `space`, `lower_t`, a word of D12a,
+or `(withheld)`. Every key other than `(withheld)` maps to a count at
 least the floor, and never below two, and `(withheld)` appears only
 when the pooled remainder is non-zero. **A `(withheld)` count stands
 ALONE: no mark is named beside it** (plan P4-D220), and **it stands only
@@ -17075,11 +17721,11 @@ landing 2b.3), and admitted both ways a pool of marks names a row:
 `n_present - n_unparsed`; on `iso-mixed` they sum to
 `resolution_mix["iso-datetime"]`, the cells that wrote a clock. A
 `month-first-datetime`, `day-first-datetime` or `slashed-iso-datetime`
-column carries only `space` or `(withheld)`.
+column carries only `space`, one word of D12a, or `(withheld)`.
 
 **Invariant D14 (a column at midnight).** `all_at_midnight` is `true`
 only where `resolution` is `datetime`, `n_present - n_unparsed` is at
-least the floor, and EVERY MOMENT THE BLOCK PUBLISHES stands at midnight
+least the floor and never fewer than two, and EVERY MOMENT THE BLOCK PUBLISHES stands at midnight
 under some offset `utc_offsets` names -- both tail boundaries, every
 value a tail lists, and every rung of `date_percentiles` that is not
 null (stage 3: the two ends it used to name are no longer published, and
@@ -17137,7 +17783,8 @@ census is `{}` unless `format` is one of the six
 variable-width members — `month-first-date`, `day-first-date`,
 `two-digit-month-first-date`, `two-digit-day-first-date`,
 `month-first-datetime`, `day-first-datetime` — or one of the two
-textual members, and on a textual member only `padded` and `unpadded`
+textual members, or a layout with a flexible field (LY5), and on a
+textual member only `padded` and `unpadded`
 may appear, the month there being a NAME and the day the only numeric
 field. Its values sum to AT MOST `n_present - n_unparsed`, and the
 bound is a ceiling rather than an equality because only a field below
@@ -17177,9 +17824,8 @@ POOLED `Z` would hand back in one field the count another field of the
 same block promises to withhold.
 
 **The weekday census, WC1 to WC4 and WC6 (landing 3b.1, plans P4-D355, P4-D359 and P4-D365).** A
-column of whole dates read on the local clock, not in the joint member
-(on any clock and in any member since landing 3b.7, below),
-with both tails, may publish `weekday_census`: groups of weekdays
+column of whole dates, on any clock and in any member (landing 3b.7,
+below), with both tails, may publish `weekday_census`: groups of weekdays
 covering Monday (0) to Sunday (6) in order, each once (WC1), each
 counting nought or at least the census line `max(2, small_cell_floor)`
 (WC2), adding up to the BODY -- the `P - low_tail.rows -
@@ -17358,10 +18004,9 @@ remarks: how its days are grouped, and that its counts are of days of
 the week and never of one date (NF71).
 
 **The weekday census of a column of moments, WC3 widened and WC10
-(landing 3b.D2, plan P4-D367).** A column of dates AND TIMES read on the
-local clock, not in the joint member (on any clock and in any member
-since landing 3b.7, below), with both tails, publishes the
-same census: its BODY is the cells between the two boundaries, both
+(landing 3b.D2, plan P4-D367).** A column of dates AND TIMES, on any
+clock and in any member (landing 3b.7, below), with both tails,
+publishes the same census: its BODY is the cells between the two boundaries, both
 included, COMPARED AS INSTANTS -- so a cell on a boundary's day but
 before its instant is a tail cell -- each counted on the weekday of the
 day it is WRITTEN on, `YYYY-MM-DD` of its canonical text, never the day
@@ -17589,19 +18234,10 @@ that comes to differ.
 
 ### 6.7 `count` and `continuous` — the numeric roles
 
-Both roles carry exactly the same key set — the TWENTY-SIX keys
-below, added to the universal set of section 5.1. They differ only in
-the verdict that produced them.
-
-**It read "sixteen" until 2026-09-09**, and the table under it had listed twenty-five for as long as the later keys have existed —
-`kurtosis`, `n_distinct_values`, `mode`, `mode_count`,
-`percentiles_between`, `field_widths`, `value_histogram`, `empty_bins`
-and `empty_edges` all arrived after the number was written and none of
-them moved it. `NUMERIC_KEYS` in the loader held twenty-five, and an
-independent producer following "sixteen" wrote a block missing nine
-obligations the loader requires. `group_separator` made it twenty-six
-on 2026-09-14 (plan P4-D38), and every count below moved with it in
-the same commit.
+Both roles carry the THIRTY-ONE keys below (`contract.NUMERIC_KEYS`),
+added to the universal set of section 5.1, and a `count` block one
+more, `number_spellings` (section 7.13). Beyond that one key they
+differ only in the verdict that produced them.
 
 **When a column takes one of these roles.** Rule 7 of the order in
 section 5.2 claims a column when at least the parse-line count of its
@@ -17678,7 +18314,7 @@ consumer off the role name.
 | `std` | number or `null` | ≥ 0 when a number | the sample standard deviation, divided by n−1 | APPROXIMATED |
 | `skew` | number or `null` | — | the moment-based skewness | APPROXIMATED |
 | `kurtosis` | number or `null` | Q16 below | the moment-based kurtosis, not the excess: a normal curve reads 3 | APPROXIMATED |
-| `n_distinct_values` | whole number | Q17 below | how many different NUMBERS the column holds, as distinct from how many different spellings | EXACT-OBSERVABLE (amendment A-P4-55; REPORT-ONLY until 2026-09-04) |
+| `n_distinct_values` | whole number | Q17 below | how many different NUMBERS the column holds, as distinct from how many different spellings | EXACT-OBSERVABLE (amendment A-P4-55) |
 | `mode` | number or null | Q18 below | the number the column held most often, or null where the pair is withheld | REPORT-ONLY |
 | `mode_count` | whole number | Q18 below | how many cells held the commonest number, and nought exactly where `mode` is null | REPORT-ONLY |
 | `std_unrepresentable` | boolean | — | true when the exact spread is larger than binary64 can hold | EXACT-OBSERVABLE |
@@ -17690,40 +18326,44 @@ consumer off the role name.
 | `numeric_share` | number | 0.0 ≤ x ≤ 1.0 | the share of present cells whose writer meant a number | EXACT-OBSERVABLE |
 | `integer_valued` | boolean | — | true when every numeric-looking cell is a whole number | EXACT-OBSERVABLE, routed by the published FACT and not by role; REPORT-ONLY only where no stratum that may take a value has a share holding a number a double can represent with anything after the point, which the report then names (A-P4-48, `beyond-whole-steps`) |
 | `n_rows` | integer ≥ 0 | `== n_rows` at the top level | the table's row count, echoed | LOADER-ONLY |
-| `numeric_styles` | object | section 7.5 | how many cells were written in each spelling style, under the floor | EXACT-OBSERVABLE against the recount identity of section 7.5.7 |
+| `numeric_styles` | object | section 7.5 | how many cells were written in each spelling style, under the floor | EXACT-OBSERVABLE against the recount identity of section 7.5.5 |
 | `group_separator` | string | `""`, `","`, `"."`, a space, `"'"`, U+2019, U+00A0, U+202F or U+2009 | the mark the column writes between thousands. A cell PROVES a mark where it has four or more whole figures, is written `plain`, `leading_plus` or `decimal`, and its whole part reads as groups of three around that one mark, a lone group such as `12,345` or `12 345` included; such a cell carrying no valid grouping is BARE, and accounting brackets and signs are not figures. The commonest proven mark is published where its cells reach the census floor max(2, `small_cell_floor`) AND outnumber every other such cell, bare or grouped with another mark, and no mark is published where a padded or exponent cell holds one. Where no mark reaches that floor and `thousands_marks` counts every grouped cell under one mark (C6-88), the majority is asked of the column as that census counts it (plan P4-D352), and where that census is silent no mark is published (plan P4-D356). That line read the SETTINGS floor until rule W of the stage-3 count inventory (plan P4-D335): one grouped cell among 400 at a floor of one published the mark and named that cell's spelling. On a column named in `settings.forced_decimal_commas` that the declaration reaches, each cell is read with its points and commas exchanged and a proven comma is published as `"."`, the one `42.037,34` writes; the other marks are not exchanged (GS1). `""` otherwise (the stage 2 audit, 2026-09-14; landing 2b.2, 2026-09-15) | EXACT-OBSERVABLE (plan P4-D41) |
 | `negative_form` | string | `"minus"`, `"brackets"`, `"minus_sign"` or `"trailing_minus"` | how the column writes its negative numbers: the hyphen-minus in front, accounting brackets around the figures, the minus sign U+2212 in front, or the hyphen-minus after figures carrying a decimal point (after whole figures it is not read, and NF57 names it). Each numeric cell reading as a negative number counts under the notation it wrote; a notation other than `minus` is published where its cells reach the census floor max(2, `small_cell_floor`) and outnumber every other negative cell together, or where no notation reaches that floor and `negative_notations` counts every negative under it (C6-88, plans P4-D352 and P4-D356), and `minus` otherwise (NS1; landing 2b.2, the line raised from the settings floor to the census floor by rule W of the stage-3 count inventory, plan P4-D335) | EXACT-OBSERVABLE (plan P4-D41) |
-| `wide_runs` | string | `"none"`, `"canonical"` or `"respelled"` | whether the column's WIDE runs of figures are the text their own values write. A cell is such a run where its CORE — the cell with any surrounding space, accounting brackets, minus sign of the character tables and thousands marks taken off, exactly as section 7.5.4 reads a form off it — is a point-free run of base-ten figures with or without a sign, its form is `plain`, `leading_plus` or `leading_zero`, and its value is at or past 2**53 in either direction — the bound past which more than one run of figures reads back as one double, so that "a spelling of its own value" stops naming a single text. A cell written `leading_zero` IS one, once its pad is read off (landing 2b.16 part 2, plan P4-D107; the defining clause above went on naming two forms while this sentence admitted the third, and that contradiction is repaired in the clause itself by plan P4-D108 rather than left for a re-implementer to resolve): its figures are not its value's figures until the padding comes off, and the leading zeros ARE the padding, because past 2**53 every value is a whole number and the figures a whole number writes never begin with a zero. The split is therefore a fact of the cell's text and NOT of the published width — a column pooling its width under `(withheld)`, or publishing none, is read exactly as one naming `19` — so no census decides it and the producer consults none. Measured before this reading: 800 zero-padded nineteen-wide keys, every cell respelled, published `"none"` and were checked by nothing, and a column of 800 plus-signed PADDED keys, every one canonical, was counted 800 of 800 respelled. `"none"` where fewer such cells than the census floor max(2, `small_cell_floor`) were written — that line read the SETTINGS floor until rule W of the stage-3 count inventory (plan P4-D335), where one wide run among 799 charge amounts at a floor of one published `canonical` and named the form of exactly one cell; `"canonical"` where at least that many were and FEWER than the census floor max(2, `small_cell_floor`) of them are anything but the figures their own values write; `"respelled"` where at least that many were and at least the census floor of them are not. THE LINE BETWEEN THE LAST TWO WORDS IS THE CENSUS FLOOR AND NOT ONE (plan P4-D140, the final Codex review's first BLOCKER): measured with the line at one, 800 canonical keys at a floor of eleven published `"canonical"` and the same column with ONE key respelled into its binary64 neighbour published `"respelled"`, both loading, so a reader who knew the other 799 cells read the last one's spelling off the word. It carries no count and never pools, but the floor holds it as NS1 holds the notation beside it, because the word names the FORM of the cells it is about and below the floor the forms map has pooled that form away: the word is a fact about the column's WRITER, naming no cell, no count and no figure (WR1; landing 2b.13, repaired by plan P4-D91) | EXACT-OBSERVABLE (plan P4-D90) |
+| `wide_runs` | string | `"none"`, `"canonical"` or `"respelled"` | whether the column's WIDE runs of figures are the text their own values write. A cell is such a run where its CORE — the cell with any surrounding space, accounting brackets, minus sign of the character tables and thousands marks taken off, exactly as section 7.5.2 reads a form off it — is a point-free run of base-ten figures with or without a sign, its form is `plain`, `leading_plus` or `leading_zero`, and its value is at or past 2**53 in either direction — the bound past which more than one run of figures reads back as one double, so that "a spelling of its own value" stops naming a single text. A cell written `leading_zero` IS one, once its pad is read off (landing 2b.16 part 2, plan P4-D107; the defining clause above went on naming two forms while this sentence admitted the third, and that contradiction is repaired in the clause itself by plan P4-D108 rather than left for a re-implementer to resolve): its figures are not its value's figures until the padding comes off, and the leading zeros ARE the padding, because past 2**53 every value is a whole number and the figures a whole number writes never begin with a zero. The split is therefore a fact of the cell's text and NOT of the published width — a column pooling its width under `(withheld)`, or publishing none, is read exactly as one naming `19` — so no census decides it and the producer consults none. Measured before this reading: 800 zero-padded nineteen-wide keys, every cell respelled, published `"none"` and were checked by nothing, and a column of 800 plus-signed PADDED keys, every one canonical, was counted 800 of 800 respelled. `"none"` where fewer such cells than the census floor max(2, `small_cell_floor`) were written — that line read the SETTINGS floor until rule W of the stage-3 count inventory (plan P4-D335), where one wide run among 799 charge amounts at a floor of one published `canonical` and named the form of exactly one cell; `"canonical"` where at least that many were and FEWER than the census floor max(2, `small_cell_floor`) of them are anything but the figures their own values write; `"respelled"` where at least that many were and at least the census floor of them are not. THE LINE BETWEEN THE LAST TWO WORDS IS THE CENSUS FLOOR AND NOT ONE (plan P4-D140, the final Codex review's first BLOCKER): measured with the line at one, 800 canonical keys at a floor of eleven published `"canonical"` and the same column with ONE key respelled into its binary64 neighbour published `"respelled"`, both loading, so a reader who knew the other 799 cells read the last one's spelling off the word. It carries no count and never pools, but the floor holds it as NS1 holds the notation beside it, because the word names the FORM of the cells it is about and below the floor the forms map has pooled that form away: the word is a fact about the column's WRITER, naming no cell, no count and no figure (WR1; landing 2b.13, repaired by plan P4-D91) | EXACT-OBSERVABLE (plan P4-D90) |
 | `decimal_plus` | object | `{}`, `{"+": n}` with n ≥ max(2, `small_cell_floor`), or `{"(unavailable)": 0}` | how many cells written with a point carried a plus in front, which the first-match ladder files under `decimal`. `{}` only where the column wrote no cell with a point at all; `{"+": n}` only where n reaches the census floor AND the cells with a point that carried no plus are nought or reach it too; `{"(unavailable)": 0}` otherwise, which is the one state nought and every below-floor count share. Both halves are the disclosure rule every census of this section is held to, stated once as `parsing.census_nameable` (plan P4-D140): every printed count reaches the census floor, and so does every complement a reader can take from a total, or it is nought. It never pools: `+` is this census's only category, so a `(withheld)` remainder beside it would name the category it held back. The total is no more than the cells the forms map can place in `decimal` (DP1; landing 2b.2, amended by landing 2b.7) | EXACT-OBSERVABLE (plan P4-D41, P4-D65.1) |
 | `negative_notations` | object | `{}`, a map of `"minus"`, `"brackets"`, `"minus_sign"` and `"trailing_minus"` to counts ≥ max(2, `small_cell_floor`), a lone `"(withheld)"` pool of at least that, or `{"(unavailable)": 0}` | how many of the column's negative cells wore each notation, counted over the cells `negative_form` is counted over and under the notation each wrote. `negative_form` publishes the MAJORITY and the twin used to write every negative that way, so a column mixing two came back written wholly as one; this census carries the mixture and the generator spends it cell by cell. A notation used by fewer cells than the census floor is counted into the commonest named one, and where none reaches the floor they are pooled, a pool that is itself below the floor making the whole census unavailable and one the rest of the block would let a reader pin -- through the spellings, the mode, the rungs or a listed tail -- counted under one notation instead (C6-88, plans P4-D352 and P4-D356); so does a census whose printed counts leave of the column's negatives a remainder neither nought nor at the census floor (P4-D140), which every negative wearing exactly one notation makes nought by construction. `{}` where the column has no negative cell, and on a position of a `joined_numbers` column (NS2; landing 2b.7) | EXACT-OBSERVABLE (plan P4-D65.2) |
 | `thousands_marks` | object | `{}`, a map of the marks `group_separator` may publish other than `""` to counts ≥ max(2, `small_cell_floor`), or a lone `"(withheld)"` pool of at least that holding at most 6 × (census floor − 1) (C6-88, plans P4-D352 and P4-D356) | how many of the column's grouped cells wore each mark, counted over the cells that PROVE a mark by `group_separator`'s own evidence rule — ONE rule, asked of each cell once for both keys, so a declared decimal comma that proves a point for the one proves it for the other (plan P4-D141) — and read in the column's own grammar, so a declared decimal comma counts the point it writes. A BARE groupable cell names no mark, but it IS counted by the disclosure rule: the census is published only where its counts, its remainder, and what it leaves of the groupable cells AND of every number of the column each reach the census floor or are nought (plan P4-D140; measured without the groupable clause, 1,200 grouped prices at a floor of eleven with one rewritten bare published `{",": 1199}` beside a row count of 1,200). Where the rule refuses, and wherever a cell refuses `group_separator` its mark, the census is `{}` — the state a column in which no cell proves a mark reaches, so nought and a count below the floor are one published state — and never `{"(unavailable)": 0}`. Where the column publishes a mark of its own, a non-empty census names that mark. `{}` on a position of a `joined_numbers` column (TM1; landing 2b.7) | EXACT-OBSERVABLE (plan P4-D65.2) |
 | `fraction_widths` | object | C6-28 to C6-30 below | how many `decimal`-styled cells were written at each fraction width, under the floor | EXACT-OBSERVABLE, under the producer obligation FW-P |
 | `pad_widths` | object | C6-27b to C6-30b below | how many PADDED cells wrote each field width, under the floor: every `leading_zero`-styled cell, and every `leading_plus` cell whose figures begin with a redundant zero (plan P4-D145), except in the two cases C6-28b names, where the census writes what a column with no plus-signed padded cell writes (plans P4-D145 as amended and P4-D148) | EXACT-OBSERVABLE, under the producer obligation PW-P |
 | `field_widths` | object | C6-27c to C6-30c below | how many cells written as a WHOLE NUMBER — padded or not — wrote each field width, under the floor, a width pooled where what it leaves beside `pad_widths` would be a count below the census floor (P6c, plan P4-D148) | REPORT-ONLY, under the producer obligation XW-P |
-| `value_histogram` | object | C6-31 below | how many of the values the statistics used fall in each of the fixed bins between `min` and `max`; published only when EVERY bin clears the floor | REPORT-ONLY |
+| `value_histogram` | object | Q15 below; the bins of C6-31f's division | how many of the values the statistics used fall in each of the fixed bins between `min` and `max`; published only when EVERY bin clears the floor, and `{}` on a tail block, whose histogram is `bin_groups` (BG1) | REPORT-ONLY |
 | `empty_bins` | array | C6-122 to C6-123 below | which of those same fixed bins hold NONE of the values the statistics used, ascending; published whatever the floor is | REPORT-ONLY |
 | `empty_edges` | array | C6-123a to C6-123b below | one `[below, above]` pair for each RUN of consecutive empty bins: the two values the statistics used that the run really lies between | REPORT-ONLY |
 | `number_spellings` | object | section 7.13 | on a `count` block ALONE: every spelling of a column that wrote one number more than one way, with how many cells wrote it; `{}` on every other `count` block | EXACT-OBSERVABLE |
 | `few_values` | array of text | section 7.14 | OPTIONAL, on a `count` or `continuous` block alone: every number of a few-valued column with a wide gap among its numbers, in the column's own spelling, ascending, and no count; carried only where the column's Safe Harbor question was answered `no` (lane GG, plan P4-D440) | EXACT-OBSERVABLE |
 
 Thirty-one keys. Every one is present in every block of these two
-roles — this format has no optional keys — and every key not listed
-here or in section 5.1 is FORBIDDEN on them (section 6.11). A `count`
+roles, and every key not listed here, in section 5.1 or among the keys
+section 6.11 names as carried only where they apply is FORBIDDEN on
+them (section 6.11). A `count`
 block carries thirty-two keys: these and `number_spellings`, which is
 that role's alone and forbidden on `continuous` (section 7.13). A block
 of either role MAY carry one key more, `few_values` (section 7.14), and
 only on the terms that section states; every block without it is read
-exactly as before. It is this format's third exception to "no optional
-keys", beside `tails` and `bin_groups` (section 6.7a) and C6-45a, and like
-those two keys it has NO ROW in the matrix of section 6.11, whose marked
-cells are required: the loader adds it to a block's key set only where
+exactly as before. It is one of the keys a block carries only where it
+applies, beside `tails` and `bin_groups` (section 6.7a), and like
+those two keys it has NO ROW in the matrix of section 6.11: the loader
+adds it to a block's key set only where
 the block carries it (repair 1 of lane GG, 2026-10-28).
 
 ### 6.7a The tail rule: `tails` and `bin_groups` (stage 3)
 
-**A block carries these two keys or neither, and that is the first of
-this format's two exceptions to "no optional keys"** (the other is
-C6-45a). A block written before stage 3
+**A block carries these two keys or neither, and they are among the
+keys a block carries only where they apply** (section 6.11). Every
+numeric block `synthtwin profile` writes carries both: the column's own,
+each `affix_variants` entry's `numbers`, each of the `parts` of a
+`joined_numbers` column and the `numbers` of a `numbers_with_labels`
+column. A block written before stage 3
 carries neither and is read exactly as it always was, so every
 description already written still loads and its twin does not move. A
 block that carries `tails` carries `bin_groups` too, is a TAIL BLOCK,
@@ -17732,8 +18372,8 @@ changes.
 
 | key | JSON type | range | meaning | disposition |
 |---|---|---|---|---|
-| `tails` | object or `null` | TL1 to TL6 | `null` on a block of fewer values than a tail's own rows; otherwise `low` and `high`, each `null` where only the moments are published, and otherwise an object naming the boundary percent, the rows beyond it, and how far from it they lie | the leaves below carry the classes |
-| `tails.low.percent`, `tails.high.percent` | whole number | 1 to 99 | the percent the published ladder stops at on that side | LOADER-ONLY: it follows from the count of values and the smallest group size, and the loader holds the description to it |
+| `tails` | object or `null` | TL1 to TL6 | `null` on a block of fewer values than a tail's own rows; otherwise exactly `low` and `high`, each `null` where only the moments are published, and otherwise an object of exactly five keys (`contract.TAIL_SIDE_KEYS`): `percent`, `rows`, `mean_distance`, `rms_distance` and `values` -- the boundary percent, the rows beyond it, how far from it they lie and, where the tail lists them, its values | the leaves below carry the classes |
+| `tails.low.percent`, `tails.high.percent` | whole number | 1 to 99 | the percent the published ladder stops at on that side: the boundary is named by its PERCENT, and the boundary value is the published rung at that percent, where a date's or a clock's tail names the value itself under `boundary` (DT1); the high side's percent is a hundred less the low side's (`parsing.tail_percent`) | LOADER-ONLY: it follows from the count of values and the smallest group size, and the loader holds the description to it |
 | `tails.low.rows`, `tails.high.rows` | whole number | TL4 | how many rows lie beyond that percent | LOADER-ONLY: it follows from the percent and the count of values, and the loader holds the description to it |
 | `tails.low.mean_distance`, `tails.high.mean_distance` | number ≥ 0, or `null` | TL5 | the mean distance of those rows from the boundary rung, in the column's own unit; `null` on a tail whose pair binary64 cannot hold (plan P4-D375), and on a description written before that plan where P4-D349 and P4-D353 withheld it | APPROXIMATED, inside the window of `docs/spec/generation-method-v1.md` G12.13; a `null` is a LISTING and not a check |
 | `tails.low.rms_distance`, `tails.high.rms_distance` | number ≥ 0, or `null` | TL5 | the root-mean-square of the same distances, computed exactly and rounded once; `null` with its mean beside it and never alone (plan P4-D349) | APPROXIMATED, inside the window of `docs/spec/generation-method-v1.md` G12.13; a `null` is a LISTING and not a check |
@@ -17753,13 +18393,13 @@ published that equalled a value fewer than eleven rows held went from
 
 | id | statement | loader? |
 |---|---|---|
-| TL1 | with `tails` published and both sides objects, every rung outside `[low.percent, high.percent]` is `null` except an end at least max(`small_cell_floor`, 3) rows held, the two boundary rungs hold numbers, `1 <= low.percent <= 50 <= high.percent <= 99`, and each percent is the smallest whole percent whose type-7 reading leaves at least max(`small_cell_floor`, 3) values strictly outside it | yes |
+| TL1 | with `tails` published and both sides objects, every rung outside `[low.percent, high.percent]` is `null` except an end at least max(`small_cell_floor`, 3) rows held, the two boundary rungs hold numbers, `1 <= low.percent <= 50 <= high.percent <= 99`, `low.percent` is the smallest whole percent whose type-7 reading leaves at least max(`small_cell_floor`, 3) values strictly outside it, and `high.percent` is a hundred less | yes |
 | TL2 | `tails` is `null` exactly where `n_used_in_statistics` is below max(`small_cell_floor`, 3), and such a block publishes no rung and no moment at all | yes |
 | TL3 | `low` and `high` are both `null` or both objects; both `null` exactly where no percent clears two tails at once, and then every rung is `null` | yes |
 | TL4 | `rows` is `ceil((n - 1) * low.percent / 100)` on the low side and `n - 1 - floor((n - 1) * high.percent / 100)` on the high, `n` being `n_used_in_statistics`, and never below max(`small_cell_floor`, 3) | yes |
 | TL5 | `mean_distance` and `rms_distance` are either both numbers of nought or more, the mean no larger than the root-mean-square, or both `null` -- never one of each (plan P4-D349). A tail that LISTS its values publishes both. A producer writes `null` only where binary64 cannot hold the pair (plan P4-D375, NF66, NF67); a description written before that plan may carry `null` where the pair would give back an outer cell or how many outer cells hold one value, or the back-solve could not show otherwise, or the other tail's pair was withheld (plans P4-D349, P4-D353). The loader checks the shape and not the reason, and a side withheld for any reason but its own pair says which in a remark (NF62 to NF67), and one withheld for its own pair what that pair would give back (NF79 to NF84) | yes |
 | TL6 | `values` is ascending and different, no longer than `rows`, whole on a block publishing `integer_valued: true`, at or beyond the side's boundary rung, and led by the published end where there is one | yes |
-| BG1 | `bin_groups` is empty, or groups that follow one another from bin 0 to the last bin of C6-31f's division, each counting at least max(`small_cell_floor`, 3) and together counting `n_used_in_statistics` less the two tails' rows | yes |
+| BG1 | `bin_groups` is empty, or groups that follow one another from bin 0 to the last bin of C6-31f's division, each counting at least max(`small_cell_floor`, 3) and together counting `n_used_in_statistics` less the two tails' rows; a block whose tails are not two objects publishes no group, and a tail block's `value_histogram` is `{}` | yes |
 
 LANE HB3-a2 (plan P4-D486, 2026-11-11), AMENDING BG1: beside a subject column that repeats, the groups of EVERY block `synthtwin profile` writes them in -- the column's own, each wrapper's `numbers` in `affix_variants`, the `numbers` of numbers with labels and each of the `parts` of joined numbers (lane HB3-a2's repair 1) -- are counted in PEOPLE too, each block's interior rows read by rank on the cells that block was read over (a wrapped column's own block on its commonest wrapper's cells), the tails' rows set aside, and a group that 1 to `small_cell_floor` - 1 people hold under any subject column it is counted in is joined to the group after it (a short last run to the one before) until each holds the floor's people; a column one of whose blocks' whole interior fewer people hold is held. The groups still follow one another and count what BG1 says; a block of no such column keeps its bytes.
 
@@ -17873,21 +18513,6 @@ each. That is what the owner accepted on 2026-09-22 for bounded
 scales, and it is why DT1's listing rule asks the premise of that
 ruling before any tail lists at all.
 
-**THE NUMERAL WAS STALE AGAIN, AND IS CORRECTED AGAIN** (landing 2b.18
-part 2). It read "twenty-six" while `contract.NUMERIC_KEYS` held
-twenty-eight — `negative_form` and `decimal_plus` arrived at landing
-2b.2 and this sentence did not move — and the guard below had been red
-on it since.
-
-**THE NUMERAL WAS STALE AND IS BOUND TO THE TABLE NOW.** It read
-"eighteen" while the table held twenty-four, and the same drift was in
-this section's sibling below and in section 6.11's per-role
-breakdown: one fact written twice, one half updated at each landing.
-`tests/test_p4d18_role_topology.py` counts the rows of both tables and
-the entries of `contract.NUMERIC_KEYS` and `contract.AFFIXED_KEYS`
-against these words, so a landing that adds a key and leaves a numeral
-behind now turns red.
-
 **Where the approximations and the recounts are fixed.** The nine
 interior rungs are APPROXIMATED inside a rung-by-rung two-sided
 envelope, fixed by `docs/spec/generation-method-v1.md` G5.6 and
@@ -17896,7 +18521,7 @@ rungs onto the endpoints must FAIL that envelope, and so must one that
 ignores, permutes or swaps rungs. `mean`, `std` and `skew` are
 APPROXIMATED under a fixed formula and a two-sided bound, both fixed
 by that document's G12.3. `numeric_styles` is EXACT-OBSERVABLE against
-the recount identity of section 7.5.7: every published count is met or
+the recount identity of section 7.5.5: every published count is met or
 exceeded, the three forms the remainder cannot reach are exact, and
 the remainder is spelled by its own cells' values. `n_distinct` and
 `n_distinct_folded` are universal keys whose disposition on this role
@@ -17999,22 +18624,26 @@ values binary64 can hold clears `minimum_parse_rate` of the present
 cells, so the ladder is never built from nothing.
 
 **Invariant Q4 (`std` nulls).** `std` is `null` exactly when
-`n_used_in_statistics < 2` or `std_unrepresentable` is true. Those two
+`n_used_in_statistics < 2` or `std_unrepresentable` is true, and on a
+tail block below its floor, which publishes no moment (TL2). Those two
 are different facts and the contract keeps them apart: a null with the
 flag false means undefined; a null with the flag true means a spread
 larger than this format can hold. A reader never has to guess which.
 
 **Invariant Q5 (`skew` nulls).** `skew` is `null` when
-`n_used_in_statistics < 3`, and when every parsed value is identical.
-It is a number otherwise.
+`n_used_in_statistics < 3`, when every parsed value is identical, and
+on a tail block below its floor (TL2). It is a number otherwise.
 
 **Invariant Q6 (`std` of one value).** When every parsed value is
 identical and `n_used_in_statistics >= 2`, `std` is `0.0` and
-`std_unrepresentable` is false.
+`std_unrepresentable` is false, save on a tail block below its floor
+(TL2).
 
 **Invariant Q7 (`mean` nulls).** `mean` is `null` only when the exact
-mean is not a finite binary64 value. It is a number in every producible
-profile this contract knows of; a loader accepts `null` and a generator
+mean is not a finite binary64 value, and on a tail block below its
+floor (TL2). Elsewhere it is a number in every producible
+profile this contract knows of; a loader accepts `null` save where every
+value the statistics used is one number, and a generator
 treats it as an approximated field with no target, saying so in the
 report.
 
@@ -18035,9 +18664,23 @@ which cannot occur on these roles by Q3.
 
 **Invariant Q11 (`n_zero` bound).** `n_zero <= n_numeric`.
 
+**Invariant Q15 (`value_histogram` accounts for the values).** On a
+block without `tails`, every key of `value_histogram` other than
+`(withheld)` is a bin of C6-31f's division written plainly, `0` to `31`
+with no leading nought, and counts at least `small_cell_floor`; a
+histogram that names anything counts, its `(withheld)` remainder
+included, exactly `n_used_in_statistics`; and at a `small_cell_floor`
+of one a block whose statistics used a value and whose two ends leave a
+width publishes one, since no bin can be held back there. The producer
+publishes the census whole or not at all: a column with any bin below
+the floor publishes `{}`. On a tail block it is `{}` and the histogram
+is `bin_groups` (BG1), so every block `synthtwin profile` writes since
+stage 3 carries `value_histogram: {}`.
+
 **Invariant Q16 (`kurtosis` nulls and bound).** `kurtosis` is `null`
-when `n_used_in_statistics < 4`, and when every parsed value is
-identical. It is a number otherwise, and for the `n` values the
+when `n_used_in_statistics < 4`, when every parsed value is
+identical, and on a tail block below its floor (TL2). It is a number
+otherwise, and for the `n` values the
 statistics used that number lies between 1 and `n - 2 + 1/(n - 1)`,
 which is where every sample of `n` values lies whatever the values
 are: the upper end is reached exactly when one value stands apart from
@@ -18079,9 +18722,12 @@ rung before it.
 
 **Where else this family is enforced.** On `affixed_number` every
 invariant of this section is read over the CORES, with
-`n_core_numeric` in place of `n_numeric` (AF7), and nowhere else. The
+`n_core_numeric` in place of `n_numeric` (AF7), and on each
+`affix_variants` entry's `numbers` over that wrapper's cores (AF13). The
 four universal cell-census counts answer for the cells on that role as
-on every other.
+on every other. It binds each of the `parts` of a `joined_numbers`
+column over that position's numbers (J5) and the `numbers` of a
+`numbers_with_labels` column over its numeric half (section 6.16).
 
 **Invariant GS1 (the mark between thousands and the decimal mark)**
 (the stage 2 audit, 2026-09-14, amended by plan P4-D335). A mark other
@@ -18097,8 +18743,9 @@ bare published the mark beside a census that had pooled the count
 away. `group_separator` is `"."` only on a
 column named in `settings.forced_decimal_commas` that the declaration
 reaches, and is never `","` there. The declaration reaches a column's
-own numbers and the numeric partition of a `numbers_with_labels`
-column; a numeric block nested in an `affixed_number` or
+own numbers, the numeric partition of a `numbers_with_labels`
+column and the cores of an `affixed_number` column (landing 2b.16, plan
+P4-D106; `contract.a_decimal_comma_reaches`); a position of a
 `joined_numbers` column never carries `"."`. The twin groups such a column with a comma and then
 exchanges its points and commas, so a `","` there would be written
 `23,648,37`, which no reader takes for a number. A space, an apostrophe,
@@ -18127,8 +18774,11 @@ single cell of 1,200 carried a plus. Where it cannot name a count it
 carries `{"(unavailable)": 0}`, which is the one state nought and every
 below-floor count share; the unavailable key carries no other number.
 Its total is no larger than the `decimal` count of `numeric_styles` plus
-that map's `(withheld)` remainder; it is `{}` on a position of a
-`joined_numbers` column, whose parts carry no sign.
+that map's `(withheld)` remainder; where that map names its `decimal`
+count, what a named `+` count leaves of it -- and of it less
+`n_negative`, wherever that difference is at least the `+` count -- is
+nought or at least the census floor (plan P4-D140); it is `{}` on a
+position of a `joined_numbers` column, whose parts carry no sign.
 
 **Invariant NS2 (the notations a negative wore)** (landing 2b.7).
 `negative_notations` names a notation of `negative_form`'s own four only
@@ -18136,7 +18786,10 @@ with a count of at least the census floor, pools under `(withheld)` only
 where it names none, only at that floor and only where
 `small_cell_floor` is above one — below which C5-S13 leaves nothing to
 hold back — and carries `{"(unavailable)": 0}` where it can do neither.
-The counts together are no more than `n_negative`. A census that is only
+The counts together are no more than `n_negative`, and what a census
+naming anything leaves of the negatives a double holds -- `n_negative`
+less `n_negative_unrepresentable` -- is nought or at least the census
+floor (plan P4-D140). A census that is only
 a pool holds at most three times one less than the census floor (plan
 P4-D352), and stands only where `parsing.mixture_pool_holds` lets it, for
 TM1's reason (plan P4-D356).
@@ -18225,9 +18878,12 @@ column holds. A producer emits that remark when both of these hold —
 
 — and says nothing about repetition at all below
 `identifier_minimum_rows`, because in a short column almost every
-measurement is all-different. The remark rides whatever role the
+measurement is all-different. That line is not asked on `count` and
+`continuous`: there the second condition alone fires the remark
+(`taxonomy._numeric_verdict`). The remark rides whatever role the
 column ACTUALLY reached: one form on the roles described as numbers —
-`count`, `continuous` and `affixed_number` — and one on `free_text`.
+`count`, `continuous`, `affixed_number` and `time_of_day` — and one on
+`free_text`.
 It never rides this role, which no column reaches by uniqueness.
 Section 4.5 fixes the two wordings and which role carries which; this
 clause fixes when they fire. Both point two ways on purpose — naming
@@ -18243,7 +18899,7 @@ taking: when the guess was right it published no more than free text
 publishes, and when it was wrong it destroyed a distribution the twin
 exists to reproduce.
 
-**Added keys** — nine, beyond the universal keys of section 5.1, and one OPTIONAL (`made_up_years`, section 7.12c):
+**Added keys** — nine, beyond the universal keys of section 5.1, and one OPTIONAL key of this role's own (`made_up_years`, section 7.12c; section 6.11 names the others a block may carry where they apply):
 
 | key | JSON type | range | meaning |
 |---|---|---|---|
@@ -18259,7 +18915,8 @@ exists to reproduce.
 | `n_distinct_by_occurrences` | multiplicity map | section 5.3 | how many different RAW present values covered one row, two rows, … |
 
 **`layout_forms` IS THIS ROLE'S ALONE, AND IT IS THE KEY THAT SAYS
-WHAT A RECORD NUMBER LOOKS LIKE** (section 7.12). The six beside it
+WHAT A RECORD NUMBER LOOKS LIKE** (section 7.12). The six facts of
+length, alphabet and repetition beside it
 give the two length ends and the two alphabet counts, and between them
 they say nothing about the SHAPE of a value — which is why a column of
 UUIDs published every fact this role had and its twin still wrote
@@ -18274,7 +18931,9 @@ letter without its case, and each of those three would lose a UUID.
 
 `layout_prefixes` is this role's alone as well, and it is the ONE key of
 the block that carries text of the table, by the owner's ruling of
-2026-09-17 (section 7.12a and invariant I3 below).
+2026-09-17 (section 7.12a and invariant I3 below). `layout_exclusions`
+(section 7.12b) and the optional `made_up_years` (section 7.12c) are
+this role's alone too.
 
 None of the other six is this role's alone except `all_whole_numbers`. A
 `numeric_unrepresentable` block carries `min_length` and `max_length`
@@ -18350,8 +19009,8 @@ version's extension of the ruling. No other literal run of a cell is
 published: a run that is not an opening, a run holding a figure, and a
 run that stops inside a run of letters are not.
 
-**Invariant I4.** `min_length >= 1`. A present cell of length zero is
-a blank, and a blank is absent.
+**Invariant I4.** `min_length >= 1` and `min_length <= max_length`. A
+present cell of length zero is a blank, and a blank is absent.
 
 **The infeasible corner, and what it costs.** Where a declared
 identifier's published length range cannot supply as many distinct
@@ -18392,18 +19051,21 @@ column arriving as free text or as a numeric role.
 
 ### 6.9 `free_text`
 
-A column no rule claimed. It is rule 12 of the order in section 5.2 —
+A column no rule claimed. It is rule 13 of the order in section 5.2 —
 the fallback, tested after every other rule — and none of its values
 is published.
 
-**C6-82 (fewer columns reach here, and the surfaces say so).** Three
+**C6-82 (fewer columns reach here, and the surfaces say so).** Five
 rules of this version claim columns that reached `free_text` before
-them: `time_of_day`, `affixed_number` and `long_tail_labels`, all
-three tested after the categorical rule and before this fallback. A
-column of clock times, a column of numbers wearing one affix pair, and
-a column past the categorical ceiling holding at least one level big
-enough to name each now take a role that publishes something about its
-values. **A column that still reaches `free_text` publishes nothing,
+them: `numbers_with_labels`, `time_of_day`, `affixed_number`,
+`long_tail_labels` and `joined_numbers` read from the values, all
+five tested before this fallback. A column of numbers beside labels, a
+column of clock times, a column of numbers wearing one affix pair or a
+small set of them, a column past the categorical ceiling holding at
+least one level big enough to name (or declared `--code`, section
+6.14), and a column of two whole numbers joined by a slash each now
+take a role that publishes something about its values. **A column that
+still reaches `free_text` publishes nothing,
 so its twin is invention.** That the set is smaller is a REPORTING
 obligation on the surfaces and not a fidelity claim: nothing about
 what this role publishes is relaxed by it.
@@ -18453,7 +19115,8 @@ word is a run of characters separated by whitespace**, counted on the
 present value; lengths and the two shape counts are measured exactly
 as section 6.8 states, and the code alphabet is the one defined there.
 
-**Invariant F1.** `length.min <= length.p50 <= length.max` when `p50`
+**Invariant F1.** `length.min <= length.max` and `words.min <=
+words.max`; `length.min <= length.p50 <= length.max` when `p50`
 is a number, and `length.min <= length.mean <= length.max` when `mean`
 is a number. Likewise `words.min <= words.mean <= words.max`.
 
@@ -18634,27 +19297,32 @@ a sentence of this document is not free text: it is built from one
 form of the closed note grammar, filled with whole numbers, words of
 this package's own enumerated vocabulary, and other forms of that
 grammar. The grammar admits exactly one source-derived argument class
-— the bound affix strings of an `affixed_number` column's remark, at
-the two positions that remark fixes — and `affixed_number` is a
-ranges-class role, so no form a nothing-publishing column can raise
+— the bound affix strings, at the five positions C6-119 names: an
+`affixed_number` column's pair in its remark and in its evidence, and a
+`joined_numbers` column's `separator` in its evidence — and both roles
+are ranges-class roles, so no form a nothing-publishing column can raise
 takes an argument that any value of the table could fill.
 
 #### The three value-publishing classes
 
 **C6-50.** A role publishes through one channel, and the channel —
 not the branch that happened to build the block — decides what may
-appear in the output. Every one of the fifteen roles sits in exactly
-one row of the table below:
+appear in the output. Every role but `numbers_with_labels` sits in
+exactly one row of the table below. That role publishes through two,
+one for each half: its `labels` block as the labels class does and its
+`numbers` block as the ranges class does (section 6.16), and the three
+class tuples of `src/synthtwin/taxonomy.py` hold it in none of them.
 
 | class | roles | what the class means |
 |---|---|---|
 | labels | `constant`, `binary`, `categorical`, `long_tail_labels` | the values themselves appear, folded, with counts, and only when at least `small_cell_floor` rows share them |
-| ranges | `count`, `continuous`, `datetime`, `time_of_day`, `affixed_number`, `joined_numbers` | no spelling appears; order statistics computed from the values do. TWO named exceptions, each confined by section 6.11 to its own keys: C6-9's, at `affix_prefix`, `affix_suffix` and the `prefix`/`suffix` of each `affix_variants` entry — a column may wear a SET of wrappers (C6-7a) and every member of the vocabulary is published on the same terms as the commonest, which is what the exception was always about — and section 6.15's, at `separator` |
+| ranges | `count`, `continuous`, `datetime`, `time_of_day`, `affixed_number`, `joined_numbers` | no spelling appears; order statistics computed from the values do. FIVE named exceptions, each confined by section 6.11 to its own keys: C6-9's, at `affix_prefix`, `affix_suffix` and the `prefix`/`suffix` of each `affix_variants` entry — a column may wear a SET of wrappers (C6-7a) and every member of the vocabulary is published on the same terms as the commonest, which is what the exception was always about; section 6.15's, at `separator`; and three censuses of a column's own spellings, each on the terms its section sets: `number_spellings` on `count` (section 7.13), `few_values` on `count` and `continuous` (section 7.14) and `clock_codes` on `time_of_day` (C6-14) |
 | nothing | `numeric_unrepresentable`, `identifier`, `free_text` | no value, no spelling, no fragment of one, anywhere — not in levels, not in `missing_by_source`, not in the evidence, not in a remark, not in a publication note, not in a sentinel verdict. ONE named exception, by the owner's ruling of 2026-09-17 (item 1): the literal prefix of section 7.12a, confined by section 6.11 to `layout_prefixes` on `identifier`. The exclusions of section 7.12b are no exception: each written character is one NO real cell's merged key holds at its place |
 | **no value-publishing class** | `empty` | it has no value to publish, and it is NOT thereby a nothing-publishing column (C6-51) |
 
-The three value-publishing classes carry exactly twelve of the
-fifteen roles, each in exactly one row. Membership is a property of
+The three value-publishing classes carry thirteen of the
+fifteen roles, each in exactly one row; `empty` and
+`numbers_with_labels` are in none. Membership is a property of
 the whole block, on the same reasoning C6-49 gives: a class stated
 per field is a class the next field escapes.
 
@@ -18679,12 +19347,15 @@ and its two absence counts are written exactly as N3 and N6 have them
 for any other column that is not nothing-publishing.
 
 **The exactly-one invariant is therefore over FOUR buckets** — the
-three value-publishing classes, plus `empty` — and this is how the
+three value-publishing classes, plus `empty` — for every role but
+`numbers_with_labels`, whose two halves stand in two classes (C6-50),
+and this is how the
 shipped battery has stated it since Phase 1
 (`test_every_role_belongs_to_exactly_one_publication_class`,
-`tests/test_column_analysis.py:573-583`, which tests membership of
-the three tuples AND `role == ROLE_EMPTY` and asserts exactly one of
-the four is true). Plan amendment A-P4-10 governs and states it in
+`tests/test_column_analysis.py:685-696`, which tests membership of
+the three tuples AND `role == ROLE_EMPTY` for each role of its
+fixture and asserts exactly one of the four is true). Plan amendment
+A-P4-10 governs and states it in
 that shape. The invariant is a property of the table above rather
 than of a document: a loader reads a role and finds its bucket, and
 no parsed document can violate it.
@@ -18704,7 +19375,7 @@ class table as a three-way partition of all fifteen roles puts
 sound-sounding: a column with no values discloses none. The
 conclusion breaks a shipped fact. `ROLES_PUBLISHING_LABELS`,
 `ROLES_PUBLISHING_RANGES` and `ROLES_PUBLISHING_NOTHING`
-(`src/synthtwin/taxonomy.py:258-264`) name three roles each and
+(`src/synthtwin/taxonomy.py:312-339`) name four, six and three roles and
 `empty` is deliberately in none of them; `src/synthtwin/contract.py`
 ships the nothing tuple alone, listing exactly
 `numeric_unrepresentable`, `identifier` and `free_text`. Taken the
@@ -18751,10 +19422,14 @@ roles.
 
 The listing for a role is the twenty-two universal keys of section
 5.1, which are required on every role and are omitted from the matrix
-for that reason, together with the cells marked below. **A marked
-cell is REQUIRED as well as permitted**: this format has no optional
-keys, so a key of a role is present in every block of that role, on
-every run, including where its content is zero or empty. A blank cell
+for that reason, together with the cells marked below and the keys,
+named after the matrix, that a block of that role carries only where
+they apply. **A marked
+cell is REQUIRED as well as permitted**: a key of a role is present in
+every block of that role, on
+every run, including where its content is zero or empty, save the
+marked keys a loader reads as empty where absent, named after the
+matrix. A blank cell
 is FORBIDDEN in the sense section 2.1 fixes: the key is absent from
 every block of that role, and a loader refuses a document carrying
 it.
@@ -18765,14 +19440,6 @@ The fifteen columns, abbreviated for width: `emp` `empty`, `unr`
 `time_of_day`, `cnt` `count`, `ctn` `continuous`, `afx`
 `affixed_number`, `idn` `identifier`, `txt` `free_text`, `jnd`
 `joined_numbers`, `nwl` `numbers_with_labels`.
-
-**THE FIFTEENTH COLUMN WAS MISSING UNTIL 2026-09-04.** This section
-said "for all fifteen roles" from the landing that added the compound
-role and carried fourteen columns, so a consumer treating it as the
-only statement of where a key lives had no topology for a shipped
-compound profile at all. The column is here now and
-`tests/test_p4d18_role_topology.py` reads every role the loader knows
-rather than a list of its own, so the two cannot part again.
 
 | key | emp | unr | con | bin | cat | ltl | dtm | tod | cnt | ctn | afx | idn | txt | jnd | nwl |
 |---|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|
@@ -18903,92 +19570,38 @@ distributed `empty` 0, `numeric_unrepresentable` 9, `constant` 8,
 check a column of the matrix against the role's own section without
 counting twice.
 
-**RESTATED AT THE SECOND KEY CUT** (plan P4-D386): `count_form` is one
-row and one mark on `datetime`, so the rows go from a hundred and eleven
-to a hundred and twelve, the marked cells from two hundred and one to
-two hundred and two, and `datetime` from 27 to 28. **RESTATED FOR
-`layout_exclusions`** (lane ID-ROOM, plan P4-D432): one row and one mark
-on `identifier`, so the rows go to a hundred and thirteen, the marked
-cells to two hundred and three, and `identifier` from 8 to 9. **RESTATED
-FOR `figure_openings`** (lane HB, plan P4-D442): one row and one mark on
-`free_text`, so the rows go to a hundred and fourteen, the marked cells to
-two hundred and four, and `free_text` from 6 to 7; the key is written only
-where the column holds a run of four figures or more, as `time_grain` is
-only where a grain is, and read as empty where absent. **RESTATED AT LANE
-HB'S CLOSE ROUND** (plan P4-D442, LANE HB RULINGS 6, item 2): four marks more,
-on the label roles of section 6.3, so the marked cells go to two hundred and
-eight and each of those roles counts one more where the block carries it.
-**RESTATED FOR `held_back_names`** (lane CODES-2, plan P4-D471; the
-orchestrator's LANE CODES-2 RULINGS 2 (2)): one row and four marks, on the
-label roles of section 6.3, so the rows go to a hundred and fifteen, the
-marked cells to two hundred and twelve, and `constant`, `binary`,
-`categorical` and `long_tail_labels` each one more; the key is written only
-where a pool is named, and read as empty where absent. **RESTATED FOR
-`figure_noughts`** (lane HB3-a, plan P4-D482): one row and five marks, on the
-label roles of section 6.3 and `free_text`, so the rows go from a hundred and
-sixteen to a hundred and seventeen, the marked cells from two hundred and
-thirteen to two hundred and eighteen, and `constant`, `binary`,
-`categorical`, `long_tail_labels` and `free_text` each one more;
-the key is written only beside `figure_openings` where a held run of noughts
-alone exists, and read as empty where absent.
+**THE KEYS OUTSIDE THE RULE THAT A MARKED CELL IS REQUIRED**, named so
+that none is met by surprise. Each says nothing where it is absent, and
+a loader refuses each on a role not named here.
 
-**RESTATED AT THE KEYS STAGE 3B RESERVES** (plan P4-D364): seven rows
-and seven marks on `datetime`, and four rows and five marks on
-`time_of_day`, whose fifth is on the row of `minute_census`, so the
-rows go from a hundred to a hundred and eleven, the marked cells from
-a hundred and eighty-nine to two hundred and one, `datetime` from 20
-to 27 and `time_of_day` from 5 to 10.
-
-**RESTATED AT THE WEEKDAY CENSUS** (stage 3b landing 3b.1, plan
-P4-D355): `weekday_census` is one row and one mark on `datetime`, so
-the rows go from ninety-nine to a hundred, the marked cells from a
-hundred and eighty-eight to a hundred and eighty-nine, and `datetime`
-from 19 to 20.
-
-**RESTATED AT THE TAIL LANDING** (stage 3, plan P4-D328). Four rows
-left the matrix -- `earliest`, `latest`, `earliest_utc_offset` and
-`latest_utc_offset`, six marks between them -- and three arrived:
-`low_tail` and `high_tail`, one mark on each of the two roles that
-carry a tail, and `tail_unit`, one mark on `datetime`. The rows go
-from a hundred to ninety-nine and the marked cells from a hundred and
-eighty-nine to a hundred and eighty-eight, with `datetime` at 19 and
-`time_of_day` unchanged at 5.
-
-**RESTATED AT THE POOLED-SCALE LANDING** (2026-09-21, plan P4-D301):
-`suppressed_numbers` is one row and one mark on each of the four label
-roles, so the rows go from ninety-nine to a hundred and the marked
-cells from a hundred and eighty-five to a hundred and eighty-nine.
-
-**THE COUNTS WERE STALE AGAIN AND ARE CORRECTED AGAIN** (landing
-2b.18). They were `Eighty-seven rows, one hundred and sixty-six marked
-cells` while the matrix held ninety and one hundred and seventy-three
-BEFORE this landing's own row was added, and the per-role breakdown was
-short on four roles at once — `datetime` 15 against 16, `count` and
-`continuous` 26 against 28, `affixed_number` 36 against 38. This
-landing added `layout_forms` to the `idn` column, which made the
-sentence wrong in a new way as well as an old one, so both are repaired
-here and the numbers above are taken from the matrix by
-`tests/test_p4d18_role_topology.py` rather than counted by hand. The owner's ruling of 2026-09-17 (item 2, option A; plan
-P4-D201) then withdrew the `suppressed_level_counts` row, one mark on
-each of the four label roles, and item 1 of the same ruling (plan
-P4-D202) added the `layout_prefixes` row, one mark on `identifier`.
-
-**AND RESTATED AT THE INTEGRATION OF LANDINGS 2b.6 TO 2b.8**
-(2026-09-16). Landing 2b.6 added four keys to `datetime` and marked none
-of them here, landing 2b.7 added three rows to the numeric columns, and
-landing 2b.18 added `layout_forms` and `number_spellings`; the merged
-matrix marks all nine, and the numbers above are its own.
-
-**THE PER-ROLE COUNTS WERE STALE AND ARE CORRECTED HERE**, which is
-recorded rather than quietly repaired. The total has been right at
-every landing, and the guard in
-`tests/test_p4d18_role_topology.py` checks the total; the breakdown
-said `count` 18, `continuous` 18 and `affixed_number` 25 while the
-matrix held 24, 24 and 31, and named no column for `joined_numbers`
-at all. One fact written twice, one half updated.
+- **Marked, and read as empty where absent.** `figure_openings`,
+  `figure_noughts` and `held_back_names` on the four label roles, and
+  the first two on `free_text`, each written only where it applies
+  (sections 6.3 and 6.9); `offset_rule` on `datetime`, written only
+  where an offset rule applies; and the eight keys C6-45a names on
+  `datetime` and the five it names on `time_of_day`, absent only from a
+  description written before them. Absent, each is read as empty --
+  `null` for `clock_step` and `count_form` -- and no fact is made up.
+- **With no row in the matrix, carried only where they apply.** `tails`
+  and `bin_groups` on `count`, `continuous` and `affixed_number`,
+  absent only from a description written before stage 3 (section
+  6.7a); `few_values` on `count` and `continuous` (section 7.14);
+  `made_up_years` on `identifier` (section 7.12c); `time_grain` on
+  `datetime`, `time_of_day`, `constant`, `binary` and `identifier`
+  (TG1); `top_coded` on any role, with `top_category_pooled`,
+  `top_category_people`, `top_coded_words`, `top_coded_ends`,
+  `top_coded_band_values` and `top_coded_bands` only beside it (TC1);
+  `top_coded_year` on any role (TC2); `pool_in_people` on `binary`,
+  `categorical` and `long_tail_labels` (B4e); `keyed` on those three
+  roles and `by_key` on a column whose values a key types (section
+  6.3k); `shape_form_places` and `shape_forms_absorbed` on the four
+  label roles (C6-31g, C6-31h); and `present_count_withheld`, with
+  `withheld_words_from` beside it, on `empty` (NF133).
 
 **The `empty` column is blank, and that is the whole of it.** An
-`empty` block is exactly the twenty-two universal keys. It carries no
+`empty` block is exactly the twenty-two universal keys, save a column
+counted absent, whose block adds `present_count_withheld` and may add
+`withheld_words_from` (NF133). It carries no
 per-column `n_rows` echo (E2), and it is not blank because it
 publishes nothing — C6-51 — but because it has no role-specific fact
 to publish.
@@ -19002,12 +19615,15 @@ does not read a coincidence into the matrix.**
   `numeric_unrepresentable`, over a column no statistic could use,
   and on `count` and `continuous`; the cores on `affixed_number`
   (AF7). The row shows four columns filled and no ambiguity follows.
-- `low_tail`, `high_tail` and `n_unparsed` stand on `datetime` and on
-  `time_of_day`. They ask the same question of two different domains:
-  on `datetime` the endpoints are canonical instants at the recorded
-  `resolution`; on `time_of_day` they are clock values written in
-  `clock_form` (T1), and `n_unparsed` counts cells that no clock
+- `low_tail`, `high_tail`, `minute_census` and `n_unparsed` stand on
+  `datetime` and on `time_of_day`. They ask the same question of two
+  different domains:
+  on `datetime` a tail's boundary and values are canonical instants at
+  the recorded `resolution`; on `time_of_day` they are clock values
+  written in `clock_form` (T1), and `n_unparsed` counts cells that no clock
   reading accepted rather than cells that no date format read.
+  `n_unparsed` stands on `joined_numbers` too, where it counts the
+  present cells that did not split (section 6.15).
 - `min_length` and `max_length` stand on `numeric_unrepresentable`
   and on `identifier`, and here the POPULATIONS DIFFER. On
   `identifier` they are measured over the present cells (I4:
@@ -19039,19 +19655,24 @@ stand on exactly `count`, `continuous` and `affixed_number`, and are
 forbidden everywhere else including `numeric_unrepresentable`. `shape_forms`
 stands on exactly the four LABEL roles and `free_text` — every role
 whose twin can hold a made-up spelling in place of one the floor held
-back — and is forbidden on the other eight (7.9). `level_ceiling` stands on
+back — and is forbidden on the other ten (7.9). `level_ceiling` stands on
 `categorical` alone: it is that role's own key, its invariant is that
 folded distinctness is at or under the ceiling, and that is exactly
 what a `long_tail_labels` column violates by definition, so the key
 is absent there rather than sometimes-present (G1L), and the ceiling
 such a column passed is recorded in its `detection_evidence`
-sentence. And **no key of any ranges-class role but `affix_prefix`
-and `affix_suffix` may carry a spelling** — the whole of C6-9's
-exception, held to two cells of one column of this matrix.
+sentence. And **no key of any ranges-class role may carry a spelling
+but the ones C6-50 names** — `affix_prefix`, `affix_suffix` and
+`affix_variants` on `affixed_number` (C6-9), `separator` on
+`joined_numbers`, `number_spellings` on `count` and `clock_codes` on
+`time_of_day`, each one row of this matrix, and `few_values`, which has
+none (section 7.14).
 
-**The matrix is total.** A conforming column block's key set is
-exactly the twenty-two universal keys plus the marked cells of its
-role's column, and nothing else may appear.
+**The matrix is total, with the keys named above.** A conforming
+column block's key set is exactly the twenty-two universal keys plus
+the marked cells of its role's column, less a marked key read as empty
+where absent, and plus any key named above that its role may carry
+where it applies; nothing else may appear.
 
 ---
 
@@ -19277,14 +19898,15 @@ that wore the pair.
 
 The numeric stand-in pass runs where every role reads it: over whole
 cells, before any role rule. The affix-based eligibility runs at a
-stated later point: **only after rules 1 through 8 of section 5.2's
-order — through `categorical` — have all declined the un-removed
-column.** Where they decline, candidates are matched over the CORES by
+stated later point: **only after every rule of section 5.2's order
+before rule 10 — through `categorical`, `numbers_with_labels` and
+`time_of_day` — has declined the un-removed column and rule 10 claims
+it.** Where they decline, candidates are matched over the CORES by
 the standing outlier-and-share rule, reusing
 `sentinel_outlier_iqr_multiple` and `sentinel_minimum_share`; no
 settings key of its own exists for this pass. The judged cells are
 counted absent, the column is re-tallied exactly as a plain numeric
-column is, and only THEN do rules 9 through 12 run over what remains.
+column is, and only THEN do rules 8b through 13 run over what remains.
 A marker core inside an affixed column — `-999 mg` — is therefore read
 as a hole and never averaged in.
 
@@ -19325,26 +19947,21 @@ column, in any spelling of that number, and naming `-999 mg` protects
 the cell spelled that way. That is wider than a spelling-granular rule
 would be and is stated here so nobody reads the narrower one into it.
 
-#### C6-6. Added keys: thirty-six
+#### C6-6. Added keys: forty-one
 
-TEN of this role's own, and the TWENTY-SIX a `count` or
-`continuous` block carries, the quantitative ones computed over the
-CORES of the COMMONEST wrapper (C6-7b). Ten and twenty-six make the
-thirty-six the block-size sentence below already states, and
-`AFFIXED_KEYS` in the loader holds exactly those thirty-six.
-
-**THIS COUNT HAS BEEN WRONG TWICE AND IN TWO DIFFERENT WAYS.** It read
-"seven" and "twenty-three" until 2026-09-08, three keys after the
-wrapper set added them; the repair moved the role's own half to ten and
-left the numeric half at "sixteen", a number no version of this
-document has been able to justify against `NUMERIC_KEYS`, which held
-twenty-five then. An independent producer following "sixteen" wrote a
-block missing nine obligations the loader requires.
+TEN of this role's own, and the THIRTY-ONE a `continuous` block
+carries, the quantitative ones computed over the
+CORES of the COMMONEST wrapper (C6-7b). Ten and thirty-one make the
+forty-one the block-size sentence below already states, and
+`AFFIXED_KEYS` in the loader holds exactly those forty-one. The block
+carries `tails` and `bin_groups` beside them, as every numeric block
+`synthtwin profile` writes does (section 6.7a).
 
 **Each entry of `affix_variants` carries ten keys of its own**: its two
 spellings, its `count`, its four class counts, its two counts of
-different cores, and a `numbers` block holding exactly the TWENTY-SIX
-keys a `count` or `continuous` block holds — the same set, read over
+different cores, and a `numbers` block holding exactly the THIRTY-ONE
+keys a `continuous` block holds, with `tails` and `bin_groups` beside
+them (section 6.7a) — the same set, read over
 that wrapper's cores, echoing that wrapper's `count` in `n_rows`. No
 entry carries an eleventh key, and a description whose entry does is
 refused rather than read.
@@ -19376,7 +19993,7 @@ refused rather than read.
 | `numeric_share` | number | 0.0 ≤ x ≤ 1.0 | share of them whose writer meant a number, read over the cores | EXACT-OBSERVABLE |
 | `integer_valued` | boolean | — | true when every numeric-looking CORE is whole | EXACT-OBSERVABLE, routed by the FACT and not by role |
 | `n_rows` | integer ≥ 0 | the table's row count where ONE wrapper is worn; the COMMONEST wrapper's own count where a SET is (C6-7b, AF13) | the row count of the population this block describes, echoed | LOADER-ONLY |
-| `numeric_styles` | object | section 7.5 | CORES per spelling style, under the floor | EXACT-OBSERVABLE, recount identity of section 7.5.7 |
+| `numeric_styles` | object | section 7.5 | CORES per spelling style, under the floor | EXACT-OBSERVABLE, recount identity of section 7.5.5 |
 | `group_separator` | string | as on `count` and `continuous`, and `"."` only where the column is named in `settings.forced_decimal_commas` | the mark between thousands the CORES were written with, under the same evidence rule as on `count` and `continuous` (GS1). Since landing 2b.16 the declaration reaches this role's cores, so the point stands here under exactly the condition it stands under on a plain numeric column and never otherwise. **THE LIMIT THIS ROW CARRIED IS CLOSED (plan P4-D108, landing 2b.16's repair pass).** A declared column whose cores group their thousands with a point — `645.121,62 EUR` — published `""` about a column where 800 of 800 cells carried the mark, and its twin wrote the value ungrouped, `62391,86 EUR`, at exit 0 on BOTH files with nothing missed, so a spelling every real cell wore was lost in silence. **The cause was not the reading**, which keeps the core's own text and was measured doing so: it was the TALLY the cores are counted into. The cores are classified under the declaration and the record built from them was built without it, so every rule that asks the record which grammar this column writes — this one above all — answered for an undeclared column. The record now carries the declaration its cells were classified under, and the point stands here under exactly the condition it stands under on a plain numeric column and never otherwise. Measured after it, 800 cells at floor eleven, seeds 1 and 7: `group_separator: "."`, `thousands_marks: {".": 800}`, the twin writes `62.391,86 EUR` with 800 of 800 grouped, the twin's own re-description returns the mark, and both files exit 0 with nothing missed | EXACT-OBSERVABLE (plan P4-D41, P4-D106, P4-D108) |
 | `negative_form` | string | as on `count` and `continuous` | how the CORES write their negative numbers, under the same rule; brackets inside the wrapper, `$(1,234.56)`, are the core's own. Brackets around the wrapper too, `($1,234.56)`, are part of the wrapper and carry NF56 | EXACT-OBSERVABLE (plan P4-D41) |
 | `wide_runs` | string | as on `count` and `continuous` | whether the CORES' wide runs of figures are the text their own values write, under the same rule and read over the cores | EXACT-OBSERVABLE (plan P4-D90) |
@@ -19384,9 +20001,9 @@ refused rather than read.
 | `negative_notations` | object | as on `count` and `continuous` | how many negative CORES wore each notation, under the same census floor (NS2) | EXACT-OBSERVABLE (plan P4-D65.2) |
 | `thousands_marks` | object | as on `count` and `continuous` | how many grouped CORES wore each mark, under the same census floor (TM1) | EXACT-OBSERVABLE (plan P4-D65.2) |
 | `fraction_widths` | object | C6-27 to C6-30 | `decimal`-styled CORES per fraction width, under the floor | EXACT-OBSERVABLE |
-| `pad_widths` | object | C6-27b to C6-30b | `leading_zero`-styled CORES per field width, under the floor | EXACT-OBSERVABLE |
+| `pad_widths` | object | C6-27b to C6-30b | PADDED CORES per field width, under the floor, counted as on `count` | EXACT-OBSERVABLE |
 | `field_widths` | object | C6-27c to C6-30c | whole-written CORES per field width, under the floor | REPORT-ONLY |
-| `value_histogram` | object | C6-31 | the CORES falling in each bin between the core ends; published only when every bin clears the floor | REPORT-ONLY |
+| `value_histogram` | object | Q15; the bins of C6-31f's division | the CORES falling in each bin between the core ends; published only when every bin clears the floor, and `{}` on a tail block (BG1) | REPORT-ONLY |
 | `empty_bins` | array | C6-122 to C6-123 | which of those same bins hold none of the CORES, ascending; published whatever the floor is | REPORT-ONLY |
 | `empty_edges` | array | C6-123a to C6-123b | one `[below, above]` pair per run of those empty bins, read over the CORES | REPORT-ONLY |
 | `affix_variants` | array | C6-7a below | the OTHER wrappers this column's cells wear, each with the count wearing it, ascending by their own text; empty on a column wearing one | EXACT-OBSERVABLE |
@@ -19401,17 +20018,15 @@ refused rather than read.
 | `affix_variants[].n_core_not_numeric` | count | AF11 | its CORES that are no number at all | EXACT-OBSERVABLE |
 | `affix_variants[].n_core_distinct` | count | AF11 | how many DIFFERENT cores this wrapper's cells carry | EXACT-OBSERVABLE |
 | `affix_variants[].n_core_distinct_folded` | count | AF11 | the same over the folded identities | EXACT-OBSERVABLE |
-| `affix_variants[].numbers` | object | AF13 | the thirty-one keys of a `continuous` block, read over this wrapper's cores and echoing its `count` in `n_rows` | as on `count` and `continuous` |
+| `affix_variants[].numbers` | object | AF13 | the thirty-one keys of a `continuous` block, with `tails` and `bin_groups` beside them (section 6.7a), read over this wrapper's cores and echoing its `count` in `n_rows` | as on `count` and `continuous` |
 
 **The block is sixty-three keys**: the twenty-two universal keys of
 section 5.1 and the forty-one above — a `continuous` block's thirty-one
 additions plus this role's own ten; a `count` block's own thirty-second,
 `number_spellings`, is not among them. The matrix of section 6.11 marks
-exactly those forty-one cells in its `afx` column. (These numerals
-read fifty-eight, thirty-six and twenty-six until landing 2b.18's
-second part, two keys behind the loader since landing 2b.2, and were
-restated from the loader's merged tuples at the integration of
-landings 2b.6 to 2b.8.) There is no
+exactly those forty-one cells in its `afx` column. Every block
+`synthtwin profile` writes carries `tails` and `bin_groups` beside them
+(section 6.7a), sixty-five keys in all. There is no
 unparsed count on this role: cells wearing no pair are
 `n_present - n_affixed`, and a key restating a subtraction is a key
 two implementations can disagree about.
@@ -19506,6 +20121,21 @@ at most the category ceiling of section 4.4. A wrapper is published
 text drawn from the table, so what bounds how many may be named is what
 bounds how many levels a categorical column may name.
 
+**AF16.** The commonest wrapper's own four class counts — each of the
+column's four `n_core_*` counts less the same count of every entry —
+are each nought or more, and together they are that wrapper's own
+count, `n_affixed` less every entry's `count`. AF4 and AF11 each close
+and can still leave the commonest wrapper a negative class: two
+contradictory cores moved into an entry, beside a column that calls
+its own contradictory count nought, add up under both.
+
+**AF17.** The pair `affix_prefix`/`affix_suffix` names is the COMMONEST
+wrapper: no entry of `affix_variants` counts more cells than that
+wrapper's own count, and an entry counting exactly as many stands only
+where the block's own pair sorts before it, which is the tie the
+producer keeps. A description with the two populations swapped closes
+every other rule and is refused here.
+
 **AF7.** Every quantitative key above obeys the invariant section 6.7
 states for it on `count` and `continuous`, read over the CORES **of the
 population the block it sits in describes** (C6-7b; review round 4,
@@ -19592,18 +20222,21 @@ states them, and P3 holds because AF5 gives it `n_core_numeric >= 1`.
 #### C6-9. Publication class
 
 `affixed_number` is a RANGES-class role. The ranges class's "no
-spelling appears" sentence gains ONE named exception, confined by the
-matrix of section 6.11 to exactly two keys: `affix_prefix` and
-`affix_suffix` carry shared affix text, governed by the floor through
-C6-4's detection rule, so a published pair is always a floor-cleared
-fact. **No other key of any ranges-class role may carry a spelling**;
-the labels class is untouched, and the nothing class's "no value, no
+spelling appears" sentence gains this role's named exception, confined
+by the matrix of section 6.11 to three keys: `affix_prefix` and
+`affix_suffix` carry shared affix text, and each `affix_variants` entry
+its own `prefix` and `suffix`, every wrapper governed by the floor
+through C6-4's detection rule, so a published wrapper is always a
+floor-cleared fact. **No other key of this role may carry a spelling**,
+and the class's other exceptions are C6-50's, each held to its own
+keys; the labels class is untouched, and the nothing class's "no value, no
 spelling, no fragment of one" sentence is untouched. It is an exception
 and not a fourth class: a fourth class would need a meaning everywhere
 the three are enforced, where an exception is confined by one matrix.
 
-The ladder's two ends are exact values of real cores, published
-floor-free under the endpoint policy every ranges-class role carries.
+The ladder's two ends are exact values of real cores, published only
+where at least max(`small_cell_floor`, 3) cores hold them, under the
+tail rule every numeric block carries (TL1).
 Both the pair and the core distribution are disclosure no earlier rule
 of section 5.2's order would have produced for this column, and the
 disclosure section prices them.
@@ -19633,10 +20266,15 @@ here.
 **Every `affixed_number` column carries the affixed-column remark,
 WITHOUT CONDITION** — the form `remark_affixed_numbers_may_be_codes`
 of section 4.5, arity 3. Argument 1 is the block's `affix_prefix`,
-argument 2 its `affix_suffix`, argument 3 its `n_affixed`. The two
+argument 2 its `affix_suffix`, argument 3 the count of cells wearing
+that pair, the COMMONEST wrapper: `n_affixed` less every `affix_variants`
+entry's `count`, which is `n_affixed` itself on a column wearing one
+wrapper (`taxonomy.BIND_MAIN_WRAPPER`). The two
 affix arguments are bound POSITIONALLY and character-for-character to
 the block named by the note's own `column` field, so a pair cannot be
-rendered swapped; argument 3 equals that block's own `n_affixed`.
+rendered swapped; argument 3 equals that block's own commonest-wrapper
+count, and a loader refuses a block whose remarks carry no such
+sentence (AF-R).
 Section 4.5 fixes the rendering, and it names the count of cells that
 ACTUALLY wore the pair rather than claiming every value did: the role
 admits stragglers up to the parse line, so the universal claim was
@@ -19650,8 +20288,9 @@ quantities with a published distribution over its numeric parts, and
 repeating decimal-cored tokens defeat every conditional remark anyone
 drafts — which is how three identifier inferences were defeated before
 withdrawal. The choice is between telling every such column's owner and
-telling none, and the remark names `--identifier` as the route if these
-are codes rather than measurements. What the misroute cannot do is take
+telling none, and the remark names `--code` as the route if these
+are codes rather than measurements, and `--identifier` if they are
+record numbers nothing should publish (NF35). What the misroute cannot do is take
 a column away from a rule that handles it already: `V1`, `V2`, `V3`
 visit labels stay `categorical`, because `categorical` runs first.
 
@@ -19750,7 +20389,7 @@ both clear only where twice the parse-line count is at most
 `n_present`, which a lowered `minimum_parse_rate` permits and a high one
 does not. The tie-break is fixed here so that two producers reading one
 table under one setting cannot disagree about the column's form, its
-endpoints, its ladder or its unparsed count. Under it the cells written
+boundaries, its ladder or its unparsed count. Under it the cells written
 to the minute are the ones counted in `n_unparsed`.
 
 **C6-10a. THE WRITTEN CLOCK (landing T1, plan P4-D370).** The two forms
@@ -19760,7 +20399,12 @@ below ten -- and the FACE: none for the 24-hour clock, which a column
 `settings.forced_twelve_hour_clocks` names never writes; ` twelve-hour`
 for the unmarked clock of such a column, and for no other (S8c); or a
 marker pair `AM-PM`, `am-pm`, `A.M.-P.M.` or `a.m.-p.m.` after one space or
-none (`h-mm AM-PM`, `hh-mm-ssa.m.-p.m.`). Unmarked, an hour is 0 to 23,
+none (`h-mm AM-PM`, `hh-mm-ssa.m.-p.m.`). A form's name is the width,
+then `-mm` or `-mm-ss`, then the face, so the forty are `hh-mm`,
+`hh-mm-ss`, `h-mm` and `h-mm-ss` on the 24-hour face and the same four
+followed by each of ` twelve-hour`, ` AM-PM`, `AM-PM`, ` am-pm`,
+`am-pm`, ` A.M.-P.M.`, `A.M.-P.M.`, ` a.m.-p.m.` and `a.m.-p.m.`, face
+by face in that order (`parsing.CLOCK_FORMS`). Unmarked, an hour is 0 to 23,
 and 1 to 12 on the declared face, `12` the first hour;
 marked, 1 to 12, `12 AM` the first hour and `12 PM` noon; minutes and
 seconds are two figures to 59; nothing is trimmed. The column keeps the
@@ -19788,8 +20432,11 @@ another face then drops does not shut out the reading that keeps more
 **C6-10b. THE CLOCK WRITTEN AS FIGURES (lane TR, plan P4-D473; rule 5c of
 the zoo-fix reading page, P4-D419's ZR.1).** Eight forms follow the forty,
 each on its own face: `hh-mm figures` (`0742`), `hh-mm-ss figures`
-(`074512`) and `hh-mm-ss figures.N` for N of 1 to 6, six figures, a point
-and N figures (`074512.123456`). Two figures of hour 00 to 23, two of
+(`074512`) and `hh-mm-ss figures.N` for N of 1 to 6
+(`hh-mm-ss figures.1` to `hh-mm-ss figures.6`), six figures, a point
+and N figures (`074512.123456`). `parsing.CLOCK_FORMS` holds the forty
+and these eight, in that order: forty-eight forms in all, and
+`clock_form` names one of them. Two figures of hour 00 to 23, two of
 minute and of second 00 to 59. No cell is read in them from its values:
 a column is read so only where the person answered `clock-figures`, and
 only where every present cell is one of these shapes, all one, on the
@@ -19822,8 +20469,8 @@ the role.
    every cell of the column.
 2. **A seconds field of `60` does not parse.** The ordinal spaces
    above have no faithful point for a leap second. `datetime` accepts
-   an `SS` field of `60` on its local-clock endpoints, on the strength
-   of an endpoint construction that publishes an instant's own FIELDS
+   an `SS` field of `60` on the local-clock moments its tails publish,
+   on the strength of a construction that publishes an instant's own FIELDS
    rather than an ordinal; this role publishes ordinals and does not
    import that machinery, so it refuses the reading rather than carry
    a value it would have to move to the following minute.
@@ -19864,15 +20511,12 @@ All four are named residual R-P4-5.
 | `clock_percentiles` | ladder of strings or `null` | section 5.6, rungs in `clock_form` | the eleven-rung ladder over the ordered clock values of the cells that parsed, published between the two tail boundaries and empty everywhere else (T2) | the two ends always `null`; each published interior rung APPROXIMATED, inside the window the generation method's approximated-fields table fixes for this role |
 | `n_unparsed` | integer ≥ 0 | — | present cells the column's clock reading leaves unread: those no reading of C6-10 accepts, the cells of the other precision and those written on another face (C6-10, NF108), and -- only on a slashed stamp where both hour widths would spell a value declared missing -- the cells so written (C6-10a); every other cell of the other hour width is read (NF109) | EXACT-OBSERVABLE as counted neutral stand-ins, explicitly OUTSIDE the clock representation obligation |
 
-**The five keys stage 3b reserves on this role** (plan P4-D364):
-`[]` -- `clock_step` `null` -- on every block until the landing their
-rows name fills them, and the loader refuses anything else. A
-description written before plan P4-D364 carries none of the five, and
-each absent one is read as `[]`, `clock_step` as `null` (C6-45a). Each
-landing restates its own rows below its own line. Landing 3b.5 (plan
-P4-D373) fills four of them -- the step, the heaps, the census and the
-codes -- held to CC1 to CC5, CH1 and CH2; its second step (plan
-P4-D374) fills `minute_census`, held to MC1 to MC3 and MC5.
+**The five keys stage 3b added to this role** (plan P4-D364). Landing
+3b.5 (plan P4-D373) fills four of them -- the step, the heaps, the
+census and the codes -- held to CC1 to CC5, CH1 and CH2; its second
+step (plan P4-D374) fills `minute_census`, held to MC1 to MC3 and MC5.
+A description written before plan P4-D364 carries none of the five,
+and each absent one is read as `[]`, `clock_step` as `null` (C6-45a).
 
 <!-- anchor 3b-D1 (P4-D365) -->
 <!-- anchor 3b-D0 (P4-D366) -->
@@ -19908,8 +20552,9 @@ P4-D374) fills `minute_census`, held to MC1 to MC3 and MC5.
 <!-- anchor 3b-R4 (P4-D384) -->
 
 **C6-11.** Those ten -- the five above and the five stage 3b
-reserves -- are the whole of what this role adds to the
-twenty-two universal keys of section 5.1. A container's disposition
+added -- are the whole of what this role adds to the
+twenty-two universal keys of section 5.1, beside the keys section 6.11
+names as carried only where they apply. A container's disposition
 does not cover its leaves (section 2.2), which is why the ladder's
 ends and its interior are disposed separately.
 
@@ -19929,8 +20574,8 @@ minutes of day for a `-mm` form, seconds of day for a `-mm-ss` form, on
 the form's face (C6-10a). That is the
 datetime role's resolution-sets-the-unit rule transposed to the clock,
 and it is what keeps every value an interpolation can reach inside the
-column's one published form. Endpoints and rungs are written as TEXT
-in that form, never as ordinals. On `hh-mm` and `hh-mm-ss` the text
+column's one published form. Boundaries, listed values and rungs are
+written as TEXT in that form, never as ordinals. On `hh-mm` and `hh-mm-ss` the text
 order and the clock order agree; on the other thirty-eight forms they
 do not, so T3 is checked on the instant each text names, read back by
 the form's own reader, and never by comparing the text (landing T1).
@@ -19981,9 +20626,9 @@ field.
 **T4 (at least one cell parsed).** `n_unparsed < n_present`. This is
 NOT implied by T5: `minimum_parse_rate` may be `0.0`, at which the
 parse-line count is zero and T5 is vacuous, and T4 is then the only
-rule keeping a cell for the endpoints and the ladder to be values of.
-A column with no parsed cell cannot reach this role at all, so both
-endpoints are always real values.
+rule keeping a cell for the tails' boundaries and the ladder to be
+values of. A column with no parsed cell cannot reach this role at all,
+so every published clock value is a real one.
 
 **T5 (the detection line, checkable afterwards).** `n_present -
 n_unparsed` is at least the parse-line count of `n_present` less one
@@ -20022,11 +20667,12 @@ model rather than a defect of this role.
 
 #### Publication class, and the floor-free endpoints
 
-**C6-14.** `time_of_day` is a RANGES-class role (section 6.10): no
-spelling of the column appears in the block, and order statistics
-computed from its values do. It carries no exception of its own — the
-one named exception to the ranges class is `affixed_number`'s two
-affix keys, and section 6.11 confines it there.
+**C6-14.** `time_of_day` is a RANGES-class role (section 6.10): order
+statistics computed from its values appear in the block, and no
+spelling of the column does save under `clock_codes` -- each spelling
+no clock form reads that at least the census line's rows wrote, with
+its count (NF107) -- one of C6-50's exceptions, which section 6.11
+confines to that key.
 
 **NO ENDPOINT IS PUBLISHED, and what is published is held to the floor**
 (stage 3, plan P4-D328; the twin's definition, clause 3). The rule this
@@ -20037,10 +20683,13 @@ landed on. What a block carries now is a BOUNDARY on each side -- the
 smallest value with at least a smallest group's worth of cells strictly
 below it, and the mirror -- with how many cells lie beyond it and how
 far beyond on average, and rungs only between those two boundaries. So
-every value this role publishes is one that at least the floor's worth
-of cells stand outside of, no published value is one of the column's own
-outermost cells, and the disclosure inventory prices the tails' three
-numbers rather than two exact extremes. `clock_form` and `n_unparsed`
+every boundary and rung this role publishes is one that at least the
+floor's worth of cells stand outside of, and the disclosure inventory
+prices the tails' three numbers rather than two exact extremes. The
+values a tail lists, where the listing rule of DT1 admits it (each held
+by at least two of that tail's cells), and a heap beyond a boundary
+(CH1, held by at least the census line's rows) are values of outer
+cells. `clock_form` and `n_unparsed`
 stand beside them, carrying a shape and a count of the table but no
 value of it.
 
@@ -20053,21 +20702,21 @@ for every column that is not.
 Every key not listed above is FORBIDDEN, universal or role-specific,
 and a loader refuses one, naming the key and the column. The
 forbidden-key matrix of section 6.11 carries the same listing for this
-role and for the other twelve; three groups are named here because a
+role and for the other fourteen; three groups are named here because a
 reader will expect them and their absence is a decision.
 
-- **The other twelve datetime keys.** `format`, `resolution`,
+- **The other thirteen datetime keys.** `format`, `resolution`,
   `resolution_mix`, `time_precision`, `subsecond_digits`,
   `datetimes_read_at`, `tail_unit`,
-  `date_percentiles`, `utc_offsets`, `datetime_separators`,
+  `date_percentiles`, `utc_offsets`, `offset_rule`, `datetime_separators`,
   `all_at_midnight` and `n_at_midnight` are `datetime`'s. `clock_form`
   answers the form question here, and a clock with no date carries no
   zone: an offset moves an instant, and this role publishes none.
 - **The datetime role's written forms and calendar censuses.**
   `date_field_widths`, `month_name_styles`, `quarter_marker_case`,
-  `zulu_case`, `weekday_census`, the seven keys stage 3b reserves
+  `zulu_case`, `weekday_census`, the seven keys stage 3b added
   there (plan P4-D364) and `count_form`, which the second key cut
-  reserves (plan P4-D386), are `datetime`'s too -- all but
+  added (plan P4-D386), are `datetime`'s too -- all but
   `minute_census`, which this role publishes under the same name (plan
   P4-D374): a clock time has no date to write or to count.
 - **Every quantitative key.** `percentiles`, `mean`, `std`, `skew`,
@@ -20089,7 +20738,12 @@ accepted rather than cells no date format read.
 
 #### The remarks it carries, and the one it does not
 
-This role raises no note form of its own. The clock clause of the
+This role's own note forms are section 4.5's: its detection evidence
+`evidence_clock_times` (NF46); the remarks NF108 and NF109, which a
+column of slashed stamps carries too; NF107 beside `clock_codes`; and
+the publication note NF106 where its census is left out. It carries the
+all-different remark in its NUMBERS form, NF32, on that remark's own
+trigger (C6-81). The clock clause of the
 competing-readings remark belongs to a column this rule DECLINED and
 no later rule claimed; it is written on that column's block, never on
 a `time_of_day` one. Like every column, a `time_of_day` block carries
@@ -20145,8 +20799,10 @@ included, is never refused by this rule.
 A column holding more different values than a set of categories may
 hold, some of which are nevertheless shared by enough rows to be
 named. It is rule 11 of the order in section 5.2 — tested after every
-other rule but the free-text fallback — so it claims only a column
-every earlier rule declined.
+other rule but the free-text fallback, rule 12's reading of two whole
+numbers joined by a slash included, which the producer asks before it
+(lane STATS-E; section 6.15) — so it claims only a column every other
+rule declined.
 
 **The detection rule, in full.** A column takes this role when all
 three of the following hold.
@@ -20159,20 +20815,27 @@ three of the following hold.
    never below `categorical_floor`. That is the arithmetic section
    6.6.1 states, read against the settings of section 4.4 and the
    document's own `n_rows`.
-2. **No earlier rule of section 5.2's order claimed it.** This
-   includes the two rules tested immediately before it, on the terms
+2. **No other rule of section 5.2's order claimed it.** This
+   includes the three rules tested immediately before it, on the terms
    their own sections state: a column whose cells read as clock text
-   takes `time_of_day`, and a column whose cells read as numbers
-   inside one affix pair takes `affixed_number`, even where a level of
+   takes `time_of_day`, a column whose cells read as numbers
+   inside one affix pair or a small set of them takes `affixed_number`,
+   and a column of two plain whole numbers joined by a slash takes
+   `joined_numbers` (rule 12), even where a level of
    it would clear the line in 3.
 3. **At least one of its folded levels covers
    `max(small_cell_floor, long_tail_minimum_level)` rows.** Both
    settings are keys of section 4.4, so the line is on the document's
    own face and no reader has to work out which of the two produced
-   it.
+   it. **A column declared `--code` — named in `settings.forced_codes`
+   — is not asked this condition** (plan P4-D22): the declaration is the
+   person's judgement that the column holds labels, and it is the one
+   thing that lifts the line, so such a column takes this role on
+   conditions 1 and 2 alone, whatever its levels.
 
-**A column past the ceiling with no such level is not this role, and
-there is no partial form of it.** It falls through to rule 12, takes
+**A column past the ceiling with no such level, and not declared
+`--code`, is not this role, and
+there is no partial form of it.** It falls through to rule 13, takes
 `free_text`, and its block is exactly what the section for `free_text`
 specifies: no value of the column appears anywhere in it. That is what
 keeps the free-text promise literally true rather than approximately
@@ -20191,7 +20854,8 @@ small to be published must not be the level that made a column
 label-publishing, so a column that cannot publish one under the
 recorded settings takes the next rule instead. In a table of fewer
 than eleven rows no level can meet the line at all, and the role is
-unreachable there. LOWERING the floor does not lower the line:
+unreachable there save by the `--code` declaration of condition 3.
+LOWERING the floor does not lower the line:
 `small_cell_floor` may be set as low as `1`, and at a floor of `1`
 every level a label column holds is published, but no column becomes a
 long-tail column that was not one at eleven. **A settings combination
@@ -20199,12 +20863,20 @@ must not be able to widen which columns publish labels at all**, and
 that is the whole of what the `max` buys. Which levels of an admitted
 column are then SHOWN is the floor's question and moves with it;
 whether the column is admitted is this line's question and does not.
+The one thing that admits a column without the line is the `--code`
+declaration of condition 3, a person's judgement about one named
+column rather than a floor.
 
-**Added keys:** the four shared label keys of section 6.3 and nothing
+**Added keys:** the eight label keys of section 6.3
+(`contract.LONG_TAIL_KEYS`) and nothing
 else — `levels`, whose entries carry exactly `label`, `count`,
-`variants` and `variants_withheld` under section 6.3.1;
-`suppressed_levels`; `suppressed_rows`; and
-`shape_forms`, the census of written forms section 7.9 states. Their
+`shape_form_cells`, `variants` and `variants_withheld` under section
+6.3.1; `suppressed_levels`; `suppressed_rows`; `suppressed_numbers`
+(section 6.3.3); `shape_forms`, the census of written forms section 7.9
+states; and `figure_openings`, `figure_noughts` and `held_back_names`,
+which a block carries only where they apply and a loader reads as empty
+where absent — beside the keys section 6.11 names as carried only where
+they apply. Their
 JSON types and meanings are section 6.3's, identically, and `variants`
 and `variants_withheld` are specified in full in section 7.4.
 
@@ -20222,7 +20894,8 @@ not this role (A-P4-36, P4-D18, and the correction recorded with it).
 own key. Its invariant, G1, is that folded distinctness is at or under
 the ceiling — and that is precisely what a long-tail column violates
 by definition, since condition 1 of the detection rule puts it past
-the ceiling. This format has no optional keys, so the key is ABSENT
+the ceiling. It is not among the keys a block carries only where they
+apply (section 6.11), so the key is ABSENT
 from every block of this role rather than sometimes-present, and a
 loader refuses a `long_tail_labels` block that carries it. The ceiling
 the column passed is recorded instead in that column's
@@ -20230,26 +20903,33 @@ the column passed is recorded instead in that column's
 note grammar of section 4.5.1 like every other sentence of this
 document.
 
-**Which shared label invariants reach this role: all eight of them.**
-B1 through B8 are stated in section 6.3.2 over a block that carries
+**Which shared label invariants reach this role: all of them.**
+B1 through B8, stated in section 6.3.2, and B4's companions B4d to
+B4h, stated in section 6.3, are stated over a block that carries
 `levels`, not over a list of roles, so each binds a `long_tail_labels`
 block identically and none needs widening or restating here: B1
 (published identity is normalized), B2 (level completeness), B3 (row
-completeness), B4 (the held-back pool), B5 (the floor), B6 (label
+completeness), B4 (the held-back pool) with B4d (the held-back numbers'
+scale), B4e (a pool counted in people) and B4f to B4h (the held-back
+names), B5 (the floor), B6 (label
 order), B7 (labels are distinct) and B8 (levels may be empty).
 
 **What B8 comes to on this role, which is not what it comes to on the
 others.** B8 admits `levels == []` for a block carrying levels. On
-this role that case is unreachable: the detection line is at or above
+this role that case is reached only by a column declared `--code`:
+elsewhere the detection line is at or above
 `small_cell_floor`, so a level meeting it clears the floor and cannot
 be one of the below-floor levels B5 bounds — it is published — and LT1
 requires that there be one. **`levels` is never empty on a
-`long_tail_labels` column.** This is a consequence of LT1 and B5
+`long_tail_labels` column the person did not declare a code.** This is
+a consequence of LT1 and B5
 together and not a rule of its own, which is why it is stated rather
 than numbered.
 
 **Invariant LT1.** At least one entry of `levels` has a `count` of at
-least `max(small_cell_floor, long_tail_minimum_level)`. This is the
+least `max(small_cell_floor, long_tail_minimum_level)`, save on a
+column named in `settings.forced_codes`, whose declaration lifts the
+line (plan P4-D22). This is the
 detection rule's third condition made checkable against a parsed
 document: both settings are in the document, and the level that met
 the line is one the floor could not hold back.
@@ -20297,7 +20977,8 @@ rather than left to be discovered.
 section 6.3.2 states for every label role: the twin writes each
 published label at exactly its count and invents that many neutral
 labels covering the pooled rows together, at the sizes the generation
-method reads off the pool. The published
+method reads off the pool — or, where the block names its held-back
+levels (`held_back_names`), writes those names. The published
 spellings go in byte for byte, under section 7.4's own
 EXACT-OBSERVABLE rule for `variants` and `variants_withheld`, fold
 collisions included. There is no generation rule of this role's own,
@@ -20306,7 +20987,7 @@ The twin of a long-tail column therefore carries its real repeated
 labels and a counted invented tail, where the free-text twin of the
 same column would carry neither.
 
-**The disclosure this role adds, priced exactly.** Two facts, and the
+**The disclosure this role adds, priced exactly.** Three facts, and the
 second is narrower than its key looks.
 
 - **The floor-cleared label spellings**, from columns that would
@@ -20328,12 +21009,19 @@ second is narrower than its key looks.
   P4-D201) the size of each one was published too, as a sorted array,
   which told a reader which unnamed spellings shared a trim-and-case
   identity; that array is withdrawn, and what remains is two counts
-  about the unnamed groups taken together — never a spelling, and never
-  the size of any one of them.
+  about the unnamed groups taken together — never a spelling but the
+  third fact's, and never the size of any one of them.
+- **The SCALE of the held-back cells that read as numbers**
+  (`suppressed_numbers`, section 6.3.3), and, on a column declared
+  `--code` and answered `no` to its Safe Harbor question, **the
+  SPELLINGS of the held-back levels** (`held_back_names`, section 6.3;
+  lane CODES-2, plan P4-D471), each once and with no count of any one
+  of them.
 
 **Document size, stated rather than found later.** The pool is two
 integers whatever the number of below-floor levels, so this role's
-block no longer grows with them.
+block no longer grows with them, save where `held_back_names` lists
+them.
 
 ### 6.15 `joined_numbers`
 
@@ -20342,9 +21030,8 @@ numbers written in one cell and joined by one repeated separator: a
 blood pressure `120/80`, a ventilator ratio `1:1.5`, a pressure charted
 `120 / 80`. Each position is described as a quantity of its own.
 
-**A part is not required to be WHOLE**, and this document said it was
-until 2026-08-26 while offering `1:1.5` as an example in the same
-sentence. A part is one or more ASCII figures which may carry at most
+**A part is not required to be WHOLE** (`1:1.5`). A part is one or
+more ASCII figures which may carry at most
 one decimal point, and that point may be neither the first character
 nor the last; a part with no figure, two points, an exponent or a sign
 is refused and the cell is not read by this role.
@@ -20362,8 +21049,9 @@ rows share, all of them fragments of real codes. So the full reading of
 this section is the person's to ask for, with `--measurement`.
 
 **The one shape read without the declaration** is rule 12 of section
-5.2's order, tested last before `free_text`, so it claims only a column
-that would otherwise publish nothing. At least the parse-line count of
+5.2's order, which the producer asks just before rule 11, the long tail
+(lane STATS-E), so it claims only a column that would otherwise be a
+long tail of labels or publish nothing. At least the parse-line count of
 the present cells are each exactly TWO parts joined by a slash — the
 separator `/`, `/ ` or ` / ` — and each part is figures alone with no
 point, no sign, and no leading zero on a part of two or more figures.
@@ -20378,16 +21066,17 @@ is still a code this rule cannot tell from a measurement, so every
 column read this way is asked about in the questions file, with codes
 and record numbers offered beside the reading taken.
 
-**What rule 12 does not reach, stated at its size.** It stands after
-`long_tail_labels`, so a column of such pairs in which one whole reading
-covers the long-tail line (the publication floor or eleven, whichever is
-larger) is a long tail and not this role. Measured on 2026-09-15: a
-blood pressure of 6,000 or 12,000 rows, and one charted to the nearest 5
-at 300 and 2,000 rows, is `long_tail_labels`, so neither position is
-described; between about 3,500 and 5,000 rows of plain readings, and
-1,200 and 1,600 of readings charted to the nearest even number, which of
-the two roles a column takes turns on its sample. The declaration reads
-every one of them. Nor is every slashed pair a date: a month and year
+**Why rule 12 is asked before the long tail, stated at its size.**
+Standing after `long_tail_labels`, it read a column of such pairs as two
+numbers only while no whole reading covered the long-tail line (the
+publication floor or eleven, whichever is larger), which is a property
+of the SAMPLE: measured on 2026-09-15, a blood pressure of 6,000 or
+12,000 rows, and one charted to the nearest 5 at 300 and 2,000 rows,
+was `long_tail_labels`, so neither position was described. Asked first,
+such a column is two numbers at every size, as the declaration reads
+it. A column within the categorical ceiling keeps rule 8's exact list,
+and `--code` silences this rule, so a declared code is the long tail it
+was. Nor is every slashed pair a date: a month and year
 written without padding (`4/2020`) is no date form this contract reads,
 so a column of them that no earlier rule claims is read by rule 12, and
 so is a register number written as year and serial (`2019/4821`); both
@@ -20405,7 +21094,7 @@ matrix of 6.11 is what stops one:
 | `n_parts` | integer | ≥ 2 | how many numbers a cell holds. One is a bare number, which is another role |
 | `n_joined` | integer | ≥ the detection line, ≤ `n_present` | present cells that split this way |
 | `n_unparsed` | integer | ≥ 0 | present cells that did not. `n_joined + n_unparsed == n_present` |
-| `parts` | array of objects | exactly `n_parts` | one quantitative block per position, in cell order, each carrying exactly the keys of 6.7 and read over that position's numbers alone |
+| `parts` | array of objects | exactly `n_parts` | one quantitative block per position, in cell order, each carrying exactly the thirty-one keys of a `continuous` block (6.7), with `tails` and `bin_groups` beside them (6.7a), read over that position's numbers alone and echoing `n_joined` in `n_rows` |
 | `part_min_widths` | array of integers | exactly `n_parts`, each ≥ 1 | the smallest number of characters each position was written in. It is what tells a padded position (`007` beside `080`) from a plain one, and it is a width and never a spelling |
 | `part_agreements` | array of numbers | exactly one per PAIR of positions, each −1 ≤ x ≤ 1 | how strongly two positions rise and fall together, by RANK, in the order (1,2), (1,3), … (2,3), … |
 | `part_above` | array of integers | exactly one per pair, each ≤ `n_joined` | in how many rows the earlier position held the larger number |
@@ -20433,7 +21122,7 @@ terms `affixed_number` publishes its pair.
 | J2 | `n_parts` ≥ 2 | yes |
 | J3 | `n_joined + n_unparsed == n_present`, and `n_joined` clears the detection line the role's own reading had to clear | yes |
 | J4 | `parts` and `part_min_widths` each hold exactly `n_parts` entries | yes |
-| J5 | every entry of `parts` carries exactly the keys of 6.7 and satisfies that section's invariants over `n_joined` values | yes |
+| J5 | every entry of `parts` carries exactly the thirty-one keys of a `continuous` block, with `tails` and `bin_groups` beside them, and satisfies the invariants of sections 6.7 and 6.7a over `n_joined` values | yes |
 | J6 | every published width is at least one character | yes |
 | J7 | `part_agreements` holds exactly one entry per pair of positions, each from −1 to 1 | yes |
 | J8 | `part_above` holds exactly one entry per pair, each at most `n_joined` | yes |
@@ -20469,7 +21158,7 @@ holds NO numeric cell at all. The protective setting destroys the
 numeric population and the permissive one carries it verbatim.
 Neither DESCRIBES it.
 
-**The six keys.**
+**The eight keys** (`contract.COMPOUND_KEYS`).
 
 | key | type | what it holds |
 |---|---|---|
@@ -20479,8 +21168,8 @@ Neither DESCRIBES it.
 | `n_label_cells` | count | every other present cell |
 | `n_numeric_distinct` | count | how many DIFFERENT written cells the numeric half holds |
 | `n_numeric_distinct_folded` | count | the same over the folded identities |
-| `numbers` | object | a quantitative block over the numeric cells, carrying what one position of a `joined_numbers` column carries |
-| `labels` | object | a label block over the rest, carrying what a label-publishing column carries, plus `n_present` and `n_distinct_folded` of its own half |
+| `numbers` | object | a quantitative block over the numeric cells, carrying what one position of a `joined_numbers` column carries: the thirty-one keys of a `continuous` block, with `tails` and `bin_groups` beside them |
+| `labels` | object | a label block over the rest, carrying what a label-publishing column carries, plus `n_present`, `n_distinct` and `n_distinct_folded` of its own half (`contract.COMPOUND_LABEL_KEYS`) |
 
 **Invariant NL1.** `n_numeric_cells + n_numeric_out_of_range +
 n_numeric_contradictory + n_label_cells == n_present`. Every present
@@ -20579,6 +21268,11 @@ and a count above the categorical ceiling: this half is neither of
 those columns, and the rule that gave the role has already decided
 what it is.
 
+**Publication class: one for each half** (C6-50). The `labels` block
+publishes as the labels class does, under section 6.3's rules; the
+`numbers` block publishes as the ranges class does. The three class
+tuples of `src/synthtwin/taxonomy.py` hold the role in none of them.
+
 **What the role does not claim.** A column whose numbers are a CODE
 SET rather than a quantity — `1`, `2`, `3` on thirty rows each — is a
 set of categories and is described as one. A column whose words are
@@ -20623,7 +21317,11 @@ is, and residual R-P4-150 carries the boundary.
 and on `numeric_unrepresentable` **with the identifier field's exact
 shape and serialization** — the multiplicity map of section 5.3, no
 variation of any kind. One key form, one canonical serialization, on
-every role that carries the key.
+every role that carries the key. **Where the patient layer stands**
+(4.6c.3 (c); lane GRa, plan P4-D449) the key is `null` on the person
+column and `null` or `{"1": n_present}` on every other column carrying
+it (S29); a `null` map is read as an empty pattern, and U3, I2 and F2
+are not asked of it.
 
 **What the map counts here.** Its values are how many different RAW
 present values covered exactly that many rows, and it is `{}` when the
@@ -20685,10 +21383,12 @@ corner costs.
 ### 7.3 The relationship manifest
 
 **C6-92.** The `relationships` manifest is specified in section 4.6:
-one top-level object, eight required keys and no ninth, every value
-exactly `null`, enforced by invariant S12. Disposition: LOADER-ONLY,
-one disposition covering the whole subtree, because nothing under it is
-an output obligation.
+one top-level object, eight required keys and no ninth, enforced by
+invariant S12: six values exactly `null`, and `statistical` and `grain`
+each `null` or the object sections 4.6b to 4.6d specify (plan P4-D464).
+Disposition: LOADER-ONLY for the six keys that stay `null`;
+`statistical` as 4.6b.12 and 4.6d.9 dispose it, and `grain` as 4.6c
+states what the twin owes it.
 
 ---
 
@@ -20697,8 +21397,9 @@ an output obligation.
 ### 7.4 Label spelling variants (owner decisions 9 and 11)
 
 This machinery is shared by the four label-publishing roles —
-`constant`, `binary`, `categorical` and `long_tail_labels` — and is
-stated once, here, for all four.
+`constant`, `binary`, `categorical` and `long_tail_labels` — and by the
+`labels` half of a `numbers_with_labels` column (6.16), and is stated
+once, here, for all of them.
 
 #### 7.4.1 What a variant is, and what publishing it fixes
 
@@ -20721,11 +21422,12 @@ distinct.
 #### 7.4.2 The wire shape
 
 **C6-94 (where the two keys stand).** Both keys are REQUIRED on every
-entry of `levels` (6.3.1) on the four label roles, and FORBIDDEN
-everywhere else: on every non-label role, and on a suppressed level,
+entry of `levels` (6.3.1) on the four label roles and on the `labels`
+half of a `numbers_with_labels` column, and FORBIDDEN everywhere else:
+on every block that publishes no `levels`, and on a suppressed level,
 which has no entry to hold them (W1). Both are written even when
-empty, because this format has no optional keys and a key that appears
-only sometimes is a key a consumer comes to guess about.
+empty, because neither is OPTIONAL (2.1) and a key that appears only
+sometimes is a key a consumer comes to guess about.
 
 **`variants`** — an object mapping an EXACT source spelling to how many
 present rows wrote the label that way.
@@ -20880,7 +21582,8 @@ Seven, and all seven are decidable from one parsed document.
 
 **Invariant W1 (parent binding).** Every variant is bound to one
 already-visible parent label: the two keys are forbidden on a withheld
-parent, which has no entry to carry them, and on every non-label role.
+parent, which has no entry to carry them, and on every block that
+publishes no `levels`.
 
 **Invariant W2 (each variant folds to its parent).** Trimming a
 variant key and case-folding it yields exactly the entry's `label`. A
@@ -20925,19 +21628,16 @@ distinguish would be one key and must not be produced as two.
 published label covers at least `small_cell_floor` rows and every row
 was written some way.
 
-[ASSEMBLY: 6.3.1 points here for W1–W7, W5b among them, and this is their home; the
-checkable list of §8.8 restates them, which is that list's stated
-purpose. Add `W-P` to that list's producer rows.]
-
 #### 7.4.8 `shape_form_cells` — the level's own form count
 
 **C6-124 (what it counts).** `shape_form_cells` is how many of the
 level's present rows wrote the label in the LABEL'S OWN WRITTEN FORM,
 where a written form is what 7.9 defines. It is REQUIRED on every entry
-of `levels` on the four label roles and FORBIDDEN everywhere else, and
-it is written even when it is nought, because this format has no
-optional keys and a key that appears only where the answer is
-interesting is a key whose absence speaks.
+of `levels` — on the four label roles and on the `labels` half of a
+`numbers_with_labels` column — and FORBIDDEN everywhere else, and it is
+written even when it is nought, because it is not OPTIONAL (2.1) and a
+key that appears only where the answer is interesting is a key whose
+absence speaks.
 
 **C6-97 (why it is ONE NUMBER and not a census).** A spelling belongs
 to a level when trimming and case folding it gives the label. A
@@ -20993,7 +21693,11 @@ where no row of the level wore the label's form. **So may a label that
 is a stamp holding the space between its date and its clock, or the gap
 before its marker after a date, or longer than twenty-four characters**
 (lane L3, plan P4-D393): before L3 such a label had no form either, and
-such a level is read as written in the same three places.
+such a level is read as written in the same three places. **And so may
+a label holding `=`** (lane CODES-1, plan P4-D439): before that lane `=`
+was no mark, so a Gleason score `3+4=7` had no form, and such a level
+is read as written in the same three places
+(`parsing.level_unshaped_before_gaps`).
 
 **Invariant W9 (the spellings the block speaks of).** Let `S` be the
 spellings the published levels name: the keys of every entry's
@@ -21074,9 +21778,13 @@ ladder over its text. The ORDER is normative: it makes producer and
 generator agree.
 
 1. Strip surrounding whitespace; unwrap a matching pair of accounting
-   parentheses and strip again; remove thousands-separator commas. The
-   result is the **core**, so `(05)` is `leading_zero` and `1,234` is
-   `plain`.
+   parentheses, strip again and read them as a minus in front; write a
+   minus sign U+2212, or a trailing minus after figures carrying a
+   point, as a hyphen-minus in front; remove every mark a column may
+   write between thousands — a comma, a space, an apostrophe, U+2019,
+   U+00A0, U+202F or U+2009 (`parsing.GROUP_MARKS`). The result is the
+   **core** (`parsing.number_core`), so `(05)` is `leading_zero` and
+   `1,234` is `plain`.
 2. `exponent_upper` — the core contains the character `E`.
 3. `exponent_lower` — the core contains the character `e`.
 4. `decimal` — the core contains the character `.`.
@@ -21100,19 +21808,26 @@ exponent.
 
 #### 7.5.3 The wire shape
 
-An object mapping a style name to a count, plus a `(withheld)`
-remainder when the floor pooled anything. Keys are the six style names
+An object mapping a style name to a count, or the one key `(withheld)`
+where the floor pooled the whole count. Keys are the six style names
 or `(withheld)`, values integers ≥ 1; a style used by no cell has no
-key, and one used by fewer rows than max(2, `small_cell_floor`) pools
-into `(withheld)` instead, so a single oddly-written cell cannot be
+key, and one used by fewer rows than max(2, `small_cell_floor`) is
+never named, so a single oddly-written cell cannot be
 singled out. **A style below that line is counted into the commonest
 named style** (plan P4-D222, citing the owner rulings of 2026-09-17; the
 first in name order on a tie), so the map names styles alone and no
 remainder stands beside them; where no style reaches the line the map is
-the one key `(withheld)` holding the whole numeric count -- except over
-more cells than five styles can hold below the line, where a pool would
-say all six were written, and there the map names `plain` (or `decimal`
-on a column whose values are not all whole) for the whole count.
+the one key `(withheld)` holding the whole numeric count -- except where
+`parsing.census_pools` refuses that pool: over more cells than five
+styles can hold below the line, where a pool would say all six were
+written, or where the rest of the block bounds it (plan P4-D356: no more
+forms than the numbers' own spellings, not case-folded, a whole-number
+form only on a whole value, and each value the block counts on no more
+forms than its spellings). There the map names, for the whole count,
+the commonest form the cells wrote, the first in name order on a tie
+(plan P4-D242), or, where that form cannot write every counted cell,
+the commonest one they wrote that can: a whole-number form is never
+named over a value with a point.
 Measured before: 1,200 two-place prices with one padded, one exponent
 and one three-place cell published `{"decimal": 1198, "exponent_lower":
 1, "leading_zero": 1}` at a floor of one and `{"decimal": 1198,
@@ -21132,14 +21847,15 @@ forms the six styles cannot express, so counting them would oblige a
 form no generator writes.
 
 **P2 (the floor, both ways).** Every value under a style NAME is at
-least max(2, `small_cell_floor`) (amended by plan P4-D221, citing the
-owner rulings of 2026-09-17; it read `small_cell_floor`, and at the
-then default floor of one a style used by one cell was named). `(withheld)`
+least max(2, `small_cell_floor`) (plan P4-D221, citing the owner
+rulings of 2026-09-17). `(withheld)`
 appears only when the pooled remainder is at least 1, and **only
 alone** (plan P4-D222, citing the owner rulings of 2026-09-17): a map
 whose one key is `(withheld)` restates the numeric count, and it stands
 only over no more numeric cells than five styles hold below the line, or
-fewer than the line -- the loader's P6.
+fewer than the line, and only where `parsing.census_pools` lets it on
+what the rest of the block bounds (plan P4-D356) -- the loader's P6,
+which asks the same of a pool of fraction widths (7.6).
 
 **P3 (never empty here).** Never `{}`: the numeric count is at least 1
 on these roles (Q3) and every counted cell lands in a key.
@@ -21152,13 +21868,15 @@ with a point. A loader checks neither against the other.
 
 EXACT-OBSERVABLE. **The twin writes each named style in its published
 count**, and **may write only the six of 7.5.1, never a seventh** —
-a thousands separator only where `group_separator` publishes one (plan
-P4-D38; a cell holding a comma is quoted and reads back unchanged),
-and never accounting parentheses, excluded by decision 8 and kept for
-the contradictory-notation stand-in. Both are classified by digit form,
-and brackets are written on no column: a cell standing for `(05)` is written as a signed
-leading-zero form, not brackets (R-P2-9: a twin numeric column can be
-punctuated differently from its source).
+a thousands separator only where `group_separator` or
+`thousands_marks` publishes one (plan P4-D38; a cell holding a comma is
+quoted and reads back unchanged), and accounting brackets only around a
+negative value, where `negative_form` or `negative_notations` names them
+(landings 2b.2 and 2b.7; C6-89), never around a sign, so no written
+bracket is the contradictory-notation stand-in `(-5)` decision 8 keeps
+them for. Both are classified by digit form: a cell standing for `(05)`
+is the leading-zero form of -5, written in brackets only where the
+column's notation names them.
 
 **Why all six**, when decision 8's invention family is three: decision
 8 fixes what the twin INVENTS where a count needs more spellings than
@@ -21253,7 +21971,7 @@ column carries `{}` for each (NS2, TM1).
 `negative_form` is counted over — every cell reading as a negative
 number this format holds — under the notation it wrote.
 `thousands_marks` counts the cells that PROVE a mark under
-`group_separator`'s evidence rule of 7.5: four or more whole figures, a
+`group_separator`'s evidence rule of 6.7: four or more whole figures, a
 groupable form, and a whole part reading as groups of three around one
 mark, read with points and commas exchanged on a declared decimal-comma
 column. A BARE groupable cell proves no mark and is counted in neither
@@ -21274,7 +21992,8 @@ convention (plan P4-D274), and where no convention reaches the floor the
 whole is pooled under `(withheld)`, which names no convention here because
 these censuses have four and eight possible keys; a pool that is itself
 below the floor would name its own cells, so such a census publishes
-`{"(unavailable)": 0}` and no number at all. **A POOL OVER MORE CELLS THAN
+its silent state and no number at all: `{"(unavailable)": 0}` for the
+notations, `{}` for the marks (TM1). **A POOL OVER MORE CELLS THAN
 ALL BUT ONE CONVENTION HOLD BELOW THE FLOOR** -- three notations, six
 marks, each times one less than the floor -- would say every convention
 was written, and at four or seven times it fixes each one's count below
@@ -21311,7 +22030,7 @@ and a forms map with eleven cells written with a point published
 convention can be taken the census is silent, which only a census of
 marks reaches. At
 `small_cell_floor` of one nothing may be pooled (C5-S13) and the
-unavailable state stands instead. The complement clause of the owner's
+silent state stands instead. The complement clause of the owner's
 twin definition is ASKED and not assumed (plan P4-D140, which withdraws
 the sentence that said it was met by construction): among the printed
 counts it holds by construction, but a reader can also subtract the
@@ -21373,8 +22092,10 @@ three places published `{"2": 1197, "3": 1}` at a floor of one before
 either), and the census counts the `decimal` count the forms map
 publishes, the cells that map counted into `decimal` at the commonest
 width; where no width reaches the line, or where the widest width named
-is narrower than the published `min` or `max` needs, the census is the
-one key `(withheld)`; read over the cores on `affixed_number` (AF7).
+is narrower than the smallest or the largest value the statistics used
+needs, whether or not the ladder publishes it (6.7a), the census is the
+one key `(withheld)`, save where P6 refuses that pool; read over the
+cores on `affixed_number` (AF7).
 
 **C6-29 (key grammar: one width, one spelling).** A width key is the
 decimal spelling of a non-negative integer: no sign, no leading zero
@@ -21404,22 +22125,22 @@ that value by every condition below.
   `{"(withheld)": 1}` there. Those conditions are withdrawn with the
   shape they bounded, and what the pool can hold is P6's.
 
-**P6.** Every NAMED width's count, and a `(withheld)` count, is at or
-above max(2, `small_cell_floor`) (plan P4-D221), and a `(withheld)` key
-stands alone (plan P4-D222, citing the owner rulings of 2026-09-17), and
-only where `parsing.census_pools` lets it: no more widths than the
-column's different spellings less those the cells outside the pool
-certainly hold (plan P4-D356). Ten `1.5` and ten `2.25` beside eighty
-whole numbers under a `mode_count` of 40 hold two widths of ten, and are
-refused; the producer counts such decimals at the commonest width every
-one of them can be written at.
+**P5 binds the entries too:** every NAMED width's count, and a
+`(withheld)` count, is at or above max(2, `small_cell_floor`) (plan
+P4-D221), and a `(withheld)` key stands alone (plan P4-D222, citing the
+owner rulings of 2026-09-17).
+**P6.** The forms map's own rule (7.5.4) reaches this census too: a
+lone `(withheld)` key stands only where `parsing.census_pools` lets it:
+no more widths than the column's different spellings less those the
+cells outside the pool certainly hold (plan P4-D356). Ten `1.5` and ten
+`2.25` beside eighty whole numbers under a `mode_count` of 40 hold two
+widths of ten, and are refused; the producer counts such decimals at
+the commonest width every one of them can be written at.
 **P8 (a held-back form's widths).** Where `numeric_styles` carries a
 `(withheld)` key and names no `decimal`, `fraction_widths` is `{}`; and
 where it carries one and names no `leading_zero`, `pad_widths` is `{}`;
-and where it carries one, `field_widths` is `{}` (plan P4-D222)
-(plan P4-D221, citing the owner rulings of 2026-09-17; P8 read, until
-then, that the pool fit inside the forms left once both width censuses
-had spoken for their pooled cells, which they no longer do).
+and where it carries one, `field_widths` is `{}` (plans P4-D221 and
+P4-D222, citing the owner rulings of 2026-09-17).
 **P7.** A width key is present only if its count is nonzero, so a
 present `(withheld)` value is at least 1; this closes the route R-P3-12
 records.
@@ -21618,7 +22339,7 @@ held-back cells whose count or complement named rows (the pool route),
 which no longer arises, since no pool stands beside a named form.
 
 **WHICH CELLS ARE "WRITTEN AS A WHOLE NUMBER" IS THE STYLES MAP'S OWN
-QUESTION, ASKED ONCE.** Three of the six forms 7.5.4 fixes carry
+QUESTION, ASKED ONCE.** Three of the six forms 7.5.1 fixes carry
 neither a point nor an exponent — `plain`, `leading_plus` and
 `leading_zero` — and those three are exactly the cells that have a
 figure field and nothing else. A `decimal` or exponent-styled cell is
@@ -21785,11 +22506,19 @@ standing exactly on a shared edge belongs to the UPPER bin — the one
 that starts there** — except the last bin, which is closed so the
 published maximum has somewhere to go.
 
+**ON A TAIL BLOCK** (section 6.7a; every numeric block `synthtwin
+profile` writes since stage 3) the reach is the closed interval between
+the block's two BOUNDARY RUNGS, the rungs at `tails.low.percent` and
+`tails.high.percent`, which stand in the place of `min` and `max`
+above, and the values divided are the rows between the two tails, every
+one of which lies on it; a row beyond either boundary stands in no bin
+(stage 3, plan P4-D325; `parsing.scale_bin`).
+
 **THE TWO CASES WITH NO DIVISION, and they are not the same case.**
 
 - **`max` equals `min`** — every value is one number. The clamp above
   puts all of them in bin 0, so the census has ONE occupied bin and
-  reads `{"0": n}` under the ordinary floor rule of C6-31 — which
+  reads `{"0": n}` under Q15's floor rule — which
   governs this census like any other, so where `n` is below the
   smallest group size the whole census is withheld and reads `{}`,
   exactly as it would on any column with a bin under the floor. But
@@ -21797,12 +22526,16 @@ published maximum has somewhere to go.
   empty — they do not exist — and `empty_bins` and `empty_edges` are
   both EMPTY at every floor. A description saying thirty-one bins of a
   one-value column hold nothing would be describing a division nothing
-  made.
+  made. A tail block whose two boundary rungs are one number has no
+  division either, and the producer writes its `bin_groups` empty too.
 - **An end this format cannot hold, or two finite ends whose
   DIFFERENCE it cannot hold** — there is no scale at all. The census
-  is ABSENT, and `empty_bins` and `empty_edges` are both empty.
+  is ABSENT, and `empty_bins` and `empty_edges` are both empty, as they
+  are on a tail block that publishes no boundary rung (TL2, TL3).
   "There is no scale" and "the scale has no empty bin" are different
-  sentences, and the absent census is what tells them apart.
+  sentences, and on a block without tails the absent census is what
+  tells them apart; on a tail block, whose `value_histogram` is `{}`
+  either way (BG1), the two boundary rungs do.
 
 **IT IS STATED BECAUSE IT WAS NOT.** 7.11 and the producer obligation
 below both said "the bins of C6-31's division", and C6-31 is the
@@ -21818,9 +22551,10 @@ or `affixed_number` block carries `empty_bins` as a key of the BLOCK,
 a sibling of `value_histogram`, and forbidden on every other role. It
 is an ARRAY of bin numbers, ascending, each named once, naming every
 one of the `HISTOGRAM_BINS` equal bins between the block's published
-`min` and `max` that holds NONE of the values the statistics used —
-read over the CORES on `affixed_number`, exactly as `value_histogram`
-is read there. The bins are the same bins, divided by the same rule
+`min` and `max` that holds NONE of the values the statistics used — on
+a tail block, every bin between its two boundary rungs that holds none
+of the rows between the two tails — read over the CORES on
+`affixed_number`, exactly as `value_histogram` is read there. The bins are the same bins, divided by the same rule
 C6-31f fixes; nothing here introduces a second division.
 
 **THE FLOOR DOES NOT REACH IT, AND THAT IS THE WHOLE OF WHY THIS KEY
@@ -21835,7 +22569,8 @@ one-below-the-floor stay hidden — and ruled that it may.
 
 **THE ALL-OR-NOTHING RULE ON THE CENSUS IS UNTOUCHED, and its
 reasoning comes through this key without a word of it being weakened.**
-C6-31 refuses a partial census because a census is read by RANK: a
+The producer publishes the census whole or not at all (Q15) because a
+census is read by RANK: a
 pooled remainder does not say which bins its values are in, so the
 ranks the named bins cover are unknown and a generator cannot build
 the map it needs. **This list is not read by rank.** It says where NO
@@ -21854,7 +22589,10 @@ empty middle has thin bins at the edges of each cluster. Measured on a
 hundred and fifty around eighty: at a floor of one the census names
 thirteen bins, and at a floor of two, three, five or eleven it names
 none. `empty_bins` names the same nineteen empty bins at every one of
-those floors.
+those floors. That was measured before the tail rule; on a tail block
+`value_histogram` is `{}` at every floor, and the rows between the tails
+are published as `bin_groups`, groups of at least max(`small_cell_floor`,
+3) rows each (BG1), which name no empty bin either.
 
 **C6-123 (invariants).** One binds, and its identifier is Q20. Three
 conditions, each refusing a description of a column no table holds:
@@ -21863,25 +22601,32 @@ conditions, each refusing a description of a column no table holds:
   decoration on this key: it is the one fact of the block read as a
   set of stretches rather than as a mapping, and a list a producer may
   write two ways is a list two producers write two ways.
-- **Neither the first bin nor the last is ever named.** The scale runs
+- **Neither the first bin nor the last is ever named** on a block
+  without tails. The scale runs
   from the block's smallest value to its largest, so the smallest is
   in the first bin and the largest in the last. A description naming
-  either is describing a column with no smallest value.
-- **Where `value_histogram` is present, the two are complements.** The
+  either is describing a column with no smallest value. On a tail
+  block either may be named (stage 3): its scale runs between the two
+  boundary rungs, and no value is known to stand in the first bin or
+  the last.
+- **Where `value_histogram` names a bin, the two are complements.** The
   census is all or nothing, so where it is present it names every bin
   that holds something; the bins holding nothing are then exactly the
   rest, and every one of the thirty-two is named by exactly one of the
   two. This is the guard against ONE FACT WRITTEN TWICE: a description
-  whose two shape facts disagree is refused rather than read.
+  whose two shape facts disagree is refused rather than read. A tail
+  block's census is `{}` (BG1), so this is asked of a block without
+  tails alone.
 
 **AND WHERE THE BLOCK HAS NO SCALE THE LIST IS EMPTY.** A ladder whose
 ends this format cannot hold, or whose ends are finite and whose WIDTH
-is not, divides into no bins at all, and a block whose statistics used
+is not, divides into no bins at all, nor does a tail block publishing
+no boundary rung, and a block whose statistics used
 no value has nothing to divide. "No bin holds anything" and "there is
 nothing to divide" are different sentences, and the second is written
-as the empty list. The producer's note that breaks the silence of an
-absent `value_histogram` is unchanged and still says which of the two
-a reader is looking at.
+as the empty list. Where a block publishes no shape at all — neither a
+`value_histogram` nor a `bin_groups` naming anything — the producer's
+note NF49 breaks that silence in words.
 
 **Disposition: REPORT-ONLY, and the class was MEASURED rather than
 chosen.** The fact is CONSUMED —
@@ -21922,8 +22667,9 @@ left to be found: it bounds the list against other published facts,
 and nothing in it checks that a named bin IS a bin no source cell fell
 in. A loader holds no table. What holds that is producer obligation
 EB-P: `empty_bins` names exactly the bins of C6-31f's division that no
-value the statistics used falls in, counted with the same bin rule the
-census is counted with and from the same values.
+value the statistics used falls in (on a tail block, no row between the
+two tails), counted with the same bin rule the census is counted with
+and from the same values.
 
 ---
 
@@ -21939,8 +22685,12 @@ There is exactly one pair for each maximal RUN of consecutive bin
 numbers in `empty_bins`, in the same ascending order the runs are in.
 `below` is the LARGEST value the statistics used that falls in a bin
 before the run; `above` is the SMALLEST that falls in a bin after it.
-Both always exist: the smallest value of the block is in the first bin
-and the largest in the last, so no run reaches an end. On
+On a block without tails both always exist: the smallest value of the
+block is in the first bin and the largest in the last, so no run
+reaches an end. On a tail block (section 6.7a) the values are the rows
+between the two tails, and a run reaching the first bin or the last
+has a tail value for a neighbour, which is withheld, so it has no pair:
+only a run with an occupied bin on both sides has one (plan P4-D325). On
 `affixed_number` the values are the CORES, exactly as `empty_bins` and
 `value_histogram` are read there.
 
@@ -21967,11 +22717,13 @@ the owner's rulings of 2026-08-31 and 2026-09-03 stand on, and their
 ruling of 2026-09-04 ("follow you recommendation") settles this key.
 
 **THE CEILING, COMPUTED AND THEN REACHED ON PURPOSE.** A reach is
-divided into thirty-two bins; the FIRST and the LAST always hold the
-two endpoints, so at most fifteen of the thirty between them can be
-empty runs — runs are separated by at least one occupied bin. A block
+divided into thirty-two bins, and a pair stands only for a run with an
+occupied bin on each side (on a block without tails the FIRST and the
+LAST always hold the two endpoints), so at most fifteen runs can have
+one — runs are separated by at least one occupied bin. A block
 therefore carries **at most fifteen pairs and thirty exact values**,
-and they can all be different: a 32-row column occupying bins 0, 2,
+and they can all be different: without tails, a 32-row column
+occupying bins 0, 2,
 4 … 28 with TWO values each and bins 30 and 31 with one each publishes
 fifteen pairs naming thirty distinct values, and with the two
 endpoints row 3 publishes beside them the description names EVERY
@@ -21980,14 +22732,18 @@ value here, which is the ordinary case.
 
 **AND IT IS NOT TWO MORE BESIDE ELEVEN, which is what this passage
 said before 2026-09-04 and was wrong about.** A ladder's two ENDPOINTS
-are exact values of real cells; its nine interior rungs are
+are exact values of real cells — under the tail rule published only
+where at least max(`small_cell_floor`, 3) rows hold them (TL1); its nine
+interior rungs are
 interpolated between the order statistics either side, and measured on
 six columns of 17 to 250 drawn values, between three and nine of the
-nine were held by no cell. So the ladder puts TWO exact values into a
-block and this key may add THIRTY. `mode` names one more, being the
-value the column holds most often, so a whole numeric block may expose
-**thirty-three distinct values** — a number about the BLOCK and not
-about this key, and the one a disclosure review should weigh.
+nine were held by no cell. So the ladder puts at most TWO exact values
+into a block and this key may add THIRTY. `mode` names one more, being
+the value the column holds most often, so a whole numeric block may
+expose **thirty-three distinct values** beside those a listed tail
+(TL6), a value list (7.14) and a census of spellings (7.13) name — a
+number about the BLOCK and not about this key, and the one a disclosure
+review should weigh.
 
 **THE OWNER WAS SHOWN THAT NUMBER AND KEPT THE KEY** (2026-09-04,
 reaffirming 2026-08-31 and 2026-09-03). Their ground is that a value
@@ -22013,7 +22769,9 @@ as an identity rather than as a special case.
 **C6-123b (invariants).** One binds, and its identifier is Q21. Five
 conditions, each refusing a description of a column no table holds:
 
-- **As many pairs as `empty_bins` has runs.** Runs are counted on the
+- **As many pairs as `empty_bins` has runs** — on a tail block, as
+  many as it has runs with an occupied bin on both sides. Runs are
+  counted on the
   ascending, once-named list Q20 already guarantees, so the two facts
   cannot disagree about how many stretches there are. This is the
   guard against ONE FACT WRITTEN TWICE.
@@ -22026,7 +22784,8 @@ conditions, each refusing a description of a column no table holds:
   the next, and it is one real cell. Refusing that equality refused a
   240-row column its own producer had just described.
 - **Every edge is inside the published ends**, between `percentiles.min`
-  and `percentiles.max` inclusive. An edge is a value of a real cell,
+  and `percentiles.max` inclusive — on a tail block, between its two
+  boundary rungs. An edge is a value of a real cell,
   so an edge outside the block's own reach describes no column.
 - **Each pair stands in the bins NEXT TO its own run**, by C6-31f's
   division: the lower edge falls in the bin immediately before the
@@ -22044,8 +22803,9 @@ conditions, each refusing a description of a column no table holds:
 **Q21 DOES NOT REACH THE PRODUCER.** It bounds the pairs against other
 published facts and cannot check that a named edge IS the nearest real
 value; a loader holds no table. What holds that is producer obligation
-EE-P: for each run of `empty_bins`, `below` is the largest and `above`
-the smallest of the values the statistics used on either side of it,
+EE-P: for each run of `empty_bins` that has a pair, `below` is the
+largest and `above` the smallest of the values the statistics used on
+either side of it (on a tail block, of the rows between the two tails),
 read with the same bin rule and from the same values as `empty_bins`.
 
 **Disposition: REPORT-ONLY, and the class was MEASURED.** The fact is
@@ -22075,7 +22835,7 @@ carry.
 
 **C6-31a (what a form is).** The **written form** of a cell is that
 cell with every FIGURE replaced by `%`, every LETTER replaced by `@`,
-and every other character required to be one of THIRTEEN MARKS this
+and every other character required to be one of FOURTEEN MARKS this
 contract names, standing as itself. A diagnosis code `E11.9` has the
 form `@%%.%`; a laboratory code `4548-4` has `%%%%-%`; a
 dispensed-drug code `0002-8215-01` has `%%%%-%%%%-%%`; a blood
@@ -22106,8 +22866,10 @@ could not have written in its own alphabet in any case (7.9.1).
 
 **THE FOURTEEN MARKS, and the list is CLOSED**: `-` `.` `/` `_` `:`
 `#` `*` `(` `)` `[` `]` `+` `,`, and since plan P4-D439 `=` (the
-stand-ins page's other four, `|` `;` `^` `~`, wait for lane LISTS).
-**A cell holding any character that
+stand-ins page's other four, `|` `;` `^` `~`, wait for lane LISTS). A
+cell OPENING with `=` has no form, as before that plan, and no key
+opens with it: no made-up value may open with a formula's leader
+(generation method G9.1). **A cell holding any character that
 is neither a letter, nor a digit, nor one of those fourteen has NO
 FORM AT ALL** — a space among them, save the one gap below, and so is
 every mark this list leaves out. The list is closed rather than open
@@ -22153,7 +22915,7 @@ its word lengths, the fact the space was kept out for; this gap moved 40
 of the battery's 72 spaced-meridiem descriptions and none of the 148
 others, whose twins kept every byte. A stamp beside rare words,
 `2024-01-05 9:15 AM`, holds two spaces; lane L3 gives it a form (below),
-and a column of such stamps alone is read by the layout reader (7.6),
+and a column of such stamps alone is read by the layout reader (6.6.2),
 not by this census.
 
 **AND ONE SPACE BETWEEN A STAMP'S DATE AND ITS CLOCK** (lane L3, plan
@@ -22270,11 +23032,14 @@ that broke it are counted nowhere apart.
 
 **AND NO READING OF THE CENSUS NAMES ONE ROW** (plan P4-D160, the
 disclosure rule of P4-D150, asked of the one helper the producer and the
-loader share). A reader holds the pool, `n_present`, and on a free-text
-column `n_code_alphabet`, beside the census. Until the `(withheld)` pool
+loader share). A reader holds the pool, `n_present`, `n_not_numeric`,
+and on a free-text column `n_code_alphabet` and `n_code_alphabet` less
+`n_all_digits`, beside the census. Until the `(withheld)` pool
 is not one, `n_present` less every cell the census counts is not one,
-and `n_code_alphabet` less the cells of the named forms made only of
-`%`, `@`, `&`, `-` and `_` is not one:
+`n_not_numeric` less the cells of the named forms no number can be
+written in is not one, and each code-alphabet total less the cells of
+the named forms made only of `%`, `@`, `&`, `-` and `_` is not one
+(the last two readings plan P4-D175's):
 
 - a pool of one takes in the smallest FAMILY of named keys (a form's own
   key and its lower-case key together; the earliest form in sorted order
@@ -22314,11 +23079,13 @@ cells than real ones, which is this clause's stated limit.
 **C6-31b (where it lives, and what it holds).** A `constant`,
 `binary`, `categorical`, `long_tail_labels` or `free_text` block
 carries `shape_forms` as a key of the BLOCK. It is REQUIRED on those
-FIVE roles, written even when empty, and FORBIDDEN on the other EIGHT;
-section 6.11's matrix is the authority and this clause restates it. It
-maps a written form to the number of present cells written in it, with
-the pooled key `(withheld)` for the forms fewer than
-`small_cell_floor` cells share.
+FIVE roles, written even when empty, and FORBIDDEN on the other TEN;
+section 6.11's matrix is the authority and this clause restates it. The
+`labels` half of a `numbers_with_labels` column carries it too (6.16).
+It maps a written form to the number of present cells written in it,
+with the pooled key `(withheld)`, where the floor is above one, for the
+forms fewer cells share than the larger of `small_cell_floor` and two
+(SF1).
 
 **ON THE FOUR LABEL ROLES A CELL IS COUNTED AS ITS LEVEL ENTRY SPEAKS OF
 IT** (plan P4-D275.1). W5 counts every spelling below the floor into its
@@ -22377,22 +23144,38 @@ notes, addresses or typed comments is counted at all and
 `shape_forms` is `{}` there — not because every such cell's form is
 its own, which was the earlier claim here and was FALSE. Where every
 cell's form really is its own, the floor pools them and the census
-reads `{"(withheld)": n}`; it never reads `{}` by that route.
+reads `{"(withheld)": n}`, save at a floor of one, where nothing is
+pooled and a form of one cell is counted nowhere (SF1).
 
-The second is the floor, and it does the rest: a form fewer than
-`small_cell_floor` cells share is pooled and never named. **Between
+The second is the floor, and it does the rest: a form fewer cells
+share than the larger of `small_cell_floor` and two is never named.
+**Between
 them the census selects for STRUCTURE with no rule anywhere deciding
 which columns are structured** — no rule that could decide wrongly.
 What a scheme's cells have in common is that they are short, they use
 a small set of marks, and they hold no space; what prose has is the
 opposite of each. The census is the intersection, not a judgement.
 
+**AND A FORM WITH A SMALL SUPPLY IS NOT NAMED.** A form under whose key
+fewer different cells could ever stand than the block's `n_distinct`
+plus `small_cell_floor` — its room, `parsing.form_room`: ten for each
+`%`, fifty-two for each `@` and twenty-six for each `&` — is neither
+named nor pooled, and its cells are counted nowhere: `%-` has exactly
+ten cells that could have worn it, so a column holding nine of them
+often enough to publish would hand a reader the tenth, and a hundred
+values `0-0` to `9-9` would hand over the whole value set of a role
+that promises none. The test is over published facts only, so a reader
+can work out which forms it refuses, and an absence they can predict
+tells them nothing. It is the test a lower-case key's own supply is put
+to (C6-31a), and the one C6-130 states for layouts.
+
 **C6-31d (key grammar, checked as a CLOSED ALPHABET).** A key is
 either exactly `(withheld)` or a written form: at least one character,
 at most twenty-four, every one of which is one of the three PLACEHOLDERS
 — `%`, `@`, and `&` in a lower-case key, never `@` and `&` in one key —
 or one of the fourteen marks C6-31a names, save ONE GAP and a stamp's
-space, AND CARRYING AT LEAST TWO OF THE THREE KINDS. The gap is C6-31a's exception and nothing
+space, AND CARRYING AT LEAST TWO OF THE THREE KINDS, and never opening
+with `=` (C6-31a). The gap is C6-31a's exception and nothing
 wider (lane L2, plan P4-D392; Codex's review of L2, item 5): exactly one
 space or one U+202F, and no other space of either kind, where the
 characters before it are a clock's -- `%:%%` or `%%:%%`, optionally `:%%`
@@ -22513,7 +23296,8 @@ one listed character at every place is the first repair's case). Beside a subjec
 column a listed character is held by the floor's different subjects too
 (plan P4-D406), the forced case read in rows; while any question offering
 `identifier` is open on the table nothing is listed (plan P4-D401, the
-stand-ins page's rule U). The loader refuses a form the census does not
+stand-ins page's rule U). The loader refuses the key on any role but
+the four label roles, a form the census does not
 name, a list of another length, a character of another kind, out of
 order or twice, a character at a mark, and a form listing nothing. A
 listed character bounds its cells at the line or above, never inside
@@ -22788,8 +23572,8 @@ width the number was — a census of magnitudes under the floor, never a
 value.
 
 **THE FIFTEEN MARKS, and the list is CLOSED**: `-` `.` `/` `_` `:`
-`#` `*` `(` `)` `[` `]` `+` `,` `{` `}`. They are the thirteen of
-C6-31a and the two BRACES, which are here because a braced GUID —
+`#` `*` `(` `)` `[` `]` `+` `,` `{` `}`. They are the fourteen of
+C6-31a less `=`, and the two BRACES, which are here because a braced GUID —
 `{B8B6D8FE-442E-3D43-7204-E52DB2221A58}`, which is how common database
 and runtime exports write one — wears them, and a closed list that
 omitted them would give that column no layout at all while appearing
@@ -22862,7 +23646,7 @@ in it, with the pooled key `(withheld)` for the layouts too few cells
 share to name (C6-130).
 
 **IT IS NOT `shape_forms` UNDER ANOTHER NAME.** That census belongs to
-the five label roles, is forbidden on this one by C6-31b, stops at
+the four label roles and `free_text`, is forbidden on this one by C6-31b, stops at
 twenty-four characters where a UUID is thirty-six, and marks a letter
 without its case — and each of those three alone would lose a UUID.
 C6-31a's limit is a judgement about where a fact stops being about a
@@ -22985,6 +23769,9 @@ no hexadecimal mark, where a named layout is made only of `%` and `!`,
 the named layouts so made do not count exactly one cell fewer than
 `n_all_digits`. **LF6.** Every key is written under one convention: no
 `~` beside `^`, and no hexadecimal mark beside `@`, `&` or `!`.
+**LF7.** Every NAMED layout's supply, `parsing.layout_supply` of its
+key, is at least `n_distinct` plus `small_cell_floor` (C6-130, plan
+P4-D260).
 
 **C6-132 (the binding generation rule).** Where the column publishes a
 layout, the twin writes its cells to it. The census counts CELLS and
@@ -23060,14 +23847,16 @@ file validated at exit 0.
 
 **C6-139 (the prefix, stated once).** The prefix of a set of cells is
 the longest opening every one of them shares, cut back by four rules:
-(1) it holds no figure; (2) a figure or a letter of every cell stands
+(1) it holds no figure, save the root of a column of DICOM UIDs, which
+is figures and points (item (1) of the amendment below); (2) a figure or a letter of every cell stands
 after it, so no cell is ever published whole, not even as its prefix
 beside the marks its layout names; (3) where it ends in a letter and some
 cell goes on with another letter, it is cut back to its last character
 that is not a letter, so `REC` beside `REX` publishes nothing and
 `ST-A123` beside `ST-B456` publishes `ST-`; (4) it is made only of ASCII
 letters, the fifteen marks of C6-127 and single spaces neither opening it
-nor standing beside another, and holds at least one letter — an opening
+nor standing beside another, and holds at least one letter, a UID root
+aside — an opening
 holding anything else publishes nothing, and one of marks alone is
 already in the layout. A HEXADECIMAL column (C6-128) is read under the
 same four rules, with rule (3) asked of its own figures: every letter
@@ -23158,9 +23947,11 @@ finds every cell a prefix governs opening with it — every present cell
 under `(column)`, every cell wearing the layout otherwise — and the
 validator recounts exactly that. **What it does not reach, measured and
 stated.** Pooled cells written by the band walk still wear that walk's
-own shapes: 790 `P` and five figures beside ten `P` and six at a floor
-of eleven wrote all 800 twin cells opening with `P`, and `^P\d{5,6}$`
-matched 790 twin cells against 800 real ones. And a column whose partner
+own shapes, save where rule A1 of the amendment below (item (2)) counts
+them in a named layout: 790 `P` and five figures beside ten `P` and six
+at a floor of eleven, whose twin's cells all opened with `P` while
+`^P\d{5,6}$` matched 790 of them against 800 real ones, now write 800 of
+800 in `^P\d{5,6}$`. And a column whose partner
 is pinned to a length only a case flip reaches — 750 record numbers and
 fifty of them again with a trailing space — writes one flipped prefix,
 which the twin's report and the validator both name.
@@ -23193,9 +23984,7 @@ wherever C6-131b leaves that census whole (rule A1 of plan P4-D422's
 ZS.2). The validator reads a census so only where it publishes a
 `(column)` prefix, no `(withheld)` pool and named layouts counting every
 present cell, and then counts in the commonest layout a measured cell
-whose layout the recount does not name or the room rule refuses: the
-first limit above is closed, the 790 and ten cells writing 800 of 800
-in `^P\d{5,6}$`. (3) A record number publishing `all_whole_numbers
+whose layout the recount does not name or the room rule refuses. (3) A record number publishing `all_whole_numbers
 true` writes `0` at each place after the point of a layout of figures,
 marks between thousands, one point and figures, and such a layout worn
 only by whole numbers is named only where its figures before the point
@@ -23208,20 +23997,20 @@ figures, one point and the same count of noughts, described with
 room the census refuses, is counted in its commonest named whole-places
 layout of the same places, and the validator reads a census so where it
 publishes no prefix, no `(withheld)` pool and named whole-places layouts
-of one count of places counting every present cell. (6) Stated, not
-promised (the orchestrator's ruling of 2026-10-24): the twin of a
+of one count of places counting every present cell. (6) The twin of a
 declared identifier draws its free arcs and figures in the column's own
-rooms and reads no real value, so where the real values fill a room
-densely a twin cell can equal a real one by chance (1,022 of 20,000
-under `1.2.752.24.7.`; P4-D428's stated limit (4)); making that
-impossible by construction is lane ID-ROOM's (plan P4-D432), and 7.12b
-does it.
+rooms and reads no real value; drawn so alone, a twin cell could equal
+a real one by chance where the real values fill a room densely (1,022
+of 20,000 under `1.2.752.24.7.`; P4-D428's stated limit (4)), which is
+what the exclusions of section 7.12b are written against (lane ID-ROOM,
+plan P4-D432).
 
 ### 7.12b `layout_exclusions` (lane ID-ROOM, plan P4-D432, 2026-10-24; repaired 2026-10-25)
 
 NO TWIN IDENTIFIER CELL NAMES A REAL IDENTIFIER OF ITS COLUMN, BY
 CONSTRUCTION. Every block of the `identifier` role carries
-`layout_exclusions`, which the producer writes LAST, once the census and
+`layout_exclusions`, REQUIRED there and FORBIDDEN on every other role
+(6.11), which the producer writes LAST, once the census and
 the prefixes of 7.12 and 7.12a are final, reading the column's present
 cells. It is read on each cell's MERGED KEY (`parsing.merged_key`, the
 form `profile.subject_keys` counts a person by, plan P4-D406): the cell
@@ -23364,18 +24153,21 @@ the lengths are checked.
 ### 7.12c `made_up_years` (lane ID-ROOM2, plan P4-D457, 2026-11-04)
 
 NO TWIN DATE OF A COLUMN OF DATES HELD AS RECORD NUMBERS IS A REAL DATE OF
-IT, BY CONSTRUCTION. A block of the `identifier` role whose named layouts
+IT, BY CONSTRUCTION, save through the classes of spelling this section
+states as open at its end. A block of the `identifier` role whose named layouts
 include a date's form (`parsing.date_form_fields`), and whose twin writes
 them as dates -- the G1 floor where it carries a `time_grain` whose `kind`
 is `date`, the date pass where it carries none and names no layout a UID
 can wear -- carries `made_up_years`, which the producer writes after
 `layout_exclusions`, reading the column's present cells that are no absent
-spelling. A block whose `time_grain` reads clock times or counted dates
+spelling. The key is OPTIONAL (2.1) and stands on the `identifier` role
+alone: on any other role the loader refuses it as a key it does not
+know (R13). A block whose `time_grain` reads clock times
 carries `[]`, and its twin is the G1 floor's own as NF129 says, so it
 stays readable (repair 1 of lane ID-ROOM2, Codex's item 1: such a column
 gained a block its floor could not draw from, and none of its 20,000 twin
-cells parsed). SINCE LANE ID-ROOM3 (plan P4-D488) a block whose
-`time_grain` reads COUNTED dates carries the block of four-figure years
+cells parsed). A block whose `time_grain` reads COUNTED dates (lane
+ID-ROOM3, plan P4-D488) carries the block of four-figure years
 from 2028, as many as hold twice its made-up values at its `finest`
 detail's count a year (one year at the second, the minute or the hour, 365
 days at the day), never past 9999, where no real cell names a year of it
@@ -23490,7 +24282,8 @@ year width.
    order; a kind of year with no room publishes no run, and `[]` where
    neither has one. The loader refuses anything but runs of two whole years in
    order and apart, both two-figure years or both four-figure years from
-   2028 to 9999 (`contract._made_up_years`), and refuses an explicit `null`
+   2028 to 9999, at most two hundred runs (`contract._made_up_years`,
+   `MADE_UP_RUNS_AT_MOST`; R16), and refuses an explicit `null`
    (R15): only a description written before the key omits it, and is
    written as before (repair 1, Codex's item 5: a null read as an omission
    let the twin write 368 cells equal to eleven real values); what it
@@ -23643,7 +24436,9 @@ when empty, and FORBIDDEN on the other fourteen — `continuous` among
 them, and every block reusing the numeric key set inside `affixed_number`,
 `joined_numbers` and `numbers_with_labels`; section 6.11's matrix is the
 authority and this clause restates it. It maps a SPELLING — the cell's
-own text, `007` — to the number of cells that wrote it.
+own text, `007` — to the number of cells that wrote it, which makes it
+one of the ranges class's named exceptions (C6-50), on the terms C6-134
+sets.
 
 **WHY IT EXISTS** (landing 2b.18, plan P4-D123; the audit of numbers and
 codes, its missed item on mixed padding). A column of coded answers
@@ -23725,7 +24520,7 @@ construction whatever role the column took.
 
 A judged pass is either of the two this version has: the stand-in
 number pass (over whole cells and over an affixed column's cores), and the
-calendar placeholder pass of 6.6.4.
+calendar placeholder pass of 6.6.2.
 
 **C6-116 (why a judged pass's cells are written as the table wrote
 them).** A reproduced TEXT spelling is read back as absence by a fixed
@@ -23786,7 +24581,9 @@ write on two cells or more, in the cell's own spelling, ascending by
 the number, each number once, and NO count; a number one cell holds is
 left off and never printed (repair 1 of lane GG, plan P4-D440). It is FORBIDDEN on every other role and on every
 block reusing the numeric key set inside `affixed_number`,
-`joined_numbers` and `numbers_with_labels`.
+`joined_numbers` and `numbers_with_labels`. Its entries are the cells'
+own spellings, which makes it one of the ranges class's named
+exceptions (C6-50), on the terms C6-145 sets.
 
 **WHY IT EXISTS** (the zoo-fix track's section 2.4; the stand-ins page's
 ZS.4, plan P4-D422). A few-valued column with a wide gap among its
@@ -23826,7 +24623,11 @@ absent otherwise:
 - no question offering `identifier` holds the column (plan P4-D401), and
   the column's SAFE HARBOR QUESTION was answered `no` (the stand-ins
   page's ZS.4): unanswered, the block is the block it was, byte for
-  byte, and `yes` holds the column as a record number.
+  byte, and `yes` holds the column as a record number. A list naming a
+  number fewer cells than `small_cell_floor` hold waits, as if
+  unanswered, while a question offering `identifier` is open on any
+  column of the table (the stand-ins page's rule U (c); repair 1 of
+  lane GG).
 
 **C6-146 (the loader's invariants).** VL1: two spellings or more, each
 in the plain decimal family, their numbers strictly ascending. VL2:
@@ -23859,7 +24660,7 @@ never printed IN THE LIST; an edge of a published empty stretch that one
 cell holds is printed in `empty_edges` as it was before this lane, a
 measurement and no Safe Harbor element); beside a subject column it
 is counted in people as every published value is (plan P4-D406), and a
-value held by one to ten of them holds the column. No count is added:
+value held by one to `small_cell_floor` - 1 of them holds the column. No count is added:
 a number's count is what the ladder, the mode pair, the tails and the
 floored histogram already published, which the owner's answer of
 2026-09-30 ("Accept the class") covers.
@@ -23870,18 +24671,42 @@ floored histogram already published, which the owner's answer of
 
 ## 8. Every invariant, in one checkable list — part one
 
-This section states every invariant of this format as one list a loader
-or a test can walk. Each row is true or false with no interpretation
-left, and the identifiers are the ones the rest of the document uses.
+This section states the invariants of this format as one list a loader
+or a test can walk, save the families named below. Each row is true or
+false with no interpretation left, and the identifiers are the ones the
+rest of the document uses.
+
+**The names a refusal gives.** A refusal under R17 names the rule it
+applies ("it is called ... in synthtwin's description contract"), and
+that name is the loader's. Nearly every one is this document's own.
+Seven begin `C5-` and are this document's rule of the same letter and
+number: C5-S7 is S7, C5-S13 is S13, C5-N3 is N3, C5-N4 is N4, C5-K1 is
+K1, C5-K3 is K3 and C5-K4 is K4. NF128 and NF129, in a refusal, are
+two rules of the key `time_grain` (TG1), not the note forms of those
+numbers.
 
 **Most rows restate a rule stated beside the thing it constrains**, and
-a reader who has met the rule already will meet it again here. Four
-families are stated ONLY here, because their subject is spread across
+a reader who has met the rule already will meet it again here. One
+family is stated ONLY here, because its subject is spread across
 several sections and a normative home in any one of them would be a
-home the others reached by inference: the cell census (`X`), the
-multiplicity-map bounds (`M`), the style and fraction census (`P`), and
-the note-grammar checks (`NG`). For those, this list is the rule and
-not an echo of one.
+home the others reached by inference: the cell census (`X`). For it,
+this list is the rule and not an echo of one. The multiplicity-map
+bounds (`M`), the style and width censuses (`P`) and the note-grammar
+checks (`NG`) are stated at 5.3, 7.5 to 7.10 and 4.5.2 as well.
+
+**Not restated here**: the families stated at their own sections
+alone, each with the refusal its section names -- the written form's
+FD1 to FD13 (4.3a), the workbook's WB1 to
+WB8 (4.3b), the chain's, the patient layer's and the moments' S23 to
+S43 (4.6b to 4.6d, which say which of them a loader checks), the keys
+`time_grain`, `top_coded` and `top_coded_year` (TG1, TC1, TC2, with the
+grain rules the loader raises as NF128 and NF129),
+the ladder's L1 to L3 (5.6), `empty`'s E1 and E2 (6.1), the numeric
+tails' TL1 to TL6 and BG1 (6.7a), `identifier`'s I1 to I4 (6.8),
+`free_text`'s F1 to F4 (6.9), `joined_numbers`' J1 to J8 (6.15),
+`numbers_with_labels`' NL1 to NL5 (6.16), the two form-census keys
+C6-31g and C6-31h (7.9), the exclusions' LX1 to LX3 (7.12b) and the
+value list's VL1 to VL5 (7.14).
 
 **The third column.** `yes` — true or false of ONE PARSED DOCUMENT; a
 loader decides it holding nothing else. `producer` — checked
@@ -23895,57 +24720,43 @@ a document, so no document can violate it.
 | id | statement | loader? |
 |---|---|---|
 | C6-44 | `profile_version` is the integer 6; every other integer is refused, and the version is read BEFORE the canonical round trip, so an older description draws advice about itself rather than a complaint about canonical form | yes |
-| C6-45a | the seventeen keys added within version 6 since 668f276 -- `settings.forced_twelve_hour_clocks`, the twelve stage 3b reserves, and the second key cut's `settings.century_windows`, `settings.forced_date_columns`, `settings.forced_date_counts` and `count_form` -- are read as `[]` (`clock_step` and `count_form` as `null`) where ABSENT, and by their own rules where present; every other key stays required | yes |
+| C6-45a | the keys a loader reads as empty where a block omits them -- the four `settings` keys `forced_twelve_hour_clocks`, `century_windows`, `forced_date_columns` and `forced_date_counts`, nine on `datetime`, five on `time_of_day`, `figure_openings` and `figure_noughts` on `free_text`, and those two and `held_back_names` on the four label roles and a compound column's label half -- are read as `[]` (`clock_step` and `count_form` as `null`, `offset_rule` as no rule) where ABSENT, and by their own rules where present; every other key is REQUIRED, or OPTIONAL where its own section says so (2.1) | yes |
 | S1 | `len(columns) == n_columns` | yes |
 | S2 | for every index `i` from zero, `columns[i].position == i + 1`; positions are exactly `1..n_columns`, each once, increasing along the list | yes |
 | S3 | the order of `columns` IS the schema order of the table, the left-to-right order of the twin's columns and of a written header row, and the order the single RNG stream is consumed | reading — else two producers could route values and RNG bytes differently while every set-shaped rule passed |
 | S4 | column names are non-empty after trimming and pairwise distinct as text; two names differing only in case or in surrounding space are distinct and both kept as written | yes |
-| S5 | `source.used_fallback_encoding` is true exactly when `source.encoding == "latin-1"` | yes |
+| S5 | `source.used_fallback_encoding` is true exactly when `source.encoding` is `latin-1` or `cp1252` | yes |
 | S6 | `source.header_by_convention` true implies `source.header_source == "file"`; generated names are not a convention about somebody's first record | yes |
-| S7 | `values_recorded` is `false` in both declaration records — neither carries the text the person typed; `true` is refused, naming an older profile that recorded spellings under this key | yes |
-| S8 | every name in each of the five declaration arrays — `forced_identifiers`, `forced_codes`, `forced_measurements`, `forced_decimal_commas`, `forced_twelve_hour_clocks` — every name `century_windows` pairs with a year (landing R2a) and every name `forced_date_counts` pairs with a counting system (landing R4) is some column's `name`; a name matching no column means the profile and the schema disagree | yes |
+| S7 | `values_recorded` is `false` in both declaration records — neither carries the text the person typed, and an older profile recorded spellings under this key; `true` is refused (rule `C5-S7`) | yes |
+| S8 | every name in each of the six declaration arrays — `forced_identifiers`, `forced_codes`, `forced_measurements`, `forced_decimal_commas`, `forced_twelve_hour_clocks`, `forced_date_columns` — every name `century_windows` pairs with a year (landing R2a) and every name `forced_date_counts` pairs with a counting system (landing R4) is some column's `name`; a name matching no column means the profile and the schema disagree | yes |
 | S8a | no name is in `forced_decimal_commas` and also in `forced_codes` or `forced_identifiers`; those two silence the numeric reading, so the comma declaration could never be used and would be recorded and ignored | yes |
 | S9 | `settings.categorical_floor <= settings.categorical_ceiling` | yes |
 | S10 | every `publication_notes[i].column` is some column's `name`, or is EMPTY and the note is about the whole table | yes |
 | S11 | `publication_notes` is grouped by column in schema order, and within one column in producer emission order, with the notes about the whole table before them all; the grouping is decidable, the within-column order canonical bytes a loader does not re-derive | yes |
-| S12 | `relationships` has exactly the eight reserved keys, no ninth, every value exactly `null` | yes |
-| S13 | at `small_cell_floor` 1 every field carrying what the floor held back is empty or zero, over 4.4's closed list; on each of the eight maps that list names the `(withheld)` ENTRY goes, never the map -- save the six censuses plans P4-D220 and P4-D221 took off it (owner rulings of 2026-09-17), whose pools stand at any floor and, since plan P4-D222, only alone. Checked before any column block is read | yes |
+| S12 | `relationships` has exactly the eight reserved keys, no ninth; `statistical` and `grain` are each `null` or the object their sections specify (4.6b, 4.6c, 4.6d), held to those sections' invariants before any column block is read; the other six are exactly `null`, and non-null content in one of them is refused, naming the key (R18) (plan P4-D464) | yes |
+| S13 | at `small_cell_floor` 1 every field carrying what the floor held back is empty or zero, over 4.4's closed list: `suppressed_levels`, `suppressed_rows`, every `suppressed_numbers.n_cells` (its `mean` then `null`), every `variants_withheld`, `n_sentinel_candidates_unpublished`, `n_missing_withheld`, and every `(withheld)` ENTRY counting rows -- the entry goes, never the map -- save the censuses that pool at any floor (`canonical.POOLED_AT_ANY_FLOOR`: `utc_offsets`, `datetime_separators`, `numeric_styles`, `fraction_widths`, `pad_widths` and `field_widths`, plans P4-D220 and P4-D221, whose pools stand only alone since plan P4-D222) and the maps whose keys the table decides (`canonical.TABLE_TEXT_KEY_SPACES`). Checked before any column block is read | yes |
 | S14 | each declaration record has exactly five keys | yes |
-| C6-20 | `settings` has exactly its twenty-seven keys; twenty-six or twenty-eight is a document this contract does not describe | yes |
+| C6-20 | `settings` has exactly its twenty-seven keys; twenty-six or twenty-eight is a document this contract does not describe, save that each of the four C6-45a names is read as `[]` where absent | yes |
 | S8b | every name under `settings.person_columns` is also under `settings.forced_identifiers` | yes |
 | S8c | a column whose written clock is on the ` twelve-hour` face is named under `settings.forced_twelve_hour_clocks`, and a column named there whose written clock writes no marker is on that face (C6-10a); a layout's clock is its fields, held one way: a declared layout at a 24-hour hour field is not reached (landing R2b) | yes |
 | S8d | no name under `settings.forced_date_counts` is also under `forced_date_columns`, `century_windows`, `forced_twelve_hour_clocks`, `forced_codes`, `forced_identifiers` or `forced_measurements` | yes |
 | S8f | a column written in a layout of the day of the year, `{YYYY}-{DDD}` or `{YYYY}{DDD}`, stands under `settings.forced_date_columns` (landing R2c) | yes |
 | S8e | a column read in a century window of its own -- a layout whose year field is `{YY1900}`, `{YY1930}` or `{YY1940}` -- stands under `settings.century_windows` beside that window's first year, and a column standing there that is read with a two-figure year is read in that window, by such a layout (landing R2a) | yes |
-| C6-53 | a column block's key set is exactly the twenty-two universal keys plus the marked cells of its role's column in the forbidden-key matrix; every other key is FORBIDDEN, and refused by name | yes |
+| C6-53 | a column block's key set is the twenty-two universal keys plus the marked cells of its role's column in the forbidden-key matrix -- a marked key C6-45a names may be absent -- and the keys 6.11 names after the matrix, carried only where they apply; every other key is FORBIDDEN, and refused by name | yes |
 
 **Four membership rules of this part carry no identifier**, so no list
 can cite them: the nine top-level keys (4.1), the seven `source` keys
-(4.3), a level entry's four (6.3.1), a `publication_notes` entry's two
-(4.5). THE `source` COUNT READ FIVE while the block held six, and is
-corrected here with the seventh (`workbook`, 4.3b): a synopsis that
-counts wrong is how a loader written from it comes to accept a
-document this contract does not describe.
-
-**AND S13's OWN LIST IS THE EIGHT MAP POSITIONS IT NAMES, NOT FOUR.**
-An earlier synopsis here counted four pooled-entry maps and omitted
-`pad_widths` and `shape_forms`, so a loader written from the synopsis
-would accept a floor-one document carrying a pooled form entry that
-the shipped loader refuses. The defining list at S13 is the authority
-and it names eight: `missing_by_class`, `utc_offsets`,
-`datetime_separators`, `numeric_styles`, `fraction_widths`, `pad_widths`, `field_widths` and
-`shape_forms`. Each is normative where stated, and a loader enforces it
--- save that plan P4-D220 took the pools of `utc_offsets` and
-`datetime_separators` off it, and plan P4-D221 the pools of
-`numeric_styles`, `fraction_widths`, `pad_widths` and `field_widths`,
-where S13 says so.
+and its OPTIONAL `native` (4.3, 4.3c), a level entry's five (6.3.1), a
+`publication_notes` entry's two (4.5). A synopsis that counts wrong is
+how a loader written from it comes to accept a document this contract
+does not describe.
 
 ### 8.2 The cell census — X
 
 | id | statement | loader? |
 |---|---|---|
 | X1 | `n_present + n_missing == n_rows`, the DOCUMENT's `n_rows`, never the per-column echo, a different quantity | yes |
-| X2 | `n_numeric + n_not_numeric + n_out_of_range + n_contradictory == n_present`. The four classify the complete present CELL on all fourteen roles; on `affixed_number` they stand BESIDE its four core counts, never in place of them. ON A DECLARED RECORD NUMBER a part below max(2, `small_cell_floor`) is counted into the LARGEST part before they are published, ties to the first of the four (plan P4-D277, ruling 6 of 2026-09-17): the four are a census of two or more groups written as scalars, and 999 `REC` identifiers beside one `42` published `n_numeric 1`, `n_all_digits 1` and `n_not_numeric 999` while the layout census beside them was withheld for saying the same thing. The sum is unchanged, so this invariant is unmoved | yes |
+| X2 | `n_numeric + n_not_numeric + n_out_of_range + n_contradictory == n_present`. The four classify the complete present CELL on all fifteen roles; on `affixed_number` they stand BESIDE its four core counts, never in place of them. ON A DECLARED RECORD NUMBER a part below max(2, `small_cell_floor`) is counted into the LARGEST part before they are published, ties to the first of the four (plan P4-D277, ruling 6 of 2026-09-17): the four are a census of two or more groups written as scalars, and 999 `REC` identifiers beside one `42` published `n_numeric 1`, `n_all_digits 1` and `n_not_numeric 999` while the layout census beside them was withheld for saying the same thing. The sum is unchanged, so this invariant is unmoved | yes |
 | X3 | `n_distinct_folded <= n_distinct <= n_present` | yes |
 | X4 | `n_distinct == 0` ⇔ `n_present == 0` ⇔ `n_distinct_folded == 0` | yes |
 | X5 | `1 <= position <= n_columns` | yes |
@@ -23966,10 +24777,10 @@ where S13 says so.
 
 | id | statement | loader? |
 |---|---|---|
-| K1 | every element of `built_in_texts` is in the published vocabulary's spelling list, of `built_in_numbers` in its stand-in list, of `built_in_dates` in its calendar-placeholder list; anything else is a value from somebody's table, refused and named | yes |
+| K1 | every element of `built_in_texts` is in the published vocabulary's spelling list, of `built_in_numbers` in its stand-in list, of `built_in_dates` in its calendar-placeholder list; anything else is a value from somebody's table, refused -- a text or a number naming the field and never the value (rule `C5-K1`), a day as out of range (R16) | yes |
 | K2 | all three arrays are sorted ascending and pairwise distinct — texts and dates by code point, numbers numerically. Order is part of the canonical bytes | yes |
 | K3 | in each record, `len(built_in_texts) + len(built_in_numbers) + len(built_in_dates) <= n_declared`. `<=` and not `==`: no declaration lands in two lists, so the shortfall is exactly the number of values named that were not synthtwin's own words, never their text | yes |
-| K4 | no member appears in both `kept_values` and `declared_missing_values`, across ALL THREE lists | yes |
+| K4 | no member appears in both `kept_values` and `declared_missing_values`, in the two text lists or the two number lists (rule `C5-K4`); the two date lists are not compared | yes |
 | K5 | the six lists — three in each record — are a function of the command line alone; a declared value matching no cell of any column is recorded exactly as one matching every cell | producer |
 
 ### 8.5 The axes — A
@@ -23984,9 +24795,10 @@ where S13 says so.
 
 ### 8.6 The label roles — B, and the six that restrict them
 
-The eight B rows are stated over a block carrying `levels`, not over a
-list of roles, so each binds `constant`, `binary`, `categorical` and
-`long_tail_labels` identically.
+The B rows are stated over a block carrying `levels`, not over a list
+of roles, so each binds `constant`, `binary`, `categorical` and
+`long_tail_labels` identically -- save B4e, which names the three a
+pool counted in people stands on.
 
 | id | statement | loader? |
 |---|---|---|
@@ -23994,7 +24806,8 @@ list of roles, so each binds `constant`, `binary`, `categorical` and
 | B2 | `len(levels) + suppressed_levels == n_distinct_folded` | yes |
 | B3 | `sum(entry.count for entry in levels) + suppressed_rows == n_present` | yes |
 | B4 | `suppressed_levels <= suppressed_rows <= suppressed_levels * (floor - 1)` — owner ruling of 2026-09-17, plan P4-D201; its upper bound not read on a block carrying `pool_in_people` (B4e, plan P4-D453) | yes |
-| B4e | `pool_in_people` stands beside a level held back on a `binary`, `categorical` or `long_tail_labels` block, and its starts are nothing or `parsing.is_a_stand_in_start`, one at least a spelling, each of its key's class in the column's declared grammar, each class the pool owes with a start whose walk serves every level it takes (repair 2); `withheld_words_from` stands only beside `present_count_withheld` and is such a start that reads as no number (plan P4-D453) | yes |
+| B4d | `suppressed_numbers.n_cells` is nought, or `parsing.census_nameable([n_cells], [n_numeric], floor)` holds -- only the first clause asked on a compound column's label half; `mean` stands exactly where `n_cells` is above nought and is `null` everywhere else | yes |
+| B4e | `pool_in_people` stands beside a level held back on a `binary`, `categorical` or `long_tail_labels` block, and its starts are nothing or `parsing.is_a_stand_in_start`, one at least a spelling, each of its key's class in the column's declared grammar, each class the pool owes with a start whose walk serves every level it takes (repair 2); a pool whose cells read as numbers out of range or contradictory gives each such class levels of its own, each holding a row (`parsing.pool_straggler_split`), and a spelling no published level holds for every one (plans P4-D605 and P4-D607); `withheld_words_from` stands only beside `present_count_withheld` and is such a start that reads as no number (plan P4-D453) | yes |
 | B4f | `held_back_names`, where present, lists different texts, none blank, in sorted order (lane CODES-2, plan P4-D471) | yes |
 | B4g | the folded spellings of `held_back_names` are exactly `suppressed_levels` labels, none a published level's, in no more spellings than `suppressed_rows`; none beside `pool_in_people` but on a block carrying `keyed` (lane KV, plan P4-D487), refused before that key is set aside; and the names share the pool's rows by the classes its counts of numbers leave them, each class owed no fewer rows than its names and none owing rows no name reads as (plan P4-D471; repair 2) | yes |
 | B4h | a block carrying `held_back_names` carries `suppressed_numbers` with `n_cells` nought and no `mean` (plan P4-D471) | yes |
@@ -24068,16 +24881,19 @@ as those keys' own published meanings have them.
 | Q3 | `n_numeric >= 1` | yes |
 | Q4 | `std` is `null` exactly when `n_used_in_statistics < 2` or `std_unrepresentable` is true; the two are different facts, so a reader never guesses which a `null` is. On a tail block below its own floor (TL2) every moment is `null` and this row is not asked | yes |
 | Q5 | `skew` is `null` when `n_used_in_statistics < 3`, and when every parsed value is identical; it is a number otherwise. On a tail block below its own floor (TL2) it is `null` and this row is not asked | yes |
-| Q6 | where every parsed value is identical and `n_used_in_statistics >= 2`, `std` is `0.0` and `std_unrepresentable` is false | yes |
-| Q7 | where every parsed value is identical the exact mean is that value and this format holds it, so a `null` there is refused; `mean` is `null` only when the exact mean is not a finite binary64 value, and that general clause refuses no document, a loader holding no values to recompute a mean from | yes, in the identical-value direction |
+| Q6 | where every parsed value is identical and `n_used_in_statistics >= 2`, `std` is `0.0` and `std_unrepresentable` is false; not asked of a tail block below its own floor (TL2) | yes |
+| Q7 | where every parsed value is identical the exact mean is that value and this format holds it, so a `null` there is refused; `mean` is `null` only when the exact mean is not a finite binary64 value, and that general clause refuses no document, a loader holding no values to recompute a mean from. Not asked of a tail block below its own floor (TL2) | yes, in the identical-value direction |
 | Q8 | the twin's integer rule is routed by the published `integer_valued`, never by whether the role name is `count`; a `continuous` column may publish `integer_valued: true` and its twin cells are whole numbers | reading — it binds the consumer, and no document is refused for it |
 | Q9 | `numeric_share == (n_numeric + n_out_of_range + n_contradictory) / n_present`, a share of the present cells, and `0.0` where `n_present` is 0 — which Q3 forbids on these roles | yes |
 | Q10 | `n_negative_unrepresentable <= n_out_of_range` and `n_negative_unrepresentable <= n_negative` | yes |
 | Q11 | `n_zero <= n_numeric` | yes |
+| Q15 | on a block without `tails`, every key of `value_histogram` other than `(withheld)` is a bin of C6-31f's division written plainly, `0` to `31`, and counts at least `small_cell_floor`; a histogram that names anything counts exactly `n_used_in_statistics`, its `(withheld)` remainder included; at a `small_cell_floor` of one a block whose statistics used a value and whose two ends leave a width publishes one. On a tail block it is `{}` (BG1) | yes |
 | Q16 | `kurtosis` is `null` when `n_used_in_statistics < 4` and when every parsed value is identical, a number otherwise, and for the `n` values used it lies between 1 and `n - 2 + 1/(n - 1)`. On a tail block below its own floor (TL2) it is `null` and this row is not asked | yes |
 | Q17 | `n_distinct_values <= n_numeric`, and `n_distinct_values >= 1` wherever `n_used_in_statistics > 0` | yes |
 | Q18 | `mode` is `null` exactly when `mode_count` is 0, and where `mode` is a number `2 <= mode_count <= n_numeric` and `n_used_in_statistics - mode_count` is 0 or at least max(2, `small_cell_floor`) (plan P4-D335: the count was floored on one side and a heap of 395 among 400 named the other five) | yes |
 | Q19 | `percentiles_between` names exactly the ninety percents `percentiles` does not, each a number or `null`, and the hundred and one rungs of the named ladder and this one in percent order, `null`s passed over, never go down | yes |
+| Q20 | `empty_bins` names each bin once and in ascending order, never the first bin or the last where the bins divide `percentiles.min` to `.max` (on a tail block they divide the two boundary rungs, and its end bins may be named), and where `value_histogram` is published names exactly the bins it does not (C6-123) | yes |
+| Q21 | `empty_edges` holds one pair per run of `empty_bins` -- on a tail block per run with an occupied bin either side (plan P4-D325) -- its two values in the bins either side of the run, each pair ascending, the pairs ascending and never crossing (two stretches may share the one value between them), and every edge inside the two ends the bins divide (C6-123b) | yes |
 
 **Q5, Q6 and Q7 all turn on "every parsed value is identical".** The
 numeric roles fix that test where they state those three rules —
@@ -24121,7 +24937,7 @@ that has an exact published answer beside it.
 |---|---|---|
 | NS1 | `negative_form` other than `"minus"` only where `n_negative` ≥ max(2, `small_cell_floor`), the CENSUS FLOOR (rule W of the stage-3 count inventory, plan P4-D335: the word names the form of the cells it is about, so one cell moving it tells a reader who knows every other cell what that cell wrote) | yes |
 | WR1 | `wide_runs` is one of `"none"`, `"canonical"` and `"respelled"`, and anything but `"none"` only where the point-free counts of `numeric_styles` — `plain`, `leading_plus` and `leading_zero` — plus its `(withheld)` remainder leave room for at least max(2, `small_cell_floor`) cells, the CENSUS FLOOR since plan P4-D335 (the third form added by landing 2b.16 part 2, plan P4-D107; without it a padded column's own producer wrote a description this loader refused). It carries no count and never pools, and the floor holds it for the reason NS1 holds `negative_form` (plan P4-D91) | yes |
-| DP1 | `decimal_plus` names `+` only at ≥ max(2, `small_cell_floor`) and never pools, carrying `{"(unavailable)": 0}` where it cannot name a count; its total ≤ the `decimal` count of `numeric_styles` plus its `(withheld)` remainder, and where that count is named what `+` leaves of it is nought or at least max(2, `small_cell_floor`) (plan P4-D140); `{}` on a position of a `joined_numbers` column | yes |
+| DP1 | `decimal_plus` names `+` only at ≥ max(2, `small_cell_floor`) and never pools, carrying `{"(unavailable)": 0}` where it cannot name a count; its total ≤ the `decimal` count of `numeric_styles` plus its `(withheld)` remainder, and where that count is named what `+` leaves of it -- and of it less `n_negative`, wherever that difference is at least the `+` count -- is nought or at least max(2, `small_cell_floor`) (plan P4-D140); `{}` on a position of a `joined_numbers` column | yes |
 | NS2 | `negative_notations` names a notation only at ≥ max(2, `small_cell_floor`), counts a notation below that line into the COMMONEST NAMED one (plan P4-D274: with no such absorption `n_negative 12` beside `negative_form brackets` and `{"(unavailable)": 0}` proved eleven bracketed cells and one other notation), pools under `(withheld)` only where no notation reaches the line, never beside a named one, and only where `small_cell_floor` > 1, else `{"(unavailable)": 0}`; a lone `(withheld)` pool holds at most 3 × (census floor − 1) (plan P4-D352) and stands only where `parsing.mixture_pool_holds` holds with the room `n_distinct_folded` less one where the column has a present cell outside the pool, and with the mode and each tail listing its values but not the mode as a value of that many rows, less those a negative outside the pool could hold, on no more notations than `n_distinct_folded` less one per other value (plan P4-D356); its total ≤ `n_negative`, and what it leaves of `n_negative` less `n_negative_unrepresentable` is nought or at least max(2, `small_cell_floor`) (plan P4-D140); `{}` on a position of a `joined_numbers` column | yes |
 | TM1 | `thousands_marks` names a mark other than `""` on NS2's counting terms, never carries `(unavailable)` — a census that cannot speak is `{}` — leaves of `n_numeric` nought or at least max(2, `small_cell_floor`), and names whatever mark `group_separator` publishes wherever it names any (that last clause asked after GS1, plan P4-D140); it pools nothing beside a named mark, and a lone `(withheld)` pool holds at most 6 × (census floor − 1) (plan P4-D352) and stands only where `parsing.mixture_pool_holds` holds with NS2's room and values of at least 1,000, their rows less those a number the statistics used could hold outside the pool -- a whole-written field too narrow for the value never can (plan P4-D356); `{}` on a position of a `joined_numbers` column | yes |
 
@@ -24155,21 +24971,21 @@ it answers to.
 | D5 | `datetimes_read_at` is `local` when the whole column shares one UTC offset, `utc` when two or more appear | yes, in the direction a document supports — two or more non-`(withheld)` keys in `utc_offsets` require `utc`; where the map is fully withheld either value is accepted, because it reads the same whether one offset wrote the column or ten — EXCEPT under a format whose reader takes no offset at all (`month-first-datetime`, `day-first-datetime`, `slashed-iso-datetime`), where `local` is the only value any column could have held (review item P4-DATE5-F1) |
 | D6 | the pair (`resolution`, `time_precision`) is one row of this map, TOTAL over the FOUR resolutions and the SIX precisions, so all twenty-four pairs are decided: `date` permits `date`; `datetime` permits `minute`, `second` and `subsecond`; `quarter` permits `quarter`; `month` permits `month` — with ONE format-family narrowing inside the datetime row: `month-first-datetime`, `day-first-datetime` and `slashed-iso-datetime` read a clock in the `time_of_day` role's forms (C6-10a), which carry no fraction, so those three members permit `minute` and `second` and not `subsecond` | yes |
 | D7 | `subsecond_digits > 0` implies `time_precision == "subsecond"`, and `time_precision == "subsecond"` implies `subsecond_digits > 0` | yes |
-| D8 | `n_unparsed < n_present` — the checkable form of "the ladder covers the parsed cells", so both endpoints are always real values | yes |
-| D9 | every key of `utc_offsets`, and both endpoint offset fields, are `(none)` or `(withheld)` unless `resolution` is `datetime` AND `format` is an ISO member; under D1 that reaches every format member but TWO — only `iso-datetime` and `iso-mixed` may carry an offset at all, because the three slashed stamp members take a clock in the `time_of_day` role's forms (C6-10a) and no offset (review item P4-DATE5-F4; landing 2b.3) | yes |
+| D8 | `n_unparsed < n_present` — the checkable form of "the ladder covers the parsed cells", so the ladder and the tails are always read from cells that parsed | yes |
+| D9 | every key of `utc_offsets` is `(none)` or `(withheld)` unless `resolution` is `datetime` AND `format` is an ISO member or a layout, whose own offset field LY4 then holds each key to; under D1 that reaches every format member but TWO — only `iso-datetime` and `iso-mixed` may carry an offset at all, because the three slashed stamp members take a clock in the `time_of_day` role's forms (C6-10a) and no offset (review item P4-DATE5-F4; landing 2b.3) | yes |
 | D10 | where `resolution` is `datetime`, the seconds field of every moment a tail publishes — its `boundary` and each entry of its `values` — is `00` when `time_precision` is `minute`, and is not `60` when `datetimes_read_at` is `utc`. The calendar's edge is method G7.3e's obligation on the generator since stage 3, no end being published | yes — the loader holds the moments and the clock |
 | D11 | the ladder around its tails: `min` and `max` are `null`; an interior rung at percent `c` is `null` exactly where its rank `floor((P - 1) * c / 100)` lies below `low_tail.rows` or above `P - 1 - high_tail.rows`, and exactly where there are no tails; a published rung read off a boundary's own rank IS that boundary; every published rung lies between the two boundaries | yes — the loader holds `P`, the two `rows` and the floor |
-| D12 | every key of `datetime_separators` is `upper_t`, `space`, `lower_t` or `(withheld)`; every key other than `(withheld)` maps to a count at least the floor and never below two, and `(withheld)` appears only when the pooled remainder is non-zero; a `(withheld)` count stands alone, with no mark named beside it (plan P4-D220), and only over a population `parsing.census_pools` lets a pool stand on -- fewer values than the line, or any permitted mark absent in one reading and no count in every reading (plan P4-D222; stage 2 closed by the owner rulings of 2026-09-17), with the room `n_distinct` less one where the column has a present cell outside the pool (plan P4-D356) | yes |
+| D12 | every key of `datetime_separators` is `upper_t`, `space`, `lower_t`, a word of D12a, or `(withheld)`; every key other than `(withheld)` maps to a count at least the floor and never below two, and `(withheld)` appears only when the pooled remainder is non-zero; a `(withheld)` count stands alone, with no mark named beside it (plan P4-D220), and only over a population `parsing.census_pools` lets a pool stand on -- fewer values than the line, or any permitted mark absent in one reading and no count in every reading (plan P4-D222; stage 2 closed by the owner rulings of 2026-09-17), with the room `n_distinct` less one where the column has a present cell outside the pool (plan P4-D356) | yes |
 | D13 | `datetime_separators` is `{}` where `resolution` is not `datetime`; on a datetime column whose `format` is not `iso-mixed` its values sum to `n_present - n_unparsed`, and on `iso-mixed` to `resolution_mix["iso-datetime"]`; a `month-first-datetime`, `day-first-datetime` or `slashed-iso-datetime` column carries only `space`, a stamp word of D12a, or `(withheld)` | yes |
 | D12a | a word naming a written clock (`space ` and a style, landing T1) is a key of a slashed stamp's census alone, and such a census names ONE key: the column keeps one way of writing its clock. A census too small to name its word is `(withheld)`, and that column's twin writes the two-figure 24-hour clock (plan P4-D370's stated limit) | yes |
-| D14 | `all_at_midnight` is `true` only where `resolution` is `datetime`, `n_present - n_unparsed` is at least the floor, every moment the block publishes — both boundaries, every value a tail lists and every published rung — stands at midnight under some offset `utc_offsets` names, and on the `utc` clock no offset is pooled; a `false` is never refused, because the canonical form drops the fraction (MN-P) | yes |
+| D14 | `all_at_midnight` is `true` only where `resolution` is `datetime`, `n_present - n_unparsed` is at least the floor and never fewer than two, every moment the block publishes — both boundaries, every value a tail lists and every published rung — stands at midnight under some offset `utc_offsets` names, and on the `utc` clock no offset is pooled; a `false` is never refused, because the canonical form drops the fraction (MN-P) | yes |
 | DT1 | a tail is `null` or a block of exactly `boundary`, `rows`, `mean_distance`, `rms_distance` and `values`, publishing either both distances and no values, or NEITHER distance and no values (a description written before plan P4-D375; plan P4-D349), or its values with at most its mean beside them | yes |
 | DT2 | both tails are `null` or neither; each `rows` is at least the floor; the two added leave at least one cell between them; the low boundary is not after the high one, and where they leave exactly one cell they share it; where they are `null` every rung is `null` | yes |
 | DT3 | every published `mean_distance` is at least one unit and no more than the units between its boundary and the edge of the column's own space, every published `rms_distance` at least the mean and no more than that same span, with `rms * rms` at most the span times the mean (one part in `2**50` for the roundings), and a `values` list holds one to `rows` entries, strictly ascending, every one beyond its own boundary | yes |
 | DT4 | `tail_unit` follows from `resolution`, `time_precision` and `all_at_midnight`: `quarter`, `month`, `day` for a date or a column at midnight, `minute` for a column written to the minute, `second` otherwise | yes |
 | D15 | `n_at_midnight` is absent (`null`), or at most `n_present - n_unparsed`, at least the floor — never fewer than two — and every parsed cell or at least that floor short of it; present only where `resolution` is `datetime` and, on the `utc` clock, no offset is pooled; equal to `n_present - n_unparsed` exactly where `all_at_midnight` is `true` | yes |
 | D16 | on an `iso-mixed` column, `resolution_mix["iso-date"]` is at most `utc_offsets["(none)"]` plus `utc_offsets["(withheld)"]`, either absent key counting nought | yes |
-| D17 | every key of `date_field_widths` is `padded`, `unpadded`, `first-padded`, `second-padded`, `first-field-padded`, `first-field-unpadded`, `second-field-padded` or `second-field-unpadded`, never `(withheld)`; every key maps to a count at least the floor and never below two (the disclosure rule, P4-D131); the census is `{}` unless `format` is one of the six variable-width members or one of the two textual members, and on a textual member only `padded` and `unpadded` may appear; and its values sum to at most `n_present - n_unparsed` while leaving none of those cells over or at least the floor (landing 2b.6, plan P4-D278: a cell that could show no width is counted into the commonest width by the producer, because both conventions spell such a cell the same way, so a census that names anything reaches the parsed total and the remainder is asked of it like the other three) | yes |
+| D17 | every key of `date_field_widths` is `padded`, `unpadded`, `first-padded`, `second-padded`, `first-field-padded`, `first-field-unpadded`, `second-field-padded` or `second-field-unpadded`, never `(withheld)`; every key maps to a count at least the floor and never below two (the disclosure rule, P4-D131); the census is `{}` unless `format` is one of the six variable-width members, one of the two textual members or a layout with a flexible field (LY5), and on a textual member only `padded` and `unpadded` may appear; and its values sum to at most `n_present - n_unparsed` while leaving none of those cells over or at least the floor (landing 2b.6, plan P4-D278: a cell that could show no width is counted into the commonest width by the producer, because both conventions spell such a cell the same way, so a census that names anything reaches the parsed total and the remainder is asked of it like the other three) | yes |
 | D18 | every key of `month_name_styles` is one of the thirty-six joint style words, a name of May with the length `either` (P4-D133), and on `textual-day-first-date` one of the eighteen `no-comma` words; the census is held to the disclosure rule over `n_present - n_unparsed`, a count at least the floor and never below two and a remainder of nought or at least that many; the census is `{}` unless `format` is one of the two textual members; and its values sum to at most `n_present - n_unparsed` (landing 2b.6) | yes |
 | D19 | every key of `quarter_marker_case` is `upper` or `lower`; the census is held to D18's disclosure rule; the census is `{}` unless `format` is `year-quarter`; and its values sum to at most `n_present - n_unparsed` (landing 2b.6) | yes |
 | D20 | every key of `zulu_case` is `upper` or `lower`; the census is held to D18's disclosure rule over `utc_offsets["Z"]`; the census is `{}` unless `utc_offsets` names `Z`; and its values sum to at most `utc_offsets["Z"]` (landing 2b.6) | yes |
@@ -24308,7 +25124,7 @@ came back at 0 to 0.78 of the real one at a raised floor.
 | id | statement | loader? |
 |---|---|---|
 | V1 | every entry has `n_occurrences` at least the floor. A candidate below it is not listed at all: it is counted, unnamed, in `n_sentinel_candidates_unpublished`, the one field of this format that records a thing held back in its NAME rather than under the `(withheld)` word, and S13 puts that count at zero at a floor of one | yes |
-| V2 | `candidate` is `(withheld)` on exactly the columns where `missing_by_source` is empty for N3's reason — a column whose publication class permits no value of the table anywhere in its block. Naming a candidate there would publish a value out of a column that publishes none, and on every other column no candidate reads `(withheld)` | yes |
+| V2 | `candidate` is `(withheld)` on exactly the nothing-publishing columns — a column whose publication class permits no value of the table anywhere in its block (2.4). Naming a candidate there would publish a value out of a column that publishes none, and on every other column no candidate reads `(withheld)` | yes |
 | V3 | `verdict` is `read_as_missing` only when `reason` is `outlier_and_frequent`; the other four reasons all keep the candidate as an ordinary number of the column | yes |
 | V4 | entries appear in three groups, in this order, and the rule is TOTAL over the candidates this format permits: (1) NUMBERS, ascending by the number; (2) CALENDAR DAY SPELLINGS, ascending by the candidate text; (3) `(withheld)`, ordered by `n_occurrences`, then `verdict`, then `reason`, so no position can say which of two withheld candidates is the smaller. The datetime section states the rule entire, with the reason it is written total rather than for the mixed case alone | yes |
 | V5 | every member of `spellings` is a key of this column's `missing_by_source`, the members are in ascending order and each appears once, no spelling is named by two decisions of one column, the cells those spellings cover never outnumber `n_occurrences` and what is left over is nought or reaches `census_floor` of the smallest group size, the cells a column's `read_as_missing` decisions took out and name no spelling for come, over all of them, to at most `n_missing_withheld` on a column that publishes values (P4-D135), and a decision whose `verdict` is `kept_as_a_number` names none. It publishes no group the floor pooled and no spelling the block does not already carry: what it adds is the LINK between a published hole spelling and the pass that made those cells absent, which no count in this document can supply. The count bound is what makes that link checkable on the block's own arithmetic, so a description cannot claim a DECLARED word was one column's judgement (P4-D95) | yes |
@@ -24321,7 +25137,8 @@ came back at 0 to 0.78 of the real one at a raised floor.
 
 Every row below is decidable by a loader holding ONE PARSED DOCUMENT,
 except the two marked *reading*, which fix a MEANING and leave nothing
-to refuse. Producer rows stand once, in the last table; N7 and K5 are
+to refuse, and the note-grammar rows, which the shipped loader does not
+check. Producer rows stand once, in the last table; N7 and K5 are
 part one's (8.3, 8.4).
 
 ### 8.x The style census and the fraction widths — P
@@ -24332,10 +25149,16 @@ part one's (8.3, 8.4).
 | P2 | every value under a style NAME is at least max(2, `small_cell_floor`); `(withheld)` is present only when the pooled remainder is at least 1, and only alone, over no more cells than five styles hold below that line or fewer than it (P6, plans P4-D221 and P4-D222, owner rulings of 2026-09-17) |
 | P3 | `numeric_styles` is never `{}` on the three roles carrying it |
 | P4 | *reading*: `integer_valued` and the census are independent — `5.0` is whole, written with a point; a loader checks neither against the other |
-| P5 | *F*, the sum of ALL `fraction_widths` values including `(withheld)`, obeys the case below that `numeric_styles` selects; an empty census has *F* = 0 throughout |
-| P6 | every NAMED width's count, and a `(withheld)` count, is at or above max(2, `small_cell_floor`), and a `(withheld)` key stands alone (plans P4-D221 and P4-D222, owner rulings of 2026-09-17) |
+| P5 | *F*, the sum of ALL `fraction_widths` values including `(withheld)`, obeys the case below that `numeric_styles` selects, and an empty census has *F* = 0 throughout; every NAMED width's count, and a `(withheld)` count, is at or above max(2, `small_cell_floor`), and a `(withheld)` key stands alone (plans P4-D221 and P4-D222, owner rulings of 2026-09-17) |
+| P6 | the forms map's own pool rule reaches this census: a lone `(withheld)` key stands only where `parsing.census_pools` lets it (plan P4-D356) |
 | P7 | a width key is present only if its count is nonzero, so a present `(withheld)` value is at least 1 and *F* is zero exactly where the census is empty |
 | P8 | where `numeric_styles` holds cells back and names no `decimal`, `fraction_widths` is `{}`, where it names no `leading_zero`, `pad_widths` is `{}`, and `field_widths` is `{}` (plans P4-D221 and P4-D222, owner rulings of 2026-09-17) |
+| P5b | *F*, the sum of all `pad_widths` values including `(withheld)`, is at least the `leading_zero` count of `numeric_styles` and at most that count plus the `leading_plus` count and the forms map's `(withheld)` value; what *F* counts past the `leading_zero` count, and what that leaves of the `leading_plus` count, is nought or at least max(2, `small_cell_floor`) (plans P4-D145 and P4-D148); with no `leading_zero` key and no `(withheld)` key *F* is at most the `leading_plus` count |
+| P6b | every NAMED `pad_widths` count, and a `(withheld)` count, is at or above max(2, `small_cell_floor`), and a `(withheld)` key stands alone, only where `parsing.census_pools` lets it (plans P4-D221, P4-D222 and P4-D356) |
+| P7b | every NAMED `pad_widths` width is at least 2 (C6-29b), and a width key is present only if its count is nonzero |
+| P9c | with *N* the `numeric_styles` counts of the point-free forms it names and *W* its `(withheld)` value, the `field_widths` total *F* is at least *N* and at most *N* + *W* |
+| P6c | every NAMED `field_widths` count, and a `(withheld)` count, is at or above max(2, `small_cell_floor`), and a `(withheld)` key stands alone; at a width `pad_widths` names too, this census's count less that one is nought or at least max(2, `small_cell_floor`) (plans P4-D148, P4-D221 and P4-D222) |
+| P7c | every NAMED `field_widths` width is at least 1 (C6-29c), and a width key is present only if its count is nonzero |
 
 - **P5.a — a `decimal` key is published.** *F* equals its value.
 - **P5.b — no `decimal` and no `(withheld)` key.** No decimal cell
@@ -24364,6 +25187,8 @@ part one's (8.3, 8.4).
 | AF13 | each entry's `numbers` block obeys section 6.7 over that entry's own counts and echoes its `count` in `n_rows` |
 | AF14 | no wrapper is named twice across the whole vocabulary, the commonest pair included |
 | AF15 | `1 + len(affix_variants)` is at most the category ceiling of section 4.4 |
+| AF16 | the commonest wrapper's own four class counts -- each `n_core_*` count less the same count of every entry -- are each nought or more, and together they are that wrapper's own count (refused as out of range, R16) |
+| AF17 | the pair `affix_prefix`/`affix_suffix` names is the COMMONEST wrapper: no entry counts more cells than that wrapper's own count, and an entry counting exactly as many stands only where the block's own pair sorts before it (refused as out of range, R16) |
 | AF-R | every `affixed_number` column bears the affixed-column remark, without condition, at arity 3, under NG11 and NG12 |
 
 ### 8.x The clock role — T
@@ -24373,22 +25198,23 @@ part one's (8.3, 8.4).
 | T1 | every published clock value — each tail's `boundary`, each entry of its `values`, every published rung — is written exactly in the form `clock_form` names: the form's own writer gives it back character for character (C6-10a) |
 | T2 | the ladder around its tails, exactly as D11 states it for a column of dates: the two ends `null`, an interior rung `null` exactly inside a tail, a rung read off a boundary's rank that boundary, and every published rung between the two |
 | T3 | read in ladder order the rungs never decrease in the form's unit; on `hh-mm` and `hh-mm-ss` that agrees with text comparison, and on the other forms it does not (landing T1); a tail's `values` ascend, and lie beyond its boundary, in the same order |
-| T4 | `n_unparsed < n_present`. NOT implied by T5: at `minimum_parse_rate` `0.0` the parse line is zero and T5 vacuous, T4 alone keeping a cell for the endpoints |
+| T4 | `n_unparsed < n_present`. NOT implied by T5: at `minimum_parse_rate` `0.0` the parse line is zero and T5 vacuous, T4 alone keeping a cell for the tails' boundaries and the ladder |
 | T5 | `n_present - n_unparsed` is at least the parse-line count of `n_present - floor(n_present / 50)`, applied as a count: the clock line, asked without the most rare words beside clock times it may be (plan P4-D374) |
 
 ### 8.x The long-tail label role — LT
 
 | id | statement |
 |---|---|
-| LT1 | at least one entry of `levels` has a `count` of at least `max(small_cell_floor, long_tail_minimum_level)` |
+| LT1 | at least one entry of `levels` has a `count` of at least `max(small_cell_floor, long_tail_minimum_level)`, save on a column named in `settings.forced_codes` (plan P4-D22) |
 | LT2 | `n_distinct_folded` exceeds the ceiling the settings imply, recomputed from `categorical_ceiling`, `categorical_share`, `categorical_floor` and `n_rows` |
 | G1L | a `long_tail_labels` block has no `level_ceiling` |
 
 ### 8.x The census of written forms — SF
 
 Binding on the five roles that carry `shape_forms` -- `constant`,
-`binary`, `categorical`, `long_tail_labels` and `free_text` -- and
-stated in full at section 7.9.
+`binary`, `categorical`, `long_tail_labels` and `free_text` -- and on
+the label half of a `numbers_with_labels` column, and stated in full at
+section 7.9.
 
 | id | statement |
 |---|---|
@@ -24402,7 +25228,7 @@ stated in full at section 7.9.
 | LF5 | where a named layout lies inside the code alphabet, the named layouts inside it do not count exactly one cell fewer than `n_code_alphabet`; and on a census with no hexadecimal mark, where a named layout is figures alone, those do not count exactly one cell fewer than `n_all_digits` (C6-131b) |
 | LF6 | every key is written under one convention: no `~` beside `^`, and no hexadecimal mark beside `@`, `&` or `!` |
 | LF7 | every NAMED layout's supply, `parsing.layout_supply` of its key, is at least `n_distinct` plus `small_cell_floor` (C6-130, plan P4-D260) |
-| LP1 | `layout_prefixes` holds `(column)` alone, or only keys `layout_forms` names; a census naming no layout, or carrying a hexadecimal mark, carries no prefix (C6-141, owner ruling of 2026-09-17) |
+| LP1 | `layout_prefixes` holds `(column)` alone, or only keys `layout_forms` names; a census naming no layout carries no prefix (C6-141, owner ruling of 2026-09-17), and a census carrying a hexadecimal mark may carry one (plan P4-D233) |
 | LP2 | each prefix's own layout opens every layout it is published for, and a figure or a letter mark stands after it in each |
 | LP3 | `parsing.prefix_room` of every layout a prefix is published for is at least `n_distinct + small_cell_floor`: a published prefix fixes characters of the layout it stands on, and the shape left must not spell the column's own values out — plan P4-D270 |
 
@@ -24434,11 +25260,13 @@ and not an invariant, and `(withheld)` is never a key of this census.
 
 ### 8.x The note grammar — NG
 
-Read over the column each note's `column` names. NG1–NG5 bind the
-slashed-date remark, *n* being that column's `n_present` and *D*, *M*,
-*X*, *Y* its arguments 1 to 4: cells day-first parsed, cells
-month-first parsed, cells only day-first parsed, cells only
-month-first parsed.
+Read over the column each note's `column` names. A loader holds a
+sentence's text and not its form (4.5), so the shipped loader checks
+none of these rows, and a producer may not write a note that breaks one
+(4.5.2). NG1–NG5 bind the slashed-date remark, *n* being that column's
+`n_present` and *D*, *M*, *X*, *Y* its arguments 1 to 4: cells
+day-first parsed, cells month-first parsed, cells only day-first
+parsed, cells only month-first parsed.
 
 | id | statement |
 |---|---|
@@ -24452,14 +25280,14 @@ month-first parsed.
 | NG8 | where *C* ≠ 0: *C* ≥ `settings.small_cell_floor` |
 | NG9 | where *C* ≠ 0: *N* is at least the parse-line count of (`n_present` − *C*) |
 | NG10 | on a `free_text` column bearing this remark, *N* is below the parse-line count of `n_present`; **scoped to `free_text`, never wider** |
-| NG11 | on `remark_affixed_numbers_may_be_codes`: argument 3 equals the named block's `n_affixed` |
+| NG11 | on `remark_affixed_numbers_may_be_codes`: argument 3 equals the named block's `n_affixed` less the `count` of every entry of its `affix_variants` -- the cells wearing the main pair (C6-143) |
 | NG12 | argument 1 is character-for-character that block's `affix_prefix` and argument 2 its `affix_suffix`, AT THOSE POSITIONS, not merely as members of the pair |
 | NG13 | on `remark_a_label_is_a_built_in_stand_in`: argument 1 is 1, 2 or 3 |
 | NG14 | for every form: one of the 135 the note grammar enumerates |
 | NG15 | the argument count equals that form's arity |
 | NG16 | every argument is of one of the four argument classes |
 | NG17 | re-rendering the form with those arguments writes the leaf's text character for character |
-| NG18 | each package word stands only at a position its class admits: a `format` member only at `evidence_dates` argument 3 or `said_read_as_dates` argument 2, `day-first` and `month-first` only at the slashed-date remark's argument 5 |
+| NG18 | each package word stands only at a position its class admits: a `format` member, or a layout LY1 admits, only at `evidence_dates` argument 3 or `said_read_as_dates` argument 2, `day-first` and `month-first` only at the slashed-date remark's argument 5, and every other word only at the positions C6-119 names for it |
 
 ### 8.x Every producer obligation, in one table
 
@@ -24468,8 +25296,9 @@ document, never the table it describes.
 
 | id | statement | why no loader can decide it |
 |---|---|---|
-| AF-P | at least the parse-line count of present cells wore the published pair; the pair is the one they wore; each core is that cell's longest-then-leftmost parsing substring, or its leading number where those cut through a number (P4-D443); the four core-class counts are the classifier's verdicts over those cores | two documents satisfy AF1–AF7 and disagree about the source; the split rule is a total order, so ONE table gives ONE answer |
-| T-P | every published clock value, endpoints and rungs, is a value some cell of the source column held | T1 checks spelling and T2 and T3 order, never provenance |
+| W-P | every variant key is the source spelling character for character (7.4.3) | a loader holds no table; it can check only that a key folds to its parent (W2) |
+| AF-P | at least the parse-line count of present cells wore the published pair; the pair is the one they wore; each core is that cell's longest-then-leftmost parsing substring, or its leading number where those cut through a number or propose more wrappers than a reading stands on (P4-D443); the four core-class counts are the classifier's verdicts over those cores | two documents satisfy AF1–AF7 and disagree about the source; the split rule is a total order, so ONE table gives ONE answer |
+| T-P | every published clock value -- each tail's boundary and listed values, and the rungs -- is a value some cell of the source column held | T1 checks spelling and T2 and T3 order, never provenance |
 | TU-P | `n_unparsed` on `time_of_day` is the count of present cells no clock reading accepted | its type bounds it below and T4 and T5 above; neither reaches the measurement |
 | U-P | `min_length` and `max_length` on `numeric_unrepresentable` are measured over the NUMERIC-LOOKING cells only, each a character count of the cell's text | a straggler's length is a fact about text and as a bound would read as magnitude; U5 reaches no further |
 | DF-P | both readings of the column's own ambiguous pair were counted, the reading used parsed strictly more cells, and the declaration decided only a tie | the winning `format` is recorded, the losing count is not |
@@ -24546,14 +25375,14 @@ find one".
 | key | disposition | note |
 |---|---|---|
 | `columns` | STRUCTURAL | the four container rules: S1, S2, S3, S4 |
-| `source` | STRUCTURAL | membership: its six keys, section 4.3 |
+| `source` | STRUCTURAL | membership: its seven keys and the OPTIONAL `native`, sections 4.3 and 4.3c |
 | `n_rows` (document) | EXACT-OBSERVABLE | the twin has this many data rows |
 | `n_columns` | EXACT-OBSERVABLE | the twin has this many columns |
 | `profile_version` | LOADER-ONLY | the integer 6 |
-| `settings` | LOADER-ONLY | whole subtree: all twenty-seven keys, `day_first`, `long_tail_minimum_level` and `person_columns` among them, and both declaration records with all five of their keys — `built_in_dates` included. The count said seventeen from the landing that wrote this row until plan P4-D340, while 4.4, C6-20 and 14.3 moved together three times without it |
+| `settings` | LOADER-ONLY | whole subtree: all twenty-seven keys, `day_first`, `long_tail_minimum_level` and `person_columns` among them, and both declaration records with all five of their keys — `built_in_dates` included |
 | `created_with` | LOADER-ONLY | |
 | `publication_notes` | LOADER-ONLY | whole subtree |
-| `relationships` | LOADER-ONLY | whole subtree; eight `null` slots |
+| `relationships` | LOADER-ONLY | whole subtree for the six reserved names that stay `null` (S12); `statistical` is disposed in 4.6b.12, its `moments` in 4.6d.9, and `grain` in 4.6c (plan P4-D464) |
 | `source.encoding` | REPORT-ONLY | how the table was read; the twin is written back in it, which the byte rule `bytes.encoding` checks (plan P4-D86, which closes residual R-P2-5) |
 | `source.dialect` | EXACT-CONTROL | decides how the twin's bytes are written: section 4.3a |
 | `source.workbook` | EXACT-CONTROL | how a workbook holds the table, and what the twin has to be written as: section 4.3b |
@@ -24567,14 +25396,10 @@ inferred: it is a function of the command line alone, it carries no
 cell, no column and no count of the table, and it is LOADER-ONLY on
 exactly the terms `built_in_numbers` and `built_in_texts` are.
 
-*Amended Monday 2026-11-09 (the landing that ships stage 6, plan P4-D464):* the
-`relationships` row reads: LOADER-ONLY for the six reserved names that
-stay `null` (S12 as amended); `statistical` as 4.6b.12 and 4.6d.9
-dispose it, and `grain` as 4.6c disposes it.
-
 ### 9.2 Universal per-column fields
 
-These cover all twenty-two universal keys.
+These cover all twenty-two universal keys, and `time_grain`, which a
+block carries only where TG1 places it.
 
 | field | disposition |
 |---|---|
@@ -24586,6 +25411,8 @@ These cover all twenty-two universal keys.
 | `n_missing_blank`, `n_missing_withheld` | REPORT-ONLY, bound by the sum identity: the twin's recounted blank absent cells equal `n_missing_blank` plus `n_missing_withheld`. A per-field equality would be false by construction, because the twin writes both pools blank |
 | `n_numeric`, `n_not_numeric`, `n_out_of_range`, `n_contradictory` | EXACT-OBSERVABLE by class-preserving construction, over the CELLS on every role |
 | `n_sentinel_candidates_unpublished`, `sentinel_verdicts`, `detection_evidence`, `remarks` | REPORT-ONLY |
+| `time_grain` | LOADER-ONLY: it decides how the twin draws the column's values inside each bucket of its rung and how the validator reads them; each date fact is checked in its own right, and no check or listing is filed under this name (TG1, plan P4-D441) |
+
 
 **A judged pass's key is held at the reproduction rule's own width,
 and a narrower reading is a defect.** The rule the twin obeys writes a
@@ -24638,7 +25465,7 @@ reproduces the recorded spellings there as on any other column.
 | `tails.low.mean_distance`, `tails.low.rms_distance`, `tails.high.mean_distance`, `tails.high.rms_distance` | APPROXIMATED, inside the window `docs/spec/generation-method-v1.md` G12.13 draws from G5.6's rank form over the tail ladder, and HELD where the file's own number equals the published one, as `docs/spec/validation-method-v1.md` has it for every approximated fact. The file's tail is read AT THE PUBLISHED PERCENT; where the file's own tail stands elsewhere the comparison is withheld rather than made at another percent |
 | `tails.low.values`, `tails.high.values` | EXACT-OBSERVABLE: the generator writes a listed tail on those values and on no others, each at least once (G5.3e), so a file's own tail at that percent lists the same values. Empty on every tail the rule does not list, where there is nothing to check |
 | `n_distinct`, `n_distinct_folded` | EXACT-OBSERVABLE using the spellings owner decisions 7, 8 and 10 permit — the ordinary case; APPROXIMATED under the two-sided envelope only where even those cannot supply the count, with the report naming the profile's count beside the twin's. The envelope is G12.8, and BOTH of its ends are measured and printed on every run, because a fallback whose range is never shown is a fallback a reader cannot check (review item P2-C2-F4) |
-| `numeric_styles` | EXACT-OBSERVABLE against the recount identity of section 7.5.7: every published count is met or exceeded, the three forms the remainder cannot reach are exact, and the remainder is spelled by its own cells' values |
+| `numeric_styles` | EXACT-OBSERVABLE against the recount identity of section 7.5.5: every published count is met or exceeded, the three forms the remainder cannot reach are exact, and the remainder is spelled by its own cells' values |
 | `wide_runs` | EXACT-OBSERVABLE where the column publishes `"canonical"`: FEWER than max(2, `small_cell_floor`) point-free cells of the twin past 2**53 — `plain`, `leading_plus` or `leading_zero`, the padded cell read after its pad comes off (plan P4-D107) — may be anything but the figures their own values write, which is the same line the producer draws between `"canonical"` and `"respelled"` (plan P4-D140), so that the real table still meets its own description where one of its keys is respelled, which is the one ceiling the published count of a form cannot supply — on a column of identifiers that count IS the row count, so the ceiling beside it licenses every cell. Where the column publishes `"respelled"` the description has said its own writer respells them and holding the file to a ceiling of nought would be the false accusation plan P4-D66.2 ends; where it publishes `"none"` fewer cells than the floor are such runs, so there is no published cell for the ceiling to govern. `synthtwin validate` LISTS the fact in both of those states rather than holding the file to it |
 | `pad_widths` | EXACT-OBSERVABLE against a recount identity of the same shape as `fraction_widths`: recounted padded cells at a named width number at least the published count and at most that count plus the pooled `(withheld)` value. A named width is honoured by PADDING and never by adjusting the value — `000123` and `123` read back as the same number — so no rung, endpoint or statistic is ever spent to reach one. Where a width is named the leading-zero family is spent on it, because every further spelling of a value is one figure wider; raw `n_distinct` then falls to its own two-sided envelope under the authorization owner decision 11 already carries, "only where even those cannot supply" |
 | `fraction_widths` | EXACT-OBSERVABLE against a recount identity of the same shape: recounted cells at a named width number at least the published count and at most that count plus the pooled `(withheld)` value — exact where nothing pooled, windowed where something did. Widths are met by value adjustment inside the value-construction stage, so a pinned cell counts toward a width only when its value already fits it |
@@ -24649,6 +25476,13 @@ reproduces the recorded spellings there as on any other column.
 | `empty_edges` | REPORT-ONLY, and 7.11a carries the measurement. It is the fact the value stage actually walks from: `empty_bins` names bins, and a bin is a thirty-second of the column's reach, so the empty bins lie strictly INSIDE the stretch the source really leaves empty and a cell moved to a bin edge was still in the source's own gap. The pairs name the two real values each stretch lies between. Measured over three two-cluster witnesses at forty seeds each: cells inside a source's own gap fell from one per column per seed, 15.7–23.0 units from a real value, to NONE — 0 of 12,000 on each. It is REPORT-ONLY for the same reason `empty_bins` is, and the shortfall it can still have is the one the bins carry at residual R-P4-140 |
 | `tails.low.percent`, `tails.high.percent`, `tails.low.rows`, `tails.high.rows` | LOADER-ONLY, and section 6.7a carries the reason: each follows from `n_used_in_statistics` and the smallest group size alone, TL1 and TL4 hold the description to both, and a file of the same count of values re-describes them identically -- so a check here would repeat `n_used_in_statistics` under another name. `synthtwin validate` LISTS them |
 | `bin_groups` | REPORT-ONLY, for the reason `value_histogram` is: the twin's cells are allotted to values by the runs of the published ladder and not by a census of bins, so meeting a group's count exactly would mean the allotment following the census. It is what makes a histogram survive a raised floor at all -- the all-or-nothing census vanishes on every non-uniform shape at a floor of eleven and these groups do not |
+| `percentiles_between` | REPORT-ONLY, as one fact and not ninety: no rung of the finer ladder has a check of its own, and the generator interpolates it (plan P4-D4.10) |
+| `kurtosis` | APPROXIMATED, beside `skew`, under the window G12.3a states (plan P4-D4.8) |
+| `n_distinct_values` | EXACT-OBSERVABLE (amendment A-P4-55): the count of different numbers is recounted on the measured file |
+| `mode`, `mode_count` | REPORT-ONLY: the generator carves no stratum sized to a published count but the zero one, so no file is held to the pair and the quality report lists it (plan P4-D4.11) |
+| `value_histogram` | REPORT-ONLY: the twin's cells are allotted to values by the runs of the published ladder and not by a census of bins (Q15, plan P4-D4.7); on a tail block it is `{}` and `bin_groups` carries the census |
+| `group_separator`, `negative_form`, `decimal_plus` | EXACT-OBSERVABLE, held by the quality report's spelling checks (plans P4-D38, P4-D41 and P4-D65.1) |
+| `negative_notations`, `thousands_marks` | EXACT-OBSERVABLE: the quality report holds a file to every convention either census names (plan P4-D65.2) |
 | `n_rows` (echo) | LOADER-ONLY |
 
 A mutant that collapses the nine interior rungs onto the endpoints
@@ -24716,6 +25550,8 @@ now a bare delegation.
 | `tails.low.percent`, `tails.high.percent`, `tails.low.rows`, `tails.high.rows` | as on `count` and `continuous` above |
 | `bin_groups` | as on `count` and `continuous` above |
 | `n_distinct`, `n_distinct_folded` | as on `count` and `continuous` above |
+| `percentiles_between`, `kurtosis`, `n_distinct_values`, `mode`, `mode_count`, `value_histogram` | as on `count` and `continuous` above |
+| `group_separator`, `negative_form`, `decimal_plus`, `negative_notations`, `thousands_marks` | as on `count` and `continuous` above |
 | `wide_runs` | as on `count` and `continuous` above |
 | `n_rows` (echo) | as on `count` and `continuous` above |
 
@@ -24821,16 +25657,16 @@ rather than on the reasoning above it.
 | `by_key` (a value column typed by a key column) | EXACT-OBSERVABLE (lane KV, plan P4-D487, contract 6.3k, invariants KV1 to KV4, validation `V19`, method G8.3f): the validator recounts each key block's rows and present cells on the checked file's rows of that key, and of the rare keys together for the pool; each block's own facts are those of a column, written by the column writer on the block as a table of its own |
 | `held_back_names` (all four label roles, and the label half of a column of numbers with labels) | EXACT-OBSERVABLE (lane CODES-2, plan P4-D471, invariants B4f to B4h, validation `V18`, method G8.3e): the validator re-describes the twin with the same pools named and holds its held-back spellings to the published names exactly, every name written once at least, beside the pooled total of the two rows above; no count of any one name is published, so none is owed. Absent where nothing is named, and read as empty there |
 
-The first five rows bind `long_tail_labels` exactly as they bind the
-other three label roles: it publishes the four shared label keys under
-the shared label invariants, its twin is written by the label
-construction — published variants byte-for-byte at their counts,
-made-up labels at the sizes read off the pooled total, fold collisions
-reproduced — and it carries no `level_ceiling`, so the sixth row
-reaches it with nothing to dispose. **What is no longer neutral is the
-made-up label's SPELLING**, and the seventh row is where that is
-disposed, on all four roles alike: where the census owes a stand-in a
-form, the stand-in is written in it (7.9.1).
+The rows above bind `long_tail_labels` exactly as they bind the other
+three label roles: it publishes the shared label keys under the shared
+label invariants, its twin is written by the label construction —
+published variants byte-for-byte at their counts, made-up labels at the
+sizes read off the pooled total, fold collisions reproduced — and it
+carries no `level_ceiling`, so that row reaches it with nothing to
+dispose. **What is no longer neutral is the made-up label's SPELLING**,
+and the `shape_forms` row is where that is disposed, on all four roles
+alike: where the census owes a stand-in a form, the stand-in is written
+in it (7.9.1).
 
 ### 9.6 The calendar and clock roles: `datetime`, `time_of_day`
 
@@ -24847,6 +25683,7 @@ form, the stand-in is written in it (7.9.1).
 | `resolution`, `time_precision`, `subsecond_digits`, `utc_offsets` | EXACT-OBSERVABLE, outside the withheld-offset corner below |
 | `datetimes_read_at` | EXACT-OBSERVABLE outside that corner — derived from the offset diversity present in the cells, so it is recomputable from the written twin and must be checked that way. A dispatch assertion cannot detect a twin that reprofiles from `utc` to `local` because one invented rare offset changed the diversity while the pooled offset map and the endpoints still matched |
 | `format` | EXACT-OBSERVABLE since the owner reversed decision 5 on 2026-09-15 (landing 2b.6) — the twin is written in the member that read the REAL column, at that member's own field order, delimiter, field widths, year length, month-name case and length, marks and marker cases, so describing the twin again names the same member. While decision 5 stood the twin was written in ISO syntax at the recorded precision, a month-first column's twin reprofiled as `iso-date`, and the field could not be reproduced at all (residual R-P2-7, now retired). The joint member is checked too since landing 3b.7 (plan P4-D378): the twin of an `iso-mixed` column not wholly at midnight writes the published count of bare dates and reads back as `iso-mixed`, where before it wrote every value with a time of day and the member was listed (residual R-P4-12). A LAYOUT (landing R2a, LY1) is recounted BY FIT: a faithful twin may be described again under another layout or member that reads the same cells -- a twin of `{D}-{M}-{YYYY}` that drew no day below ten reads as `{DD}-{MM}-{YYYY}` -- so the published layout is held where it reads every cell the re-description reads, and MISSED where it does not (the validation method's entry table) |
+| `datetime_separators`, `all_at_midnight`, `n_at_midnight` | EXACT-OBSERVABLE (plan P4-D39; `n_at_midnight` landing 2b.3): the quality report measures each off the file's own description, holds the file to it where the description sets an obligation -- the marks the census names, every parsed cell at midnight where `all_at_midnight` is `true`, the published count at midnight -- and lists it where it sets none |
 | `resolution_mix` | EXACT-OBSERVABLE on the joint member since landing 3b.7 (plan P4-D378): the twin writes the published count of bare dates, on a clocked column by the form step (generation G7.3k) and on one wholly at midnight as since landing 2b.3, so the file's own count of each form is held to the published one (`resolution_mix.counts`); on a column read under one member its census restates `format` and `n_unparsed` and is listed |
 | `n_unparsed` | EXACT-OBSERVABLE as counted neutral stand-ins, explicitly OUTSIDE the parsed-value representation obligation |
 | `n_distinct`, `n_distinct_folded` | APPROXIMATED — the envelope is G12.5, and it is stated there that it need not contain the published count; held to the published count itself where that count lies inside the envelope on a column method G7.3's count pass applies to (`contract.datetime_counts_reachable`), which the pass reaches (plan P4-D192), and on a partial or declared-short column G11's all-different obligation binds (`contract.datetime_count_exact`; the Codex review of landing R2c, item 4) |
@@ -25186,8 +26023,8 @@ description. It is fail-closed: a document it cannot prove conforming is
 refused, never repaired, never partially accepted.
 
 The integer this loader reads, the two version refusals with their
-exact wording, and the refusal catalogue `R1`–`R19` are the NEXT
-SECTION's [assembly: the loader, part two].
+exact wording, and the refusal catalogue `R1`–`R19` are stated at the
+end of this section, from the version rule to 10.9.
 
 ### 10.1 The order of operations
 
@@ -25201,7 +26038,7 @@ useful message is the one nearest the cause.
 | 2 | read the bytes and decode as UTF-8 | R4, R19 |
 | 3 | the bounded structural pre-scan over the TEXT, using only string operations, before any parse | R8, R9 |
 | 4 | parse with a plain JSON parse — no callback slot of any kind is involved | R5 |
-| 5 | read `profile_version` and check it is exactly the integer the next section fixes | R11, R12, R14, R15 |
+| 5 | read `profile_version` and check it is exactly the integer the version rule fixes (C6-44) | R11, R12, R14, R15 |
 | 6 | the canonical round trip: re-serialize under section 3.2 and require the result to be the file | R6, R7, R10 |
 | 7 | schema and invariant validation: the top level first, then the columns in list order | R13 … R18 |
 | 8 | build and return the typed objects | — |
@@ -25210,7 +26047,12 @@ Step 5 reaches R14 and R15 as well as the two version refusals: a
 document that is not a block of named entries, that carries no
 `profile_version`, or whose `profile_version` is not a whole number is
 refused THERE, because until the loader holds that integer it cannot say
-whose rules to apply.
+whose rules to apply. R19 is raised wherever memory runs out, at any
+step from 2 to 8. And before step 1 the path is held to the plain local
+path rule of plan D6.1 (`paths.validate_local_path`): a URL form, a
+shared-network form or a device form is refused there, before any
+filesystem call, by that rule's own message, which is not a loader
+refusal and takes no row in 10.8.
 
 **C6-102 (why the version is read BEFORE the round trip).**
 Direction-correct version advice is more use to a person than a
@@ -25231,16 +26073,22 @@ the columns afterwards, in list order, so that a person reading a
 refusal meets the outermost thing that is wrong. Two placements are
 fixed because either is reasonable:
 
-- The three rules that need BOTH halves run at the END of step 7,
-  because until the columns are read there is nothing to check them
-  against: S8, every name declared as holding record numbers is a column
-  of this table; S10, every note is about a column of this table; S11,
-  the notes are grouped by column in column order.
+- The rules that need the columns and something else run at the END
+  of step 7, because until the columns are read there is nothing to
+  check them against: S8, S8a, S8c, S8e and S8f and CD1 to CD3, every
+  declaration against the columns it names; the parts of the mark and
+  pool rules that read the settings beside a column (GS1, DP1, NS2, TM1,
+  D3, D12, P6, P6b, P6c, B4e, B4g); S10, every note is about a column of
+  this table; S11, the notes are grouped by column in column order; KV1
+  to KV4; and the rules of the written form, the workbook and a file
+  from another system (4.3a to 4.3c) with WC6, HC6, MC6 and SE6.
 - S13 runs WITH the top level, although the floor it reads lives in
   `settings`: what it reports is a fact about the whole description —
   it was made at a floor of one and it holds something back — and that
   is outermost, nearer the cause than the column arithmetic such a
-  spliced-in field breaks on the way past.
+  spliced-in field breaks on the way past. So do the invariants of
+  `relationships.statistical` and `relationships.grain` (4.6b to 4.6d),
+  read on the description itself before any column.
 
 ### 10.2 What the loader does NOT do
 
@@ -25259,7 +26107,7 @@ object and no raw cell collection, at any layer (plan P2-D1).
 
 It does not upgrade a document written under an earlier version, does
 not partially accept one, and does not offer to; that rule and its
-reason are stated with the version rule in the next section.
+reason are stated with the version rule later in this section.
 
 ### 10.3 The two parser bounds
 
@@ -25268,7 +26116,7 @@ producible description, because neither scales with the table.
 
 | bound | value | why |
 |---|---|---|
-| maximum nesting depth | **32** | a conforming document is six deep (section 3.4), and depth is a function of this format's shape, not of the data |
+| maximum nesting depth | **32** | a conforming document is at most thirteen deep (section 3.4), and depth is a function of this format's shape, not of the data |
 | maximum length of a single JSON NUMERIC TOKEN | **64 characters** | an arbitrarily long numeric literal costs quadratic parse time, while the producer's longest published number is far shorter |
 
 **The pre-scan.** Both are checked by a bounded first-party structural
@@ -25327,7 +26175,7 @@ said it did** (review item P2-C1-F8):
 
 - **A trailing `.0` on a whole-valued number passes this check.** `2.0`
   parses to a float and re-serializes as `2.0` under 3.2.1, byte for
-  byte. Where the field is typed integer, T1 refuses it at step 7 (R15);
+  byte. Where the field is typed integer, TY1 refuses it at step 7 (R15);
   where the field is typed number, it is a correct canonical document
   and there is nothing to refuse.
 - **`+5` and `05` never reach this check.** JSON has no grammar for a
@@ -25351,9 +26199,9 @@ usually reached for are caught by this check instead.
 ### 10.5 The type rules the loader enforces
 
 JSON's type system is looser than this format's, so four rules are
-stated explicitly. **These four are the LOADER's `T` rules; the `T1` to
-`T5` of the `time_of_day` role are a different family wearing the same
-letter** [assembly: the time-of-day invariant table].
+stated explicitly. **These four are the LOADER's `TY` rules; the `T1` to
+`T5` of the `time_of_day` role are a different family** (section 8, the
+clock role's table).
 
 **TY1 — integers are integers.** A field typed "integer" must be a JSON
 integer: no fractional part, no exponent. `2.0` is refused where `2` is
@@ -25379,11 +26227,13 @@ required key (R14), never a null.
 ### 10.6 What the loader returns
 
 **C6-113.** Typed objects: one document object holding the top-level
-facts, the source block, the settings block, the empty relationship
-manifest, the publication notes, and a list of column objects in list
-order. The list order of the returned column objects IS the order of
-`columns` (S3), and every consumer walks it in that order: schema order,
-output column order, RNG consumption order.
+facts, the source block, the settings block, the relationship manifest
+-- its eight names, and the chain, its moments and the patient layer
+where `statistical` and `grain` carry them -- the publication notes, and
+a list of column objects in list order. The list order of the returned
+column objects IS the order of `columns` (S3), and every consumer walks
+it in that order: schema order, output column order, RNG consumption
+order.
 
 ---
 
@@ -25420,23 +26270,25 @@ which is the whole reason this version exists.
 
 **C6-45a (a key added within version 6, absent).** Version 6 is extended
 in place (A-P4-41), and plan P4-D375 keeps the readers of a withheld tail
-pair so that a description written before it still loads. 668f276, the
-last pushed tree to write one, wrote neither the twelve keys stage 3b
-reserves (plan P4-D364: seven on `datetime`, five on `time_of_day`) nor
-`settings.forced_twelve_hour_clocks` (landing T1, plan P4-D370) nor the
-four keys of the second key cut (plan P4-D386: `century_windows`,
-`forced_date_columns` and `forced_date_counts` on `settings`, and
-`count_form` on `datetime`), and the two merges after it that still
-withheld pairs wrote the twelve reserves and none of the other five.
-Each of those seventeen keys, where it is ABSENT, is read as the value
-every producer since writes where nothing is published -- `[]`, and
-`null` for `clock_step` and `count_form` -- and only then: present, it
-is read and checked by its own rule, and every other key stays
-REQUIRED. This is
-not C6-45's upgrade: an absent census and an empty one both say that
-nothing was published, so no fact is made up (review of landing 3b.G1,
-item 1; `tests/test_p4d375_earlier_descriptions.py`, on 668f276's own
-file).
+pair so that a description written before it still loads; 668f276 is
+the last pushed tree to write one. These keys are read where a block
+omits them: the twelve stage 3b reserves (plan P4-D364: seven on
+`datetime`, five on `time_of_day`), `settings.forced_twelve_hour_clocks`
+(landing T1, plan P4-D370), the four of the second key cut (plan
+P4-D386: `century_windows`, `forced_date_columns` and
+`forced_date_counts` on `settings`, and `count_form` on `datetime`),
+`offset_rule` on `datetime` (lane DST, plan P4-D474), `figure_openings`
+and `figure_noughts` on `free_text`, and those two and `held_back_names`
+on the four label roles and a compound column's label half (plans
+P4-D442, P4-D471 and P4-D482). Each, where it is ABSENT, is read as the
+value every producer writes where nothing is published -- `[]`, `null`
+for `clock_step` and `count_form`, and no rule for `offset_rule` -- and
+only then: present, it is read and checked by its own rule, and every
+other key is REQUIRED, or OPTIONAL where its own section says so (2.1).
+This is not C6-45's upgrade: an absent census and an empty one both say
+that nothing was published, so no fact is made up (review of landing
+3b.G1, item 1; `tests/test_p4d375_earlier_descriptions.py`, on
+668f276's own file).
 
 ### 10.7 The two version rows, and why their advice differs
 
@@ -25482,8 +26334,8 @@ numbers.
 | R15 | a wrong type | the key, what was found, and what was required |
 | R16 | a value outside its range or enumeration | the key, the value, and the permitted range or list |
 | R17 | a violated invariant | the invariant's own words, the two quantities that disagree, and where each lives |
-| R18 | `relationships` carries non-null content | the key, that this synthtwin does not carry cross-column structure, and that a newer synthtwin is needed |
-| R19 | memory exhausted while loading | that the machine ran out of memory for a file of this size, and what to try — a machine with more memory, or a profile of fewer columns |
+| R18 | one of the six `relationships` keys other than `statistical` and `grain` carries non-null content | the key, that this synthtwin does not carry what it holds, and that a newer synthtwin is needed |
+| R19 | memory exhausted while loading | that the machine ran out of memory for a file of this size, and what to try — closing other programs, a machine with more memory, or a profile of fewer columns |
 
 R13 to R17 each name the KEY and the RULE. A refusal that says only that
 something was invalid is a bug report against synthtwin, not an error
@@ -25684,21 +26536,23 @@ exactly that ground.
 
 **C6-47 (the holder assumption, re-examined and answered narrowly).**
 The "describe the table again" advice was declared safe only while no
-release existed; this clause records that the question was asked. The
-release fact holds: no release, no tag, nothing published. It supports
-only that the population which can MAKE a version 6 description is
-bounded by the people a maintainer handed the tool to; it does NOT
-support the narrower claim that such a maintainer ran from a source
-checkout, because a wheel built from the tree reaches a colleague who
-never sees the source. That bound was never load-bearing anyway: a
+release existed; this clause records that the question was asked.
+Version 0.1.0 is the first release, so the population that can MAKE a
+version 6 description is no longer bounded by the people a maintainer
+handed the tool to. That bound was never load-bearing anyway: a
 description travels, and its holder may be a colleague who never ran the
 tool, so this clause does NOT claim that every holder holds the table.
 The message is addressed to a reader who can act on it and says so —
 describe the table again with the same options if you hold it, ask
 whoever made the description if you do not — so the second reader is
-never assumed away. The obligation recurs: the first release widens that
-population to the whole public and owes whichever version is current
-then a new analysis, which this re-examination does not discharge.
+never assumed away. The first release widens that population to the
+whole public, and the analysis it owes is this one, made for version
+0.1.0: the older-version message reaches only a description older than
+version 6, and no release ever wrote one — every such description was
+made by a build run before the first release, so the population it
+reaches is the one this clause examined. The analysis is owed again by
+the first release whose loader refuses a version 6 description, the
+first description a published synthtwin wrote.
 
 ---
 
@@ -25750,11 +26604,14 @@ it.
    of generation (Phase 4 plan P4-D4.2 and P4-D8.5). A description
    whose own source met every count, unparsed cells included, is never
    refused by that rule.
-4. Two of the three roles this version adds raise no capacity question
-   of their own. `long_tail_labels` invents through the label
-   machinery, whose withheld-level and variant alphabets have no end;
-   `affixed_number` invents through the numeric machinery over its
-   cores, whose leading-zero family has no ceiling. Each inherits the
+4. Four of the five roles this version adds raise no capacity question
+   of their own; the fifth, `time_of_day`, is item 3's.
+   `long_tail_labels` invents through the label machinery, whose
+   withheld-level and variant alphabets have no end; `affixed_number`
+   invents through the numeric machinery over its cores, whose
+   leading-zero family has no ceiling; `joined_numbers` and
+   `numbers_with_labels` hand each position and each half to the
+   numeric or the label machinery (9.4a, 9.4b). Each inherits the
    posture of the machinery it borrows.
 5. The domain is widened before any of this is asked: identifier and
    text alphabets include upper and lower case — which is also what
@@ -25781,7 +26638,9 @@ column block of every one of the fifteen roles, and every sentence
 form of section 4.5 — and not over the facts one version added. A key
 or a sentence argument added to this format that reaches no row here,
 and that is not shown to publish nothing of the table, is a defect in
-this document, and the battery the plan requires turns red on it.
+this document. No test reads this section, so nothing turns red on such
+a key: row 23 names the facts that had reached no row by the first
+release.
 
 ### 12.2 The standing inventory: what any description publishes
 
@@ -25798,12 +26657,12 @@ this document, and the battery the plan requires turns red on it.
 | `sentinel_verdicts` | the candidate as text — a stand-in number, or a calendar placeholder's ISO day — with occurrence count, verdict and reason | `(withheld)` on a nothing-publishing column |
 | labels-class blocks (`constant`, `binary`, `categorical`, `long_tail_labels`) | folded label spellings with row counts; each label's exact spellings under `variants`; how many levels were held back and how many rows they cover together (`suppressed_levels`, `suppressed_rows`) and, since the owner's ruling of 2026-09-17 (plan P4-D201), no size of any one of them; and the census of WRITTEN FORMS its cells wore (`shape_forms`), and for each PUBLISHED label how many of its rows wrote it in that label's own form (`shape_form_cells`, 7.4.8) | every named spelling floor-governed; the two held-back facts publish the COUNT and the POOLED ROWS of unnamed groups, floor-free, one label on one row among them, which `n_present` less the published counts reads as a count of one: a count within one column, which the owner accepted (B4; plan P4-D363, and P4-D390, which retired the owner's ruling of 2026-09-17 item 5 that counted such a cell as missing); the form census floor-governed with a `(withheld)` pool, and every key of it built only from `%`, `@` and thirteen named marks -- characters no cell that HAS a form may contain; `shape_form_cells` names no spelling and no form KEY -- the form it counts is the shape of the level's own published `label`, which the reader already holds -- and it is NOT floor-governed, because it is a count of the rows of a label the floor has already admitted. What a reader can take from it is which held-back group of that level was written in the label's shape: presence and shape attached to an unnamed group, which is a widening of the two held-back facts beside it and is the owner's ruling of 2026-08-31 (plan amendment A-P4-47), on the ground that a code's SHAPE identifies nobody while category columns are what analysis code is written against |
 | `level_ceiling`, on `categorical` | the effective category cap the run applied, computed from `categorical_ceiling`, `categorical_share`, `categorical_floor` and `n_rows` | publishes nothing the settings block and `n_rows` do not already publish |
-| ranges-class blocks (`count`, `continuous`, `datetime`, `time_of_day`, `affixed_number`, `joined_numbers`) | endpoints and the eleven ladder rungs — the two ENDPOINTS are exact values of real cells on every role, and so are the nine interior rungs of a DATE ladder and of a CLOCK ladder; a NUMERIC ladder's nine interior rungs are INTERPOLATED between the order statistics either side and are usually numbers no cell holds (corrected 2026-09-04, measured on columns of 17 to 250 drawn values); moments and shape statistics; sign and zero counts; the style census, the fraction-width census, the padded-field-width census, the WHOLE-NUMBER field-width census, the bins of the range that hold NO value (`empty_bins`), the two values each run of those bins really lies between (`empty_edges`) and the offset map; `resolution_mix`; the separator census `datetime_separators` and the flag `all_at_midnight`; the affix pair; and on `joined_numbers` the separator, the part and split counts, each position's written-width bounds, and the two pairing aggregates | endpoints and rungs FLOOR-FREE under the ranges-class endpoint policy; the style, fraction-width, padded-width, whole-number-width, offset and separator maps floor-governed with a `(withheld)` pool; `all_at_midnight` `true` only where the parsed cells reach the floor; `empty_bins` and `empty_edges` under NO floor at all — the first being the one published fact of this format that names only where nobody is (row 20), the second naming two values a stretch lies between and no group at all (row 21); the affix pair floor-governed by its own detection rule; the separator floor-governed by the role's own detection rule, and the pairing aggregates FLOOR-FREE — they are computed over every row and name no cell |
+| ranges-class blocks (`count`, `continuous`, `datetime`, `time_of_day`, `affixed_number`, `joined_numbers`) | the ladder and its two tails (6.7a, 6.6.2, 6.13): on a column of dates or clock times, the two tail boundaries and the rungs between them, each the value of a real cell, the ladder's two ends `null` always (D11, T2); on a NUMERIC block the two boundary rungs and the rungs between them, INTERPOLATED between the order statistics either side and usually numbers no cell holds (measured on columns of 17 to 250 drawn values), and an end -- the value of a real cell -- only where TL1 publishes it; each tail's row count and either its two distances or the values a few-valued tail lists, which are values of real cells; moments and shape statistics; sign and zero counts; the style census, the fraction-width census, the padded-field-width census, the WHOLE-NUMBER field-width census, the bins of the range that hold NO value (`empty_bins`), the two values each run of those bins really lies between (`empty_edges`) and the offset map; `resolution_mix`; the separator census `datetime_separators` and the flag `all_at_midnight`; the affix pair; and on `joined_numbers` the separator, the part and split counts, each position's written-width bounds, and the two pairing aggregates | each tail holds at least the floor's worth of cells beyond its boundary, and at least max(`small_cell_floor`, 3) on a numeric block (DT2, TL4); a numeric end is published only where at least max(`small_cell_floor`, 3) rows hold it (TL1); the rungs between the boundaries are floor-free; the style, fraction-width, padded-width, whole-number-width, offset and separator maps floor-governed with a `(withheld)` pool; `all_at_midnight` `true` only where the parsed cells reach the floor; `empty_bins` and `empty_edges` under NO floor at all — the first being the one published fact of this format that names only where nobody is (row 20), the second naming two values a stretch lies between and no group at all (row 21); the affix pair floor-governed by its own detection rule; the separator floor-governed by the role's own detection rule, and the pairing aggregates FLOOR-FREE — they are computed over every row and name no cell |
 | nothing-class blocks (`numeric_unrepresentable`, `identifier`, `free_text`) | lengths, word statistics, digit and code-alphabet counts, the whole-number test, the repetition multiset, on `numeric_unrepresentable` the whole-number and sign counts, on `free_text` the census of WRITTEN FORMS its cells wore (`shape_forms`), and on `identifier` the census of LAYOUTS (`layout_forms`, 7.12) and, by the owner's ruling of 2026-09-17, the literal PREFIX every cell of the column or of one named layout opens with (`layout_prefixes`, 7.12a, row 22) | no value, no spelling, no fragment of one but the prefix of row 22 — the form census included, whose every key is built from `%`, `@` and thirteen named marks -- characters no cell that has a form may contain, so a key can carry no letter and no figure of any cell; the multiplicity map publishes SIZES of unnamed groups under no floor, the form census under the floor with a `(withheld)` pool |
 | `empty` columns nobody declared | the absent SPELLINGS their cells wore and the two absence counts, exactly as any column that is not nothing-publishing | floor-governed |
 | `settings` | the rules the run applied, the floor's own value, how many values each declaration named, and which of THIS package's published words were among them | carries no cell, no column and no count of the table; a person's own spelling never enters |
-| `source.header_evidence`, `publication_notes[].note`, `detection_evidence`, `remarks` | sentences of the 135 closed forms: 129 argument positions, of which 93 are whole numbers, 14 package words, 17 nested forms and 5 bound affix strings | the whole numbers are counts the block beside them already publishes, EXCEPT the positions priced at rows 16 and 18 |
-| `relationships` | nothing: eight nulls | — |
+| `source.header_evidence`, `publication_notes[].note`, `detection_evidence`, `remarks` | sentences of the 135 closed forms: 129 argument positions, of which 93 are whole numbers, 14 package words, 17 nested forms and 5 bound affix strings | the whole numbers are counts the block beside them already publishes, EXCEPT the positions priced at rows 16 and 18 and NF59's population: the described table's population, in rows or in people, written where it is under a thousand (C6-143's population binding) |
+| `relationships` | nothing under the six names that stay `null`; under `statistical` and `grain`, where either holds an object, the chain of floored family tables between columns, its moments and the patient layer (4.6b, 4.6d, 4.6c) | as those sections state: the chain's tables with 4.6b.9's argument that no small count can be worked out from them; the moments under rule B's floor and rounding, with the residual the owner accepted (4.6d.0 (2) to (4)); the patient layer in patient units (4.6c.8) |
 
 ### 12.3 The rows, each priced
 
@@ -25846,10 +26705,12 @@ a marked row.
    `tests/test_p4d18_role_topology.py` reads this row against
    `contract.AFFIXED_KEYS` now, so a key added to the role and not to
    this row turns red.
-4. **Core endpoints and ladder rungs of affixed columns, and clock
-   endpoints and rungs of time-of-day columns. NEW.** Exact values of
-   real cells, published floor-free under the ratified ranges-class
-   endpoint policy, newly reaching columns that were free text.
+4. **The core ladder and tails of an affixed column, and the clock
+   ladder and tails of a time-of-day column. NEW.** The tail
+   boundaries, rungs, ends and listed tail values of 12.2's ranges-class
+   row, held as that row states since stage 3 -- on a clock column
+   values of real cells, on an affixed column the cores' numeric ladder
+   -- newly reaching columns that were free text.
 5. **Every ROLE-ADDED fact a datetime block publishes**, on every
    column the five calendar members `slashed-iso-date`, `iso-month`,
    `iso-mixed`, `month-first-datetime` and `day-first-datetime` -- and,
@@ -25863,9 +26724,10 @@ a marked row.
    `dotted-two-digit-month-first-date` and
    `dotted-two-digit-day-first-date`, newly claim.
    **NEW for such a column.** The universal keys it newly fills are
-   priced at row 15, not here. The role-added set is fifteen keys, of
-   which a `free_text` block carries none, so every one is new for such
-   a column:
+   priced at row 15, not here. The role-added set is twenty-nine keys,
+   of which a `free_text` block carries none, so every one is new for
+   such a column; those the bullets below do not name are priced at
+   row 23:
    - **VALUES of real cells, every one of them held to the floor since
      stage 3:** `low_tail.boundary` and `high_tail.boundary`, each the
      smallest value with at least a smallest group's worth of cells
@@ -25890,20 +26752,19 @@ a marked row.
      `all_at_midnight`, whether every parsed cell of a `local` datetime
      column named exactly midnight. It names no value, and it is `true`
      only where the parsed cells reach the floor. Where it is `true` it
-     tells a reader the time of day of every parsed row, which the
-     endpoints and the ladder already show for eleven of them.
-   - D9 flattens both endpoint offset fields and every `utc_offsets`
-     key to `(none)` or `(withheld)` unless `resolution` is `datetime`,
-     so of those five members only `iso-mixed`,
-     `month-first-datetime` and `day-first-datetime` may carry an
+     tells a reader the time of day of every parsed row, which the tail
+     boundaries and the published rungs already show for some of them.
+   - D9 flattens every `utc_offsets` key to `(none)` or `(withheld)`
+     unless `resolution` is `datetime` and `format` is an ISO member or
+     a layout, so of those five members only `iso-mixed` may carry an
      offset at all (14.6 binds each member to its resolution).
    - **SHAPE facts, carrying no cell but fixing how every cell of the
      column was written, floor-free:** `format`, the parser family that
-     read the REAL file, REPORT-ONLY because the twin is written in ISO
-     syntax; `resolution`, the canonical form the published datetimes
-     are written in; `time_precision`, the finest precision any cell
+     read the REAL file, EXACT-OBSERVABLE since the twin is written in
+     that member (9.6); `resolution`, the canonical form the published
+     datetimes are written in; `time_precision`, the finest precision any cell
      writes; `subsecond_digits`, the most fractional-second digits any
-     cell writes; `datetimes_read_at`, which clock the endpoints and
+     cell writes; `datetimes_read_at`, which clock the tails and
      the ladder are on and therefore, by D5, whether the column mixed
      offsets; and the KEYS of `resolution_mix`, whose counts row 8
      prices.
@@ -25916,18 +26777,17 @@ a marked row.
      `categorical`, so a column either of those claimed can be taken by
      the widened rule — a column of `YYYY-MM` values under the
      categorical ceiling is the clean case — and such a block gains the
-     same fifteen while it STOPS publishing that column's label
+     same twenty-nine while it STOPS publishing that column's label
      spellings. A `constant` or `binary` column is not reachable: both
      are tested before `datetime` and an earlier rule's claim survives.
 6. **The two unrepresentable lengths. NEW.** For decimal numerals
    length bounds magnitude, so `max_length` states the largest withheld
    numeral's order of magnitude: one cell's worth of floor-free fact.
 7. **The fraction widths. NEW.** Floor-governed with a pooled
-   remainder: every named width's count is at or above the floor by P6,
+   remainder: every named width's count is at or above the floor by P5,
    and the total is bound in every case by P5 — exactly by the
    `decimal` style's own count where that key is published, and, where
-   it was pooled instead, above and below by the four conditions of
-   case P5.c.
+   it was pooled instead, the census is `{}` (case P5.c).
 8. **The exact resolution-mix counts. NEW.** Floor-free, with C6-25's
    subtraction argument stating why a floor would withhold nothing.
 9. **The twin as a carrier of published hole spellings. NEW.** A
@@ -25966,7 +26826,7 @@ a marked row.
       ninety clear the parse line, and the column becomes numeric. What
       appears is not one fact but four: the error SPELLING and its
       COUNT in `missing_by_source` where the floor admits them, the
-      column's whole numeric distribution — mean, spread, endpoints,
+      column's whole numeric distribution — mean, spread, tails,
       ladder rungs — and the role transition itself. None of it
       required anybody to type anything.
     - This is the largest single widening in this table and a direct
@@ -25975,8 +26835,9 @@ a marked row.
       "one more thing a declaration can record" would be reading the
       smaller half.
 13. **The time-of-day form facts. NEW.** `clock_form` says which of the
-    forty written clock forms of C6-10a the column's cells wore -- the
-    precision, the hour's width and the face, where before landing T1
+    forty written clock forms of C6-10a, or of the eight figure forms of
+    C6-10b, the column's cells wore -- the precision, the hour's width
+    and the face, where before landing T1
     it named one of two (the T1 review's item 11) -- and `n_unparsed`
     counts the cells no clock reading accepted. Neither carries a
     value; both carry a shape and a count of the table.
@@ -26127,12 +26988,11 @@ a marked row.
     **What it does not publish**, so that the bound is as clear as the
     cost: no value, no endpoint, no rung, and nothing about WHICH cells
     fall in a decade. Row 3's ladder already publishes values of real
-    cells, floor-free — its two endpoints on every role and, on the
-    date and clock roles, its interior rungs too (corrected
-    2026-09-04: a NUMERIC ladder's interior rungs are interpolated and
-    are usually held by no cell, while a date ladder and a clock
-    ladder place every rung on a real value, measured on columns of 17
-    to 250 drawn values); this row publishes
+    cells — on a numeric block its two ends where TL1 publishes them,
+    and on the date and clock roles its tail boundaries and the rungs
+    between them (12.2's ranges-class row; a NUMERIC ladder's interior
+    rungs are interpolated and are usually held by no cell, measured on
+    columns of 17 to 250 drawn values); this row publishes
     no value at all and is under the floor. The owner ruled it in on
     2026-08-26 (close-plan decision 2, plan decision P4-D30) on the
     ground that a fixed-width code column whose twin comes back at two
@@ -26141,8 +27001,8 @@ a marked row.
 
 20. **The bins of a numeric range that hold NO value. NEW.** Which of
     the fixed bins between a numeric block's published `min` and `max`
-    hold none of the values the statistics used (`empty_bins`, 7.11),
-    ascending. Read over the CORES on `affixed_number`, per position
+    -- on a block carrying `tails`, its two boundary rungs -- hold none
+    of the values the statistics used (`empty_bins`, 7.11), ascending. Read over the CORES on `affixed_number`, per position
     on `joined_numbers`, and over the numeric half on
     `numbers_with_labels`.
 
@@ -26194,30 +27054,21 @@ a marked row.
     or which rows they are except on a table sorted by that column,
     whose published order (`row_order`) makes a value's place in that
     order its row, which is the ground the owner's rulings of
-    2026-08-31 and 2026-09-03 stand on. A reach is divided into
-    thirty-two bins whose first and last always hold the two
-    endpoints, so this row names **at most fifteen pairs and thirty
-    exact values in one numeric block**, and they can all be
+    2026-08-31 and 2026-09-03 stand on. A reach -- on a block carrying
+    `tails`, the stretch between its two boundary rungs -- is divided
+    into thirty-two bins whose first and last always hold its two ends,
+    so this row names **at most fifteen pairs and thirty exact values
+    in one numeric block**, and they can all be
     different. On a dense column there is usually no run at all and so
     no value here; on a SPARSE column the ceiling is reached — a
     32-row column occupying bins 0, 2, 4 … 28 with two values each and
     bins 30 and 31 with one each publishes fifteen pairs naming thirty
-    distinct values, and with row 3's two endpoints beside them the
-    description names EVERY value that column holds.
+    distinct values, and with the ladder's two ends beside them, where
+    they are published (TL1), the description names EVERY value that
+    column holds.
     A person describing a small, widely spread numeric column should
     weigh this row before sharing the description, and the smallest
     group size does not reduce it.
-
-    **THIS WAS FIRST WRITTEN AS "two more beside eleven" AND THAT WAS
-    WRONG**, corrected on 2026-09-04. Row 3's ladder puts TWO exact
-    values into a block, not eleven: the endpoints are order
-    statistics and the nine rungs between them are interpolated
-    between the order statistics either side. Measured on six columns
-    of 17 to 250 drawn values, between three and nine of the nine
-    interior rungs were held by no cell. So this row is a larger
-    addition than the sentence it replaced claimed, and it is the
-    ceiling above rather than the comparison that a reader should
-    weigh.
 
     **Why the bins alone were not enough.** A bin is a thirty-second of
     the block's reach, so the bins a column leaves empty sit strictly
@@ -26241,6 +27092,62 @@ a marked row.
     or reach it too (C6-140). What it costs is the literal itself — a
     local numbering scheme's letters, a site's own code — on the page
     wherever a whole declared column, or a whole layout of one, wears it.
+
+23. **The facts added since the rows above, each priced at its own
+    section. NEW.** Each is held as its own section states; they are
+    named here so that no published fact of this format lacks a row:
+    - **Counts of the table by a part of each value**, each count
+      nought or at least the census line: the weekday, day-of-month,
+      hour, minute and second censuses of a column of dates or moments
+      and the ten-minute census of a clock column (`weekday_census`,
+      `day_of_month_census`, `hour_census`, `minute_census`,
+      `second_census`, `clock_census`; 6.6.2, 6.13); the cells at
+      midnight (`n_at_midnight`, D15); the four censuses of how dates
+      were written (`date_field_widths`, `month_name_styles`,
+      `quarter_marker_case`, `zulu_case`; D17 to D20); and the groups
+      of a numeric tail block's histogram (`bin_groups`, BG1), each at
+      least max(`small_cell_floor`, 3).
+    - **VALUES of the table, each with its count:** the minutes and
+      seconds a body's cells stand out on and the clock times that
+      stand out (`minute_heaps`, `second_heaps`, `clock_heaps`; MH1,
+      SH1, CH1), each at least the census line; the dates that stand
+      out (`heavy_dates`), each at least the heavy line (HD2); the
+      spellings a clock column wrote that its form does not read
+      (`clock_codes`, CH2) and the spellings a count column wrote its
+      numbers in (`number_spellings`, SC1), each at least the census
+      line; and, with no count, the numbers a few-valued column holds on
+      two cells or more, published only after its Safe Harbor question
+      was answered `no` (`few_values`, 7.14).
+    - **TEXT of the table on a label column:** the spellings of every
+      level the floor holds back, with no count of any one, on the paths
+      section 6.3 names alone (`held_back_names`, B4f to B4h); the
+      characters a census lists at the places of a named form
+      (`shape_form_places`, C6-31h); and the form a pool was counted in
+      (`shape_forms_absorbed`, C6-31g).
+    - **Facts read off what the block publishes, or about what no cell
+      holds:** the starts of a pool counted in people (`pool_in_people`,
+      B4e); the widths of held runs of figures and the openings no real
+      run of a width opens with (`figure_openings`, `figure_noughts`;
+      6.9); a record number's exclusions and made-up years
+      (`layout_exclusions`, `made_up_years`; 7.12b, 7.12c); the form a
+      column's counted dates are written in, with its census of contact
+      numbers (`count_form`, CD1 to CD5); the rule an offset follows
+      (`offset_rule`); the unit the tails count in (`tail_unit`, DT4);
+      and the grain a column was pooled at, with its counts and spans
+      (`time_grain`, TG1).
+    - **The Safe Harbor top-codes** (`top_coded` with its companions,
+      `top_coded_year`; TC1, TC2), and a value column's blocks typed by a
+      key column (`keyed`, `by_key`; 6.3k), each block a column block of
+      its own rows under every rule of this section.
+    - **How the file, a workbook or a file of another system holds the
+      table** (`source.dialect`, `source.workbook`, `source.native`;
+      4.3a to 4.3c), among them TEXT of the file: the header cells
+      written other than their column's name, the rows of column
+      descriptions the person declared, and a workbook's sheet names
+      where 4.3b admits them; record positions and counts at the census
+      line (FD4, FD5).
+    - **What `statistical` and `grain` publish between columns**:
+      12.2's `relationships` row.
 
 **Nothing new from lane LM1 (plan P4-D475).** The bound a label beside
 the numbers names (generation method G5.3b) is read off labels the
@@ -26341,9 +27248,10 @@ boundary is a defect in the implementation, not in this contract.
 
 **13.6 `variants` and `variants_withheld` are REQUIRED on every
 published level entry**, even when empty, rather than appearing only
-where a label has more than one spelling. This contract has no optional
-keys: a key that appears only sometimes is a key a consumer comes to
-guess about.
+where a label has more than one spelling. REQUIRED is the rule and
+OPTIONAL the written-down exception: a key that appears only sometimes
+is a key a consumer comes to guess about, and the keys a block carries
+only where they say something are the ones 2.1, 5.1 and 6.11 name.
 
 **13.7 `variants_withheld` uses the multiplicity-map key form** (5.3) —
 base-ten keys left-padded to a common width. Owner decision 11 calls it
@@ -26354,7 +27262,7 @@ invariants for both.
 **13.8 The axis derivation table** (5.2). Plan P2-D3 fixed the three
 enumerations and said the rule is "derived by a fixed rule the contract
 states". The table is that rule. **It is a bijection between the
-THIRTEEN roles and the THIRTEEN `statistical_type` values** — no two
+FIFTEEN roles and the FIFTEEN `statistical_type` values** — no two
 roles answer the same type and every type is reached by exactly one
 role — with `quality_state` carrying the two degenerate states and
 `structural_role` carrying the declaration.
@@ -26364,29 +27272,28 @@ table is refused rather than repaired, because the generator dispatches
 on the axes and a document whose axes and role disagree would route a
 column somewhere its own `role` says it does not belong.
 
-**13.10 Thirteen roles.** Earlier plan and task text said "the nine
-roles" while listing ten, and the count is now fourteen. The reason it
-is fourteen is not that a shipped tuple has fourteen entries — no
-version 6 producer exists yet, and the shipped tuple still has ten. It
-is that the ratified Phase 4 plan's delta adds exactly three roles —
-`time_of_day`, `affixed_number`, `long_tail_labels` — to the ten this
-format already had, and this contract is written before the code so
-that the code is written against it. Where a count here and a count in
-the tree disagree, the plan governs and the code is repaired.
+**13.10 Fifteen roles.** Earlier plan and task text said "the nine
+roles" while listing ten. The ratified Phase 4 plan adds five roles to
+the ten this format already had — `time_of_day`, `affixed_number` and
+`long_tail_labels` in its delta, `joined_numbers` (plan P4-D21) and
+`numbers_with_labels` (plan P4-D33) — and the shipped tuple,
+`contract.ROLES`, holds the fifteen.
 
-**13.11 Two parser bounds, not four** (1.4).
+**13.11 Two parser bounds, not four** (1.9).
 
 **13.12 The loader checks the version before the canonical round-trip**
 (10.1), with the consequence of that ordering stated in the same place
 rather than left to be discovered.
 
 **13.13 `null` is accepted on `mean`, on every `percentiles` rung, and
-on `length.mean`, `length.p50` and `words.mean`** (L3, Q7, 6.9). Each
-is null only where the exact statistic is not a finite binary64 value.
-No producible description is known to reach any of them; the contract
-accepts null rather than refusing a document over a case it cannot rule
-out, and a generator treats a null as an approximated field with no
-target and says so in the report.
+on `length.mean`, `length.p50` and `words.mean`** (L3, Q7, 6.9) where
+the exact statistic is not a finite binary64 value. No producible
+description is known to reach that case; the contract accepts null
+rather than refusing a document over a case it cannot rule out, and a
+generator treats a null as an approximated field with no target and
+says so in the report. A rung, an end and a moment are also `null`
+wherever the tail rule withholds them (6.7a: TL1, TL2, D11, T2), which
+is a different case and an ordinary one.
 
 **13.14 The last second of a leap minute is carried, not excused**
 (9.6, review item P2-C2-F5). This entry records a bar that was lowered
@@ -26420,6 +27327,8 @@ refusal covers all four texts. D11 also closed a hole nothing had named
 twin holding instants earlier than its own published endpoint, and no
 report said so. The ends are exact on every description the loader
 accepts, which is what a consumer reading the matrix may rely on.
+(Since stage 3 no end is published: D11 makes the ladder's two ends
+`null`, and the bar stands on the two tail boundaries, plan P4-D328.)
 
 **13.16 The same bar a third and fourth time, and the registry that
 ends the pattern** (D10, 9.6, item P2-C4-F1). The repair in 13.15
@@ -26572,17 +27481,17 @@ repeats, and section 14 says so at the list itself, because a list with
 two homes is precisely what this entry refuses.
 
 **13.37 Where this contract and the shipped code disagree, the code is
-repaired** (1.5). This document is written before the code that
-implements it, so a difference between a list here and a constant in
-the tree is the ordinary state of the work and not evidence about the
-rule. The authority order is the ratified plan, then this contract,
-then the code. The one thing a reader may NOT do is take whichever
-version is convenient: a transcription of invariant U1 found the
-shipped profiler leaving ordinary-text cells out of the whole-number
-and sign families while `n_present` counted them, so the producer wrote
-descriptions its own loader refused, with a message blaming the reader
-for tampering. The contract was right, the code was wrong, and the code
-was repaired.
+right** (owner ruling of 2026-08-26, plan amendment A-P4-46.1). This
+document was written before the code that implements it, and until that
+ruling a difference between a list here and a constant in the tree was
+repaired in the code: a
+transcription of invariant U1 found the shipped profiler leaving
+ordinary-text cells out of the whole-number and sign families while
+`n_present` counted them, so the producer wrote descriptions its own
+loader refused, with a message blaming the reader for tampering, and
+the code was repaired. Since the ruling the loader is normative where
+the two differ, and this document is restated from the code. The one
+thing a reader may NOT do is take whichever version is convenient.
 
 ---
 
@@ -26611,20 +27520,20 @@ above governs it.
 
 ### 14.1 Roles, axes and classes
 
-**`role` — 13.** Defined in 5.2, specified role by role in section 6.
-In the order the rules of 5.2 test them: `empty`, `identifier`,
+**`role` — 15.** Defined in 5.2, specified role by role in section 6.
+In the order the rules of 5.2 test them (C6-1): `empty`, `identifier`,
 `numeric_unrepresentable`, `constant`, `binary`, `datetime`, `count`,
-`continuous`, `categorical`, `time_of_day`, `affixed_number`,
-`long_tail_labels`, `free_text`. Thirteen roles in twelve rules,
-because `count` and `continuous` are decided by one rule that then
-chooses between the two.
+`continuous`, `categorical`, `numbers_with_labels`, `time_of_day`,
+`affixed_number`, `joined_numbers`, `long_tail_labels`, `free_text`.
+Fifteen roles in fourteen rules, because `count` and `continuous` are
+decided by one rule that then chooses between the two.
 
-**`statistical_type` — 13.** Defined in 5.2: `unknown`, `numeric`,
+**`statistical_type` — 15.** Defined in 5.2: `unknown`, `numeric`,
 `constant`, `binary`, `datetime`, `count`, `continuous`,
 `categorical`, `code`, `text`, `time_of_day`, `affixed_number`,
-`long_tail_labels`.
+`long_tail_labels`, `joined_numbers`, `numbers_with_labels`.
 
-**The axis derivation rows — 13.** Defined in 5.2, which is the
+**The axis derivation rows — 15.** Defined in 5.2, which is the
 authority; the set of rows, not this order, is normative.
 
 | `role` | `statistical_type` | `quality_state` |
@@ -26647,12 +27556,15 @@ authority; the set of rows, not this order, is normative.
 
 Four roles answer something other than their own name — `empty`,
 `numeric_unrepresentable`, `identifier` and `free_text` — and the other
-ten name their own shape.
+eleven name their own shape.
 
 **`quality_state` — 3:** `ok`, `empty`, `unrepresentable`.
 **`structural_role` — 2:** `data`, `identifier`.
 
-**Publication buckets — 4** (6.10). Every role is in exactly one.
+**Publication buckets — 4** (6.10). Every role but
+`numbers_with_labels` is in exactly one; that role publishes its
+`labels` half as the labels bucket does and its `numbers` half as the
+ranges bucket does, and stands in none (C6-50).
 
 | bucket | roles | count |
 |---|---|---|
@@ -26672,7 +27584,7 @@ override.
 `EXACT-CONTROL`, `APPROXIMATED`, `REPORT-ONLY`, `LOADER-ONLY`,
 `STRUCTURAL`.
 
-**Forbidden-key matrix — 87 rows over 15 role columns**, 166 marked
+**Forbidden-key matrix — 117 rows over 15 role columns**, 218 marked
 cells, defined in 6.11. Not reproduced here; a matrix is not a list.
 
 ### 14.2 Document and block key sets
@@ -26684,16 +27596,19 @@ cells, defined in 6.11. Not reproduced here; a matrix is not a list.
 
 **`source` keys — 7** (4.3): `dialect`, `encoding`,
 `header_by_convention`, `header_evidence`, `header_source`,
-`used_fallback_encoding`, `workbook`.
+`used_fallback_encoding`, `workbook`; and, OPTIONAL, `native` (4.3c).
 **`source.encoding` — 5:** `utf-8-sig`, `latin-1`, `cp1252`, `utf-16-le`,
 `utf-16-be`.
 **`source.dialect` keys — 22** (4.3a).
+**`source.workbook` keys — 16** (4.3b), each entry of its `columns` 5.
+**`source.native` keys — 5** (4.3c), each entry of its `columns` 18
+and, OPTIONAL, `empty_text`.
 **`source.header_source` — 2:** `file`, `generated`.
 
-**`relationships` keys — 8** (4.6), every value exactly `null`:
-`deterministic`, `grain`, `hierarchy`, `keys`,
-`missing_data_process`, `statistical`, `temporal`,
-`validation_targets`.
+**`relationships` keys — 8** (4.6): `deterministic`, `grain`,
+`hierarchy`, `keys`, `missing_data_process`, `statistical`, `temporal`,
+`validation_targets`. Six are exactly `null`; `statistical` and `grain`
+are each `null` or the object 4.6b to 4.6d specify.
 
 **`publication_notes` entry keys — 2** (4.5): `column`, `note`.
 
@@ -26705,11 +27620,11 @@ cells, defined in 6.11. Not reproduced here; a matrix is not a list.
 `quality_state`, `remarks`, `role`, `sentinel_verdicts`,
 `statistical_type`, `structural_role`.
 
-**Level entry keys — 4** (6.3.1): `count`, `label`, `variants`,
-`variants_withheld`.
+**Level entry keys — 5** (6.3.1): `count`, `label`,
+`shape_form_cells`, `variants`, `variants_withheld`.
 
-**`sentinel_verdicts` entry keys — 4** (5.5): `candidate`,
-`n_occurrences`, `reason`, `verdict`.
+**`sentinel_verdicts` entry keys — 5** (5.5): `candidate`,
+`n_occurrences`, `reason`, `spellings`, `verdict`.
 **`verdict` — 2:** `read_as_missing`, `kept_as_a_number`.
 **`reason` — 5:** `outlier_and_frequent`, `not_an_outlier`,
 `too_rare`, `too_few_other_values`, `kept_by_you`.
@@ -26828,8 +27743,16 @@ count and the blank count live in `n_missing_withheld` and
 **`time_precision` — 6:** `subsecond`, `second`, `minute`, `date`,
 `quarter`, `month`.
 **`datetimes_read_at` — 2:** `local`, `utc`.
-**`clock_form` — 40** (C6-10a): `hh-mm`, `hh-mm-ss`, and the thirty-eight
-landing T1 adds, a width `hh` or `h`, `-mm` or `-mm-ss`, and a face.
+**`clock_form` — 48** (C6-10a, C6-10b): `hh-mm`, `hh-mm-ss`, the
+thirty-eight landing T1 adds -- a width `hh` or `h`, `-mm` or `-mm-ss`,
+and a face -- and the eight forms of figures of C6-10b, `hh-mm figures`,
+`hh-mm-ss figures` and `hh-mm-ss figures.1` to `hh-mm-ss figures.6`,
+published only on the answer `clock-figures`.
+**`tail_unit` — 5** (DT4): `day`, `month`, `quarter`, `minute`,
+`second`.
+**`offset_rule`** (6.6.2): a family, one of `us`, `eu`, `au` and `nz`,
+a space, and the zone's standard offset, from `-12:00` to `+13:00`,
+its minutes `00`, `30` or `45`.
 **`resolution_mix` keys** are `format` members: on a single-format
 column exactly the column's own member; on an `iso-mixed` column
 exactly `iso-date` and `iso-datetime`. No other key set conforms.
@@ -26883,7 +27806,11 @@ non-numeric key permitted.
 
 Defined in 4.5.1, which is the authority on every rendering and every
 argument. 129 argument positions: 93 whole numbers, 14 package words, 17
-nested forms, 5 bound affix strings.
+nested forms, 5 bound affix strings. Two of them, argument 1 of
+`remark_every_number_is_different` and of
+`remark_every_value_is_different`, are stated and emitted by no
+producer this version ships (C6-143), so the shipped producer writes
+127.
 
 > **THE CENSUS IS RECOMPUTED FROM THE CODE, NOT TAKEN FROM EITHER
 > BRANCH'S SENTENCE** (the integration of the five stage-3 landings).
@@ -27044,7 +27971,7 @@ nested forms, 5 bound affix strings.
 |---|---|---|
 | NG112 | `remark_two_figure_years_are_read_in_a_declared_century` | 1 |
 
-**A layout stands where a `format` member stands** (landing R2a, plan P4-D383): at `evidence_dates` argument 3 and `said_read_as_dates` argument 2, a `format` LY1 admits is a word of the second class as a member is. The layouts are not counted among the twenty-six below: they are a grammar's productions, not a list, and LY1 is the rule that admits one.
+**A layout stands where a `format` member stands** (landing R2a, plan P4-D383): at `evidence_dates` argument 3 and `said_read_as_dates` argument 2, a `format` LY1 admits is a word of the second class as a member is. The layouts are not counted among the forty-seven below: they are a grammar's productions, not a list, and LY1 is the rule that admits one.
 
 <!-- anchor 3b-R2b (P4-D383) -->
 <!-- anchor 3b-R2c (P4-D383) -->
@@ -27094,12 +28021,14 @@ producer had carried twenty-one since the clock role landed -- so a
 producer written to this document would have refused the clock
 evidence sentence the tool writes. The two clock words are NOT
 `format` members and never appear in a `format` key.
-No other string is a word of this class, and membership alone does not
-admit a word: a `format` member stands only at `evidence_dates`
-argument 3 or `said_read_as_dates` argument 2, `day-first` or
-`month-first` only at
-`remark_slashed_dates_read_against_your_declaration` argument 5, and
-`rows` or `people` only at `population_under_a_thousand` argument 2.
+No other string is a word of this class but a layout LY1 admits, and
+membership alone does not admit a word: a `format` member, or a layout,
+stands only at `evidence_dates` argument 3 or `said_read_as_dates`
+argument 2, `day-first` or `month-first` only at
+`remark_slashed_dates_read_against_your_declaration` argument 5, the
+two clock words only at `evidence_clock_times` argument 2, `rows` or
+`people` only at `population_under_a_thousand` argument 2, and the words
+of dates written as counts only at the places named above.
 
 #### 14.4a The two units a population is counted in — 2 members
 
@@ -27115,7 +28044,7 @@ form to one of those four paths.
 
 ### 14.9 The reserved tokens
 
-**Where `(withheld)` appears — 10 places, and three keys where it is never written.**
+**Where `(withheld)` appears — 12 places, and three keys where it is never written.**
 
 | place | meaning |
 |---|---|
@@ -27127,25 +28056,41 @@ form to one of those four paths.
 | `fraction_widths` | the count of every `decimal`-styled cell, where no fraction WIDTH was used by enough rows to name or the widths named cannot write a published end (plan P4-D222) |
 | `pad_widths` | the count of every padded cell, where no FIELD WIDTH was used by enough of them to name (plan P4-D222) |
 | `field_widths` | the count of every whole-written cell, where no FIELD WIDTH, or no width of the unpadded cells, was used by enough rows to name (plan P4-D222) |
+| `negative_notations` | the count of the negative cells, where no NOTATION was written by enough of them to name and a lone pool may stand (NS2, plan P4-D352) |
+| `thousands_marks` | the count of the grouped cells, where no MARK was written by enough of them to name and a lone pool may stand (TM1, plan P4-D352) |
+| `layout_forms` | the pooled count of cells whose LAYOUT was worn by too few rows to name (LF2) |
 | `value_histogram` | never written: a column that cannot publish every bin publishes no histogram at all, because a pooled remainder does not say which bins its values are in and the census is read by rank |
-| `empty_bins` | never written, and never needed: this list names only the bins holding NOBODY, and there is no group smaller than nobody for the floor to protect. It is the one row of this table whose fact is published in full at every floor |
+| `empty_bins` | never written, and never needed: this list names only the bins holding NOBODY, and there is no group smaller than nobody for the floor to protect. It and `empty_edges` are the two rows of this table whose facts are published in full at every floor |
 | `empty_edges` | never written either, and for the same reason plus one: a pair names two VALUES and not a group, and both are values the ladder already publishes the class of. Published in full at every floor |
 | `shape_forms` | the pooled count of cells whose WRITTEN FORM was worn by too few rows to name |
 
 One token, one meaning: a group too small to name, counted rather than
 named. It is never a value, and it is never a key a generator has to
 invert. Every list it appears in draws its other keys from a fixed
-first-party vocabulary — class words, offset texts, separator names, style names, width
-digits, and the form alphabet `%`, `@` and thirteen marks — so there
-is no field of this format in which a value of
+first-party vocabulary — class words, offset texts, separator names,
+style names, notation names, grouping marks, width digits, the form
+alphabet `%`, `@` and thirteen marks, and the layout grammar's marks —
+so there is no field of this format in which a value of
 somebody's table and one of synthtwin's own words can land in the same
 slot. A field added later that breaks that property breaks this
 sentence.
 
-**Where `(none)` appears — 1 place:** as a key of `utc_offsets`. It
-means the cells counted there carried no offset at all. It stood in two
-more places until stage 3, as the value of `earliest_utc_offset` or
-`latest_utc_offset`, and both fields are gone (plan P4-D328).
+**Where `(none)` appears — 2 places:** as a key of `utc_offsets`, where
+it means the cells counted there carried no offset at all, and as a key
+of `count_form.contacts`, where it counts the dates that write no
+contact number (CD4). It stood in two more places until stage 3, as the
+value of `earliest_utc_offset` or `latest_utc_offset`, and both fields
+are gone (plan P4-D328).
+
+**`(unavailable)`** is a key of `decimal_plus` and of
+`negative_notations`, standing alone and always counting nought: the
+census cannot say how many cells wore the form without naming somebody,
+and nought and a count below the census line read alike there (DP1,
+NS2). `thousands_marks` never carries it: a census of marks that cannot
+speak is `{}` (TM1).
+
+**`(column)`** is a key of `layout_prefixes`, naming the prefix every
+present cell of the column opens with, written alone (LP1).
 
 **`(blank)`** is a key of `missing_by_class` and of nothing else.
 `resolution_mix` carries no reserved key: it is floor-free and never

@@ -1007,7 +1007,9 @@ def test_the_amendment_states_rule_b_and_its_limit():
         "the COUNT of the people between them is known exactly",
         "EACH FIGURE NAMED BY ITS PATH",
         "projects such a target to the nearest positive semidefinite matrix",
-        "The generator does not yet read them",
+        # The contract read again against the code for version 0.1.0 (plan
+        # A-P4-46.1): G16.3's polish reads the moments.
+        "The generator reads them: after the chain's walk (generation method G16) writes the twin from the families, G16.3's polish",
         # Repair 2 (LANE MPp RULINGS 5 and 6).
         "a column's and a pair's standard deviation in thousandths of a code",
         "the pair's own two standard deviations over the `n` rows",

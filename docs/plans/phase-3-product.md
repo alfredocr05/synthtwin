@@ -7256,6 +7256,13 @@ dropped silently. P3-D8.2's five preconditions stand unchanged.
   token that may write, which this repository's read-only token rule
   and the publishing ban above exclude. The signed tag and the published
   SHA-256s are what bind the files to the reviewed commit.
+- **The description contract read again against the code before the
+  release: kept** (plan amendment A-P4-46.1, a release precondition
+  since 2026-08-26). `docs/spec/profile-contract-v6.md` describes the
+  loader and the producer of the released code, was compared with them
+  section by section, and keeps the rule that where the two differ the
+  code is right; for version 0.1.0 this was done on 2026-12-19, and the
+  note beside A-P4-46.1 in the Phase 4 plan records it.
 - **Release tooling in the inventory before it runs: kept.**
   SECURITY.md's "Release tooling" row names what the release uses -- the
   owner's own `git` for the signed tag and GitHub's `gh` command for the

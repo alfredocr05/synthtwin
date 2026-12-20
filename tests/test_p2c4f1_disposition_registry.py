@@ -1227,8 +1227,14 @@ def _numeric_classes(
 # to, and without these rows not one of them would have reached an
 # affixed column's cores. No other row is touched and the head prose is
 # untouched.
+# MOVED 2026-12-19, VERSION 0.1.0'S CONTRACT READ AGAIN AGAINST THE CODE
+# (plan A-P4-46.1), and it LOWERS nothing: TWO ROWS added, each carrying
+# the delegation phrase character for character, for the eleven numeric
+# keys section 9.4 now disposes (`percentiles_between` to
+# `thousands_marks`). No other row is touched and the head prose is
+# untouched.
 AFFIXED_REGION_DIGEST = (
-    "aa11a6dd51a8dc35d9a538acd223c36b3f41bd076ab37f3d11dfde394b289f0e"
+    "e431b7651b696a77e416ee17b1a95c5ab356e41d362174c703be25a289bfa215"
 )
 
 

@@ -651,14 +651,10 @@ def test_every_approximated_fact_of_every_role_is_measured(
             record.fact for record in twin.outcomes[place].approximations
         ]
         owed = list(APPROXIMATED.get(column.role, ()))
-        # THE VERSION 4 MATRIX HAS NO ROW FOR THE KURTOSIS, because
-        # version 4 published no such key; the Phase 4 plan disposes it
-        # APPROXIMATED (P4-D4.8) and the registry carries it, exactly as
-        # it does for the other keys that arrived after that matrix was
-        # written. It is measured immediately after the skewness, which
-        # is the order the description writes the moments in.
-        if "skew" in owed:
-            owed.insert(owed.index("skew") + 1, "kurtosis")
+        # THE KURTOSIS (APPROXIMATED, plan P4-D4.8) is read from the
+        # matrix itself since the contract was read again against the code
+        # for version 0.1.0 (plan A-P4-46.1); it was inserted here while
+        # the frozen matrix had no row for it.
         # THE AFFIXED ROLE PUBLISHES THE TWO DISTINCTNESS COUNTS UNDER
         # ITS OWN NAMES, which is AF7's substitution and is what a
         # report must name (review round 4 of landing L14, item 4). The
@@ -722,9 +718,9 @@ def test_every_approximated_fact_of_the_compound_role_is_measured(
     described = contract.load_profile(str(written))
     twin = generation.generate(described, 7)
     measured = [record.fact for record in twin.outcomes[0].approximations]
+    # The kurtosis is the matrix's own row since version 0.1.0's contract
+    # refresh (plan A-P4-46.1), so it comes with the section.
     numeric = list(APPROXIMATED["continuous"])
-    if "skew" in numeric:
-        numeric.insert(numeric.index("skew") + 1, "kurtosis")
     # ...and the LABEL half's own count of different spellings, which
     # is the label section's approximated fact read over that half and
     # is named for the half it belongs to (review round 6, item 1).

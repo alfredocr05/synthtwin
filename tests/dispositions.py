@@ -687,33 +687,14 @@ PLAN4_REGIONS = {
 AFFIXED_RESTATES_THE_NUMERIC_GROUP = "numeric"
 
 # Facts registered under a group the contract matrix HAS, about
-# something the matrix does not publish. Every one of these landed
-# after amendment A-P4-46 froze the contract, so its disposition is
-# decided in the Phase 4 plan and checked against it by `PLAN4_REGIONS`
-# above -- held to a document, just not to that one.
-#
-# It was thirteen rows against version 4 and is six against version 6:
-# `fraction_widths`, `pad_widths`, `resolution_mix`, both `shape_forms`
-# and the unrepresentable role's two widths are all disposed in version
-# 6's own tables, so they are checked there rather than excused here.
-# What remains is exactly the post-freeze numeric family.
-FACTS_OUTSIDE_THE_CONTRACT_MATRIX = (
-    ("numeric", "value_histogram"),
-    ("numeric", "kurtosis"),
-    ("numeric", "n_distinct_values"),
-    ("numeric", "mode"),
-    ("numeric", "mode_count"),
-    ("numeric", "percentiles_between"),
-    ("numeric", "group_separator"),
-    ("numeric", "negative_form"),
-    ("numeric", "decimal_plus"),
-    ("numeric", "negative_notations"),
-    ("numeric", "thousands_marks"),
-    ("datetime", "datetime_separators"),
-    ("datetime", "all_at_midnight"),
-    ("datetime", "n_at_midnight"),
-    ("universal", "time_grain"),
-)
+# something the matrix does not publish. Fifteen stood here, every one
+# a fact that landed after amendment A-P4-46 froze the contract (the
+# post-freeze numeric family, the three moment spellings and
+# `time_grain`). The contract was read again against the code for
+# version 0.1.0 (2026-12-19, the note beside A-P4-46.1 in the Phase 4
+# plan), and section 9 now disposes all fifteen in its own tables, so
+# each is checked there and none is excused here.
+FACTS_OUTSIDE_THE_CONTRACT_MATRIX: "tuple[tuple[str, str], ...]" = ()
 
 
 # -- the registry ------------------------------------------------------

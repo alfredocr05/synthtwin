@@ -1980,8 +1980,9 @@ stay named: 0.44 against 0.62). A stay nobody answers as one keeps
 release 40l's twin: on the tables of a public perioperative record
 (release 40l), the rows of one operation belong to one patient in 54 to
 77 per cent of twin operations, against every real operation, and every
-twin operation of the medicine table holds 29 records, where real
-operations hold a median of 24 and up to 137. What happens within one
+twin operation of the medicine table holds 28 or 29 records (1,820
+operations 29, 577 operations 28), where real operations hold a median
+of 24 and up to 137. What happens within one
 operation then changes: one vasopressor appears in 83 per cent of twin
 operations against 47 per cent real, and two anti-nausea medicines
 given together have a log-odds ratio of 3.36 on the real table and 0.04

@@ -615,7 +615,9 @@ def test_a_computed_columns_census_gave_a_count_back_and_is_withheld():
     assert "among them P1 and P3 (`numeric_styles`), D13 (`datetime_separators`), SF3 (`shape_forms`), and LF3 and LF4" in rules
     assert "Its block publishes its role, its layout and its written forms" not in rules
     assert "checked key by key over section 5.1 and the role's keys of section 6.11, never against a list" in _part("11")
-    assert "since a computed `B` publishes nothing read from its cells but its role" in _part("9")
+    # The contract read again against the code for version 0.1.0 (plan
+    # A-P4-46.1): a computed `B` publishes its layout words too (MR.6 (a)).
+    assert "`B` publishes nothing read from its cells but its layout words" in _part("9")
     assert '`numeric_styles` `{"integer": 980}` published' in _part("10")
 
 
@@ -763,8 +765,13 @@ def test_the_census_of_empty_records_fixes_a_count_without_rule_we():
     assert "**RULE WE (the records holding nothing;" in search
     assert "only where, with it placed, the cell bound `b(x0)` (4.6b.9 (a)) is at most `Z + P`" in search
     assert "so it removes none" not in search
-    assert "a rule step's carried option) is eligible only where" in search
-    assert "A CARRIED option is ELIGIBLE where RULE WE holds with it placed (4.6b.3)" in _rules_part()
+    # The contract read again against the code for version 0.1.0 (plan
+    # A-P4-46.1): the producer reads RULE WE at the root pair alone
+    # (`chain._root_options`), and the loader reads it on the whole
+    # description (`chain_check`, S24), so a description that breaks it is
+    # written without its chain.
+    assert "A rule step's carried option is not read against it at its step (4.6b.7); the loader reads RULE WE on the whole description (S24)" in search
+    assert "A CARRIED option is ELIGIBLE where the partition passes the test" in _rules_part()
     assert "So every table of `Omega(D)` extends to a table of `CONS(D)`, and the census removes none" in _part("9")
     assert "| 5a | RULE WE |" in _section()
     assert "Codex's 133-row table of three columns with 33 records holding nothing published" in _part("10")
@@ -971,7 +978,10 @@ def test_the_ledger_digests_the_whole_description_and_holds_a_lock():
 def test_the_rule_steps_option_order_is_total():
     """Codex's item 10."""
     draw = _ledger_part()
-    assert "a step of kind `rule`: \"not carried\" first, then each source carrier by the carrier column's place in schema order" in draw
+    # The contract read again against the code for version 0.1.0 (plan
+    # A-P4-46.1): derived options come before source carriers
+    # (`chain_order`).
+    assert "a step of kind `rule`: \"not carried\" first, then each derived option by the derived column's level, finest first, and then by `A`'s level, finest first, then each source carrier by the carrier column's place in schema order" in draw
 
 
 def test_a_reading_map_marks_the_rows_without_a_reading():

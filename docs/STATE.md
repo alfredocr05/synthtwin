@@ -2418,7 +2418,7 @@ half: when you would have written a contract clause, write a test.
 |---|---|
 | the principles and the honest limits | `CLAUDE.md` |
 | what the reviewer holds this to | `AGENTS.md` |
-| what a description may contain | `docs/spec/profile-contract-v6.md` |
+| what a description may contain | `docs/spec/profile-contract-v6.md`, read again against the code for version 0.1.0 (2026-12-19, plan A-P4-46.1); where the two differ, the code is right |
 | what changed, in order | `CHANGELOG.md` |
 | what must still hold, measured | `tests/kpi/ledger.json` and `tools/measurements/kpi_run.py` |
 | the project in plain language | `STATUS.md` |
