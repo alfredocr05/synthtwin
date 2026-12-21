@@ -7113,6 +7113,13 @@ infeasibility survives the wider search.
    `v<digits>.<digits>.<digits>` and nothing else; the demonstration
    uses a suffixed tag — showing signed accepted and unsigned, update,
    deletion each rejected, before any publishing tag exists.
+   **(AMENDED by A-P3-48. Measured 2026-12-21: the demonstration was
+   made, and the unsigned tags were ACCEPTED, not rejected — an unsigned
+   lightweight tag and an unsigned annotated tag alike — while the
+   update and the deletion were rejected. The item's expectation for
+   the unsigned tag described GitHub's `required_signatures` rule
+   wrongly; A-P3-48 records what was measured and what a release rests
+   on instead.)**
 
 ### P3-D8.3 The release itself
 
@@ -7207,6 +7214,8 @@ the exact commit staying his. P3-D8.3 and P3-D8.4 were written for a
 PyPI publication, so each of their items is either kept, kept in
 another form, or stated not applicable here, with the reason; none is
 dropped silently. P3-D8.2's five preconditions stand unchanged.
+**(AMENDED by A-P3-48: item 5's expected outcome for the unsigned tag
+was measured otherwise on 2026-12-21.)**
 
 - **Trusted Publishing from a tag-triggered workflow in a protected
   environment: not applicable.** Nothing is uploaded to a package index,
@@ -7278,7 +7287,10 @@ dropped silently. P3-D8.2's five preconditions stand unchanged.
   kept.** The key's public half and fingerprint are written into
   SECURITY.md when the first tag is made (deferred control 8); the key
   is registered with GitHub as a signing key first, so the tag ruleset's
-  required signature can be verified.
+  required signature can be verified. **(AMENDED by A-P3-48. Measured
+  2026-12-21: that rule does not refuse an unsigned tag, so the
+  signature is verified by `git tag -v`, the owner's before he
+  publishes and anyone's after, not by GitHub.)**
 - **P3-D8.4, kept in another form.** R3 closes on the release page: its
   `SHA256SUMS` carries the project wheel's own digest beside the
   bundles', and the bundle's install checks every library against the
@@ -7294,6 +7306,49 @@ dropped silently. P3-D8.2's five preconditions stand unchanged.
   control re-verification of P3-D8.2 items 3 and 4; and the signed-tag
   demonstration of item 5, made with a suffixed tag such as
   `v0.1.0-demo.1`, which the owner's checks never publish.
+
+### P3-D8.6 What the tag ruleset enforces, measured (amendment A-P3-48)
+
+**Amendment A-P3-48 — the signed-tag demonstration, as measured on
+2026-12-21.** P3-D8.2 item 5 asked for a demonstration, before any
+publishing tag, that a signed tag is accepted while an unsigned tag, a
+tag update and a tag deletion are each rejected, and Phase 0's D10 and
+D14 and SECURITY.md said the same of the configured protections. The
+owner ran it on 2026-12-21 against the live tag ruleset
+`release-tag-protection` (id 20767236; rules `required_signatures`,
+`update`, `deletion` and `non_fast_forward`; no bypass actors), with
+suffixed tags the owner's checks never publish:
+
+- a signed annotated tag, `v0.1.0-demo.1`: accepted;
+- an unsigned lightweight tag, `v0.1.0-demo.2`: ACCEPTED;
+- an unsigned annotated tag, `v0.1.0-demo.3`: ACCEPTED;
+- deleting `v0.1.0-demo.1`: refused ("Cannot delete this tag");
+- moving `v0.1.0-demo.1` to another commit with a forced push: refused
+  ("Cannot update this protected ref", "Cannot force-push to this
+  tag").
+
+So GitHub's `required_signatures` rule does not stop an unsigned `v*`
+tag from being created; `update`, `deletion` and `non_fast_forward` are
+enforced. The earlier text stands where it was written, each place
+marked as amended here; what it expected of the unsigned tag is
+withdrawn as a statement of what GitHub does, and no requirement of
+this plan can make GitHub refuse one. What item 5 still asks is that
+the demonstration be made before any publishing tag and recorded with
+the outcome it had; it was made on that day, and its outcome is the
+list above.
+
+**What a release rests on instead.** The release tag is annotated and
+signed with the owner's key, and among the owner's checks before he
+publishes (P3-D8.5) the tag is verified with `git tag -v`; anyone
+verifies it afterwards the same way, against the key's public half and
+fingerprint that SECURITY.md records when the first tag is made, and
+checks each file against `SHA256SUMS`. The ruleset's `update`,
+`deletion` and `non_fast_forward` rules keep a `v*` tag on the commit
+it was made on. A `v*` tag that `git tag -v` does not verify is not a
+release of synthtwin, whatever GitHub accepted. The three demonstration
+tags stay in the repository for good, since their deletion is refused;
+their suffix keeps them outside the `v<digits>.<digits>.<digits>` form
+a release takes.
 
 ## P3-D9. Testing strategy
 

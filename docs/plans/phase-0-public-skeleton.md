@@ -411,6 +411,18 @@ demonstration that a **signed tag is accepted while an unsigned tag, a tag
 update, and a tag deletion are rejected** by the configured protections.
 Name-loss risk in the interim is accepted (D1).
 
+*Amended 2026-12-21 (amendment A-P3-48 of the Phase 3 plan; measured by
+the owner's demonstration of that day against the live tag ruleset): the
+configured protections ACCEPTED the unsigned tags -- an unsigned
+lightweight tag and an unsigned annotated tag, `v0.1.0-demo.2` and
+`v0.1.0-demo.3` -- beside the signed `v0.1.0-demo.1`, and rejected
+deleting it and moving it with a forced push. GitHub's
+`required_signatures` rule does not stop an unsigned tag from being
+created, so the expectation above for the unsigned tag is withdrawn: a
+release rests on the owner's signature on its annotated tag, checked
+with `git tag -v`, the files' SHA-256, and the rules that keep a `v*`
+tag from being moved or deleted.*
+
 ## D11. README v0 — fully enumerated
 
 Written for the world: what synthtwin will do (synthetic twin + schema +
@@ -554,6 +566,11 @@ a further dated amendment here, never by silence.
   no bypass actors; self-merge after green gate permitted (one human).
 - Tags `v*`: creation, update, deletion restricted; release tags signed;
   signing key recorded in `SECURITY.md`.
+  *Amended 2026-12-21 (amendment A-P3-48 of the Phase 3 plan; measured
+  by the owner's demonstration of that day): the tag ruleset refuses a
+  `v*` tag's update and deletion, and does not restrict its creation --
+  a signed tag and an unsigned one were both accepted. Release tags are
+  signed by the owner and checked with `git tag -v`, not by GitHub.*
 - Status of the two ruleset bullets above: they specify what is applied,
   not what is in force today. Both are deferred behind the visibility
   flip as items 1-8 of the owner-decision records at the end of this

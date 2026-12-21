@@ -1431,11 +1431,29 @@ confirmed through the API; the confirmations returned:
   block).
 - **Tag ruleset** `release-tag-protection` (id 20767236), enforcement
   `active` on `refs/tags/v*`, bypass actors `[]`:
-  `required_signatures`, `update`, `deletion`, `non_fast_forward` - a
-  signed tag can be created, an unsigned one cannot, and no `v*` tag
-  can be moved or deleted. The accept/reject demonstration itself is a
-  release precondition (Phase 3 plan P3-D8.2) and is recorded when
-  performed.
+  `required_signatures`, `update`, `deletion`, `non_fast_forward`.
+  What these rules do was measured on 2026-12-21, when the owner ran the
+  demonstration the Phase 3 plan makes a release precondition (P3-D8.2
+  item 5, amendment A-P3-48) with suffixed tags that are never
+  published as a release: a signed annotated tag, `v0.1.0-demo.1`, was
+  accepted; an unsigned lightweight tag, `v0.1.0-demo.2`, was accepted;
+  an unsigned annotated tag, `v0.1.0-demo.3`, was accepted; deleting
+  `v0.1.0-demo.1` was refused ("Cannot delete this tag"); and moving
+  `v0.1.0-demo.1` to another commit with a forced push was refused
+  ("Cannot update this protected ref", "Cannot force-push to this
+  tag"). So GitHub's `required_signatures` rule does not stop an
+  unsigned `v*` tag from being created, while no `v*` tag, once
+  created, can be moved or deleted. The three demonstration tags stay
+  in the repository for that reason; their suffix keeps them outside
+  the `v<major>.<minor>.<patch>` form a release takes. What protects a
+  release is therefore the owner's signature on its annotated tag,
+  which the owner checks with `git tag -v` before he publishes and
+  anyone can check the same way, against the key whose public half and
+  fingerprint this document records when the first release tag is made
+  (deferred item 8), together with the files' `SHA256SUMS` and the rule
+  that the tag cannot be moved or deleted afterwards - not GitHub
+  refusing an unsigned tag, which it does not do. A `v*` tag that
+  `git tag -v` does not verify is not a release of synthtwin.
 - **Fork pull-request run approval:**
   `{"approval_policy": "all_external_contributors"}`.
 - **Re-verified at the same moment:** the Actions token remains
@@ -1471,7 +1489,10 @@ The deferred branch and tag controls are exactly these eight:
 5. no bypass actors on that ruleset;
 6. self-merge permitted only after a green gate - this is a one-human
    project, so self-merge stays allowed, but only behind that condition;
-7. `v*` tag creation, update, and deletion restrictions; and
+7. `v*` tag creation, update, and deletion restrictions (measured
+   2026-12-21, in the tag ruleset above: update and deletion are
+   refused, and creation is not restricted - a `v*` tag, signed or
+   unsigned, is accepted); and
 8. signed release tags, with the signing key recorded in this document,
    once releases begin.
 
@@ -1525,16 +1546,22 @@ version names its evidence. Each release requires:
   `tests/test_release_version_agreement.py` holds the last three to
   each other on every push.
 - **The signed tag:** annotated and signed with the owner's key,
-  registered with GitHub as a signing key so the tag ruleset's required
-  signature is verified, its target the commit the release record
-  names, reachable from the default branch, with `gate` green for
-  exactly that commit; the key's public half and fingerprint written
-  here when the first tag is made (deferred item 8).
-- **Before the first publishing tag:** the demonstration that a signed
-  suffixed tag (such as `v0.1.0-demo.1`) is accepted while an unsigned
-  tag, a tag update and a tag deletion are refused; the per-release
-  decontamination steps; and the control list re-verified through the
-  API -- each recorded in the release record (Phase 3 plan P3-D8.2).
+  registered with GitHub as a signing key, its target the commit the
+  release record names, reachable from the default branch, with `gate`
+  green for exactly that commit; the key's public half and fingerprint
+  written here when the first tag is made (deferred item 8). The tag
+  ruleset does not refuse an unsigned tag (measured 2026-12-21, in the
+  activation record above), so the signature is checked with `git tag
+  -v`: by the owner before he publishes, and by anyone after, against
+  the key written here.
+- **Before the first publishing tag:** the demonstration, with suffixed
+  tags, of what the tag ruleset accepts and refuses -- made on
+  2026-12-21 and recorded in the activation record above: a signed tag
+  accepted, an unsigned lightweight tag and an unsigned annotated tag
+  accepted too, a tag deletion and a tag moved by a forced push
+  refused; the per-release decontamination steps; and the control list
+  re-verified through the API -- each recorded in the release record
+  (Phase 3 plan P3-D8.2, amendment A-P3-48).
 - **After the upload:** every file downloaded from the release page
   again and compared with `SHA256SUMS` and the release record, and the
   result recorded here with its date.

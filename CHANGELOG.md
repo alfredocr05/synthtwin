@@ -191,6 +191,13 @@ number, these notes and the records of the release.
   runner's Python compresses with another library), and placed on the
   release page by the owner.
 
+### Version 0.1.0's pages say what GitHub's tag ruleset was measured to do: an unsigned tag is accepted, and no `v*` tag can be moved or deleted (2026-12-21)
+
+- **No file under `src/` moved**, and no twin, description or report byte moves: words only.
+- **What was measured** (the owner's demonstration of 2026-12-21, plan P3-D8.2 item 5, against the tag ruleset `release-tag-protection`, whose rules are `required_signatures`, `update`, `deletion` and `non_fast_forward`, with no bypass actors): a signed annotated tag, `v0.1.0-demo.1`, was accepted; an unsigned lightweight tag, `v0.1.0-demo.2`, and an unsigned annotated tag, `v0.1.0-demo.3`, were accepted too; deleting `v0.1.0-demo.1` and moving it to another commit with a forced push were both refused. The three demonstration tags stay in the repository, since deletion is refused; none is a release.
+- **What the pages said, and what they say now.** SECURITY.md's activation record said that a signed tag can be created and an unsigned one cannot, and its release section that the demonstration would show an unsigned tag refused and that the ruleset verifies the release tag's signature; Phase 0's D10 and D14, and the Phase 3 plan's P3-D8.2 item 5 and P3-D8.5, expected the same. SECURITY.md now records what was measured, and says that a release rests on the owner's signature on its annotated tag, checked with `git tag -v` by the owner before he publishes and by anyone after, on the files' `SHA256SUMS`, and on the rules that keep a `v*` tag from being moved or deleted -- not on GitHub refusing an unsigned tag. The plans keep their text and carry dated notes beside it, under the Phase 3 plan's amendment A-P3-48 (its new section P3-D8.6).
+- **The disposition seal** is written again over the passages of the Phase 3 plan that moved.
+
 ### Version 0.1.0's description contract and two of its records corrected where the second outside review found them wrong (2026-12-20)
 
 - **No file under `src/` moved**, and no twin, description or report byte moves: words only.
