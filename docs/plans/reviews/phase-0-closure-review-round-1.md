@@ -231,7 +231,7 @@ wheel-only hash-checked prefetch, build inside `--network none`, both required
 failed egress attempts, two-way executing-closure comparison, wheel/sdist
 checks, fresh-venv install, and CLI smoke.
 
-`planning-notes/ci-evidence-2026-08-07.json` matches the independently fetched
+maintainer-private notes matches the independently fetched
 job names, conclusions, run IDs, and commit identities for both requested runs.
 It is a JSON text sequence containing three top-level values rather than one
 strict JSON document; stream-aware parsing succeeds. Its blank conclusion for

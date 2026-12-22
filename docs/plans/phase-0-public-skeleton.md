@@ -22,11 +22,10 @@ tamper-resistance claim; the two-class inventory *architecture* (its
 implementation rule is revised below per the round-4 ruling).
 
 **Decontamination note:** this plan reproduces no source-study vocabulary.
-The plaintext inventory lives only in the maintainer-private planning notes
-at `../../../planning-notes/` relative to this file — the sibling of the
-repository root, outside the repository; `planning-notes/` is additionally
-ignored in-repo; acceptance verifies the documented path resolves outside
-the repo root.
+The plaintext inventory lives only in the maintainer-private planning notes,
+a folder beside the repository root and outside the repository, which the
+repository's `.gitignore` also excludes; acceptance verifies the documented
+path resolves outside the repo root.
 
 ---
 
@@ -42,7 +41,7 @@ rename risk before first release is accepted.
 
 - **MIT.** Notice: `Copyright (c) 2026 Alfredo Camargo Rodrigues`.
 - **Blocking precondition:** no public commit until a dated written
-  determination from the appropriate University of Iowa IP authority
+  determination from the appropriate institutional IP authority
   exists. Acceptance verifies authority, date, scope, and an
   **affirmative authorization for public MIT release of this work**.
   **Owner decision, 2026-08-07:** the project owner **waived this
@@ -67,10 +66,10 @@ rename risk before first release is accepted.
 
 - Public GitHub repository from the first commit (after the D2
   precondition), under the maintainer's account; governance in D14.
-- Local working copy at `Research/0- Synthetic dataset/synthtwin/` (owner's
-  decision), inside OneDrive. Recorded mitigations: GitHub is source of
-  truth; small pushed increments; repo stays lean; first `.git` corruption
-  moves the working copy out of OneDrive.
+- Local working copy inside a cloud-synchronised folder (owner's
+  decision). Recorded mitigations: GitHub is source of truth; small pushed
+  increments; repo stays lean; first `.git` corruption moves the working
+  copy out of the synchronised folder.
 - The in-repo agent briefs are renamed to `synthtwin`, sanitized of all
   inventory vocabulary, and canonical (the parent-folder copies are retired
   at repo creation; one short historical rename note remains). The
@@ -195,6 +194,7 @@ network-isolated environment.
    - (iii) POSIX: symlinks are permitted; the resolved real path is
      re-validated against the lexical rules (UNC/device forms do not
      exist on POSIX; network mounts are the named residual below).
+   - *Amended 2026-12-01 (release 40, lane NET, plan P4-D564 of the Phase 4 plan; the owner's decision of 2026-12-01): (iv) Windows: the resolved string is re-validated against the lexical rules as on POSIX, with one form accepted -- a drive letter the person typed that Windows resolves to the share it is mapped to (`\\server\share`), a mapped network drive the operating system presents as a local path; it is returned as the drive letter typed, made absolute, and the commands name it before any work (result key `data-on-a-network-drive`). A share typed as such, every URL, device and namespace forms, and a link or junction on the way are refused exactly as (i) and (ii) say; synthtwin opens the path as a file and speaks no network protocol. The boundary's "accepts only local filesystem paths" is kept in its letter: a mapped drive is a path the operating system presents as local, and its network reach is the named residual of OS-transparent network mounts.*
    - Tests: per-platform units for every rejected form; the Windows link
      test **asserts resolution is never invoked** on link-containing input
      (mock/spy on the resolution call), not merely that rejection is the
@@ -411,6 +411,18 @@ demonstration that a **signed tag is accepted while an unsigned tag, a tag
 update, and a tag deletion are rejected** by the configured protections.
 Name-loss risk in the interim is accepted (D1).
 
+*Amended 2026-12-21 (amendment A-P3-48 of the Phase 3 plan; measured by
+the owner's demonstration of that day against the live tag ruleset): the
+configured protections ACCEPTED the unsigned tags -- an unsigned
+lightweight tag and an unsigned annotated tag, `v0.1.0-demo.2` and
+`v0.1.0-demo.3` -- beside the signed `v0.1.0-demo.1`, and rejected
+deleting it and moving it with a forced push. GitHub's
+`required_signatures` rule does not stop an unsigned tag from being
+created, so the expectation above for the unsigned tag is withdrawn: a
+release rests on the owner's signature on its annotated tag, checked
+with `git tag -v`, the files' SHA-256, and the rules that keep a `v*`
+tag from being moved or deleted.*
+
 ## D11. README v0 — fully enumerated
 
 Written for the world: what synthtwin will do (synthetic twin + schema +
@@ -554,6 +566,11 @@ a further dated amendment here, never by silence.
   no bypass actors; self-merge after green gate permitted (one human).
 - Tags `v*`: creation, update, deletion restricted; release tags signed;
   signing key recorded in `SECURITY.md`.
+  *Amended 2026-12-21 (amendment A-P3-48 of the Phase 3 plan; measured
+  by the owner's demonstration of that day): the tag ruleset refuses a
+  `v*` tag's update and deletion, and does not restrict its creation --
+  a signed tag and an unsigned one were both accepted. Release tags are
+  signed by the owner and checked with `git tag -v`, not by GitHub.*
 - Status of the two ruleset bullets above: they specify what is applied,
   not what is in force today. Both are deferred behind the visibility
   flip as items 1-8 of the owner-decision records at the end of this

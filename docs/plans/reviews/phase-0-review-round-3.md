@@ -264,7 +264,7 @@ No matched source value is reproduced in this review.
   and the documented failure modes relevant to this Phase 0 security baseline.
 - Inspected every revision-3 decision and acceptance criterion, with focused
   blast-radius checks across D2, D5–D7, D9–D10, and D12–D14.
-- Resolved `../../../planning-notes/` from the plan directory and confirmed it
+- Resolved maintainer-private notes from the plan directory and confirmed it
   lands in the private sibling outside `synthtwin`; inspected the current
   private-notes file inventory without reproducing its source-study content.
 - Re-extracted the promised label/group surfaces: 475 raw, 374 normalized

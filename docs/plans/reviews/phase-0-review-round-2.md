@@ -58,7 +58,7 @@ independent evidence. The University's official policy makes ownership of
 software fact-dependent—among other things, agreements, assigned duties,
 funding, and significant institutional resources can change the result—and
 provides a disclosure/determination process where the institution may have an
-interest ([University of Iowa Intellectual Property Policy](https://policy.uiowa.edu/administrative-financial-and-facilities-policies/university-iowa-intellectual-property-policy)).
+interest (the institution's own intellectual-property policy).
 The plan may record only a non-sensitive date/outcome publicly, but acceptance
 must let the reviewer verify that documentary authority exists. If it does not,
 the fallback needs an actually independent implementer working only from an
@@ -136,8 +136,8 @@ Python-level guard rather than network disablement.
 
 ### R2-F4 — blocker — decontamination-note path (`phase-0-public-skeleton.md:18–21`)
 
-**Defect:** From `synthtwin/docs/plans/`, the documented
-`../../planning-notes/` path resolves to `synthtwin/planning-notes/`—inside the
+**Defect:** From `synthtwin/docs/plans/`, the documented path to the
+maintainer-private notes resolves inside the
 future public repository—not to the existing private sibling directory.
 
 **Concrete failure scenario:** An implementer follows the plan literally and
