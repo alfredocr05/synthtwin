@@ -378,20 +378,19 @@ running.
   review verdict, and nothing describes Phase 2 as review-ratified.
 - **Phase 3 - the end-to-end product:** profile, generate, and validate
   through one zero-code CLI; earliest possible first PyPI release.
-  *Product work complete; closed by owner decision 2026-08-19 with its
-  release NOT executed*; the ratified plan is
+  *Complete: the product closed by owner decision 2026-08-19, its
+  release made on 2026-12-22 as version 0.1.0*; the ratified plan is
   `docs/plans/phase-3-product.md`. Closure is an owner act, not a
   review verdict, and nothing describes Phase 3 as review-ratified.
-  What closed is the product: the three commands, the quality report,
-  and the repository's move to public. What did not happen at the close
-  is the release this phase's charter named, so the acceptance criteria
-  resting on release evidence stayed unmet, Phase 1's residual R3 open
-  with them, and the plan's own register says so rather than counting
-  them done. Version 0.1.0, the first release, is made under the
-  release step as amended for a project never on PyPI (plan P3-D8.5,
-  the owner's decision of 2026-12-07: a signed tag and a release page
-  of files with their SHA-256); those criteria and R3 close only on the
-  evidence its release record carries.
+  What closed in August is the product: the three commands, the quality
+  report, and the repository's move to public. The release this phase's
+  charter named came later, under the release step as amended for a
+  project never on PyPI (plan P3-D8.5, the owner's decision of
+  2026-12-07: a signed tag and a release page of files with their
+  SHA-256). The acceptance criteria that waited on release evidence and
+  Phase 1's residual R3 are closed on that evidence, item by item, in
+  plan P3-D8.7 (amendment A-P3-49), which also names the two items not
+  made: a generated SBOM file and a PyPI attestation.
 - **Phase 4 - comprehensive column handling:** the full range of column
   types, rare categories, and missing-data patterns. *Closed by owner
   decision 2026-09-11, with sixty-six register entries CARRIED to Phase

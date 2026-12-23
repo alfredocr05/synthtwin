@@ -191,10 +191,11 @@ number, these notes and the records of the release.
   runner's Python compresses with another library), and placed on the
   release page by the owner.
 
-### After version 0.1.0 was published: SECURITY.md records the release's evidence, and two plan decisions are amended to the owner's ruling of 2026-12-18 on codes few patients hold (2026-12-23)
+### After version 0.1.0 was published: SECURITY.md records the release's evidence, what waited on a first release is closed, and two plan decisions are amended to the owner's ruling of 2026-12-18 on codes few patients hold (2026-12-23)
 
 - **Written after the release**, so neither the tagged commit nor the release's files hold it; it stands in this section because the next version has none yet. No file under `src/`, `tools/` or `.github/` moved, and no twin, description or report byte moves: words only.
 - **SECURITY.md's release section is now a dated record** (plan P3-D8.5): the release page, the signed tag `v0.1.0`, the merge commit, the SHA-256 of the signed decontamination note, the check of the eight files downloaded again on 2026-12-22, and that the key which signs the attestation signs release tags too. The sentences that promised this record now point at it, and deferred control 8, signed release tags, is met.
+- **What the Phase 3 plan left open until a first release is closed on its evidence** (amendment A-P3-49, P3-D8.7): Phase 1's residual R3, since the wheel's own SHA-256 is now published and the install script checks it, and the acceptance criteria that waited on release evidence, in the form plan P3-D8.5 gives them; no SBOM file was generated and no PyPI attestation exists, and neither is claimed. `CLAUDE.md`'s entry for Phase 3 and the Phase 1 plan say so.
 - **Plans P4-D602 and P4-D612 are amended to the ruling**: a code that is not a HIPAA identifier, held by fewer than 11 patients, may appear in the twin and is not a limit. What is built does not change. The manual's known limits no longer give rare procedure codes as an example, and four sentences on the floor of 11 that read against the ruling now agree with it, three in the README and one in SECURITY.md.
 - **STATE** follows in its branch row, its release line and its line on the ruling; the disposition seal is written again over the passages that moved.
 
