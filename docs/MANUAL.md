@@ -2195,11 +2195,11 @@ stand-ins, so code that selects such a value by its name selects an
 empty set on the twin (2,228 stand-in cells over two test columns). A
 value built wholly of parts many patients write -- a duration of common
 hours and minutes, two common codes in one cell -- may be written, as
-any combination of common values may (29 cells of rare procedure codes
-on a 20,000-row test table; accepted by the owner on 2026-12-15). A
-code that is not an identifier -- a procedure, drug or diagnosis code --
-written in the twin where fewer than 11 patients hold it is not a limit
-at all, by the owner's ruling of 2026-12-18 (section 6).
+any combination of common values may (accepted by the owner on
+2026-12-15). A code that is not an identifier -- a procedure, drug or
+diagnosis code -- written in the twin where fewer than 11 patients hold
+it is not a limit at all, by the owner's ruling of 2026-12-18
+(section 6).
 
 A column of numbers whose values few patients hold are joined into
 bands in the description (release 40j) no longer has a joined value

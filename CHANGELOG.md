@@ -191,6 +191,13 @@ number, these notes and the records of the release.
   runner's Python compresses with another library), and placed on the
   release page by the owner.
 
+### After version 0.1.0 was published: SECURITY.md records the release's evidence, and two plan decisions are amended to the owner's ruling of 2026-12-18 on codes few patients hold (2026-12-23)
+
+- **Written after the release**, so neither the tagged commit nor the release's files hold it; it stands in this section because the next version has none yet. No file under `src/`, `tools/` or `.github/` moved, and no twin, description or report byte moves: words only.
+- **SECURITY.md's release section is now a dated record** (plan P3-D8.5): the release page, the signed tag `v0.1.0`, the merge commit, the SHA-256 of the signed decontamination note, the check of the eight files downloaded again on 2026-12-22, and that the key which signs the attestation signs release tags too. The sentences that promised this record now point at it, and deferred control 8, signed release tags, is met.
+- **Plans P4-D602 and P4-D612 are amended to the ruling**: a code that is not a HIPAA identifier, held by fewer than 11 patients, may appear in the twin and is not a limit. What is built does not change. The manual's known limits no longer give rare procedure codes as an example, and four sentences on the floor of 11 that read against the ruling now agree with it, three in the README and one in SECURITY.md.
+- **STATE** follows in its branch row, its release line and its line on the ruling; the disposition seal is written again over the passages that moved.
+
 ### Version 0.1.0's pages say what GitHub's tag ruleset was measured to do: an unsigned tag is accepted, and no `v*` tag can be moved or deleted (2026-12-21)
 
 - **No file under `src/` moved**, and no twin, description or report byte moves: words only.
