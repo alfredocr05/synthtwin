@@ -202,7 +202,9 @@ Stated here so that no reader has to discover them independently:
   privacy question; the privacy question is knowing that EVERYTHING is
   present, and whose row it is. The owner's answer of 2026-10-23 closed
   it: a twin is shared freely, so no file a command writes names a
-  group under eleven.
+  group under eleven with its count. A code that is not a HIPAA
+  identifier may still stand in the twin's cells where fewer than eleven
+  patients hold it, which the owner ruled on 2026-12-18 is not a limit.
 
   **The structure that carries that reasoning** is worth stating,
   because it is what makes the floor defensible and it is not a claim
@@ -1323,6 +1325,8 @@ vocabulary, no identifiers. The mechanism:
   `SHA256:rR6ITL4F2JAdAnBaIocCCf1N8cY5NmPrIx7ZjyXCsPM`. CI verifies the
   signature against the pinned key and recomputes every publicly
   computable digest; any drift, missing signature, or wrong key is red.
+  Since version 0.1.0 the owner signs release tags with this same key
+  ("Release integrity", below).
 - **What the signature means.** Within the narrowed claim below, the
   signature authenticates origin against third parties.
   Maintainer-key compromise is the stated residual.
@@ -1449,8 +1453,8 @@ confirmed through the API; the confirmations returned:
   release is therefore the owner's signature on its annotated tag,
   which the owner checks with `git tag -v` before he publishes and
   anyone can check the same way, against the key whose public half and
-  fingerprint this document records when the first release tag is made
-  (deferred item 8), together with the files' `SHA256SUMS` and the rule
+  fingerprint this document records ("Pinned key", above; deferred
+  item 8), together with the files' `SHA256SUMS` and the rule
   that the tag cannot be moved or deleted afterwards - not GitHub
   refusing an unsigned tag, which it does not do. A `v*` tag that
   `git tag -v` does not verify is not a release of synthtwin.
@@ -1494,7 +1498,8 @@ The deferred branch and tag controls are exactly these eight:
    refused, and creation is not restricted - a `v*` tag, signed or
    unsigned, is accepted); and
 8. signed release tags, with the signing key recorded in this document,
-   once releases begin.
+   once releases begin (met on 2026-12-22 by the first release tag,
+   `v0.1.0`; "Release integrity", below).
 
 One further setting is deferred for its own recorded reason:
 
@@ -1508,21 +1513,23 @@ One further setting is deferred for its own recorded reason:
 resist *third-party* tampering. A compromised maintainer account, or a
 dishonest maintainer, is a residual risk a one-person project cannot
 eliminate. The compensating controls a user can verify independently
-today are the SHA-pinned actions, the read-only workflow token, and the
-signed attestation chain; signed release tags join that list when the
-first one is made and its key is recorded here (deferred item 8).
-Trusted Publishing does not: nothing is published on PyPI (plan
-P3-D8.5). No insider-resistance is claimed.
+today are the SHA-pinned actions, the read-only workflow token, the
+signed attestation chain and, since version 0.1.0, the signed release
+tag, whose key is recorded here (deferred item 8). Trusted Publishing is
+not among them: nothing is published on PyPI (plan P3-D8.5). No
+insider-resistance is claimed.
 
-## Release integrity [planned for version 0.1.0; recorded when made]
+## Release integrity [in force since version 0.1.0; evidence recorded below]
 
 synthtwin is never published on PyPI (the owner's decisions of
 2026-10-20 and 2026-12-07; plan P3-D8.5, which amends P3-D8.3 and
 P3-D8.4 for that case). A release is a signed annotated tag named
 `v<major>.<minor>.<patch>` and its page on GitHub, made by the owner by
 hand: no workflow publishes anything, and the Actions token stays
-read-only. Nothing below is in force until the release record of the
-version names its evidence. Each release requires:
+read-only. Nothing below counts as done for a version until its evidence
+is written down: in the version's release record under `docs/releases/`,
+and, for what is made after that record, at the end of this section.
+Each release requires:
 
 - **The files:** the offline bundles, one per kind of computer, the
   small package, the synthtwin wheel, the source archive and the
@@ -1549,11 +1556,10 @@ version names its evidence. Each release requires:
   registered with GitHub as a signing key, its target the commit the
   release record names, reachable from the default branch, with `gate`
   green for exactly that commit; the key's public half and fingerprint
-  written here when the first tag is made (deferred item 8). The tag
-  ruleset does not refuse an unsigned tag (measured 2026-12-21, in the
-  activation record above), so the signature is checked with `git tag
-  -v`: by the owner before he publishes, and by anyone after, against
-  the key written here.
+  recorded in this document (deferred item 8). The tag ruleset does not
+  refuse an unsigned tag (measured 2026-12-21, in the activation record
+  above), so the signature is checked with `git tag -v`: by the owner
+  before he publishes, and by anyone after, against that key.
 - **Before the first publishing tag:** the demonstration, with suffixed
   tags, of what the tag ruleset accepts and refuses -- made on
   2026-12-21 and recorded in the activation record above: a signed tag
@@ -1570,6 +1576,55 @@ Not made, and stated so rather than implied: no Trusted Publishing and
 no PyPI attestation, since nothing is published there; no GitHub
 artifact attestation, since generating one needs a workflow token that
 may write; and no generated SBOM file beyond the lock.
+
+### Version 0.1.0, published on 2026-12-22
+
+The version's own date, in `CHANGELOG.md`, is 2026-12-17. Its release
+record, `docs/releases/v0.1.0.md`, was written before the merge, the tag
+and the page existed. What was made after it is recorded here on
+2026-12-23, read from git, from GitHub's API and from the files
+themselves:
+
+- **The release page:**
+  <https://github.com/alfredocr05/synthtwin/releases/tag/v0.1.0>,
+  published by the owner on 2026-12-22 at 15:15 UTC, with eight files:
+  the six the release record lists, `requirements-install.lock` and
+  `SHA256SUMS`.
+- **The tag:** `v0.1.0`, annotated and signed by the owner on 2026-12-22
+  (tag object `588d6ecc42f826b5a96c4ea6d33b133a61397d1b`), on the
+  released commit `0f2dac17d17a107e181a2eb0876798ac555e024a`. GitHub
+  marks it verified, and `git tag -v` reports a good signature by the
+  key below.
+- **The merge:** pull request 6, merged into `main` by the owner on
+  2026-12-22 as `fb33e8bd9d2d50ebd01439b41731f6b79ff726cd`. It is a merge
+  commit; its parents are `535f6417450d7eec584da78f97c39dba18b2ce51`,
+  `main` until then, and `01b2003b8a942bf0de9d64c1e3aae6d413512800`, the
+  commit that adds the release record on top of the released commit. So
+  the released commit is reachable from `main`.
+- **The signing key:** the owner's ED25519 key, the same that signs the
+  decontamination attestation. Its public half and its fingerprint,
+  `SHA256:rR6ITL4F2JAdAnBaIocCCf1N8cY5NmPrIx7ZjyXCsPM`, are recorded
+  under "The decontamination model" above, and
+  `tools/decontamination/allowed_signers` pins it. In the top folder of
+  a clone of this repository, this checks the tag against it:
+
+  ```
+  git -c gpg.ssh.allowedSignersFile=tools/decontamination/allowed_signers tag -v v0.1.0
+  ```
+
+  One key signs both, so the residual stated above, a compromise of the
+  maintainer's key, reaches release tags too.
+- **The decontamination note:** the maintainer-private note of the
+  release's decontamination steps (item 4 of the release record's
+  preconditions), SHA-256
+  `870169bfd3c39674e95e3be4841c5a2d59e0608b0b8a276ef65e0520229e54ce`,
+  is signed with the same key in the `synthtwin-attestation` namespace
+  (the signature file's SHA-256:
+  `56ae7e52ec122ebfc38223522fabbec673560eccdbd607d24066b412bb3c43c9`).
+- **The check after the upload (2026-12-22):** every file was downloaded
+  again from the release page. There were eight; the seven that
+  `SHA256SUMS` names matched it, and their digests equal those
+  `docs/releases/v0.1.0.md` records for the published files.
 
 ## Incident procedure
 

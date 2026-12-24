@@ -972,7 +972,11 @@ present it as one.
 
 **R3. The project wheel's own digest is not verified in the documented
 institutional install.** It cannot be, before a release exists to have a
-digest. This closes when Phase 3 publishes one.
+digest. This closes when Phase 3 publishes one. *Closed 2026-12-23
+(amendment A-P3-49 of the Phase 3 plan): version 0.1.0, published on
+2026-12-22, names the wheel's digest in the release page's `SHA256SUMS`
+and in the one inside each bundle, which the install script checks every
+file against before it changes anything.*
 
 ## P1-D9. What Phase 1 honestly does not do
 

@@ -7350,6 +7350,47 @@ tags stay in the repository for good, since their deletion is refused;
 their suffix keeps them outside the `v<digits>.<digits>.<digits>` form
 a release takes.
 
+### P3-D8.7 The first release made, and what closes on its evidence (amendment A-P3-49)
+
+**Amendment A-P3-49 — what this phase's closure of 2026-08-19 left
+open, closed on version 0.1.0's evidence.** The owner published version
+0.1.0 on 2026-12-22 under P3-D8.5, and on 2026-12-23 asked for
+everything the release still left open to be finished. This closes three
+entries, each on evidence already recorded and named here; the earlier
+text stands where it was written, each place marked as closed here.
+
+- **R3 (Phase 1): CLOSED.** The residual was that the project wheel's
+  own digest is not verified in the documented institutional install,
+  because no release existed to publish one. The release page's
+  `SHA256SUMS` now names it, `docs/releases/v0.1.0.md` records it, and
+  the `SHA256SUMS` inside each of the four zips names the same one
+  (read out of the published files on 2026-12-23). The install script
+  compares every file of its bundle, that wheel among them, with that
+  list before it changes anything, and refuses the bundle where one byte
+  differs (`tests/test_bundle.py`; CI's bundle jobs repeat the refusal
+  on the built bundle). What ties the zip itself to the release is the
+  reader's own step: comparing the downloaded file with the page's
+  `SHA256SUMS`, which README and the manual ask for before it is
+  unzipped.
+- **Acceptance criterion 8: MET in the form P3-D8.5 gives it**, item by
+  item: the per-release decontamination steps, the reviewed-digest
+  binding and the reproduction by two builds are in
+  `docs/releases/v0.1.0.md`; the tool inventory is SECURITY.md's
+  "Release tooling" row; the post-publish verification is in
+  SECURITY.md's release section, dated 2026-12-22. Two items are not
+  met as first written and are not claimed: no SBOM file was generated,
+  the hash-pinned lock standing in its place, and there is no PyPI
+  attestation, since nothing is published there.
+- **Acceptance criterion 1's release-gated half: MET.** The fifth
+  artifact of the sequencing section, the release's execution, was gated
+  on the owner's go naming the commit: his go of 2026-12-21 names
+  `0f2dac17d17a107e181a2eb0876798ac555e024a`, the commit the tag
+  `v0.1.0` names.
+
+Nothing else of the closure moves. Phase 3 stays closed by the owner's
+act of 2026-08-19 and is still not described as review-ratified, and the
+residuals carried untouched stay carried.
+
 ## P3-D9. Testing strategy
 
 The batteries, by name: the red-case battery at subcheck granularity
@@ -7580,7 +7621,9 @@ tests as bounded in P3-D8.3.
   is no tag and nothing is published. R3 therefore stays OPEN and is
   carried, with the acceptance criteria that rest on the same evidence.
   The entry stands struck rather than deleted, as the record of a
-  closure this plan claimed before its condition was met.
+  closure this plan claimed before its condition was met. **(CLOSED by
+  A-P3-49, P3-D8.7: the condition was met on 2026-12-22, when version
+  0.1.0 was published with the wheel's digest.)**
 - **Carried untouched:** R1, R2, R-P2-1 (still owner-flagged), and
   R-P2-2 through R-P2-14 — the ledger runs to FOURTEEN, not twelve,
   because the method's own residual list does (round 4 caught the
@@ -7642,7 +7685,8 @@ tests as bounded in P3-D8.3.
    digest-bound reproduction and SBOM, the verified PyPI
    attestations, the reviewed-digest binding, the tool inventory —
    with recorded evidence; R3 closed; post-publish verification
-   recorded.
+   recorded. **(MET on 2026-12-22 in the form P3-D8.5 gives it, the SBOM
+   and the PyPI attestations not made; A-P3-49, P3-D8.7.)**
 9. Every artifact scans clean as a tracked file; the seal is current;
    CI green on every cell including Windows.
 
@@ -7677,6 +7721,11 @@ therefore unmet and stays unmet:
 - **Acceptance criterion 1's release-gated half** and any sentence of
   P3-D8 written in the expectation that the release followed.
 
+**(CLOSED by A-P3-49. The release was made on 2026-12-22 as version
+0.1.0, under P3-D8.5 and not on PyPI; the three entries above are closed
+on its evidence in P3-D8.7. The paragraphs of this section say what was
+true on 2026-08-19.)**
+
 **Where the release goes.** It is not abandoned and it is not
 reassigned to Phase 4, whose scope is column handling and which must
 not silently acquire another phase's charter deliverable. It is
@@ -7690,7 +7739,10 @@ only ever emulated locally.
 synthtwin has been released, is on PyPI, or has a version people can
 install. Every such sentence remains false and remains banned by the
 claim inventory. What the closure settles is which phase is current, so
-that the ledger can say something true about both.
+that the ledger can say something true about both. **(AMENDED by
+A-P3-49: since 2026-12-22 synthtwin has been released and has a version
+people can install, 0.1.0. It is still not on PyPI, and no surface may
+say it is.)**
 
 ## Review protocol for this phase
 

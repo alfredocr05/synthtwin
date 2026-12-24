@@ -531,7 +531,9 @@ floor the description publishes no code at all, and a prefix `10` that
 every one of the 100 source rows carried came back on 20 rows of the
 twin at seed 4. So the promise is worth what the floor leaves named --
 count the rows per code before relying on a rollup. The floor cannot be
-lowered below 11, so a code fewer than eleven rows share is never named.
+lowered below 11, so by default the description names no code fewer than
+eleven rows share; the twin may still hold one that is not an
+identifier, which is not a limit (as said above).
 synthtwin knows no coding system and does not need to.
 
 **synthtwin asks you about this rather than guessing.** A column of
@@ -600,9 +602,12 @@ and say that one row held it, and if one row of your table is one
 person, somebody who already knows that person is in it could find the
 small group they must be in and read off everything else the profile
 says about it. A twin is meant to be shared freely, so no file synthtwin
-writes names a group that small. A description written by an earlier
-version with the number lowered is refused the same way by `generate`
-and `validate`: describe the table again and delete the old files.
+writes names a group that small with its count; a code that is not an
+identifier may still stand in the twin's cells where fewer than eleven
+patients hold it, which is not a limit (as said above). A description
+written by an earlier version with the number lowered is refused the
+same way by `generate` and `validate`: describe the table again and
+delete the old files.
 
 **The two floors are counted in different units, and the difference
 matters.** The SIZE of your table is counted in people where a declared
@@ -627,11 +632,11 @@ that needed it keeps the warning and drops the number.
 The counts do not stop at the profile: the twin is built to hold them
 exactly, and the summary, the questions file, the twin's report and the
 quality report quote them back, so all six files of a run carry them.
-That is why the floor stops at eleven: every value those files name is
-held by at least eleven rows, or the larger number you chose, so every
-count the floor governs is at least that number -- the counts of cells
-by kind above are not governed by it -- and the description records the
-floor it was made at.
+That is why the floor stops at eleven: every value those files give a
+count for is held by at least eleven rows, or the larger number you
+chose, so every count the floor governs is at least that number -- the
+counts of cells by kind above are not governed by it -- and the
+description records the floor it was made at.
 
 `--keep-value` names a value your table means as real data even though
 synthtwin would otherwise read it as "no value" -- a region genuinely
