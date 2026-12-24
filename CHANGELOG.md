@@ -191,6 +191,13 @@ number, these notes and the records of the release.
   runner's Python compresses with another library), and placed on the
   release page by the owner.
 
+### After version 0.1.0 was published: the whole suite on macOS runs once a week and before a release, not at every change (2026-12-24)
+
+- **What changes for a contributor.** A pull request runs the whole suite on Ubuntu and Windows (40 jobs), and on macOS only the short jobs: the bundle built and installed on four Pythons, the numba vectors on four. The five long macOS jobs run by a weekly clock (Saturday, 08:17 UTC) and by hand. `gate` stays the one required check and prints which of the two sizes it judged.
+- **Why** (plan P4-D613, the owner's decision of 2026-12-24): GitHub gives this account few macOS runners, and the five jobs waited for them longer than they ran. In 152 full runs since August 2026 a macOS job failed in 16; each time a Linux job had failed too, or the macOS job passed when it was repeated.
+- **A release still needs them green:** the run by hand on the commit of `main` that will be tagged comes before the tag. A new case of `tests/test_ci_shards.py` fails if either trigger, or the five rows behind them, is taken out.
+- **No file under `src/` moved**, and no twin, description or report byte moves. It stands in this section because the next version has none yet.
+
 ### After version 0.1.0 was published: SECURITY.md records the release's evidence, what waited on a first release is closed, and two plan decisions are amended to the owner's ruling of 2026-12-18 on codes few patients hold (2026-12-23)
 
 - **Written after the release**, so neither the tagged commit nor the release's files hold it; it stands in this section because the next version has none yet. No file under `src/`, `tools/` or `.github/` moved, and no twin, description or report byte moves: words only.

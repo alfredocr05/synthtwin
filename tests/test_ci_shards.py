@@ -195,7 +195,7 @@ def _matrix_shard_lists() -> "list[list[int]]":
 
 
 def _included_shards() -> "list[int]":
-    """Every `shard: N` an `include` row names, as one sorted list.
+    """Every shard a macOS row of the matrix's `include` names, as one sorted list.
 
     A matrix `include` adds ONE combination at a time, so the macOS cell
     is written out once per shard and those rows carry a bare number
@@ -207,9 +207,44 @@ def _included_shards() -> "list[int]":
     return sorted(
         int(found)
         for found in re.findall(
-            r"^\s*shard:\s*(\d+)\s*$", text, flags=re.MULTILINE
+            r'^\s*\{"os": "macos-latest", "python-version": "3\.14", "shard": (\d+)\},?\s*$',
+            text, flags=re.MULTILINE,
         )
     )
+
+
+def _long_macos_problems(workflow: str) -> "list[str]":
+    """What would keep the long macOS part from the weekly run or from a release's run."""
+    problems = []
+    head = workflow.split("\njobs:\n", 1)[0]
+    if not re.search(r'^  schedule:\n    - cron: "\d+ \d+ \* \* [0-6]"$', head, re.MULTILINE):
+        problems.append("no weekly trigger")
+    if not re.search(r"^  workflow_dispatch:$", head, re.MULTILINE):
+        problems.append("no trigger by hand, so a release cannot ask for the long macOS part")
+    wanted = (
+        "${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')"
+        " && '["
+    )
+    if wanted not in " ".join(workflow.split()):
+        problems.append("the macOS rows are not listed for the weekly run and the run by hand")
+    return problems
+
+
+def test_the_long_macos_part_runs_weekly_and_before_a_release() -> None:
+    """The five macOS jobs left the run of every change, not the check.
+
+    They run by the weekly clock and by hand, on the commit of a release
+    before it is tagged; without either trigger they would run nowhere
+    and every gate would still be green.
+    """
+    text = WORKFLOW.read_text(encoding="utf-8")
+    assert _long_macos_problems(text) == []
+    unclocked = re.sub(r'  schedule:\n    - cron: "[^"]*"\n', "", text)
+    assert _long_macos_problems(unclocked) == ["no weekly trigger"]
+    handless = text.replace("  workflow_dispatch:\n", "", 1)
+    assert len(_long_macos_problems(handless)) == 1
+    halved = text.replace(" || github.event_name == 'workflow_dispatch') &&", ") &&", 1)
+    assert halved != text and len(_long_macos_problems(halved)) == 1
 
 
 @pytest.fixture(scope="module")

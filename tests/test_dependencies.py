@@ -396,7 +396,7 @@ def test_the_brief_claims_byte_equality_only_on_the_tested_matrix() -> None:
     assert len(matrix) == 2, "the test job's matrix moved; read it again here"
     block = matrix[1].split("    runs-on:", 1)[0]
     full = re.findall(r'"(3\.\d+)"', block.split("include:", 1)[0])
-    mac = set(re.findall(r'macos-latest\n\s+python-version: "(3\.\d+)"', block))
+    mac = set(re.findall(r'"os": "macos-latest", "python-version": "(3\.\d+)"', block))
     assert full and mac, (full, mac)
     brief = " ".join((REPO / "CLAUDE.md").read_text(encoding="utf-8").split())
     assert "on every platform" not in brief
