@@ -83,6 +83,7 @@ sys.path.insert(0, str(ROOT / "tools" / "measurements"))
 
 import fixtures  # noqa: E402
 import kpi_band_totals as bt  # noqa: E402
+import kpi_rules  # noqa: E402
 
 from synthtwin import (  # noqa: E402
     chain,
@@ -452,11 +453,12 @@ def _argument(flag: str, default: "list[int]") -> "list[int]":
 
 
 def main() -> int:
+    kpi_rules.guard_this_tree()
     k_s6_03 = measure(_argument("--rows", [20000]), _argument("--seeds", [0, 1, 2]), "--no-zoo" not in sys.argv, _argument("--draws", [7, 11]))
     k_s6_05 = whole_rows(_argument("--whole-rows", [20000])[0], _argument("--whole-seeds", list(range(20))))
     if "--kpi" in sys.argv:
-        print("KPI " + json.dumps({"id": "K-S6-03", "value": k_s6_03, "detail": "the chain's generator (lane CHb)"}, sort_keys=True))
-        print("KPI " + json.dumps({"id": "K-S6-05", "value": k_s6_05, "detail": "whole real rows (lane CHb)"}, sort_keys=True))
+        kpi_rules.emit("K-S6-03", k_s6_03, "the chain's generator (lane CHb)")
+        kpi_rules.emit("K-S6-05", k_s6_05, "whole real rows (lane CHb)")
     else:
         print(json.dumps({"K-S6-03": k_s6_03, "K-S6-05": k_s6_05}, indent=1, sort_keys=True))
     return 0

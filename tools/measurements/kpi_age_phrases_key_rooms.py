@@ -168,7 +168,8 @@ def _run(folder: pathlib.Path, source: pathlib.Path, answer: str) -> "dict":
                 break
             path = folder / "answers.json"
             path.write_text(json.dumps(document), encoding="utf-8", newline="\n")
-            exits += [cli.main(["profile", f"{source}", "--out-dir", f"{folder}", "--replace", "--answers", f"{path}"])]
+            exits += [cli.main(["profile", f"{source}", "--out-dir", f"{folder}", "--replace",
+                                *kpi_rules.answers_back(path)])]
         if questions.is_file():
             asked = [[f"{one['answer']}" for one in entry.get("answers_you_can_give", [])]
                      for entry in json.loads(questions.read_text(encoding="utf-8")).get("asked", [])
@@ -375,7 +376,7 @@ with tempfile.TemporaryDirectory() as scratch_name:
     _not_ages(scratch, value, lines)
     _keys(scratch, value, lines)
 _zoo_price(value, lines)
-ITEMS = pathlib.Path(tempfile.gettempdir()) / "synthtwin-kpi" / "kpi_age_phrases_key_rooms-items.txt"
+ITEMS = kpi_rules.kept_folder() / "kpi_age_phrases_key_rooms-items.txt"
 ITEMS.parent.mkdir(parents=True, exist_ok=True)
 ITEMS.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
 kpi_rules.emit("K-HZ-35", value, f"{len(lines)} legs at 20,000 rows and 1,000 people")

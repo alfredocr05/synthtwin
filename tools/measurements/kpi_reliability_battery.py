@@ -1,4 +1,4 @@
-"""K-RU-01, the headline: analysis code runs unchanged on the twin and reaches the real table's conclusions.
+"""K-RU-01, the headline: analysis code runs unchanged on the twin and reaches the real table's conclusions; and K-RU-02, the poorer twin.
 
 Runs the reliability battery (`tests/reliability_battery.py`): the seven
 invented tables of `tests/reliability_tables.py` and its null table, each described and
@@ -10,6 +10,11 @@ drawn from its seed at run time; nothing is committed.
 
 * ``--kpi`` -- the 20,000-row tier: table seeds 1 to 3, twin seeds 0 to 2.
   Prints one KPI line for K-RU-01, every key suffixed `_20k`.
+* ``--description-alone`` (with ``--kpi`` or ``--quick``) -- the same
+  battery on the twin of the description alone, the one a person gets whose
+  computer could keep no private record: one KPI line for K-RU-02, the same
+  keys. It is what this battery measured, unsaid, until version 0.1.1
+  (plan P4-D620).
 * ``--quick`` -- the same at one table seed and one twin seed: a first
   look, never a stamp.
 * ``--night`` -- the 200,000-row tier: one table seed, twin seeds 0 and 1,
@@ -116,18 +121,18 @@ def report(runs: "list[B.TableRun]", value: "dict[str, object]", path: pathlib.P
     path.write_text(json.dumps(document, indent=1, default=str) + "\n", encoding="utf-8", newline="\n")
 
 
-def emit(value: "dict[str, object]", suffix: str, seconds: float) -> None:
-    """K-RU-01's KPI line, with the families and the controls named in its detail."""
+def emit(value: "dict[str, object]", suffix: str, seconds: float, entry: str = "K-RU-01") -> None:
+    """The KPI line of K-RU-01 (or K-RU-02), with the families and the controls named in its detail."""
     families = value.get("families" + suffix) or {}
     said = "; ".join(f"{family} {v['twin']} of {v['n']} (fresh {v['replicate']}, shuffled {v['shuffled']}, "
                      f"runs {v['runs']})" for family, v in families.items())  # type: ignore[index, union-attr]
-    kpi_rules.emit("K-RU-01", value,
+    kpi_rules.emit(entry, value,
                    f"same_rel {value.get('same_rel' + suffix)}, runs {value.get('runs' + suffix)}; per family: {said}; "
                    f"void: {value.get('void_families' + suffix) or 'none'}; {round(seconds)} s")
 
 
 def run_tier(tier: str, folder: pathlib.Path, zoo: bool, report_path: "pathlib.Path | None",
-             extended: bool = False) -> None:
+             extended: bool = False, entry: str = "K-RU-01") -> None:
     """One tier in this process: every table and seed, then the KPI line (and, ``extended``, the extended line)."""
     started = time.perf_counter()
     settings = B.TIERS[tier]
@@ -141,7 +146,7 @@ def run_tier(tier: str, folder: pathlib.Path, zoo: bool, report_path: "pathlib.P
         value.update(B.extended_value(runs, suffix))
     if report_path is not None:
         report(runs, value, report_path, seconds)
-    emit(value, suffix, seconds)
+    emit(value, suffix, seconds, entry)
     if extended:
         families = value.get("extended_families" + suffix) or {}
         said = "; ".join(f"{family} {v['twin']} of {v['n']} (fresh {v['replicate']}, shuffled {v['shuffled']})"
@@ -203,7 +208,14 @@ def main(argv: "list[str] | None" = None) -> int:
     parser.add_argument("--report", help="where to write every verdict as JSON")
     parser.add_argument("--out", help="the work folder")
     parser.add_argument("--extended", action="store_true", help="the extended battery's families as well (lane STATS-B)")
+    parser.add_argument("--description-alone", action="store_true",
+                        help="with --kpi or --quick: the twin of the description alone, printed as K-RU-02")
     args = parser.parse_args(argv)
+    if args.description_alone and (args.night or args.one):
+        parser.error("--description-alone goes with --kpi or --quick")
+    if args.description_alone:
+        kpi_rules.the_description_alone()
+    entry = "K-RU-02" if args.description_alone else "K-RU-01"
     named = args.report or os.environ.get("SYNTHTWIN_RELIABILITY_REPORT", "")
     report_path = pathlib.Path(named) if named else None
     if args.one:
@@ -214,9 +226,9 @@ def main(argv: "list[str] | None" = None) -> int:
         folder = pathlib.Path(args.out) if args.out else pathlib.Path(scratch)
         folder.mkdir(parents=True, exist_ok=True)
         if args.kpi:
-            run_tier("kpi", folder / "kpi", args.zoo, report_path, args.extended)
+            run_tier("kpi", folder / "kpi", args.zoo, report_path, args.extended, entry)
         if args.quick:
-            run_tier("quick", folder / "quick", args.zoo, report_path, args.extended)
+            run_tier("quick", folder / "quick", args.zoo, report_path, args.extended, entry)
         if args.night:
             (folder / "night").mkdir(parents=True, exist_ok=True)
             run_night(folder / "night", args.zoo, report_path)

@@ -76,7 +76,7 @@ import safe_harbor_checks as checks  # noqa: E402
 import unanswered_identifier_shapes as shapes  # noqa: E402
 
 ROWS = 20000
-ITEMS = pathlib.Path(tempfile.gettempdir()) / "synthtwin-kpi" / "kpi_safe_harbor_numbers-items.txt"
+ITEMS = kpi_rules.kept_folder() / "kpi_safe_harbor_numbers-items.txt"
 COUNTS = ("description_values", "description_fragments", "twin_cells", "twin_fragments")
 
 

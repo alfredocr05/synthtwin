@@ -111,6 +111,7 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "tests"))
 
 import analyst_tables  # noqa: E402
+import kpi_rules  # noqa: E402
 import moment_rule_b_enumeration as enumeration  # noqa: E402
 
 from synthtwin import canonical, chain, chain_moments, contract, errors, profile, reading, taxonomy  # noqa: E402
@@ -606,9 +607,10 @@ def measure() -> "dict[str, object]":
 
 
 def main() -> int:
+    kpi_rules.guard_this_tree()
     value = measure()
     if "--kpi" in sys.argv:
-        print("KPI " + json.dumps({"id": "K-S6-14", "value": value, "detail": "the moment layer's yield under rule B (lane MPp)"}, sort_keys=True))
+        kpi_rules.emit("K-S6-14", value, "the moment layer's yield under rule B (lane MPp)")
     else:
         print(json.dumps(value, indent=1, sort_keys=True))
     return 0

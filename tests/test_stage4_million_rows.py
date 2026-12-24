@@ -451,10 +451,15 @@ def report_measures(folder: pathlib.Path) -> "dict[str, float]":
     """6,000 checks through `synthtwin validate`: bytes held past the outcome per report character, and the longest text handed over per piece."""
     spy = {"screen": 0, "file": 0}
     traced: "list[int]" = []
-    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "first").mkdir(parents=True, exist_ok=True)
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(sys, "stdout", open(folder / "screen.txt", "w", encoding="utf-8", newline="\n"))  # noqa: SIM115
         try:
+            # ...once before, unmeasured: the modules the command imports on
+            # its way are no part of its report. Counted as one, K-S4-06 read
+            # 5.2 where nothing in the process had run the command yet, and
+            # 2.4 on the same code where something had (plan P4-D624).
+            _validate_register(folder / "first", 60, {"screen": 0, "file": 0}, [])
             _code, written, expected = _validate_register(folder, 6000, spy, traced, True)
         finally:
             sys.stdout.close()

@@ -68,6 +68,7 @@ import time
 from synthtwin import cli, parsing
 
 import fixtures
+import kpi_rules
 import persons_counted
 
 PATIENTS = 44
@@ -1503,7 +1504,7 @@ def _answers_given(folder: pathlib.Path, table: pathlib.Path, kind: str, answer:
     assert given == 1, written["asked"]
     answers = folder / "answers.json"
     answers.write_text(json.dumps(written), encoding="utf-8", newline="\n")
-    return ["--answers", f"{answers}"]
+    return kpi_rules.answers_back(answers)
 
 
 def _profiled(
@@ -2295,7 +2296,7 @@ def _sh2_answers(
         given_any = True
         answers = folder / f"answers{round_number}.json"
         answers.write_text(json.dumps(written), encoding="utf-8", newline="\n")
-        arguments = ["--answers", f"{answers}"]
+        arguments = kpi_rules.answers_back(answers)
     return arguments if given_any else []
 
 

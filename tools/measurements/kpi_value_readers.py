@@ -113,7 +113,7 @@ ROWS = 20000
 # The roles that publish no value (`synthtwin.taxonomy.ROLES_PUBLISHING_NOTHING`).
 PUBLISHING_NOTHING = ("numeric_unrepresentable", "identifier", "free_text")
 MODES = ("unanswered", "truthful", "coded", "no")
-ITEMS = pathlib.Path(tempfile.gettempdir()) / "synthtwin-kpi" / "kpi_value_readers-items.txt"
+ITEMS = kpi_rules.kept_folder() / "kpi_value_readers-items.txt"
 SUMS = (
     "real_values_shown", "real_twin_cells", "twin_complete_runs", "questions_not_put", "price_columns_held",
     "categories_past_89", "open_values_shown", "open_twin_cells", "freed_by_no_values_shown", "plain_columns_held",

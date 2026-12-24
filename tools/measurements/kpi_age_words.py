@@ -180,7 +180,7 @@ def _run(folder: pathlib.Path, source: pathlib.Path, column: str, declared: "lis
                 break
             path = folder / "answers.json"
             path.write_text(json.dumps(document), encoding="utf-8", newline="\n")
-            exits += [cli.main(["profile", f"{source}", "--out-dir", f"{folder}", "--replace", "--answers", f"{path}"]
+            exits += [cli.main(["profile", f"{source}", "--out-dir", f"{folder}", "--replace", *kpi_rules.answers_back(path)]
                                + declared)]
         twin_folder = folder / "twin"
         twin_folder.mkdir(exist_ok=True)
@@ -701,7 +701,7 @@ with tempfile.TemporaryDirectory() as scratch_name:
     _pool(scratch, value, lines)
 _zoo_price(value, lines)
 # ...each leg's line kept beside kpi_run's report, which keeps only the KPI line.
-ITEMS = pathlib.Path(tempfile.gettempdir()) / "synthtwin-kpi" / "kpi_age_words-items.txt"
+ITEMS = kpi_rules.kept_folder() / "kpi_age_words-items.txt"
 ITEMS.parent.mkdir(parents=True, exist_ok=True)
 ITEMS.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
 kpi_rules.emit("K-HZ-29", value, f"{len(lines)} legs at 20,000 rows and 1,000 people (ST2-AGE at the table floor, the fewest patients from 3,000 up whose rows reach 20,000)")

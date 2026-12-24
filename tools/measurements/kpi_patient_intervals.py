@@ -64,6 +64,7 @@ HERE = pathlib.Path(__file__).resolve().parents[2]
 if str(HERE / "tests") not in sys.path:
     sys.path.insert(0, str(HERE / "tests"))
 
+import kpi_rules  # noqa: E402
 import patient_interval_tables as tables  # noqa: E402
 
 KEY = bytes(range(32))
@@ -395,6 +396,7 @@ def main() -> int:
     """`--kpi`: K-BC-15's survival keys over the runs, one KPI line (`--night`: the 200,000-row run instead)."""
     import tempfile
 
+    kpi_rules.guard_this_tree()
     wanted = NIGHT if "--night" in sys.argv else RUNS
     runs: "list[dict[str, object]]" = []
     with tempfile.TemporaryDirectory() as folder:
@@ -402,7 +404,7 @@ def main() -> int:
             runs += [one_table(kind, size, seed, twins, pathlib.Path(folder))]
             print(json.dumps(runs[-1], sort_keys=True), file=sys.stderr, flush=True)
     value, detail = judged(runs)
-    print("KPI " + json.dumps({"id": "K-BC-15", "value": value, "detail": "the counting process's twin (lane GRb2-b), route P: " + detail}, sort_keys=True))
+    kpi_rules.emit("K-BC-15", value, "the counting process's twin (lane GRb2-b), route P: " + detail)
     return 0
 
 

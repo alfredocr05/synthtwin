@@ -46,13 +46,26 @@ it is what can fail. Peak memory joined seconds here on 2026-09-20:
 a million-cell workbook refused at 539 MB on the reference machine read
 703 MB on a CI runner, against a bound of 600, with no change in the code.
 
+WHICH TWIN IT JUDGES (plan P4-D620). An entry whose program makes a twin
+says which one in the ledger's key `twin`: `with the private model`, the twin
+a person gets, drawn from the private record `synthtwin profile` keeps beside
+the description, or `description alone`. The run and every program it starts
+work in a folder of the run's own, outside every place synthtwin keeps no
+record in (`kpi_rules.work_folder`: SYNTHTWIN_MEASURE_FOLDER, else
+`.synthtwin-measure` in the account's home folder), and the run stops at once
+where the product would keep none there. Each driver counts the records it
+wrote for tables of 20,000 rows or more and the twins drawn from one, and an
+entry marked `with the private model` whose run has none of either FAILS,
+whatever its value (`kpi_rules.twin_problem`).
+
 WHAT IT NEVER DOES. It never rewrites the ledger. `--print-values`
 prints what it measured in the ledger's own `value_at` form -- value,
 commit, date -- for a person to review and write in, in a commit whose
 CHANGELOG entry names the ids.
 
-The report (`--report`, default kpi-report.json under the system's temp
-folder) is the machine-readable form the owner's board reads: one row per
+The report (`--report`, default kpi-report.json under `synthtwin-kpi` in the
+temporary folder the run was started in: `kpi_rules.kept_folder`) is the
+machine-readable form the owner's board reads: one row per
 KPI with id, phase_stage, category, headline, name, status, rule, value
 now and pass.
 """
@@ -268,8 +281,10 @@ def judge_rows(
     ``driver_exits`` maps a driver command to the status it exited with;
     a command absent from it was not run here, and one that exited
     non-zero FAILS every entry it was to measure, whatever it printed
-    before it died. A PROBLEM is an integrity fault (exit 2); a FAILURE
-    is a drop (exit 1).
+    before it died. So does a run whose twins are not the ones the entry's
+    `twin` key names (`kpi_rules.twin_problem`, read off the counts each
+    driver line carries under `private`). A PROBLEM is an integrity fault
+    (exit 2); a FAILURE is a drop (exit 1).
     """
     rows = []
     for entry in entries:
@@ -324,6 +339,11 @@ def judge_rows(
                 if records:
                     parts += [record["value"] for record in records]
                     details += [r["detail"] for r in records if r.get("detail")]
+                    failure = kpi_rules.twin_problem(entry, [r.get("private") for r in records]) or failure
+                    counted = records[-1].get("private")
+                    if counted and counted["twins_20k"]:
+                        details += [f"twins of tables of {kpi_rules.A_PERSON_S_TABLE:,} rows or more: {counted['twins_20k']}, "
+                                    f"drawn from a private record: {counted['drawn_20k']}"]
                     named = [r.get("tiers") for r in records]
                     if all(isinstance(tiers, list) for tiers in named):
                         # The tiers the run produced: the entry's other tiers are judged on
@@ -382,13 +402,16 @@ def main(argv: "list[str] | None" = None) -> int:
     parser.add_argument("--slow", action="store_true", help="also run the slow nodes and every driver")
     parser.add_argument("--only", action="append", default=[], metavar="PATTERN",
                         help="only the ids matching this shell pattern (repeatable), e.g. 'K-2B-*'")
-    parser.add_argument("--report", default=str(pathlib.Path(tempfile.gettempdir()) / "synthtwin-kpi" / "kpi-report.json"),
+    parser.add_argument("--report", default=str(kpi_rules.kept_folder() / "kpi-report.json"),
                         help="where to write the machine-readable report")
     parser.add_argument("--print-values", action="store_true",
                         help="print the measured values in the ledger's value_at form, for review")
     args = parser.parse_args(argv)
 
     module = _refuse_unless_this_tree()
+    if not kpi_rules.in_the_suite():
+        # Its programs' twins are the ones a person gets, or the run stops here, before the first of them.
+        kpi_rules.stop_unless_a_record_is_kept(kpi_rules.the_temporary_folder_of_this_run())
     ledger = kpi_rules.load_ledger()
     problems = kpi_rules.integrity_problems(ledger)
     if problems:

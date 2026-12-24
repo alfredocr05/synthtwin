@@ -35,6 +35,7 @@ import uuid
 
 from synthtwin import cli
 
+import kpi_rules
 import unanswered_identifier_shapes as held_shapes
 
 GE = "1.2.840.113619.2.55.3."
@@ -457,7 +458,7 @@ def run_shape(
                 answers = folder / "answers.json"
                 answers.write_text(json.dumps(questions), encoding="utf-8", newline="\n")
                 profiled = cli.main(["profile", f"{path}", "--out-dir", f"{folder}", "--replace",
-                                     "--answers", f"{answers}"] + typed)
+                                     *kpi_rules.answers_back(answers)] + typed)
             generated = -1
             if profiled == 0:
                 generated = cli.main(["generate", f"{folder / 't-profile.json'}", "--out-dir",

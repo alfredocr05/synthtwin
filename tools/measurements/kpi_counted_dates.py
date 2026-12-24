@@ -110,8 +110,11 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "tests"))
 
-import counted_dates as battery  # noqa: E402
 import kpi_rules  # noqa: E402
+
+kpi_rules.guard_this_tree()
+
+import counted_dates as battery  # noqa: E402
 
 from synthtwin import (  # noqa: E402
     asking,

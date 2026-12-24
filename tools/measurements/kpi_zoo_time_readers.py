@@ -328,7 +328,7 @@ def held_birth_stamps(rows: int, folder: pathlib.Path) -> "dict[str, dict[str, i
             for _round in range(3 if state != "unanswered" else 0):
                 if not _answered(home / "t-questions.json", answers):
                     break
-                _quiet(base + ["--answers", f"{home / 't-questions.json'}"], refused)
+                _quiet(base + kpi_rules.answers_back(home / "t-questions.json"), refused)
             _quiet(["generate", f"{home / 't-profile.json'}", "--out-dir", f"{home}", "--seed", "0", "--replace"],
                    refused)
             twin = _twin_column(home, 1)

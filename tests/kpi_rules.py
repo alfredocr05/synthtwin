@@ -46,15 +46,20 @@ from __future__ import annotations
 import ast
 import atexit
 import contextlib
+import dataclasses
 import fnmatch
+import functools
 import json
 import os
 import pathlib
 import platform
 import re
 import shutil
+import sys
 import tempfile
 from collections.abc import Iterator
+
+import twin_makers
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 LEDGER_PATH = REPO_ROOT / "tests" / "kpi" / "ledger.json"
@@ -549,6 +554,7 @@ def integrity_problems(ledger: "dict", root: pathlib.Path = REPO_ROOT) -> "list[
         return cache[relative]
 
     readme = readme_rows() if root == REPO_ROOT else set()
+    makers = twin_makers.twin_makers(root) if root == REPO_ROOT else {}
     owned_tests = set()
     for entry in entries:
         entry_id = entry["id"]
@@ -638,6 +644,15 @@ def integrity_problems(ledger: "dict", root: pathlib.Path = REPO_ROOT) -> "list[
                     problems.append(f"{entry_id}: the bounded keys {loose} belong to no tier it names")
                 if driver and driver not in tiers.values():
                     problems.append(f"{entry_id}: its driver {driver} measures none of its tiers")
+        # WHICH TWIN IT JUDGES (plan P4-D621): said by every entry whose program makes one, in one of two ways.
+        if "twin" in entry and entry["twin"] not in TWINS:
+            problems.append(f"{entry_id}: twin {entry['twin']!r} is not one of {TWINS}")
+        elif "twin" in entry and not driver:
+            problems.append(f"{entry_id}: it names the twin of a program and no driver measures it")
+        elif "twin" not in entry and driver and driver_script(driver) in makers:
+            problems.append(f"{entry_id}: its program makes a twin ({makers[driver_script(driver)]}) and the entry does not say "
+                            f"which one it judges: twin must be one of {TWINS}")
+        problems += [f"{entry_id}: {said}" for said in minimums_behind(entry)]
         if measured_by == 0:
             problems.append(f"{entry_id}: nothing measures it (no node, test or driver)")
         if entry.get("source") == "driver" and not driver:
@@ -660,6 +675,56 @@ def integrity_problems(ledger: "dict", root: pathlib.Path = REPO_ROOT) -> "list[
         if not any(e.get("category") == category for e in headlines):
             problems.append(f"category {category} has no headline")
     return problems
+
+
+# HOW FAR A MINIMUM MAY STAND BEHIND WHAT WAS MEASURED (plan P4-D624). At
+# version 0.1.0, 79 entries held 271 values whose minimum had been left where
+# an older version stood, so a later one could have lost what lay between
+# with every entry green. A minimum now stands at the value recorded beside
+# it, less the measurement's own SPREAD where it moves from draw to draw,
+# and the spread is written in the entry (`spread`, key by key):
+#
+# * a number: how far two draws of the same code lie apart in that key;
+# * `clock`: a ratio of two wall-clock times on a computer other people use
+#   too, which moves with what else runs: its limit stays where the rule set
+#   it, and says that the time grows in step, no more;
+# * `not measured`, said once for the whole entry: version 0.1.0 has not been
+#   measured on it yet. It ends with the entry's next measurement, whoever
+#   takes it: from MINIMUMS_FROM on, no recorded value may stand beside it.
+CLOCK = "clock"
+NOT_YET_MEASURED = "not measured"
+MINIMUMS_FROM = "2026-12-24"
+_WITH_A_MINIMUM = ("at_least", "at_most", "ratio_below")
+
+
+def minimums_behind(entry: "dict") -> "list[str]":
+    """Every bound of an entry that stands behind its recorded value by more than the spread written beside it, and every wrong spread."""
+    bounds, recorded = entry.get("expected"), entry.get("value_at", {}).get("value")
+    if not isinstance(bounds, dict):
+        bounds, recorded = {"": bounds}, {"": recorded}
+    spread = entry.get("spread", {})
+    if isinstance(spread, str) and spread == NOT_YET_MEASURED:
+        if entry["value_at"].get("date", "") >= MINIMUMS_FROM:
+            return [f"its spread says '{NOT_YET_MEASURED}' and its value was measured on {entry['value_at']['date']}: raise its minimums "
+                    "to that value, or write how far two draws of it lie apart"]
+        return []
+    if not isinstance(spread, dict) or any(
+        key not in bounds or not (value == CLOCK or (isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0))
+        for key, value in spread.items()
+    ):
+        return [f"spread {spread!r} is not '{NOT_YET_MEASURED}' nor, for each key with a minimum, '{CLOCK}' or a number above nought"]
+    behind = []
+    for key, bound in sorted(bounds.items()):
+        kind = entry.get("key_kinds", {}).get(key, entry.get("rule_kind"))
+        value = recorded.get(key) if isinstance(recorded, dict) else None
+        if kind not in _WITH_A_MINIMUM or any(isinstance(one, bool) or not isinstance(one, (int, float)) for one in (bound, value)):
+            continue
+        away = value - bound if kind == "at_least" else bound - value
+        allowed = spread.get(key, 0)
+        if allowed != CLOCK and away > allowed + 1e-9:
+            behind.append(f"the minimum {bound!r} of {key or 'its value'} stands behind the {value!r} measured, by more than its spread "
+                          f"between draws ({allowed!r}): raise it, or write the spread")
+    return behind
 
 
 def select(entries: "list[dict]", patterns: "list[str]") -> "list[dict]":
@@ -752,6 +817,300 @@ def the_small_table_refusal_off() -> None:
             found["questions_need_a_person"] = False
 
 
+def answers_back(answers: "str | pathlib.Path") -> "list[str]":
+    """The words of `synthtwin profile` that hand its questions back answered, as a person ends up typing them (plan P4-D623).
+
+    This computer's record of earlier descriptions refuses an answered round
+    whose description differs from the one before it, and its words name the
+    remedy, `--replace-description`, for a description that was never shared.
+    A program that did not say so read the FIRST round's description, or
+    counted the refusal as a failure of the thing it measures: 27 of the 102
+    items of K-HZ-25 failed for that alone on version 0.1.0. Where nothing
+    stands to be replaced the option changes nothing (`installation.decide`).
+    """
+    return ["--answers", f"{answers}", "--replace-description"]
+
+
+# -- the twin a person gets (plan P4-D620) ----------------------------------
+#
+# `synthtwin profile` writes a private record of the table beside the
+# description, and `synthtwin generate` draws the twin from it; a twin drawn
+# from the description alone is a poorer one, which a person meets only where
+# the record could not be kept. synthtwin keeps no record under a temporary
+# folder and says nothing of it, and every driver works in Python's temporary
+# folder: until version 0.1.1 every entry that judges a twin judged the twin
+# of the description alone, in silence (K-RU-01 read 0.3322 where the twin a
+# person gets read 1.0847, both on version 0.1.0's code). So a run works in a
+# folder of its own outside every place the product refuses, the product
+# itself is asked whether it would keep a record there, and the records
+# written and the twins drawn from one are counted and judged with the value
+# (`twin_problem`).
+MEASURE_FOLDER_NAME = "SYNTHTWIN_MEASURE_FOLDER"
+MEASURE_FOLDER_AT_HOME = ".synthtwin-measure"
+KEPT_FOLDER_NAME = "SYNTHTWIN_MEASURE_KEPT"
+TALLY_NAME = "SYNTHTWIN_MEASURE_TALLY"
+TEMPORARY_NAMES = ("TMPDIR", "TEMP", "TMP")
+# The owner's table floor, stated here apart from the product's constant,
+# which a driver may lower for a small table: a twin of fewer rows is never
+# the twin a person gets, whatever it was drawn from.
+A_PERSON_S_TABLE = 20000
+_FOLDERS: "dict[int, pathlib.Path]" = {}
+
+
+def in_the_suite() -> bool:
+    """Whether this process is the suite's own: tests/conftest.py stands in for the product's places there.
+
+    The suite draws its twins from the description alone, by design
+    (conftest's `_the_suite_s_folders_are_temporary_for_the_inside_record`),
+    and some of its tests load a driver in their own process: there the guard
+    leaves Python's temporary folder, the count and the question to the
+    product alone. A driver a test starts as a program of its own is not the
+    suite's process, and has them all.
+    """
+    from synthtwin import inside
+
+    return inside.default_places.__module__ != inside.__name__
+
+
+def kept_folder() -> pathlib.Path:
+    """Where a run leaves what a person reads after it: `synthtwin-kpi` in the temporary folder the run was started in.
+
+    A driver's list of items and the runner's report outlive the run, so they
+    never stand in the run's own folder, which goes with it. The first process
+    of a run names the place for the others (KEPT_FOLDER_NAME).
+    """
+    named = os.environ.get(KEPT_FOLDER_NAME, "")
+    return pathlib.Path(named) if named else pathlib.Path(tempfile.gettempdir()) / "synthtwin-kpi"
+
+
+def _removed(folder: pathlib.Path, root: pathlib.Path, maker: int) -> None:
+    """The run's folder gone, and the folder of runs at home with it once no other run stands in it."""
+    if os.getpid() != maker:
+        return
+    shutil.rmtree(folder, ignore_errors=True)
+    if root.name == MEASURE_FOLDER_AT_HOME:
+        with contextlib.suppress(OSError):
+            root.rmdir()
+
+
+def work_folder() -> pathlib.Path:
+    """One folder of this run's own, 0700, removed when the process ends; the same one at every call.
+
+    It is made in the folder the variable SYNTHTWIN_MEASURE_FOLDER names, else
+    in `.synthtwin-measure` in the account's home folder: outside every place
+    synthtwin keeps no private record in. A run that was stopped from outside
+    leaves its folder behind, and the next one names it.
+    """
+    maker = os.getpid()
+    if maker in _FOLDERS:
+        return _FOLDERS[maker]
+    named = os.environ.get(MEASURE_FOLDER_NAME, "")
+    root = pathlib.Path(named).expanduser().absolute() if named else pathlib.Path.home() / MEASURE_FOLDER_AT_HOME
+    for attempt in range(3):
+        try:
+            root.mkdir(mode=0o700, parents=True, exist_ok=True)
+            left = [place for place in root.glob("run-*") if place.is_dir()]
+            folder = pathlib.Path(tempfile.mkdtemp(prefix="run-", dir=str(root)))
+            break
+        except OSError as failed:
+            # ...another run that ended just now may have taken the empty folder of runs with it (`_removed`).
+            if attempt == 2:
+                print(f"REFUSING: this run could not make a folder of its own in {root} ({failed.strerror}); name another "
+                      f"place with {MEASURE_FOLDER_NAME}.", flush=True)
+                raise SystemExit(REFUSED_EXIT) from failed
+    if left and not named:
+        print(f"NOTE: {root} holds the folders of {len(left)} other run(s), under way or stopped before they ended; those of "
+              "runs that are over can be removed.", flush=True)
+    _FOLDERS[maker] = folder
+    atexit.register(_removed, folder, root, maker)
+    return folder
+
+
+def the_temporary_folder_of_this_run() -> pathlib.Path:
+    """Point Python's temporary folder at the run's own (`work_folder`), here and in every program started from here; its path.
+
+    `tempfile.tempdir` for this process, TMPDIR, TEMP and TMP for the
+    programs it starts, so no driver that names a temporary folder needs to
+    change; a program that is itself guarded makes its folder inside this one.
+    """
+    kept = kept_folder()
+    folder = work_folder()
+    os.environ[KEPT_FOLDER_NAME] = str(kept)
+    os.environ[MEASURE_FOLDER_NAME] = str(folder)
+    for name in TEMPORARY_NAMES:
+        os.environ[name] = str(folder)
+    tempfile.tempdir = str(folder)
+    return folder
+
+
+def stop_unless_a_record_is_kept(folder: "pathlib.Path | None" = None) -> None:
+    """Ask synthtwin itself whether it would keep a private record in this run, and stop with one plain sentence where not.
+
+    Every reason the product has is asked at once (`inside.place_refusal`: a
+    temporary folder, a downloads folder, a cloud service's folder, version
+    control, a folder open to other accounts). ``folder``, where given, stands
+    in for the installation's data folder, which a run that starts others has
+    not made yet.
+    """
+    from synthtwin import inside
+
+    places = inside.default_places()
+    if folder is not None:
+        places = dataclasses.replace(places, private=folder / INSTALLATION_FOLDER / inside.FOLDER)
+    refusal = inside.place_refusal(inside.record_path("asked-before-the-run", places), places)
+    if refusal:
+        print(
+            "REFUSING: synthtwin would keep no private record in this run, so every twin of it would be drawn from "
+            f"the description alone, which is not the twin a person gets; name a folder it keeps one in with "
+            f"{MEASURE_FOLDER_NAME}. Its reason: {refusal}",
+            flush=True,
+        )
+        raise SystemExit(REFUSED_EXIT)
+
+
+def _told(event: str, rows: object) -> None:
+    """One line of the run's tally: what happened, and the rows of the table it happened to."""
+    place = os.environ.get(TALLY_NAME, "")
+    if place:
+        with open(place, "a", encoding="utf-8", newline="\n") as tally:
+            tally.write(f"{event} {rows if isinstance(rows, int) else 0}\n")
+
+
+def _rows_recorded(record: object) -> object:
+    """The rows of the table a private record was made of, None for a file that is no table's record."""
+    table = record.get("table") if isinstance(record, dict) else None
+    return table.get("rows") if isinstance(table, dict) else None
+
+
+def count_the_private_records() -> None:
+    """Count from here on, over this process and every guarded program it starts: twins made, records written, twins drawn from one.
+
+    COUNTED WHERE IT HAPPENS, never by looking into a folder afterwards: the
+    record of a table linked to another stands in the other's installation,
+    and most drivers remove their folders as they go. `inside.write_record`
+    is where a record is written (the file of kept fits beside one names no
+    rows, and is no record); `generation.generate_inside` is where a twin is
+    drawn from one, and counts when it answers, since a draw that fails gives
+    the twin of the description alone; `generate` and `generate_held` make
+    that twin. The last three call one another, so the outermost call is the
+    one counted. Each is wrapped once a process; a version of the product
+    without one of them stops here, by name.
+    """
+    from synthtwin import generation, inside
+
+    if TALLY_NAME not in os.environ:
+        place = work_folder() / "private-records.txt"
+        place.touch(mode=0o600)
+        os.environ[TALLY_NAME] = str(place)
+    written = inside.write_record
+    if getattr(written, "counted_by_the_guard", False):
+        return
+
+    @functools.wraps(written)
+    def write_record(record: "dict[str, object]", *more: object, **named: object) -> object:
+        answer = written(record, *more, **named)  # type: ignore[arg-type]
+        if _rows_recorded(record) is not None:
+            _told("records", _rows_recorded(record))
+        return answer
+
+    write_record.counted_by_the_guard = True  # type: ignore[attr-defined]
+    inside.write_record = write_record  # type: ignore[assignment]
+    under_way: "list[str]" = []
+
+    def counting(name: str) -> None:
+        makes = getattr(generation, name)
+
+        @functools.wraps(makes)
+        def counted(profile: object, *more: object, **named: object) -> object:
+            under_way.append(name)
+            try:
+                twin = makes(profile, *more, **named)
+            finally:
+                under_way.pop()
+            if not under_way:
+                _told("twins", getattr(profile, "n_rows", None))
+                if name == "generate_inside":
+                    _told("drawn", getattr(profile, "n_rows", None))
+            return twin
+
+        setattr(generation, name, counted)
+
+    for name in ("generate", "generate_held", "generate_inside"):
+        counting(name)
+
+
+def private_records() -> "dict[str, int] | None":
+    """The run's tally so far, None where nothing counts (the suite's process, a program without the guard).
+
+    `twins`: twins made; `records`: private records written; `drawn`: twins
+    drawn from one; each again under `_20k` for tables of 20,000 rows or more,
+    the only ones a person's twin is made of. A record written again counts
+    again, and so does the other table's twin a linked table is written from.
+    """
+    place = os.environ.get(TALLY_NAME, "")
+    if not place or not os.path.isfile(place):
+        return None
+    counts = {f"{name}{size}": 0 for name in ("twins", "records", "drawn") for size in ("", "_20k")}
+    for line in pathlib.Path(place).read_text(encoding="utf-8").splitlines():
+        event, rows = line.split(" ")
+        counts[event] += 1
+        counts[f"{event}_20k"] += int(rows) >= A_PERSON_S_TABLE
+    return counts
+
+
+def the_description_alone() -> None:
+    """From here on this process writes no private record and draws its twins from the description alone, ON PURPOSE.
+
+    For the two kinds of entry that judge that road: the twin of a person
+    whose record could not be kept (K-RU-02, beside K-RU-01), and files
+    compared byte for byte with a recording made without one (K-S5-02). The
+    product's own switch is set in place, as a gate file sets it, so the road
+    never again hangs on where a run happens to work.
+    """
+    from synthtwin import cli
+
+    cli._INSIDE_RECORD_SHIPPED = False
+
+
+# What an entry whose program makes a twin says of it (the ledger's key
+# `twin`): the twin a person gets, drawn from the private record, or the twin
+# of the description alone, which stays the road of a person whose record
+# could not be kept, of the library's `generation.generate`, and of the suite.
+WITH_THE_PRIVATE_MODEL = "with the private model"
+DESCRIPTION_ALONE = "description alone"
+TWINS = (WITH_THE_PRIVATE_MODEL, DESCRIPTION_ALONE)
+
+
+def twin_problem(entry: "dict", counted: "list[dict[str, int] | None]") -> str:
+    """Why an entry's measured value is not of the twin its `twin` key names ('' where it is).
+
+    ``counted`` holds the tally each of the entry's driver lines carried
+    (`emit`). An entry marked `with the private model` needs a private record
+    written for a table of 20,000 rows or more AND a twin drawn from one, in
+    the run its value came from; one marked `description alone` needs that no
+    such twin was drawn from one, since a minimum set on the poorer twin lets
+    the better one's losses pass unseen; and a run that made a twin needs the
+    key.
+    """
+    marked = entry.get("twin")
+    tallies = [tally for tally in counted if tally is not None]
+    table = f"of a table of {A_PERSON_S_TABLE:,} rows or more"
+    if marked == WITH_THE_PRIVATE_MODEL:
+        if not tallies:
+            return ("it is marked 'with the private model' and its driver counted no private record: it does not call "
+                    "kpi_rules.guard_this_tree or prints its line without kpi_rules.emit")
+        for name, said in (("records_20k", "wrote no private record"), ("drawn_20k", "drew no twin from a private record")):
+            if not any(tally[name] for tally in tallies):
+                return (f"it is marked 'with the private model' and its run {said} {table}: the twin it judged is not the "
+                        "twin a person gets")
+    elif any(tally["drawn_20k"] for tally in tallies):
+        return (f"its run drew a twin {table} from a private record, the twin a person gets, and the entry "
+                + ("is marked 'description alone'" if marked else "has no `twin` key"))
+    elif marked is None and any(tally["twins"] for tally in tallies):
+        return "its run made a twin and the entry has no `twin` key: the ledger does not say which twin it judges"
+    return ""
+
+
 # THE INSTALLATION'S DATA FOLDER, ONE OF THE RUN'S OWN (lane CHON's repair 2,
 # plan P4-D464 limit (15); LANE CHON RULINGS 7 (1)(c)). Every shipped
 # `synthtwin profile` run opens the installation's data folder -- its private
@@ -775,7 +1134,7 @@ _EMPTY_LEDGER = '{\n  "tables": [],\n  "version": 1\n}\n'
 
 
 def fresh_data_folder(beside: "pathlib.Path | None" = None) -> pathlib.Path:
-    """A new folder (in ``beside``, else the system's temporary folder) for XDG_DATA_HOME to name; its path.
+    """A new folder (in ``beside``, else Python's temporary folder, the run's own in a driver) for XDG_DATA_HOME to name; its path.
 
     Its installation folder holds the fixed test key and an empty record,
     the folder 0700 and both files 0600 where modes exist, as the product
@@ -848,6 +1207,15 @@ def guard_this_tree(source: "str | pathlib.Path | None" = None) -> str:
     own data folder (`tests/test_stage6_switch_on.py`'s sweep of the
     drivers).
 
+    AND IT MAKES THE RUN'S TWINS THE ONES A PERSON GETS (plan P4-D620): the
+    run works in a folder of its own outside every place synthtwin keeps no
+    private record in (`the_temporary_folder_of_this_run`), the product is
+    asked whether it would keep one there, and stops the run where it would
+    not (`stop_unless_a_record_is_kept`), and the records written and the
+    twins drawn from one are counted for the KPI line
+    (`count_the_private_records`, `emit`). In the suite's own process, whose
+    twins are the description's by design, none of the three (`in_the_suite`).
+
     ``source``, where given, names the folder holding the `synthtwin`
     package the run measures in place of this tree's `src`: a driver's
     preview of another tree's head (`kpi_model_utility.py --preview`). The
@@ -891,10 +1259,21 @@ def guard_this_tree(source: "str | pathlib.Path | None" = None) -> str:
     here = pathlib.Path(synthtwin.__file__).resolve()
     print(f"synthtwin imported from {here}", flush=True)
     the_small_table_refusal_off()
+    measured_here = not in_the_suite()
+    if measured_here:
+        the_temporary_folder_of_this_run()
     the_data_folder_of_this_run()
-    source = (pathlib.Path(source) if source is not None else REPO_ROOT / "src").resolve()
+    _refuse_other_code(here, (pathlib.Path(source) if source is not None else REPO_ROOT / "src").resolve())
+    if measured_here:
+        stop_unless_a_record_is_kept()
+        count_the_private_records()
+    return str(here)
+
+
+def _refuse_other_code(here: pathlib.Path, source: pathlib.Path) -> None:
+    """Exit 2 unless the synthtwin imported from ``here`` is the code of ``source`` (`guard_this_tree` says which cases are)."""
     if source in here.parents:
-        return str(here)
+        return
     package = here.parent
     tree = source / "synthtwin"
     if not tree.is_dir():
@@ -903,7 +1282,7 @@ def guard_this_tree(source: "str | pathlib.Path | None" = None) -> str:
             f"{tree} to compare it with, so it is the code under test.",
             flush=True,
         )
-        return str(here)
+        return
     differing = code_differences(package, tree)
     if not differing and is_an_installed_package(package):
         print(
@@ -911,7 +1290,7 @@ def guard_this_tree(source: "str | pathlib.Path | None" = None) -> str:
             f"{tree}: the same code, installed.",
             flush=True,
         )
-        return str(here)
+        return
     if not differing:
         print(
             f"synthtwin is at {package}, byte-identical to {tree} as it was read "
@@ -920,7 +1299,7 @@ def guard_this_tree(source: "str | pathlib.Path | None" = None) -> str:
             "Byte-identity is what is accepted here, and it was read once.",
             flush=True,
         )
-        return str(here)
+        return
     print(
         f"REFUSING: synthtwin resolves to {here}, which is not this tree's code: "
         f"{len(differing)} module(s) differ from {tree}, "
@@ -933,8 +1312,21 @@ def guard_this_tree(source: "str | pathlib.Path | None" = None) -> str:
 
 def emit(entry_id: str, value: object, detail: str = "", tiers: "list[str] | None" = None) -> None:
     """One KPI line for `tools/measurements/kpi_run.py --slow` (``tiers``: the key suffixes of the tiers this run
-    produced, for an entry measured in tiers; `tier_bounds`)."""
+    produced, for an entry measured in tiers; `tier_bounds`), with what the run's twins were drawn from
+    (`private_records`), which the runner judges with the value (`twin_problem`)."""
     record: "dict[str, object]" = {"id": entry_id, "value": value, "detail": detail}
     if tiers is not None:
         record["tiers"] = list(tiers)
+    counted = private_records()
+    if counted is not None:
+        record["private"] = counted
     print("KPI " + json.dumps(record, sort_keys=True), flush=True)
+
+
+if __name__ == "__main__":
+    # `python tests/kpi_rules.py WORDS...` is the shipped `synthtwin WORDS...`, a program of its own, for a driver that
+    # measures it as one: its records and twins are counted in the run that started it, whose guard and folders it has.
+    count_the_private_records()
+    from synthtwin.cli import main as the_shipped_command
+
+    sys.exit(the_shipped_command())
