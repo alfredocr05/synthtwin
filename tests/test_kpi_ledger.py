@@ -2416,6 +2416,7 @@ def test_k_hz_01(record_property, health_zoo_small: "dict") -> None:
     smoke = health_zoo_small["smoke"]
     value = {
         "kinds_smoke_600_rows_running_csv": sum(1 for kind, ran in smoke.items() if ran and kind not in workbook),
+        "kinds_stopping_600_rows": sum(1 for kind, ran in smoke.items() if not ran and (whole or kind not in workbook)),
         "kinds_passing_600_rows_below_floor_csv": measured["kinds_passing_csv"],
         "kinds_600_rows": measured["kinds"],
         "tables_generated_600_rows": measured["tables_generated"],
