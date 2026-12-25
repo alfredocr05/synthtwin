@@ -21,14 +21,27 @@
 
 name: CI
 
+# FOUR TRIGGERS, TWO SIZES. A pull request and a push to main run every
+# job on Linux and Windows and the short jobs on macOS (the bundle built
+# and installed on four Pythons, the numba vectors on four). The long
+# macOS part, the whole suite in five jobs of up to five hours, runs on
+# the last two: once a week by the clock, and by hand on the commit of a
+# release BEFORE it is tagged. GitHub gives this account few macOS
+# runners, and the five jobs waited for them longer than they ran.
+# Measured on the 152 full runs since August 2026: a macOS job failed in
+# 16, and each time a Linux job had failed too or the macOS job passed
+# when it was repeated.
 on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: "17 8 * * 6"
+  workflow_dispatch:
 
 # Default token scope for every job (plans D9 and D14). No job widens it,
 # and no privileged fork-triggered event is used: the only triggers are
-# the two listed above.
+# the four listed above.
 permissions:
   contents: read
 
@@ -163,7 +176,8 @@ jobs:
       # scipy and pyarrow are frozen). The only other dimension is
       # `shard`: each cell runs as SHARD_COUNT jobs over disjoint file
       # lists, so 3.11 through 3.14 on Ubuntu and Windows, and 3.14 on
-      # macOS, are all proved, 45 jobs where 3.10 made 55. Every cell
+      # macOS, are all proved: 40 jobs at every change, 45 in the weekly
+      # run and before a release (`include` below). Every cell
       # installs the development lock, so every cell checks the twin's
       # bytes against the committed reference vectors under that cell's
       # numpy (2.4.6 on 3.11, 2.5 on 3.12 and later). The macOS cell is
@@ -173,22 +187,16 @@ jobs:
         os: [ubuntu-latest, windows-latest]
         python-version: ["3.11", "3.12", "3.13", "3.14"]
         shard: [1, 2, 3, 4, 5]
-        include:
-          - os: macos-latest
-            python-version: "3.14"
-            shard: 1
-          - os: macos-latest
-            python-version: "3.14"
-            shard: 2
-          - os: macos-latest
-            python-version: "3.14"
-            shard: 3
-          - os: macos-latest
-            python-version: "3.14"
-            shard: 4
-          - os: macos-latest
-            python-version: "3.14"
-            shard: 5
+        # The macOS cell, once per shard, in the weekly run and in the run
+        # started by hand for a release; an empty list on the others.
+        include: >-
+          ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '[
+          {"os": "macos-latest", "python-version": "3.14", "shard": 1},
+          {"os": "macos-latest", "python-version": "3.14", "shard": 2},
+          {"os": "macos-latest", "python-version": "3.14", "shard": 3},
+          {"os": "macos-latest", "python-version": "3.14", "shard": 4},
+          {"os": "macos-latest", "python-version": "3.14", "shard": 5}
+          ]' || '[]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -2395,12 +2403,18 @@ jobs:
       - name: Require success from every job
         env:
           NEEDS_JSON: ${{ toJSON(needs) }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           python3 - <<'SCRIPT'
           import json
           import os
           import sys
 
+          if os.environ["EVENT_NAME"] in ("schedule", "workflow_dispatch"):
+              print("This run holds the long macOS jobs: it can stand for a release.")
+          else:
+              print("This run leaves the long macOS jobs to the weekly run and to the")
+              print("run started by hand before a release.")
           required = [
               "lint",
               "types",
