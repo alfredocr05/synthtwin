@@ -1,6 +1,6 @@
 # synthtwin
 
-> **Status: early (Phase 4 reopened 2026-09-12; Phase 5 waits on it).** **Version 0.1.1 (2026-12-27):** its files are on the release page of the tag `v0.1.1`, <https://github.com/alfredocr05/synthtwin/releases/tag/v0.1.1>, each with its SHA-256, and its notes stand first in `CHANGELOG.md`. synthtwin is **not on PyPI**. What
+> **Status: early (Phase 4 reopened 2026-09-12; Phase 5 waits on it).** **Version 0.1.1 (2026-12-28):** its files are on the release page of the tag `v0.1.1`, <https://github.com/alfredocr05/synthtwin/releases/tag/v0.1.1>, each with its SHA-256, and its notes stand first in `CHANGELOG.md`. synthtwin is **not on PyPI**. What
 > exists today is the whole workflow -- the profiler, which reads a CSV
 > table on your computer and describes it; the generator, which builds
 > the synthetic twin from that description and nothing else; and the

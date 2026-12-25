@@ -253,6 +253,7 @@ DEFENCE_SURFACES = SURFACES + (
     # both outside every ban -- while STATE.md itself asserts that the
     # seventh family guards this rule.
     "docs/STATE.md",
+    "docs/plans/state-record-0.1.0.md",
     "STATUS.md",
     "docs/plans/phase-2-generator.md",
     "docs/plans/phase-3-product.md",
@@ -7590,6 +7591,20 @@ def test_the_family_headings_match_the_count_the_docstring_states() -> None:
         "these families have a banner and no test of their own, so the "
         f"banner is documentation rather than a guard: {empty}"
     )
+
+
+def test_the_state_page_stays_one_page() -> None:
+    """`docs/STATE.md` is read first by every session, so it stays short.
+
+    It grew to 3,814 lines and was cut, and grew again to 2,425 at 0.1.0:
+    a page of that length is not read, and its own rule about length had
+    nothing behind it. What a landing DID belongs in `CHANGELOG.md`; the
+    page as it stood is `docs/plans/state-record-0.1.0.md`.
+    """
+    page = pathlib.Path(__file__).resolve().parents[1] / "docs" / "STATE.md"
+    lines = page.read_text(encoding="utf-8").splitlines()
+    assert len(lines) <= 160, len(lines)
+    assert "holds it to 160 lines" in " ".join(lines), "the page states its own bound"
 
 
 def test_the_state_page_states_the_suite_size_it_was_written_against(

@@ -1,6 +1,6 @@
 # synthtwin — where the project stands
 
-*Version 0.1.1, 2026-12-27. The work continues in
+*Version 0.1.1, 2026-12-28. The work continues in
 Phase 4, reopened on 2026-09-12; Phase 5 waits on it.*
 
 This page told the project's story phase by phase until 2026-09-14 and

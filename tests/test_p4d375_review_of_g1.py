@@ -119,7 +119,7 @@ def test_a_file_tail_binary64_cannot_hold_is_explained_by_that_and_not_by_the_wi
 
 def test_state_says_what_the_ledger_records_of_the_published_pairs() -> None:
     """STATE does not say `edge_pinned` is 0 while `K-S3-11` records more, nor call the cost rule live."""
-    state = (ROOT / "docs" / "STATE.md").read_text(encoding="utf-8")
+    state = (ROOT / "docs" / "plans" / "state-record-0.1.0.md").read_text(encoding="utf-8")
     flat = " ".join(state.split())
     edge = _ledger_entry("K-S3-11")["value_at"]["value"]["edge_pinned"]
     assert edge > 0, "premise: the ledger records edge-pinned tails"

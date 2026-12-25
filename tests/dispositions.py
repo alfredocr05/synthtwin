@@ -127,6 +127,9 @@ GOVERNING = (
     # digest and the suite says so before anybody argues about what the
     # sentence means.
     "docs/STATE.md",
+    # The same page as it stood at 0.1.0, 2,425 lines, closed and kept
+    # whole: the owner's decisions and every open item stand there in full.
+    "docs/plans/state-record-0.1.0.md",
     "docs/plans/phase-2-generator.md",
     "docs/plans/phase-3-product.md",
     # The Phase 4 plan joined at its ratification (2026-08-19, plan
@@ -2834,6 +2837,10 @@ ANCHORS: "tuple[tuple[str, str], ...]" = (
     ),
     (
         "docs/STATE.md",
+        "no sentence carries a count a key withholds",
+    ),
+    (
+        "docs/plans/state-record-0.1.0.md",
         "no sentence carries a count a key withholds",
     ),
     (

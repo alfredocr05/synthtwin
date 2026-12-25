@@ -4,6 +4,527 @@ All notable changes to synthtwin are documented here. The format follows
 Keep a Changelog; versions follow SemVer (0.x until the end-to-end product
 exists).
 
+## [0.1.1] - 2026-12-28
+
+### Release notes for version 0.1.1
+
+synthtwin 0.1.1 repairs what was found wrong in version 0.1.0 after its
+release, on public and invented tables. The commands and the files stay
+as they are, with one new option, `--stay`. The faults of version 0.1.0
+were posted on its release page on 2026-12-24: all thirteen are repaired
+here, and so are those found since. The entries below these notes are the
+detailed account.
+
+- **What was typed about one patient among numbers no longer stands in
+  the twin.** Where somebody had typed a remark, a day, a telephone number
+  or an e-mail address in a column of counts, results, amounts or hours,
+  version 0.1.0 could write it in the twin word for word, and its last
+  check let that twin pass. If you made a twin of a real table with
+  version 0.1.0, make it again with this version before you share it.
+- **A stay is as long as in your table.** Where a table holds the
+  admission, the operation and the discharge of a stay, and no length of
+  stay, version 0.1.0 made the stays too long: with 21,000 operations of a
+  public table half of them lasted 4 nights or more, for 2 in the table,
+  and 10 in 100 ended on the day they began, for 27. Now it is 2 nights and
+  26 in 100, and no operation begins before the hour of its
+  admission, as 3 in 100 did.
+- **Describe your table again.** A description and a private record made
+  by version 0.1.0 are still read, and some repairs reach them. Most do
+  not: the old record does not hold which date belongs to the patient,
+  how alike a patient's stays are, or which long numbers one patient
+  holds alone.
+- **Each medicine and each test keeps its own numbers.** In a table with
+  one column for the medicine or test and one for its number, version
+  0.1.0 made up whole numbers of four or five figures (cefazolin 2000 mg,
+  heparin 5000 units), left the highest results of a test blank, and
+  filled in minutes of infusion for tablets. One question now lists all
+  such medicines and tests; one answer serves for all of them.
+- **Each date belongs to the patient, the stay or the row.** With several
+  dates in a table, only the first date column of the file kept each
+  patient's time. Now a patient has one birth and one death, a stay one
+  admission and one discharge, and the time between two rows of a patient
+  is kept, whatever the order of the columns. The ages beside a date of
+  birth, and the days stored beside a date of death, agree with them. So
+  do numbers that count time: months of survival, weeks of pregnancy, a
+  patient's age from visit to visit.
+- **A patient's facts do not depend on the number of stays.** With the
+  stay named, version 0.1.0 gave the high ages and the rarer value of
+  every fact to patients of one stay. What really goes with the number
+  of stays, such as the nights in hospital, still does. The subscriber of
+  an insurance account is the patient on every row where your table says
+  so.
+- **Tables whose patients have one, two or three rows keep their
+  columns.** Version 0.1.0 could take an admission date, a procedure or a
+  surgeon for the number of a visit and write one value a visit, or none.
+  A trial's visits, the order of a crossover's treatments, a right and a
+  left eye now stay one sequence of the patient, as at least 11 patients
+  hold it.
+- **Two numbers in one cell follow the rest of the row.** A blood
+  pressure written `120/80` had good values in the twin of version
+  0.1.0, and no tie to the patient's age or weight. On an invented table
+  the systolic pressure rises by 3.8 mmHg for ten years of age in the
+  table, by 0.1 in the twin of version 0.1.0 and by 3.8 now.
+- **Two complaints of one visit go together again.** In a table of visits
+  each yes-or-no column was dealt to the patient on its own, and most of
+  the link between two of them was lost (cough with fever: 1.50 in the
+  table, 0.65 in the twin of version 0.1.0, 1.51 now).
+- **Two kinds of table that ended without a twin get one:** patient
+  numbers of several lengths, and a column of thousands of different
+  texts.
+- **No question is left out, and no answer serves for a question you did
+  not see.** Which column is the patient, which is the stay, whether a
+  number is a date counted in days: each is asked whatever the order of
+  the columns.
+- **An exact long number of one patient no longer stands in the twin:** a
+  risk score of 17 figures, say. It is not an identifier of the Safe
+  Harbor list; someone who holds the real table could have matched it.
+- **The last check lets a good twin leave.** `synthtwin check` took names
+  of medicines, diagnoses and lines for names of persons, and refused 8
+  of 16 good twins. It now believes your answer that a column names no
+  person, where the column itself shows none. It also refuses three
+  things it let through before: a patient's whole list of
+  medicines or diagnoses copied under another number, a real patient's
+  name or record number in another column, and a postal code whatever was
+  answered.
+- **How well it works, beside version 0.1.0,** is measured on 17 public
+  and invented tables, up to ten twins each, and on ten invented tables of
+  other fields of health. The figures stand on the release page.
+- **What it does not do yet** stands in `docs/MANUAL.md`, section 10. The
+  largest part is the next version's: the rows of one patient, one stay
+  and one operation drawn as one unit, with their order and the course of
+  a value over time.
+- **What may leave** has not changed: only the twin and its report, after
+  `synthtwin check` ends with `RESULT: PASS` and your institution
+  approves.
+
+### Fixed: amounts and results in long tables
+
+- **Every medicine and every test keeps its numbers in the twin.** An
+  amount of 1,000 units or more is a whole number of four or five
+  figures, as a ZIP code is written: the twin made those numbers up (nine
+  of 25 ordinary medicines), and no question could free them. The results
+  that are figures of one length, sodium among them, had a question in
+  the questions file alone. There is one question now, at the keyboard
+  and in the file, for all of them; `yes` answers it, or the names of the
+  exceptions (plan P4-D672).
+- **The highest results of a test are no longer blank.** Numbers of five
+  figures can be dates counted in days, so the twin left them empty in
+  any test whose results pass ten thousand. The same question names those
+  tests, and the same `yes` brings the numbers back.
+- **What stays hidden, whatever you answer:** a row label that says a
+  record number, an account, a phone, a place, a ZIP code or a date. The
+  screen names them. Such a label stays hidden too when you say that the
+  whole column of numbers is a measurement or holds codes; version 0.1.0
+  then described a phone extension of three figures, and its twin drew
+  numbers from it. A label whose numbers look given out, or whose numbers
+  may be dates, is not reached by the `yes`; it is listed with the reason
+  and freed by its own name alone.
+- **A second number that is blank for some medicines or tests is blank
+  for them in the twin too** (plans P4-D670, P4-D671). The minutes of an
+  infusion were written beside tablets, and blanks beside infusions, in
+  41 of 100 rows of an invented table of orders; now in none.
+- **A complaint with a strong effect on a measurement is no longer taken
+  for the name of a test** (plan P4-D702). Version 0.1.0 then wrote the
+  whole table by that label alone, and its other relations faded. The
+  measurement keeps its own values under each such label (plan P4-D737):
+  in an invented table of emergency visits fever raises the temperature
+  by 2.10 degrees, and by 2.10 in the twin.
+- **A fact of one stay is not taken for a test's number** (plan P4-D734).
+  In a public table of intensive-care orders some hospitals write the
+  route of a medicine, and the stay's predicted mortality, their own way,
+  and version 0.1.0 took the route for the name of the medicine.
+- **A very large table of tests or medicines is seen as one, however few
+  rows a patient holds** (plan P4-D734). Past about 250,000 rows, with
+  twelve rows or fewer a patient, version 0.1.0 did not find the column
+  that names the test, and each test's own numbers were lost.
+- **Results reported with a limit keep their high end** (plan P4-D709).
+  Where a laboratory writes `<5` for the low results and `5.3` for the
+  others, the column was read as a list of words, whatever you answered,
+  and its rare high results were replaced by common ones: the highest of
+  an invented C-reactive protein was 192.5 in the table and 25.2 in the
+  twin. Where such numbers could also be ages or ZIP codes, the question
+  whether they are amounts now follows your answer that they are neither
+  (plan P4-D634): without it an age written `> 89` at its end could come
+  back in the thousands (a mean of 674 years for 62 on an invented ward).
+
+### Fixed: dates
+
+- **Each date belongs to the patient, to the stay or to the row, in any
+  order of the date columns** (plans P4-D640, P4-D641). synthtwin reads
+  on your table whether a date is one a patient (a birth, a death, the
+  operation the tests are counted from), one a stay (an admission, a
+  discharge) or one a row (a test), and writes it so in the twin.
+  Version 0.1.0 gave the order in time to the first date column of the
+  file: in a table that opens with the birth date the days between two
+  operations of a patient were 313 in the twin for 53 in the table, a
+  patient who died had another death date on every row, and four tests
+  in five stood outside their own stay. Now a patient has one birth and
+  one death, a stay one admission and one discharge with its tests
+  between them, whether or not you name the stay; the days between two
+  rows are 54 to 56 for 53; and no row falls after the death or before
+  the birth where none does in your table. Where the rows of one patient
+  write the same date in several forms, each row of the twin keeps a form
+  of its own.
+- **An operation, a discharge and an admission keep their days and their
+  hours** (plan P4-D744). The operation and the discharge were drawn from
+  the admission each by itself, and a discharge that fell before the
+  operation was moved behind it. The days are now dealt among the stays so
+  that each stay keeps its order and the table its days: with 21,000
+  operations of a public table, their length of stay left out, the nights
+  are 7.72 on average for 7.58 (10.94 in version 0.1.0) and the
+  days to the operation 2.51 for 2.42 (1.50). A time of day moves
+  together with the days it was drawn with.
+- **An operation whose beginning was not written ends within its stay**
+  (plan P4-D744). Version 0.1.0 took the hour of the end from anywhere in the
+  table there, and the discharge followed it: a few stays lasted years.
+- **What goes with the length of a stay stays with it** (plan P4-D744). Where
+  a yes or no went both with the days of waiting and with the nights in
+  hospital, one of the two was lost in this version's first form; in the
+  twin both stand. The nights and the days of waiting stand nearer to your
+  table in their ties with the other columns than in version 0.1.0 (a mean
+  difference of .027 for .038 in rank correlation over
+  812 ties).
+- **Patients of one stay or two keep the days to the next one.** In a
+  table of fewer than three rows for two patients (admissions, births,
+  operations: the commonest there is) version 0.1.0 drew every date by
+  itself. On an invented table 5 in 100 second admissions came within 30
+  days, for 20 in 100 in the table; now 20 to 22 in 100.
+- **A birth goes with the ages beside it** (plan P4-D642). Where a
+  patient has several visits, the age written beside a visit agreed with
+  the birth on 2 rows in 100; it does now on 96, the others being rows
+  of patients with an age of 90 or over.
+- **As many patients die in the twin as in your table** (plan P4-D647).
+  Version 0.1.0 let that number drift by chance: 1,662 for 1,708 on one
+  invented table, 1,346 for 1,292 on another. Where a column says who
+  died, the death date stands on those patients and on no other; where
+  none does, the number is the table's, for patients of one row, of two
+  and of more. This holds for a date written on all of a patient's rows.
+  One written on some of them alone, such as a transfer on the last two,
+  still stands on too many patients, as in version 0.1.0.
+- **Who dies, and how soon, goes with the patient's age and with the
+  operation before** (plan P4-D648). Whether a patient has a death date,
+  and whether the death falls within 30 days or a year of an operation,
+  is drawn from the columns of the patient's last row (age, urgency, risk
+  class, days in hospital), as in your table, and the yes or no beside it
+  is what the twin's dates say on every row. On an invented table of
+  21,000 operations the odds of a death within 30 days rise by 35 in 100
+  for ten years of age in seven twins on average, by 36 in 100 in the
+  table.
+- **A transfer goes with the severity and the age of its stay** (plan
+  P4-D649). A date that only some stays have, such as a transfer to
+  intensive care, is given to the stays that your table's other columns
+  ask for. On an invented table of 11,000 stays the odds of a transfer,
+  on the log scale, rise by 0.46 with five points of severity in the
+  table, by 0.38 in the twin of version 0.1.0 and by 0.46 now. And the
+  severity, the age and the urgency of a stay are one value on all its
+  rows; in version 0.1.0 they were in 28, 26 and 89 of 100 stays.
+- **What is counted from a date agrees with it** (plan P4-D643). The
+  days to a death stand on the rows of the patients who died and are the
+  days to that death (318 of 2,631 before, all now); a yes or no that
+  the days decide, such as dead within 30 days, follows the twin's own
+  dates.
+- **Months, weeks and years counted between two dates agree with them**
+  (plan P4-D720). Months of survival, the weeks of a pregnancy or an age
+  at diagnosis were drawn beside the two dates and not from them: on an
+  invented cancer registry the months agreed with the days on 5 rows in
+  1,000; they do now on 995. No date is moved to a weekday on which your
+  table holds none.
+- **A patient's age, the week of a study and the months since enrolment
+  rise with that patient's dates** (plan P4-D721). In the twin of version
+  0.1.0 a mother's age did not go with the dates on half of the births;
+  now it rises by the time between them on 995 in 1,000 and falls on none.
+  Every count of the column stays as it was, and an age group beside such
+  an age stands beside the right age (45 rows in 100 before, 99 now).
+
+### Fixed: the patient and the stay
+
+- **A patient's own facts no longer follow the number of stays** (plans
+  P4-D660, P4-D661). On the public table of medicines the mean age of the
+  patients of one, two, and three operations or more was 70, 54 and 35 in
+  the twin; it is 55, 57 and 55 in the real table and 56, 57 and 56 now. What
+  really goes with the number of stays still does.
+- **What is one patient's is one thing on all that patient's stays** (plan
+  P4-D662): one gender, one age, one origin. A weight that changes a
+  little between stays changes as much; the length of a stay, or the unit
+  a patient lies in, is as alike from stay to stay as it really is (plan
+  P4-D663).
+- **What follows a patient's own numbers follows them in the twin,
+  however many numbers the patient has** (plan P4-D667). A result that
+  rises with a patient's kidney value and sugar, a dose set by weight, a
+  severity score that grows with age: each follows the very numbers that
+  stand on the patient's rows. On an invented table with six numbers a
+  patient, two of them explain 0.86 of a result's spread in the table and
+  0.85 in the twin. A patient's numbers also go with one another as they
+  do in the real table, and no closer.
+- **The subscriber of an insurance account is the patient where the real
+  table says so** (plans P4-D664, P4-D665). The same rule serves any two
+  columns of record numbers that are equal on the rows of some label: the
+  clinician who opened a case and the one who closed it.
+- **A row outside such a rule never meets it** (plan P4-D668). Where the
+  table says that two clinicians took a case, the twin has two different
+  numbers on that row, even where one clinician holds most of the cases.
+  Where the made-up numbers cannot be written so, the twin's list of
+  remarks names the two columns and says on how many rows.
+- **Tables whose patients hold one, two or three rows keep their columns**
+  (plans P4-D700, P4-D701). Where hardly any patient holds the same value
+  twice, version 0.1.0 could take a column for a visit number and replace
+  it by one value a visit: admission dates and time stamps came out blank
+  on every row, a procedure of 400 names as two of them, a surgeon's name
+  on half the rows, a crossover trial's third treatment on none.
+- **A patient's visits, treatments or eyes stay one sequence** (plan
+  P4-D703). The private record counts how many patients hold each whole
+  sequence of a value that stands once a patient (the visits of a trial
+  and the ones missed, the order of a crossover's treatments, right and
+  left eye, the sites of a patient's tumours), only sequences 11 patients
+  or more share, and the twin's patients take them.
+- **Visits that change patients leave their dates behind** (plan P4-D705).
+  To keep a mother's ages apart the twin lets rows change patients. Where
+  a date differed on every row of a patient, it went along, and the
+  patient's visits lost their order: 7 in 100 of the next births were not
+  one more than the last, after half of them in version 0.1.0.
+- **A stay you named is read as a stay alone** (plan P4-D706), also from a
+  questions file put together by hand that calls it the patient as well.
+- **A score that falls with the visits falls as much in the twin** (plans
+  P4-D707, P4-D708). An answer that repeats at the next visit was copied
+  whatever the visit, and a measurement written before the visit in the
+  table was drawn without it. On an invented trial the difference between
+  therapy and the waiting list is 0.37 points a week in the table, 0.11 in
+  the twin of version 0.1.0 and 0.30 now.
+- **Two eyes of one patient keep the pressure beside their illness** (plan
+  P4-D704). Where patients of several rows hold two of them, or rows of a
+  single day, the step that gives each patient a course over time no
+  longer writes the yes-or-no columns again.
+- **Two yes-or-no columns of one visit go together in the twin as in your
+  table** (plan P4-D730). In a table of several rows a patient with no
+  column of three values or more that changes from row to row, each such
+  column was dealt along the patient on its own. On an invented table of
+  visits a cough went with a fever by 0.65 in the log of the odds, where
+  the table has 1.50; it is 1.51 now. Two answers no row of your table
+  holds together (a resistant germ where no culture was taken) never
+  stand together in the twin.
+- **The two numbers of one cell keep their relations to the rest of the
+  row** (plans P4-D710 to P4-D712): a blood pressure `120/80`, an Apgar
+  score `8/9`, the positive nodes of those examined `2/13`. Their cells
+  were dealt to the rows without looking at the row. Each number of the
+  cell now follows the other columns, and they follow it. The column
+  holds exactly the cells it held before, so no reading is new and a
+  systolic never stands under its diastolic.
+- **A table of visits that holds such a column keeps the course of its
+  numbers** (plan P4-D713). A pressure written `120/80` made the program
+  take a table of visits for a list of tests, and no measurement of it
+  changed over time in the twin. Now each number, the pressure's two among
+  them, keeps its change over the visits, by treatment too: on an invented
+  diabetes clinic HbA1c falls by 0.31 a year, as in the table (0.00
+  before), and the weight under one medicine by 1.70 kg a year for 1.73.
+  The same number in a second unit, a mark of a high pressure and a
+  treatment named only beside that mark go with their number. A number
+  worked out from others of its row stays with them (plan P4-D714): a
+  body mass index goes where the weight goes, a filtration rate where
+  the creatinine goes, a ratio where its two numbers go.
+- **An age keeps its tie to a pressure over weeks and months of
+  follow-up** (plan P4-D732). Where a table held two numbers that rise
+  together with every visit (the week of a study, the months since
+  enrolment), version 0.1.0 weakened every tie between patients: age with
+  pressure .35 for .58 on an invented table, .52 to .53 now.
+- **A patient's own yes or no comes back at the next visit as often as in
+  your table** (plan P4-D731): a fever at two visits running, 0.69 in the
+  log of the odds in the table, was 0.29 in the twin and is 0.61 now.
+
+### Fixed: the questions a person is asked
+
+- **After the last screen no column is left unanswered** (plans P4-D630,
+  P4-D634). A column you released at one list ("not a date", "names no
+  person") could keep a second question that no screen put: the column
+  was then hidden whole, or the next run with nobody at the keyboard
+  stopped for it. The round now goes on until your answers raise nothing
+  more.
+- **An answer to one question about a column answers no other.** The `no`
+  you gave to "are these ZIP codes?" was written in the questions file
+  beside the next question of the same column, "are these dates?", as if
+  you had answered it.
+- **WHO IS EACH ROW ABOUT? comes whenever nobody is named and an ID number
+  repeats** (plan P4-D631). It did not come where the patient number was
+  hidden at the list of ID numbers and could also be read another way
+  (`011-10000`): nobody was the patient, and whole columns were hidden
+  for it.
+- **A stay of the patient can be said wherever an ID number is asked
+  about** (plans P4-D633, P4-D636), before or after the patient is named
+  and whatever the order of the columns, and with a new option, `--stay`.
+  With `--person` on the command, each ID number that lies inside one
+  patient's rows is asked about too. One column cannot be the patient and
+  a stay: where an option and an answer, or two answers, say both, the run
+  stops with one sentence that names the two and what to change, and writes
+  nothing; at the keyboard the question is put once more. In a text file
+  of answers the line of a stay (`visit = record`) can stand in every
+  round; from the second round on it was refused.
+- **An ID number is no longer asked about as a date, and none of its cells
+  is left blank** (plan P4-D635). One made-up number that read as a date
+  was left out of the twin, and a join by that number lost its rows.
+- **Dates kept as day numbers** (`43500` for a day of 2019; plan P4-D637):
+  the list of ID numbers says which years the numbers would run over and
+  takes the words for dates.
+- **A blood pressure (`120/80`) answered `measurement` at the list of ID
+  numbers is read as two numbers** (plan P4-D639), as the list promises.
+- **The last page lists as shown only what the summary shows** (plan
+  P4-D632), and a run stopped by an open question names only a questions
+  file that is there (plan P4-D638).
+
+### Fixed: made-up names and numbers
+
+- **Patient numbers written in several lengths no longer stop the twin**
+  (plan P4-D650). Where a few patients had a record number longer or
+  shorter than the others, version 0.1.0 could stop after all the
+  computing with "no spelling left that the table's record numbers leave
+  free". A description made with 0.1.0 can be used as it is.
+- **A twin made from the description alone no longer repeats a real
+  patient number by chance.** Where fewer than 11 patients had a number of
+  another length, 0.1.0 counted its made-up numbers up through the real
+  ones (up to 117 of 10,000 in an invented table). They are now one or two
+  figures longer than the longest real number. Twins made beside the private
+  record never held a real one and are unchanged.
+- **A column of thousands of texts that repeat apart from their capitals
+  is written in seconds** (plan P4-D651). 0.1.0 needed three seconds a
+  text with 100 of them and never ended with 10,000. The twin is the same
+  one.
+- **A column you released is no longer made up whole because no made-up
+  name fitted** (plan P4-D652): medicine names and billing codes in public
+  tables. The names 11 patients or more share now stay, on as many rows as
+  in your table.
+- **One thin year no longer costs a whole column of dates** (plan
+  P4-D653). Where one early year had fewer than 11 patients after a year
+  that had more, 0.1.0 made up every date of the column.
+- **A text that few patients have among a column's numbers, dates or times
+  is made up** (plan P4-D743): `text-1`, `text-2`, each a name of its own,
+  on as many rows as in the table. A day, a telephone number or `chart 1234`
+  typed there counts as one patient's own whatever words many share beside
+  it. Words that 11 patients or more have (`refused`, `not done`) stay, and
+  now with their true counts: version 0.1.0 wrote all of them as `text-1`
+  once one remark stood in such a column. Amounts (`<0.15`, `$12,500`) and
+  ranges stay as they are. The private record is cleared of such texts
+  before the twin is drawn, and a record made by version 0.1.0 that holds
+  one is not used for that column.
+- **A long number that belongs to few patients no longer stands in the
+  twin** (plan P4-D654). A number of seven figures or more (a risk score
+  with 17 figures, a level such as 523.4871) is one patient's as a record
+  number is. Each such number is now written a little way toward the next
+  one, all its rows together, with its unit. Whole numbers, short numbers,
+  numbers that 11 patients or more share and the codes your table writes
+  for a missing value (`-9999.000000`) stay as they were. A twin
+  drawn beside a private record of version 0.1.0 moves the shared ones
+  too, by 2.3% at most, until you describe the table again.
+
+### Changed: the last check
+
+- **It no longer refuses good twins** (plans P4-D680 to P4-D686, P4-D688).
+  `synthtwin check` of version 0.1.0 refused its own twins of 8 of 16
+  public and invented tables, and none of them showed a real number, name
+  or date beyond chance. It took names of medicines, routes, vital signs,
+  diagnoses and operations ("Lactated Ringers", "Heart Rate") for names of
+  people, a medicine's catalogue number for a record number, the entry of
+  a laboratory's catalogue for a patient's rare combination, one column of
+  codes for a whole row, and a few patients' dates of death for a
+  yardstick. It now weighs what you answered about a column against the
+  column's own values. A column of people's names is refused whatever you
+  answered.
+- **Where a missing or a wrong answer is the reason, the screen says so**
+  (plan P4-D681) and prints the line that gives the answer. Another seed
+  never helped there, and version 0.1.0 advised one.
+- **Two numbers in one cell show no day** (plan P4-D738). In a column you
+  said is a measurement, an Apgar score `8/9` was taken for the eighth of
+  September. Birthdays without a year are still read as days: such a
+  column holds every day of the month from 1 to 28, each on one row in a
+  hundred or more, and a score does not.
+- **A day that many of the twin's patients share is read once** (plan
+  P4-D739). A registry closes on one day, and in the twin that peak is
+  spread over the month, onto days a few real patients hold: 300 patients
+  on such a day counted as 300 copies. An exact time is read as before.
+- **A patient's, or a stay's, whole list of values copied into the twin is
+  refused** (plan P4-D687), in any column that changes from row to row:
+  medicines, diagnoses, readings, hours. One patient is enough where
+  chance would not make that list. Version 0.1.0 read numbers and dates
+  row by row, so a table of diagnoses had no such check.
+- **A real patient's whole name, or record number, that stands in another
+  column of the twin is refused** (plan P4-D689): in a remark, a label,
+  among codes, or in another column of names or numbers, such as a
+  patient's name where the next of kin belongs. Version 0.1.0 held each
+  column to its own real values alone. A code that your table writes for
+  other patients stays a code, even where it is also a patient's number.
+- **A column you answered `identifier` is read as one by the check** (plan
+  P4-D680), whatever its name. Before, a real number in it went unseen,
+  and made-up ones hid a copied row or a copied patient.
+- **No answer frees a postal code** (plan P4-D683), neither one saved in
+  the questions file nor `--not-identifier` typed with the release. Nor
+  does either free a column named as a record number (such as
+  `patient_id`) that holds one number a patient. A column you answered
+  `code` that holds one value a patient is read as a record number,
+  whatever its name.
+- **A real person's age, gender, ward and insurance on many rows are
+  counted as one person's** (plan P4-D686), and their weight or score
+  beside them. Version 0.1.0 counted a combination only where it stood on
+  a single row.
+- **The screen and the report name the columns whose names were taken as
+  names of things on your answer** (plan P4-D681), with how many values
+  look like a person's name, and ask you to look once more before the twin
+  leaves.
+
+### Fixed: descriptions and reports
+
+- **A changed description is refused in words, never with an internal
+  error** (plan P4-D690). Two rules a refusal names stood in no list, so
+  the refusal itself failed. A test now looks for every rule the loader
+  names.
+- **A Parquet table's index can name only the table's own columns** (plan
+  P4-D691). A description changed by hand could name any text there, and
+  the twin's file carried it.
+- **The two reports of one description give the same grades** (plan
+  P4-D692). For a table whose description names the person on several
+  rows, the private report promised more than the report that travels with
+  the twin. And the page of a twin drawn from the private record now says
+  that a grade "N (not carried)" speaks of the other columns only.
+- **An older version refuses a newer private record in words** (plan
+  P4-D733). Where version 0.1.0 meets the private record of this version
+  it says that it cannot read it and makes the twin from the description
+  alone. This version reads the records of both. Describe a table and
+  make its twin with the same version.
+- **The private report names each column whose change over the visits is
+  carried** (plan P4-D693), where it said that none was published on a
+  table where every patient has every visit.
+- Two refusals said something no longer true (which marks a written form
+  may hold; that all entries between columns must be empty). The pages say
+  since when the repository is public (12 August 2026), and name what the
+  smallest group of 11 does not hide (plan P4-D694).
+
+### Changed: how the project checks itself
+
+- **The project's quality list now judges the twin a person gets** (plans
+  P4-D620, P4-D621). synthtwin keeps a private record of your table on
+  your computer and draws the twin from it; it keeps none in a temporary
+  folder. The programs that measure each release worked in one, so 109 of
+  the list's 304 entries judged the poorer twin that is drawn where no
+  record can be kept. They now work where a record is kept, and stop with
+  one sentence where it would not be. On version 0.1.0 itself the headline
+  (analyses that reach the real table's conclusions, beside a second real
+  sample) reads 1.08 where it read 0.33.
+- **The minimums of the list stand at what version 0.1.0 measures** (plan
+  P4-D624), less what the measure itself moves from one draw to the next:
+  271 values of 79 entries had been left where older versions stood. No
+  limit was moved to hide a value version 0.1.0 does not reach. The list
+  says which entries those are, and which could not be measured for this
+  release.
+- **The programs that measure the largest tables work again** (plan
+  P4-D623). Since version 0.1.0 five of them had stopped at a question that
+  nobody answers during a measurement. A program that stops now counts as a
+  failure.
+- **Fourteen questions a clinician asks first join the list** (plans
+  P4-D622, P4-D625): whether each of 83 vital signs, laboratory tests and
+  medicines keeps its own numbers; whether a twin writes a day, a long
+  number, a telephone number or a word of fewer than 11 patients; whether
+  a patient has one age on all rows; what never happens in the real table;
+  whether the last check lets the honest twin of an ordinary table go and
+  refuses a spoiled one; and others.
+- **The long tests on a Mac run at each release and once a week** (plan
+  P4-D613), not at every change; the short ones run at every change.
+
 ## [0.1.0] - 2026-12-17
 
 ### Release notes for version 0.1.0
