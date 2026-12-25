@@ -844,6 +844,7 @@ jobs:
           wheel required synthtwin/inside_groups.py
           wheel required synthtwin/inside_holds.py
           wheel required synthtwin/inside_keyed.py
+          wheel required synthtwin/inside_levels.py
           wheel required synthtwin/inside_links.py
           wheel required synthtwin/inside_order.py
           wheel required synthtwin/inside_text.py
@@ -921,6 +922,7 @@ jobs:
           sdist required ROOT/src/synthtwin/inside_groups.py
           sdist required ROOT/src/synthtwin/inside_holds.py
           sdist required ROOT/src/synthtwin/inside_keyed.py
+          sdist required ROOT/src/synthtwin/inside_levels.py
           sdist required ROOT/src/synthtwin/inside_links.py
           sdist required ROOT/src/synthtwin/inside_order.py
           sdist required ROOT/src/synthtwin/inside_text.py

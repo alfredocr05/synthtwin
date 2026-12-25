@@ -646,7 +646,8 @@ def _pool(scratch: pathlib.Path, value: "dict[str, object]", lines: "list[str]")
         described = scratch / "codes-profile.json"
         # (the description's own bytes, which its loader writes again and compares)
         described.write_text(canonical.serialize(document), encoding="utf-8", newline="\n")
-        twin = generation.generate(contract.load_profile(str(described)), 0)
+        with kpi_rules.set_apart("a declared code answered `no`: no command writes such a description, its question being none"):
+            twin = generation.generate(contract.load_profile(str(described)), 0)
         in_block = json.dumps(block).count(f'"{rare}"')
         cells = sum(1 for cell in twin.columns[twin.names.index("kind")] if parsing.parse_number(cell) == parsing.parse_number(rare))
         value["pool_start_rare"] = int(value["pool_start_rare"]) + in_block + cells  # type: ignore[call-overload]

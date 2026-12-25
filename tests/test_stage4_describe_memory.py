@@ -51,6 +51,7 @@ import pytest
 import fixtures
 import kpi_shapes
 import stage4_as_built
+import version_free
 from synthtwin import asking, calendar_rules, cli, parsing, profile, reading, taxonomy
 
 _SETTINGS = taxonomy.Settings()
@@ -1003,8 +1004,8 @@ def _h3_document_digest(folder: pathlib.Path, floor: int, grouped: bool, monkeyp
     table = reading.read_table(str(path), small_cell_floor=floor, in_groups=grouped)
     document = profile.build_document(table, settings, [], ["num"])
     # The description names no path, so its text is the same on every machine.
-    written = json.dumps(document, sort_keys=True)
-    return hashlib.sha256(written.encode("utf-8")).hexdigest()
+    written = version_free.as_recorded(json.dumps(document, sort_keys=True).encode("utf-8"))
+    return hashlib.sha256(written).hexdigest()
 
 
 @pytest.mark.parametrize("case", sorted(_H3_DIGESTS))
@@ -1719,6 +1720,6 @@ def test_k_hz_21_runs_the_case_this_file_moved_and_k_s4_08_measures_its_bound() 
         assert given["rows"] == MOVED_ROWS == 40_000 and MOVED_ROWS not in KEPT_ROWS, name
         assert set(inspect.signature(function).parameters) == set(given) | {"monkeypatch"}, name
     entry = kpi_rules.entries_by_id(kpi_rules.load_ledger())["K-S4-08"]
-    assert entry["expected"]["describe_held_bytes_per_added_row"] == 300.0
+    assert entry["expected"]["describe_held_bytes_per_added_row"] == 150.0
     assert entry["test"] == "tests/test_kpi_ledger.py::test_k_s4_08"
     assert "_profile_peak(folder, 40_000)" in inspect.getsource(describe_memory_measures)

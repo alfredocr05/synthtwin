@@ -54,7 +54,7 @@ library exponential is admitted for this zone. No I/O of any kind.
 import dataclasses
 import math
 
-from synthtwin import chain, chain_grades, chain_walk
+from synthtwin import chain, chain_grades, chain_walk, patient_trajectory
 from synthtwin import chain_rules as rules
 
 # -- THE WORDS -------------------------------------------------------------
@@ -2498,7 +2498,9 @@ PAIRS_BELONG = (
     "Each pair's words belong to this description: the chain is drawn under its name and key, so the same table "
     "described under another name may place other families and read other words."
 )
-COMPLETE_FOLLOW_UP = "on a table where every patient has every visit, change over visits is not published in December"
+# (plan P4-D693: 0.1.0 said that such a table's change over visits is not
+# published at all, also where a column's own course is, contract 4.6c.15.)
+COMPLETE_FOLLOW_UP = "on a table where every patient has every visit, change over visits is carried only for a column named above as carried"
 NOT_FLAT = "approximate or unconstrained, NOT flat"
 # The private report's file is `<the table's name>-private-report` with the
 # text file's ending, in the private folder. It is written by a switched
@@ -2594,9 +2596,19 @@ def patient_lines(grain: object, off: "str | None" = None) -> "list[str]":
         cell = entry["cell"] if "cell" in entry else []
         label = _listed([f"{part}" for part in cell], " and ") if isinstance(cell, list) else f"{cell}"
         carried[column] = carried[column] + [label] if column in carried else [label]
+    # A column whose own course over the visits is published (contract
+    # 4.6c.15) carries its change there and takes no trend of the groups.
+    courses = grain[patient_trajectory.TRAJECTORY_KEY] if patient_trajectory.TRAJECTORY_KEY in grain else []
+    coursed = {
+        f"{entry['column']}" for entry in courses if isinstance(entry, dict) and "column" in entry
+    } if isinstance(courses, list) else set()
+    out += [
+        f"Change over visits of {column}: carried by the published course of each person's own readings, "
+        "rounded." for column in sorted(coursed)
+    ]
     grid = grain["grid"] if "grid" in grain else []
     trending = [f"{entry['column']}" for entry in grid if isinstance(entry, dict) and "column" in entry] if isinstance(grid, list) else []
-    for column in sorted(set(trending) | set(carried)):
+    for column in sorted((set(trending) | set(carried)) - coursed):
         groups = carried[column] if column in carried else []
         if groups:
             out += [
@@ -2609,7 +2621,7 @@ def patient_lines(grain: object, off: "str | None" = None) -> "list[str]":
                 f"Change over visits of {column}: no trend is published; it comes back only as the generation "
                 f"method's extension implies it: {NOT_FLAT}."
             ]
-    if not trending and not carried:
+    if not trending and not carried and not coursed:
         out += [f"Change over visits: no trend is published; every group's trend comes back as the generation method's extension implies it: {NOT_FLAT}."]
     if _complete_follow_up(grain["census"] if "census" in grain else None):
         out += [COMPLETE_FOLLOW_UP[0].upper() + COMPLETE_FOLLOW_UP[1:] + "."]
@@ -2648,7 +2660,7 @@ def report_text(
     (`generation.dates_written_as_record_numbers`, read by
     `cli._dates_not_carried`), inside which code run unchanged reads
     N (Codex's review of batch 4q, item 3). Where no chain is
-    published the structural grades are the ones the twin's shared report
+    published, and where the patient layer stands (plan P4-D692), the structural grades are the ones the twin's shared report
     prints for such a description (`chain_grades.off_grades`: `N` for every
     family that needs a chain, `E` only for code run unchanged within one
     column), so the two reports never disagree (LANE ST RULINGS 5 (3),
@@ -2703,10 +2715,15 @@ def report_text(
         "ANALYSIS FAMILIES: the structural grade, then the judged grade",
     ]
     judged_by = {family.family: family for family in judged.families}
+    # THE GRADES THE SHARED REPORT PRINTS (`rendering._between_columns_lines`):
+    # it grades no relation of a description whose patient layer stands
+    # (`contract.ladder_entries` reads none), so neither does this report,
+    # which calls these grades the ones the people the twin is shared with
+    # see. 0.1.0 read them from the patient layer here alone (plan P4-D692).
     grades = (
         chain_grades.off_grades(not_dates)
-        if off is not None
-        else chain_grades.family_grades(pinned, isinstance(grain, dict), (), not_dates)
+        if off is not None or isinstance(grain, dict)
+        else chain_grades.family_grades(pinned, False, (), not_dates)
     )
     for code, family_name, grade in grades:
         found = judged_by[code]

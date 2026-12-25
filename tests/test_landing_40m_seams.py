@@ -139,8 +139,8 @@ def test_the_stored_durations_place_their_dates_from_the_values_the_bands_zone_w
             return twin
         return step
 
-    for name in ("_groups_held", "_identities_held", "_clocks_linked", "_members_written", "_rare_values_replaced",
-                 "_relation_bounds_held"):
+    for name in ("_groups_held", "_long_numbers_moved", "_identities_held", "_clocks_linked", "_members_written",
+                 "_rare_values_replaced", "_relation_bounds_held"):
         monkeypatch.setattr(cli, name, through)
     for name in ("_gaps_tied_again", "_bounds_held", "_durations_placed"):
         monkeypatch.setattr(cli, name, reading(name))

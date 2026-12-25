@@ -44,8 +44,11 @@ columns, the levels and the grids, never on the rows.
 WHICH COLUMNS. A number (`count`, `continuous`, `affixed_number`,
 `numbers_with_labels`) or a label (`binary`, `categorical`,
 `long_tail_labels`) that the description reads as data, top-coded at 90 or
-not at all, typed by no key and computed by no rule. Every other column --
-identifiers, dates, clocks, free text, joined numbers, keyed values, the
+not at all, typed by no key and computed by no rule; and a column whose
+cells hold two numbers or more (`joined_numbers`, a blood pressure written
+`120/80`), each number modelled as a number of its own and the twin's cells
+dealt whole (`encode_pair`, `redeal_pair`, lane PAIRS). Every other column --
+identifiers, dates, clocks, free text, keyed values, the
 rarer Safe Harbor codes -- is KEPT: its cells are the description's own
 twin's, made by every rule that twin keeps (made-up identifiers never
 equal to a real one, held columns, dates and the rest). So are a label's
@@ -519,6 +522,9 @@ class ColumnSpec:
     # The description publishes the column's counts beside the persons' numbers of rows (a chain family holding the
     # rows per patient, or the patient layer's census of its rows; `sized_by_the_description`, lane FIXE1).
     sized: bool = False
+    # The patient layer holds the column: the description written publishes nothing of it (its grain's class `held`,
+    # read by `specs_of`; lane FEW, plan P4-D701), so nothing fills later what the record does not carry.
+    layer_held: bool = False
 
 
 def number_of(text: object) -> "float | None":
@@ -630,6 +636,20 @@ def fixed_by_the_description(document: object) -> "frozenset[str]":
     return frozenset(fixed)
 
 
+def held_by_the_layer(document: object) -> "frozenset[str]":
+    """The columns the patient layer holds: a description's `grain`'s class `held` (none without one; lane FEW)."""
+    relationships = document["relationships"] if isinstance(document, dict) and "relationships" in document else None
+    grain = relationships["grain"] if isinstance(relationships, dict) and "grain" in relationships else None
+    classes = grain["classes"] if isinstance(grain, dict) and "classes" in grain else None
+    held: "set[str]" = set()
+    if isinstance(classes, list):
+        for entry in classes:
+            if isinstance(entry, dict) and "class" in entry and "column" in entry:
+                if entry["class"] == "held" and isinstance(entry["column"], str):
+                    held = held | {entry["column"]}
+    return frozenset(held)
+
+
 def sized_by_the_description(document: object) -> "frozenset[str]":
     """The columns whose counts a description publishes beside the persons' numbers of rows (lane FIXE1): each column
     of a chain family holding `ROWS_PER_PATIENT`, child or parent, and each patient-fixed column whose rows the
@@ -678,6 +698,7 @@ def specs_of(document: object) -> "list[ColumnSpec]":
                 persons += [each]
     fixed = fixed_by_the_description(document)
     sized = sized_by_the_description(document)
+    held = held_by_the_layer(document)
     out: "list[ColumnSpec]" = []
     if isinstance(columns, list):
         for place in range(len(columns)):
@@ -686,6 +707,8 @@ def specs_of(document: object) -> "list[ColumnSpec]":
                 spec = dataclasses.replace(spec, fixed=True)
             if spec.name and spec.name in sized:
                 spec = dataclasses.replace(spec, sized=True)
+            if spec.name and spec.name in held:
+                spec = dataclasses.replace(spec, layer_held=True)
             out += [spec]
     return out
 
@@ -1090,7 +1113,393 @@ def encode(spec: ColumnSpec, cells: "list[str]", rows: "list[int]", persons: "Pe
             spelt = spelling_repeat_share(cells, persons.person, rows)
             if spelt is not None:
                 found.entry[REPEAT_SPELT_KEY] = spelt
+        # ...and a label the patient layer holds that hardly any person's rows repeat (lane FEW, `ONCE_KEY`).
+        if (NEVER_TWICE and spec.kind == LABEL and spec.layer_held and level == ROW and persons is not None
+                and persons.repeats and never_twice(cells, persons.person)):
+            found.entry[ONCE_KEY] = True
     return found
+
+
+# A VALUE NO PERSON HOLDS TWICE (lane FEW, plan P4-D701). Where persons hold few rows each, a label may differ on every
+# row of a person by its meaning -- the site of a second tumour, the arm of a crossover's next period, the problem of a
+# list -- and the draw, row by row, gave one person the same value twice: a quarter of the persons of two rows on a
+# label of five sites. The record keeps the one fact that hardly any person's rows repeat a value (`never_twice`, the
+# patient layer's own line: ten persons of two rows or more, or one in a hundred of them), for a label that layer
+# holds alone, and the draw then exchanges a repeated row's value with another person's (`once_sources`): every count
+# stands. With `NEVER_TWICE` off, as before.
+NEVER_TWICE = True
+ONCE_KEY = "once"
+# The rows looked at for one exchange, at most, and the persons whose repeats still read as none.
+ONCE_TRIES = 64
+ONCE_PERSONS = 10
+_LANE_ONCE = 7
+
+
+def never_twice(cells: "list[str]", owners: "list[int]") -> bool:
+    """Whether hardly any person holds one value on two of its rows: at most `ONCE_PERSONS` persons, or one in a
+    hundred of the persons of two rows holding a value or more, where at least `MIN_ROWS` persons hold two. A blank
+    cell is no value. Counts only; a fixed function of its arguments; raises nothing."""
+    seen: "dict[int, set[str]]" = {}
+    twice: "set[int]" = set()
+    several: "set[int]" = set()
+    for row in range(len(cells)):
+        cell = _bare(cells[row])
+        if not cell:
+            continue
+        owner = owners[row]
+        if owner not in seen:
+            seen[owner] = {cell}
+            continue
+        several |= {owner}
+        if cell in seen[owner]:
+            twice |= {owner}
+        seen[owner] |= {cell}
+    return len(several) >= MIN_ROWS and len(twice) <= max(ONCE_PERSONS, len(several) // 100)
+
+
+# A PATIENT'S WHOLE SEQUENCE OF VALUES (lane FEW, plan P4-D703). A value standing once a patient -- a trial's visits, a
+# crossover's arms, the right eye and the left, a mother's parity, the sites of her tumours -- is one fact of the
+# patient, its rows' values together, never a draw a row. The list of one value a position gave every patient of three
+# visits the first three, so the twelfth month stood on 0.174 of a trial's rows (real 0.240), every crossover began
+# with placebo (real a third) and every single eye was a left one; dealt a row at a time, a mother's next birth was one
+# parity more on 0.39 of them (real all) and one study week stood twice in a patient of 44 in 100. The record now
+# counts, for a column hardly any patient holds a value of twice (`never_twice`), how many patients hold each whole
+# sequence, in the order of their rows' first date, keeping only a sequence at least the floor of people hold, and
+# only where these cover `SEQUENCES_SHARE` of the patients of two rows or more and of the rows of each value the floor
+# of rows holds; the twin's patients of as many rows take them at those counts (`draw_sequences`). A column whose
+# sequences are its patients' own (a procedure of 400 names, a date, an age) keeps none. None of the 16 tables of
+# several rows a patient this program is measured on holds such a column. With `SEQUENCES_KEPT` off, as before.
+SEQUENCES_KEPT = True
+SEQUENCES_KEY = "sequences"
+SEQUENCES_SHARE = 0.9
+SEQUENCES_MOST = 2000
+# What stands between the cells of a row's columns counted together.
+_SIDE = "\x1f"
+# What stands in a stored sequence for a value the column may not write -- a day typed among the names of visits, a text
+# few patients hold (`shown_in_sequences`): the twin's row takes one of the description's twin's own cells of that kind.
+SEQUENCE_WITHHELD = "\x1e"
+# The patient's label that says most about who holds which sequence (`_sequences_by`): a crossover's order of treatments
+# is that of the patient's group, and no fit of one column's rows says so, every patient holding every treatment. A label
+# of more levels is not asked; one that says less than this share of what is open is left to the columns' fits.
+SEQUENCES_BY_KEY = "sequences_by"
+SEQUENCES_BY_SHARE = 0.05
+SEQUENCE_FACT_LEVELS = 24
+# A count under the floor is kept as nought; the persons it leaves out are dealt again over the levels kept so, at most
+# this many a level (`_left_out_dealt`), in parts of a person this small.
+SEQUENCE_FEW_MOST = 10
+SEQUENCE_PARTS = 1000
+# How many times each twin patient is offered another's sequence once the counts are held (`_sequences_traded`), and
+# the most sequences weighed for one patient (more: so many taken at their counts).
+SEQUENCE_ROUNDS = 16
+SEQUENCES_WEIGHED = 64
+_LANE_SEQUENCE = 8
+# The different values, and the different beginnings of a sequence, past which the count stops (its memory's bound).
+SEQUENCE_VALUES_MOST = 200
+SEQUENCE_STARTS_MOST = 100000
+
+
+def sequences_of(cells: "list[str]", owners: "list[int]", order: "list[int] | None",
+                 floor: int) -> "list[list[object]] | None":
+    """How many persons hold each whole sequence of a column's values: `[[values, persons], ...]`, the sequences at
+    least ``floor`` persons hold, or None where they cover less than `SEQUENCES_SHARE` of the persons of two rows or
+    more, or of the rows of a value standing on ``floor`` rows or more, or are too many to be a schedule's.
+
+    ``owners`` names each row's person, ``order`` the rows in the order they
+    are read in (each person's by its first date; None: the rows' own). One
+    pass, a number a person and one a different beginning of a sequence
+    held; stops at the bounds above. Counts and the floor's sequences only;
+    a fixed function of its arguments; raises nothing.
+    """
+    codes: "dict[str, int]" = {}
+    texts: "list[str]" = []
+    after: "dict[tuple[int, int], int]" = {}
+    came_from: "list[tuple[int, int]]" = [(-1, -1)]
+    standing = [0] * ((max(owners) + 1) if owners else 0)
+    written: "list[int]" = []
+    for row in (order if order is not None else range(len(cells))):
+        cell = cells[row]
+        if cell not in codes:
+            if len(codes) >= SEQUENCE_VALUES_MOST:
+                return None
+            codes[cell] = len(texts)
+            texts += [cell]
+            written += [0]
+        written[codes[cell]] += 1
+        owner = owners[row]
+        step = (standing[owner], codes[cell])
+        if step not in after:
+            if len(came_from) >= SEQUENCE_STARTS_MOST:
+                return None
+            after[step] = len(came_from)
+            came_from += [step]
+        standing[owner] = after[step]
+    holders: "dict[int, int]" = {}
+    for place in standing:
+        if place:
+            holders[place] = (holders[place] if place in holders else 0) + 1
+    kept: "list[tuple[int, int, list[str]]]" = []
+    kept_rows = [0] * len(texts)
+    several = 0
+    covered = 0
+    for place in holders:
+        long = came_from[place][0] > 0
+        if long:
+            several += holders[place]
+        if holders[place] < floor:
+            continue
+        # ...walked back from its last value and turned round once, in step with its length (a sequence few hold is not
+        # walked at all: one patient's 40,000 equal rows took 15 seconds; the outside review of 0.1.1).
+        values: "list[str]" = []
+        at = place
+        while at:
+            before, code = came_from[at]
+            values += [texts[code]]
+            kept_rows[code] += holders[place]
+            at = before
+        kept += [(len(values), -holders[place], values[::-1])]
+        if long:
+            covered += holders[place]
+    if several < MIN_ROWS or covered < SEQUENCES_SHARE * several or len(kept) > SEQUENCES_MOST:
+        return None
+    if any(written[code] >= floor and kept_rows[code] < SEQUENCES_SHARE * written[code] for code in range(len(texts))
+           if SEQUENCE_WITHHELD not in texts[code]):
+        return None
+    return [[values, -negative] for _length, negative, values in sorted(kept)]
+
+
+def sequenced(spec: ColumnSpec, cells: "list[str]", owners: "list[int]") -> bool:
+    """Whether a column's whole sequences are counted (`SEQUENCES_KEPT`): a label or a number under no top code, hardly
+    any person holding a value of it twice."""
+    return SEQUENCES_KEPT and spec.kind in (LABEL, NUMBER) and not spec.top and never_twice(cells, owners)
+
+
+def shown_in_sequences(spec: ColumnSpec, entry: "dict[str, object]", cells: "list[str]",
+                       nothing: "typing.Collection[str]") -> "list[str]":
+    """A column's cells as its whole sequences may hold them: a spelling the description lets through (the spec's, the
+    entry's levels, its carried spellings), a number of a number column, a spelling of nothing (``nothing``, trimmed);
+    `SEQUENCE_WITHHELD` for any other, so no sequence writes a date or a text the description withholds (the outside
+    review of version 0.1.1: a date a thousand patients shared came back in the twin). ``cells`` itself where every cell
+    stands. A fixed function of its arguments; raises `RelationsError` for an entry held another way."""
+    label = _text(_get(entry, "kind")) == LABEL
+    written = set(spec.spellings)
+    if label:
+        written |= {_text(each) for each in _list(_get(entry, "levels"))}
+        written |= {_text(_list(each)[0]) for each in (_list(entry["others"]) if "others" in entry else [])}
+    worn = _list(entry["wrapper"]) if "wrapper" in entry else None
+    wrapper = (_text(worn[0]), _text(worn[1])) if worn is not None and len(worn) == 2 else None
+    one: "dict[str, str]" = {}
+    withheld = False
+    for cell in cells:
+        if cell in one:
+            continue
+        bare = _bare(cell)
+        stands = not bare or bare in nothing or cell in written or (not label and _place_in(bare, wrapper) is not None)
+        one[cell] = cell if stands else SEQUENCE_WITHHELD
+        withheld = withheld or not stands
+    return [one[cell] for cell in cells] if withheld else cells
+
+
+def _sides(joined: object) -> "list[str]":
+    """The cells a text of `_cells_as_one` was written from."""
+    if not isinstance(joined, str):
+        raise RelationsError("The inside record's relations zone holds a word where it does not.")
+    return joined.split(_SIDE)
+
+
+def _cells_as_one(columns: "list[list[str]]") -> "list[str]":
+    """Each row's cells of some columns as one text, each different text one object."""
+    if len(columns) == 1:
+        return columns[0]
+    one: "dict[str, str]" = {}
+    out: "list[str]" = []
+    for row in range(len(columns[0])):
+        joined = columns[0][row]
+        for at in range(1, len(columns)):
+            joined = f"{joined}{_SIDE}{columns[at][row]}"
+        if joined not in one:
+            one[joined] = joined
+        out += [one[joined]]
+    return out
+
+
+@dataclasses.dataclass(frozen=True)
+class SequenceFact:
+    """A label standing once a patient, as the count of whole sequences reads it: its column and each person's level, a
+    place in the entry's levels (their number for any other cell)."""
+
+    column: str
+    levels: int
+    codes: "bytes | bytearray"
+
+
+def sequence_fact(entry: "dict[str, object]", cells: "list[str]", persons: "Persons") -> "SequenceFact | None":
+    """A patient's label read for `sequences_written`; None for any other entry, or one of more than
+    `SEQUENCE_FACT_LEVELS` levels. A fixed function of its arguments; raises `RelationsError` for an entry held
+    another way."""
+    if "level" not in entry or entry["level"] != PATIENT_LEVEL or _text(_get(entry, "kind")) != LABEL:
+        return None
+    levels = [_text(each) for each in _list(_get(entry, "levels"))]
+    if len(levels) > SEQUENCE_FACT_LEVELS:
+        return None
+    code_of = {levels[code]: code for code in range(len(levels))}
+    codes = bytearray(len(persons.rows_of))
+    for row in range(len(cells)):
+        if persons.first[row]:
+            codes[persons.person[row]] = code_of[cells[row]] if cells[row] in code_of else len(levels)
+    return SequenceFact(_text(_get(entry, "name")), len(levels), codes)
+
+
+def _sequence_of_each(held: "list[list[object]]", cells: "list[str]", owners: "list[int]",
+                      order: "list[int] | None") -> "list[int]":
+    """Each person's place among the sequences kept, -1 where its own is none of them. One pass; raises nothing."""
+    after: "dict[tuple[int, str], int]" = {}
+    ends: "dict[int, int]" = {}
+    for at in range(len(held)):
+        place = 0
+        for value in _list(held[at][0]):
+            step = (place, _text(value))
+            if step not in after:
+                after[step] = len(after) + 1
+            place = after[step]
+        ends[place] = at
+    standing = [0] * ((max(owners) + 1) if owners else 0)
+    for row in (order if order is not None else range(len(cells))):
+        step = (standing[owners[row]], cells[row])
+        standing[owners[row]] = after[step] if step in after else -1
+    return [ends[place] if place in ends else -1 for place in standing]
+
+
+def _sequences_by(held: "list[list[object]]", taken: "list[int]", facts: "list[SequenceFact]",
+                  floor: int) -> "dict[str, object] | None":
+    """The patient's label that says most about who holds which sequence, and how many persons of each of its levels hold
+    each one (a count under the floor given as nought): the greatest share of what the persons' numbers of rows leave
+    open (`SEQUENCES_BY_SHARE` or more of it, beyond chance by far), the first of the table among equals. None where no
+    label says that much. Counts only; a fixed function of its arguments; raises nothing."""
+    size = [len(_list(each[0])) for each in held]
+    best: "dict[str, object] | None" = None
+    most = SEQUENCES_BY_SHARE
+    for fact in facts:
+        cells = [[0] * (fact.levels + 1) for _each in held]
+        for person in range(len(taken)):
+            if taken[person] >= 0:
+                cells[taken[person]][fact.codes[person]] += 1
+        gain, open_share, free = 0.0, 0.0, 0
+        for length in sorted(set(size)):
+            listed = [at for at in range(len(held)) if size[at] == length]
+            by_level = [sum(cells[at][level] for at in listed) for level in range(fact.levels + 1)]
+            total = sum(by_level)
+            free += max(0, len(listed) - 1) * max(0, len([one for one in by_level if one]) - 1)
+            for at in listed:
+                own = sum(cells[at])
+                open_share += own * chain_walk.natural_log(total / own) if own else 0.0
+                for level in range(fact.levels + 1):
+                    if cells[at][level]:
+                        gain += cells[at][level] * chain_walk.natural_log(cells[at][level] * total / (own * by_level[level]))
+        if open_share > 0.0 and gain / open_share > most and 2.0 * gain > free + 6.0 * math.sqrt(2.0 * free):
+            most = gain / open_share
+            best = {"column": fact.column, "counts": [[one if one >= floor else 0 for one in line] for line in cells]}
+    return best
+
+
+def sequences_written(columns: "list[tuple[dict[str, object], list[str]]]", owners: "list[int]",
+                      order: "list[int] | None", floor: int, shown: "dict[int, list[str]] | None" = None,
+                      facts: "list[SequenceFact] | None" = None) -> None:
+    """Each column's whole sequences written into its entry (`SEQUENCES_KEY`: its set, and each sequence's values
+    with the persons who hold it), columns that go together counted together.
+
+    A trial's visit and its week are one schedule written twice: counted
+    apart, a twin patient who missed the third visit held the fourth week.
+    So a column joins the first set of columns before it with which its
+    sequences still pass `sequences_of`, every column of a set listing the
+    same sequences in the same order, and starts a set of its own
+    otherwise. ``shown`` holds, by a column's place, its cells as the twin may
+    write them (`shown_in_sequences`) where they are not all its own: the sets
+    are those of the cells, the sequences kept those of the shown ones.
+    ``facts`` holds the patients' labels: the one that says most about who
+    holds which sequence is kept with its counts (`SEQUENCES_BY_KEY`), so in a
+    crossover trial each patient's order of treatments stays that of the
+    patient's group. Counts and the floor's sequences only; raises nothing.
+    """
+    seen = shown if shown is not None else {}
+    sets: "list[tuple[list[int], list[list[object]]]]" = []
+    for place in range(len(columns)):
+        joined = -1
+        for at in range(len(sets)):
+            found = sequences_of(_cells_as_one([columns[each][1] for each in sets[at][0]] + [columns[place][1]]),
+                                 owners, order, floor)
+            if found is not None:
+                sets[at] = (sets[at][0] + [place], found)
+                joined = at
+                break
+        if joined < 0:
+            alone = sequences_of(columns[place][1], owners, order, floor)
+            if alone is not None:
+                sets += [([place], alone)]
+    for at in range(len(sets)):
+        members, held = sets[at]
+        if not facts and not any(each in seen for each in members):
+            joint: "list[str]" = []
+        else:
+            joint = _cells_as_one([seen[each] if each in seen else columns[each][1] for each in members])
+        if any(each in seen for each in members):
+            again = sequences_of(joint, owners, order, floor)
+            if again is None:
+                continue
+            held = again
+        by = _sequences_by(held, _sequence_of_each(held, joint, owners, order), facts, floor) if facts else None
+        for each in range(len(members)):
+            columns[members[each]][0][SEQUENCES_KEY] = [at, [
+                [[_sides(value)[each] for value in _list(pair[0])], pair[1]] for pair in held]]
+            if by is not None:
+                columns[members[each]][0][SEQUENCES_BY_KEY] = by
+
+
+def once_sources(keys: "list[int]", rows_of: "list[list[int]]", blank: "set[int]", salt: int) -> "list[int]":
+    """Each row's source once no person holds a key twice: itself, or the row it exchanged its key with. A row
+    repeating a key of its person's earlier rows is exchanged with a row of another person, met by a fixed hash of the
+    salt and the row (`ONCE_TRIES` looks), where neither person then holds a key twice; a row with no such partner
+    stands. ``blank`` keys are no value and may repeat. A fixed function of its arguments; raises nothing."""
+    source = [row for row in range(len(keys))]
+    person_of: "dict[int, int]" = {}
+    held: "list[dict[int, int]]" = []
+    flat: "list[int]" = []
+    for person in range(len(rows_of)):
+        counts: "dict[int, int]" = {}
+        for row in rows_of[person]:
+            person_of[row] = person
+            flat += [row]
+            if keys[row] not in blank:
+                counts[keys[row]] = counts[keys[row]] + 1 if keys[row] in counts else 1
+        held += [counts]
+    now = [key for key in keys]
+    for person in range(len(rows_of)):
+        if len(rows_of[person]) < 2:
+            continue
+        first: "set[int]" = set()
+        for row in rows_of[person]:
+            key = now[row]
+            if key in blank:
+                continue
+            if key not in first:
+                first |= {key}
+                continue
+            for look in range(ONCE_TRIES):
+                other = flat[min(len(flat) - 1, int(_salted(salt, row * ONCE_TRIES + look, _LANE_ONCE) * len(flat)))]
+                owner = person_of[other]
+                given = now[other]
+                if owner == person or given == key or given in blank or given in held[person] or key in held[owner]:
+                    continue
+                source[row], source[other] = source[other], source[row]
+                now[row], now[other] = given, key
+                held[person][key] -= 1
+                held[person][given] = 1
+                held[owner][key] = 1
+                held[owner][given] -= 1
+                if held[owner][given] == 0:
+                    del held[owner][given]
+                first |= {given}
+                break
+    return source
 
 
 def spelling_repeat_share(cells: "list[str]", owners: "list[int]", rows: "list[int]") -> "float | None":
@@ -1309,7 +1718,7 @@ def exposures_first(encoded: "list[Encoded]") -> "list[Encoded]":
     times: "set[int]" = set()
     for place in range(len(encoded)):
         column = encoded[place]
-        if _text(column.entry["kind"]) != NUMBER or _level_of_entry(column) == SEQUENCE:
+        if _text(column.entry["kind"]) != NUMBER or _level_of_entry(column) == SEQUENCE or is_part(column.entry):
             continue
         if _counted(column) is not None:
             counts = counts | {place}
@@ -1543,7 +1952,7 @@ def event_pairs(encoded: "list[Encoded]") -> "dict[str, str]":
     found: "dict[str, str]" = {}
     for place in range(len(encoded)):
         number = encoded[place]
-        if _text(number.entry["kind"]) != NUMBER or _level_of_entry(number) != ROW:
+        if _text(number.entry["kind"]) != NUMBER or _level_of_entry(number) != ROW or is_part(number.entry):
             continue
         timed = _timed(number)
         if timed is None:
@@ -1617,6 +2026,133 @@ _COUNT_STEPS = 25
 _COUNT_SETTLED = 1e-8
 _COUNT_MOST = 100_000
 _COUNT_MEAN_MOST = 1e6
+
+
+# A NUMBER'S OWN SHAPE IN EACH LEVEL OF A STRONG LABEL (plan P4-D737). A number is drawn as the mean its label's level
+# gives it on the normal scores, and one spread for every level. That holds while the levels lie one or two spreads
+# apart. Where they stand clear of each other -- a visit's temperature by its complaint -- the scores of the whole
+# column are no bell inside a level: of an invented table's fever patients one in twenty was written with a normal
+# temperature, and the fever's effect read 1.93 degrees for 2.09. Version 0.1.0 had 2.09, for it took the complaint for
+# the name of a test. Where a label its model reads holds `SHAPES_SHARE` of the number's spread or more, the number is
+# fitted again on its scores INSIDE the level (`_shapes_of`), so what else moves it is read without the levels' jumps,
+# and the record keeps the column's scores at `SHAPES_POINTS` even places of each level of `SHAPES_ROWS` rows or more:
+# the twin's rows of a level take them in the order of their drawn scores (`_shaped`). A smaller level keeps its mean
+# and the common spread. The cells stay the description's twin's own, dealt by rank. A level's ends are read at its
+# `SHAPES_END`th row, no one patient's extreme, and a level of fewer patients than that gives nothing of its own.
+SHAPES_KEY = "shapes"
+SHAPES_SHARE = 0.35
+SHAPES_POINTS = 41
+SHAPES_ROWS = 100
+SHAPES_END = 11
+
+
+def _share_by_level(codes: "bytes | list[int]", rows: "list[int]", scores: "list[float]") -> float:
+    """How much of the scores' spread the levels of a label hold (nought to one)."""
+    count: "dict[int, int]" = {}
+    total: "dict[int, float]" = {}
+    for at in range(len(rows)):
+        code = codes[rows[at]]
+        count[code] = (count[code] if code in count else 0) + 1
+        total[code] = (total[code] if code in total else 0.0) + scores[at]
+    if not rows:
+        return 0.0
+    middle = math.fsum(total[code] for code in total) / len(rows)
+    whole = math.fsum((score - middle) * (score - middle) for score in scores)
+    between = math.fsum(count[code] * (total[code] / count[code] - middle) * (total[code] / count[code] - middle)
+                        for code in count)
+    return between / whole if whole > 0.0 else 0.0
+
+
+def _strongest_label(model: "dict[str, object]", frames: "dict[str, Frame]", value: "Target") -> "tuple[str, float]":
+    """The label that holds most of a number's spread among those its model reads, and its share; '' where none holds
+    `SHAPES_SHARE`, or where the number is one of few values, whose ties its own model reads (`tied_bands`)."""
+    best, most = "", 0.0
+    for parent in _parents_of(model):
+        if parent in frames and frames[parent].kind == LABEL:
+            share = _share_by_level(frames[parent].codes, value.rows, value.response)
+            if share >= SHAPES_SHARE and share > most:
+                best, most = parent, share
+    return (best, most) if best and tied_bands(value.response) is None else ("", 0.0)
+
+
+def _shapes_of(label: str, share: float, frames: "dict[str, Frame]", value: "Target",
+               owners: "list[int] | None") -> "tuple[dict[str, object], list[float]]":
+    """The number's shape in each level of ``label`` (`SHAPES_KEY`), and each fitted row's score inside its own level.
+
+    A level of rows and patients enough holds its scores at even places,
+    any other its mean and the common spread, read on the level's own
+    rows where `MIN_ROWS` of them and `SHAPES_END` patients stand, on the
+    whole column's elsewhere. A fixed function of its arguments; raises
+    nothing."""
+    codes = frames[label].codes
+    held: "dict[int, list[int]]" = {}
+    who: "dict[int, set[int]]" = {}
+    for at in range(len(value.rows)):
+        row = value.rows[at]
+        code = codes[row]
+        if code not in held:
+            held[code] = []
+            who[code] = set()
+        held[code] += [at]
+        if len(who[code]) < SHAPES_END:
+            who[code] = who[code] | {owners[row] if owners is not None else row}
+    spread = math.sqrt(max(0.0, 1.0 - share))
+    inside = [score for score in value.response]
+    points: "list[list[float]]" = []
+    for code in range(max(held) + 1 if held else 0):
+        rows = held[code] if code in held else []
+        own = [value.response[at] for at in rows]
+        several = code in who and len(who[code]) >= SHAPES_END
+        if several and len(own) >= SHAPES_ROWS:
+            ordered = sorted(own)
+            line: "list[float]" = []
+            for k in range(SHAPES_POINTS):
+                place = min(max(k * (len(ordered) - 1) // (SHAPES_POINTS - 1), SHAPES_END - 1), len(ordered) - SHAPES_END)
+                line += [round(ordered[place], 6)]
+            points += [line]
+            ranked = normal_scores([PRESENT for _score in own], own)
+            for k in range(len(rows)):
+                inside[rows[k]] = ranked[k]
+            continue
+        mean = math.fsum(own) / len(own) if several and len(own) >= MIN_ROWS else 0.0
+        width = spread if several and len(own) >= MIN_ROWS else 1.0
+        points += [[round(mean, 6), round(width, 6)]]
+        for at in rows:
+            inside[at] = (value.response[at] - mean) / width if width > 0.0 else 0.0
+    return {"column": label, "points": points}, inside
+
+
+def _shaped(shapes: "dict[str, object]", frames: "dict[str, Frame]", rows: int, present: "list[int]",
+            drawn: "list[float]") -> "list[float]":
+    """The scores of a number's rows on the whole column's scale, from those drawn inside each level (`_shapes_of`): a
+    level's rows take the scores the record keeps for it in the order of their drawn ones; a level that keeps a mean
+    and a spread moves its rows' own."""
+    label = _text(_get(shapes, "column"))
+    if label not in frames:
+        raise RelationsError("The inside record's relations zone draws a number before its label; describe the table again.")
+    points = [_floats(line) for line in _list(_get(shapes, "points"))]
+    codes = frame_rows(frames[label], 0, rows).codes
+    listed: "dict[int, list[int]]" = {}
+    for at in range(len(present)):
+        code = codes[present[at]]
+        if code not in listed:
+            listed[code] = []
+        listed[code] += [at]
+    out = [score for score in drawn]
+    for code in listed:
+        line = points[code] if code < len(points) else []
+        if len(line) == 2:
+            for at in listed[code]:
+                out[at] = line[0] + line[1] * drawn[at]
+        if len(line) <= 2:
+            continue
+        ranked = [at for _score, _row, at in sorted((drawn[at], present[at], at) for at in listed[code])]
+        for place in range(len(ranked)):
+            spot = (place + 0.5) / len(ranked) * (len(line) - 1)
+            low = min(int(spot), len(line) - 2)
+            # ...the drawn order kept among rows of one score.
+            out[ranked[place]] = line[low] + (spot - low) * (line[low + 1] - line[low]) + place / len(ranked) * 1e-9
+    return out
 
 
 def _count_model(column: Encoded, model: "dict[str, object]", frames: "dict[str, Frame]", fitted: "list[int]",
@@ -4561,9 +5097,9 @@ PATIENTS_FIRST = True
 # stay's rows disagreed on its outcome) and the census of rows was a patient's, not a stay's. Where the person names a
 # stay column (`record`: a stay, a visit, an operation of the patient) nested in the patient, the record writer reads
 # the stays as the zone's persons (`cli._episode_of`) and keeps here, under `OUTER_KEY`, the patient column, how many
-# patients hold each number of stays (`census`, counts only) and the modelled columns one value a patient (`fixed`);
-# the generate step then lays the twin's patients over whole stays (`nested_over`). With `EPISODES` off, the
-# patient as before.
+# patients hold each number of stays (`census`, counts only) and what the columns one value a stay are to the
+# patients (`STAYS_KEY`); the generate step then lays the twin's patients over whole stays (`nested_over`). With
+# `EPISODES` off, the patient as before.
 EPISODES = True
 OUTER_KEY = "outer"
 # A record column is read as a stay of its patient only where at most this share of its values stand under two
@@ -4571,9 +5107,6 @@ OUTER_KEY = "outer"
 EPISODE_MIXED_SHARE = 0.01
 # ...and where at least this many patients hold two of its values or more (else a stay is its patient).
 EPISODE_SEVERAL_LEAST = 20
-# The groups of stays sharing the cells of the columns one value a patient, at most (the twin's patients are laid
-# over the stays of one group): past it the last such columns are let go, so the dealing grows with the stays.
-EPISODE_GROUPS_MOST = 4096
 
 
 # A PERSON'S LABEL REPEATED ON ITS ROWS (lane FIXH1). A label written on every row of a stay -- an order's drug, a
@@ -4592,6 +5125,72 @@ REPEAT_KEY = "repeat"
 # The chance of a row's copy, at most (a share a fit cannot meet by copying is left short of it).
 REPEAT_CHANCE_MOST = 0.95
 _LANE_REPEAT, _LANE_REPEAT_PICK = 5, 6
+
+# A REPEATED LABEL FOLLOWS ITS OWN ROW (lane FEW, plan P4-D707). A copy wrote the earlier row's level as it stood,
+# whatever the numbers of the two rows said, so what a label owed to a number that moves inside the person went to the
+# share of the rows that copied: on an invented trial of 5,600 patients, nine answers of nought to three at weeks 0 to
+# 12, two rows in three repeat an earlier answer; the weekly fall of an answer was -0.070 under therapy in the table,
+# -0.064 on the rows as drawn and -0.040 once they had copied, and of the total -0.50, -0.46 and -0.30. A row now keeps
+# the earlier row's level only as far as its own fitted chances admit it: the level stays at its chance on this row
+# over its chance on that one (one at most), and where it does not stay the row draws among the levels it holds more
+# of than that row does. Each row's level then has the row's own fitted chances, whatever it copies, and two rows
+# agree as often as two rows of such chances can; two rows of one fit always do, so a label whose fit reads no number
+# moving inside the person is written as before, byte for byte. With `REPEATS_FITTED` off, every copy as before.
+REPEATS_FITTED = True
+_REPEAT_FIT_SALT = 0x6F776E20726F7773
+
+
+@dataclasses.dataclass
+class FittedRows:
+    """Each row's fitted chances of a label's levels, read by its repeats (`_level_kept`): the levels' log odds
+    (``etas``, `_etas`), each row's largest of them (``tops``) and the sum of its odds over that one (``sums``), as
+    `_codes_of` reads them."""
+
+    etas: "list[list[float]]"
+    tops: "list[float]"
+    sums: "list[float]"
+
+
+def _fitted_chance(fitted: FittedRows, level: int, row: int) -> float:
+    """A level's fitted chance at a row, `_codes_of`'s own arithmetic. A fixed function of its arguments; raises nothing."""
+    return chain_walk.exponential(max(_FAR, fitted.etas[level][row] - fitted.tops[row])) / fitted.sums[row]
+
+
+def _level_kept(fitted: FittedRows, level: int, source: int, row: int, salt: int) -> int:
+    """The level a row takes that repeats the row ``source``, which holds ``level`` (`REPEATS_FITTED`): that level at
+    its fitted chance on the row over its chance on ``source``, else one of the levels the row's own chances hold more
+    of, at the share they do; so the row's level has the row's own chances where ``source``'s has its own. A fixed
+    function of its arguments; raises nothing."""
+    apart = _mix((salt + _REPEAT_FIT_SALT) & _MASK64)
+    if _salted(apart, row, _LANE_REPEAT) * _fitted_chance(fitted, level, source) < _fitted_chance(fitted, level, row):
+        return level
+    more = [max(0.0, _fitted_chance(fitted, each, row) - _fitted_chance(fitted, each, source))
+            for each in range(len(fitted.etas))]
+    share = _salted(apart, row, _LANE_REPEAT_PICK) * math.fsum(more)
+    running = 0.0
+    taken = level
+    for each in range(len(more)):
+        if more[each] > 0.0:
+            running += more[each]
+            taken = each
+            if share < running:
+                break
+    return taken
+
+
+def _reads_a_moving_number(entry: "dict[str, object]", entries: "list[object]") -> bool:
+    """Whether a label's fit reads a number that may differ between two rows of a person (`REPEATS_FITTED`): one drawn
+    by row, a number of a cell that holds two or more (`parts_of`: a systolic pressure beside its diastolic), or a row's
+    place among its person's. A fixed function of the zone's entries; raises nothing."""
+    model = entry["value"] if "value" in entry and isinstance(entry["value"], dict) else {}
+    parents = set(_parents_of(model))
+    for other in entries:
+        if not isinstance(other, dict) or "level" not in other or other["level"] == PATIENT:
+            continue
+        for each in [other, *parts_of(other)]:
+            if "name" in each and each["name"] in parents and "kind" in each and each["kind"] == NUMBER:
+                return True
+    return False
 
 
 def repeat_share(codes: "bytes | list[int]", owners: "list[int]", rows: "list[int]") -> "float | None":
@@ -4633,10 +5232,10 @@ def _repeats_of(codes: "list[int]", rows_of: "list[list[int]]") -> "tuple[int, i
 
 
 def _copied(codes: "list[int]", rows_of: "list[list[int]]", chance: float, salt: int,
-            context: "list[int] | None") -> "list[int]":
+            context: "list[int] | None", fitted: "FittedRows | None" = None) -> "list[int]":
     """The codes, each row after its person's first taking, at ``chance`` by a fixed hash of the salt and the row, the
-    level of one of the person's earlier rows of its own ``context`` class (`_repeated`). A fixed function of its
-    arguments; raises nothing."""
+    level of one of the person's earlier rows of its own ``context`` class (`_repeated`), as far as the row's own
+    chances admit it where they are ``fitted`` (`_level_kept`). A fixed function of its arguments; raises nothing."""
     out = [code for code in codes]
     for rows in rows_of:
         earlier_of: "dict[int, list[int]]" = {}
@@ -4647,7 +5246,8 @@ def _copied(codes: "list[int]", rows_of: "list[list[int]]", chance: float, salt:
                 continue
             earlier = earlier_of[kind]
             if _salted(salt, row, _LANE_REPEAT) < chance:
-                out[row] = out[earlier[min(len(earlier) - 1, int(_salted(salt, row, _LANE_REPEAT_PICK) * len(earlier)))]]
+                source = earlier[min(len(earlier) - 1, int(_salted(salt, row, _LANE_REPEAT_PICK) * len(earlier)))]
+                out[row] = out[source] if fitted is None else _level_kept(fitted, out[source], source, row, salt)
             earlier += [row]
     return out
 
@@ -4658,28 +5258,32 @@ REPEAT_ROUNDS = 3
 
 
 def _repeated(codes: "list[int]", rows_of: "list[list[int]]", share: float, salt: int,
-              context: "list[int] | None" = None) -> "list[int]":
+              context: "list[int] | None" = None, fitted: "FittedRows | None" = None) -> "list[int]":
     """Each row after its person's first takes the level of one of the person's earlier rows, by a fixed hash of the
     column's salt and the row, at the chance that brings the share of such rows repeating an earlier level to
     ``share`` from the share the codes hold (`REPEAT_CHANCE_MOST` at most), the chance set again from the share each
     round of copies reached (`REPEAT_ROUNDS`); the codes as they stand where they already repeat as often.
     ``context`` (each row's class of the labels varying by row the fit reads): a row copies only an earlier row of
-    its own class, and keeps its drawn level where the person holds none. A fixed function of its arguments; raises
-    nothing."""
+    its own class, and keeps its drawn level where the person holds none. ``fitted`` (`REPEATS_FITTED`): a copy is
+    taken as far as the row's own chances admit it. A fixed function of its arguments; raises nothing."""
     repeated, after = _repeats_of(codes, rows_of)
     if after == 0 or repeated >= share * after or repeated >= after:
         return codes
     held = repeated / after
     chance = min(REPEAT_CHANCE_MOST, (share - held) / (1.0 - held))
-    out = _copied(codes, rows_of, chance, salt, context)
+    out = _copied(codes, rows_of, chance, salt, context, fitted)
     for _round in range(REPEAT_ROUNDS):
         now = _repeats_of(out, rows_of)[0] / after
         if abs(now - share) < 0.005 or (now < share and chance >= REPEAT_CHANCE_MOST):
             break
-        # ...the rows left as drawn repeat, among the copies, at `left`; the chance that brings the share to `share`.
-        left = min(share, max(0.0, (now - chance) / (1.0 - chance)))
-        chance = min(REPEAT_CHANCE_MOST, max(0.0, (share - left) / (1.0 - left)))
-        out = _copied(codes, rows_of, chance, salt, context)
+        if fitted is not None:
+            # ...a copy its row's own chances do not admit repeats nothing: the chance by what the copies so far brought.
+            chance = min(REPEAT_CHANCE_MOST, chance * (share - held) / (now - held)) if now > held else REPEAT_CHANCE_MOST
+        else:
+            # ...the rows left as drawn repeat, among the copies, at `left`; the chance that brings the share to `share`.
+            left = min(share, max(0.0, (now - chance) / (1.0 - chance)))
+            chance = min(REPEAT_CHANCE_MOST, max(0.0, (share - left) / (1.0 - left)))
+        out = _copied(codes, rows_of, chance, salt, context, fitted)
     return out
 
 
@@ -4852,200 +5456,1295 @@ def nested_census(units: "list[int]", owners: "list[int]") -> "tuple[dict[str, o
     return {"counts": [[size, sizes[size]] for size in sorted(sizes)]}, several
 
 
-# A number of the stay whose values a patient's stays share closely -- its spread inside the patients at most this
-# share of its whole spread, over the patients of two stays or more (an age at admission) -- orders the stays the twin
-# lays one patient over, so a patient's stays stand near each other in it (`OUTER_KEY`'s `close`).
+# A number of the stay whose values a patient's stays share closely -- at most this share of its spread over the stays
+# lies inside the patients, over the patients of two stays or more (an age, a weight at admission) -- puts the stays
+# dealt to one patient side by side (`nested_over`).
 EPISODE_CLOSE_SHARE = 0.1
 
+# WHAT IS ONE PATIENT'S IS ONE THING ON ALL ITS STAYS, AND GOES WITH HOW MANY STAYS IT HOLDS ONLY AS IN THE REAL TABLE
+# (lane SAME, plans P4-D660 to P4-D663). Release 0.1.0 dealt the patients of most stays first, each from the LARGEST
+# group of stays sharing the patient's facts, its first stays in the order of its numbers, and left the patients of one
+# stay what remained: the rarer value of every fact, and the high end of every number. On an invented table where dying
+# has nothing to do with the number of stays, 15.7, 16.0 and 15.2 per cent of the patients of one, two, and three stays
+# or more had died, against 50.0, 1.3 and 0 on the twin; on the public table of intensive-care orders 21 of 57 such
+# shares and means stood more than three standard errors off. A number one value a patient (an age) parted the groups
+# down to single stays, so a patient's gender changed between stays; and an age written with a last category (`> 89`)
+# is read as a label, so its likeness was not measured and a patient's stays stood twenty years apart. Now the record
+# keeps, of each modelled column held one value a stay, how alike a patient's stays are in it and how its values fall to
+# the patients of each class of numbers of stays (`STAYS_KEY`, `stay_fact`: shares, quantiles and counts, no row), and
+# the dealing holds both. Every number of stays dealt in proportion instead would cut the ties that are real: on the
+# public table of medicines a stay of the patients of three stays or more lasts 10.7 nights, one of the patients of one
+# stay 2.9.
+STAYS_KEY = "stays"
+# Each class of patients by their number of stays (one, two, 3 to 4, 5 to 8, ...) holds at least this many patients.
+STAYS_CLASS_LEAST = 50
+# A number's bands, whose shares are kept by class: cut at these hundredths of its stays, finer at the ends (cut at the
+# tenths alone, the nights of 60,000 patients came back 4 standard errors long: a tail inside one band). And a label's
+# levels whose shares are kept, its commonest.
+STAYS_CUTS = (1, 2, 5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 95, 98, 99)
+STAYS_LEVELS = 12
+# A label is the patient's own, written once a patient, where this share of the patients of several stays hold one value
+# on all of them, and at least half as many past chance as could; one less alike (the unit a patient usually lies in),
+# or a number less than close (the nights of a stay), is as alike on a patient's stays as in the real table, the most
+# alike such columns, at most so many.
+ONCE_SHARE = 0.95
+ONCE_ALIKE = 0.5
+LOOSE_ALIKE = 0.1
+LOOSE_MOST = 5
+# The ends of a number's stays, whose bands may stand apart where its bands are joined (`_joined_bands`).
+BANDS_END = 0.1
+# The close numbers by which the stays are put side by side, the closest first: at most so many, for each parts the
+# stays in two in turn (`_side_by_side`) and sixteen part 65,000 into single ones.
+NEAR_MOST = 16
+# A stay a group runs short of is drawn among so many free ones nearest to it.
+STAYS_NEAR = 24
+# The stays, and the pairs of stays, a fit reads at most; the rounds of the classes' chances, and the patients the
+# overall share weighs in them beside a class's own (`_class_chances`); the rounds of the lines' shares
+# (`_line_shares`).
+CHANCES_CAP = 5_000
+CHANCES_ROUNDS = 8
+CHANCES_PRIOR = 2.0
+SHARES_ROUNDS = 20
+# A label's commonest levels whose counts over rows are settled again once it is written once a patient.
+ONCE_LEVELS = 100
+_LANE_TURN, _LANE_DEPTH, _LANE_NEAR, _LANE_STAND = 0, 1, 2, 3
 
-def close_share(cells: "list[str]", units: "list[int]", owners: "list[int]") -> "float | None":
-    """The share of a number's spread over the stays (one value a stay, its first row's) that lies inside the patients,
-    over the patients of two stays or more; None where fewer than `MIN_ROWS` such patients hold a number. Model
-    results only; a fixed function of its arguments (sums by `math.fsum`); raises nothing."""
-    first: "dict[int, int]" = {}
+
+@dataclasses.dataclass
+class StayFact:
+    """What the record keeps of one modelled column held one value a stay, as the dealing reads it (`stay_fact`)."""
+
+    name: str
+    number: bool
+    # A number's wrapper (`72 kg`).
+    wrapper: "tuple[str, str] | None" = None
+    # The share of the patients of several stays holding one value on all of them; and how alike a patient's stays are,
+    # 0 to 1: the share of a number's spread that lies between the patients, a label's `same` past what chance gives.
+    same: float = 0.0
+    alike: float = 0.0
+    # How far apart a close number lies on the stays of each of the other patients, its most less its least: the
+    # quantiles.
+    apart: "list[float]" = dataclasses.field(default_factory=list)
+    # A label blank on some stays of patients who hold it written on others.
+    blanks: bool = False
+    # The bands or levels whose shares are kept, and the shares, a class of patients a list (`_kinds_of`).
+    cuts: "list[float]" = dataclasses.field(default_factory=list)
+    levels: "list[str]" = dataclasses.field(default_factory=list)
+    shares: "list[list[float]]" = dataclasses.field(default_factory=list)
+
+
+@dataclasses.dataclass
+class Nested:
+    """The real table's stays under its patients (`stays_under`): each stay's first row and its patient, each patient's
+    number of stays, the least number of stays of each class of patients, and how many patients hold each number of
+    stays and of rows without a stay number (`[[stays, rows, patients], ...]`)."""
+
+    rows: "list[int]"
+    owner: "list[int]"
+    held: "list[int]"
+    starts: "list[int]"
+    census: "list[list[int]]"
+
+
+def stays_under(units: "list[str]", owners: "list[int]") -> Nested:
+    """The stays named in ``units`` (each row's cell of the stay column) under their patients (``owners``, each row's
+    person), a stay under the patient of its first row, a row naming no stay counted to its patient apart. Counts and
+    places of rows only; a fixed function of its arguments; raises what `_bare` raises."""
+    seen: "set[str]" = set()
+    place: "dict[int, int]" = {}
+    rows: "list[int]" = []
+    owner: "list[int]" = []
+    held: "list[int]" = []
+    without: "list[int]" = []
     for row in range(len(units)):
-        if units[row] not in first:
-            first[units[row]] = row
-    by: "dict[int, list[float]]" = {}
-    for unit in first:
-        value = _number(cells[first[unit]])
-        if value is not None and math.isfinite(value):
-            owner = owners[first[unit]]
-            # ...each stay's value added to its patient's list in place (Codex's review of release 40m, item 10: the
-            # list copied at every stay, and each patient's mean summed again for every value twice, made the work grow
-            # with the square of a patient's stays).
-            if owner in by:
-                by[owner] += [value]
-            else:
-                by[owner] = [value]
-    groups = [by[owner] for owner in by if len(by[owner]) >= 2]
-    if len(groups) < MIN_ROWS:
-        return None
-    every = [value for values in groups for value in values]
-    mean = math.fsum(every) / len(every)
-    whole = math.fsum([(value - mean) * (value - mean) for value in every])
+        name = _bare(units[row])
+        if name in seen:
+            continue
+        if owners[row] not in place:
+            place[owners[row]] = len(held)
+            held += [0]
+            without += [0]
+        patient = place[owners[row]]
+        if not name:
+            without[patient] += 1
+            continue
+        seen |= {name}
+        rows += [row]
+        owner += [patient]
+        held[patient] += 1
+    joint: "dict[tuple[int, int], int]" = {}
+    for patient in range(len(held)):
+        pair = (held[patient], without[patient])
+        joint[pair] = (joint[pair] if pair in joint else 0) + 1
+    census = [[pair[0], pair[1], joint[pair]] for pair in sorted(joint)]
+    return Nested(rows, owner, held, _class_starts(census), census)
+
+
+def _class_starts(census: "list[list[int]]") -> "list[int]":
+    """The least number of stays of each class of patients: one, two, 3 to 4, 5 to 8, each next class twice as wide;
+    from the top down, a class of fewer than `STAYS_CLASS_LEAST` patients is joined to the one below it, and the lowest
+    to the one above. A fixed function of the counts; raises nothing."""
+    top = max([1] + [stays for stays, _without, _patients in census])
+    starts = [1, 2]
+    while 2 * starts[len(starts) - 1] - 1 <= top:
+        starts += [2 * starts[len(starts) - 1] - 1]
+    kept: "list[int]" = []
+    patients = 0
+    above = top + 1
+    for start in reversed(starts):
+        patients += sum([count for stays, _without, count in census if start <= stays < above])
+        above = start
+        if patients >= STAYS_CLASS_LEAST:
+            kept = [start] + kept
+            patients = 0
+    return [1] + kept[1:]
+
+
+def _class_of(starts: "list[int]", stays: int) -> int:
+    """The class of a patient of so many stays."""
+    return len([start for start in starts if start <= stays]) - 1
+
+
+def reads_as_numbers(cells: "list[str]") -> bool:
+    """Whether a label's written cells are numbers with a last category (an age written `> 89` past 89): more than
+    twenty different plain numbers on nine cells of ten or more, and every other cell a censoring atom, at least one.
+    Raises what `_bare` raises."""
+    written = 0
+    plain = 0
+    different: "set[str]" = set()
+    for cell in cells:
+        if not _bare(cell):
+            continue
+        written += 1
+        if _number(cell) is not None:
+            plain += 1
+            different |= {cell}
+        elif _atom(cell) is None:
+            return False
+    return plain < written and plain >= 0.9 * written and len(different) > 20
+
+
+def _stay_places(fact: StayFact, cells: "list[str]") -> "list[float | None]":
+    """Each stay's place on the number line, None where it holds no number."""
+    return [_place_in(_bare(cell), fact.wrapper) for cell in cells]
+
+
+def _stay_scores(places: "list[float | None]") -> "list[float]":
+    """Each stay's normal score of its number among the stays holding one (0.0 on the others)."""
+    return normal_scores([PRESENT if place is not None else EMPTY for place in places],
+                         [place if place is not None else 0.0 for place in places])
+
+
+def _spread(values: "list[float]") -> float:
+    """The standard deviation of some values, nought exactly where they are one value."""
+    if len(values) < 2 or min(values) == max(values):
+        return 0.0
+    mean = math.fsum(values) / len(values)
+    return math.sqrt(math.fsum([(value - mean) * (value - mean) for value in values]) / (len(values) - 1))
+
+
+def _several(owner: "list[int]", read: "list[bool]") -> "list[list[int]]":
+    """The stays read of each patient holding two of them or more."""
+    by: "dict[int, list[int]]" = {}
+    for stay in range(len(owner)):
+        if not read[stay]:
+            continue
+        if owner[stay] in by:
+            by[owner[stay]] += [stay]
+        else:
+            by[owner[stay]] = [stay]
+    return [by[patient] for patient in by if len(by[patient]) >= 2]
+
+
+def _between(groups: "list[list[int]]", scores: "list[float]") -> "float | None":
+    """The share of a number's spread that lies between some patients, not inside them (``groups``: each one's stays, two
+    or more; ``scores``, the stays'): 1 where each holds one number, nought where two stays of one are no nearer than
+    any two; None where the number does not spread."""
+    whole = _spread([scores[stay] for group in groups for stay in group])
     if whole <= 0.0:
         return None
-    spreads: "list[float]" = []
-    for values in groups:
-        own = math.fsum(values) / len(values)
-        spreads += [math.fsum([(value - own) * (value - own) for value in values])]
-    inside = math.fsum(spreads)
-    return inside / whole
+    inside = [_spread([scores[stay] for stay in group]) / whole for group in groups]
+    return max(0.0, 1.0 - math.fsum([inside[at] * inside[at] * (len(groups[at]) - 1) for at in range(len(groups))])
+               / sum([len(group) - 1 for group in groups]))
 
 
-def outer_of(zone: "dict[str, object]") -> "tuple[str, list[list[int]], list[str], list[str]] | None":
-    """The patients laid over the zone's stays (`OUTER_KEY`): the patient column, the census of stays a patient as
-    `[[stays, patients], ...]`, the modelled columns one value a patient and the numbers a patient's stays share
-    closely (`close`, `EPISODE_CLOSE_SHARE`); None where the zone holds none or one this version cannot read. A fixed
-    function of the zone; raises nothing."""
-    entry = zone[OUTER_KEY] if OUTER_KEY in zone else None
-    if not isinstance(entry, dict) or "column" not in entry or "census" not in entry:
+def _agreement(groups: "list[list[int]]", cells: "list[str]") -> "tuple[float, float]":
+    """The share of some patients whose stays all hold one cell, and the share chance alone would give
+    (`_mixed_by_chance`: each stay's cell drawn apart by the cells' shares on those stays)."""
+    one = len([group for group in groups if len(set([cells[stay] for stay in group])) == 1])
+    read = Persons([at for at in range(len(groups)) for _stay in groups[at]], [], [], True,
+                   [len(group) for group in groups])
+    mixed = _mixed_by_chance([cells[stay] for group in groups for stay in group], read)
+    return one / len(groups), 1.0 - mixed / len(groups)
+
+
+def _kinds_of(fact: StayFact, cells: "list[str]") -> "tuple[list[int], int]":
+    """Each stay's kind among those whose shares a fact keeps, and how many kinds there are: a number's band by its
+    cuts, or a label's level, any other written one, and last a stay that holds none."""
+    if fact.number:
+        width = len(fact.cuts) + 2
+        return [_first_at_least(fact.cuts, place) if place is not None else width - 1
+                for place in _stay_places(fact, cells)], width
+    width = len(fact.levels) + 2
+    at: "dict[str, int]" = {}
+    for level in fact.levels:
+        at[level] = len(at)
+    return [at[cell] if cell in at else (width - 2 if _bare(cell) else width - 1) for cell in cells], width
+
+
+def stay_fact(entry: "dict[str, object]", cells: "list[str]", nested: Nested) -> "dict[str, object]":
+    """What the record keeps of a modelled column held one value a stay (``entry``, the zone's own), read on each stay's
+    first row, for the dealing of the twin's stays to its patients (`nested_over`).
+
+    HOW ALIKE A PATIENT'S STAYS ARE, over the patients of two stays or more. A number (and a label of numbers with a
+    last category, `reads_as_numbers`): the share of its spread that lies between the patients, on the stays' normal
+    scores, so one mistyped weight does not set it; for a close one, the share of patients holding one value and the
+    quantiles of how far apart it lies in the others. A label: the share of patients whose stays hold one value, and how far it stands
+    from what chance gives to every patient; stays that leave it blank set aside where the patients agree more without
+    them. HOW ITS VALUES FALL TO THE PATIENTS of each class of numbers of stays: the share of each band of the number or
+    commonest level of the label, each patient weighing one. The levels, and the cuts of a label's numbers, are among
+    the spellings the entry itself keeps. Shares, quantiles and counts, no row; a fixed function of its arguments;
+    raises RelationsError on an entry it cannot read."""
+    mine = [cells[row] for row in nested.rows]
+    label = _text(_get(entry, "kind")) == LABEL
+    fact = StayFact(_text(_get(entry, "name")), not label or reads_as_numbers(mine))
+    out: "dict[str, object]" = {"column": fact.name, "kind": NUMBER if fact.number else LABEL}
+    kept: "set[str]" = set()
+    if label:
+        kept = {_text(level) for level in _list(_get(entry, "levels"))}
+        for other in (_list(entry["others"]) if "others" in entry else []):
+            kept |= {_text(_list(other)[0])}
+    elif "wrapper" in entry:
+        worn = _list(entry["wrapper"])
+        fact.wrapper = (_text(worn[0]), _text(worn[1]))
+        out["wrapper"] = [fact.wrapper[0], fact.wrapper[1]]
+    if fact.number:
+        places = _stay_places(fact, mine)
+        scores = _stay_scores(places)
+        groups = _several(nested.owner, [place is not None for place in places])
+        between = _between(groups, scores) if len(groups) >= MIN_ROWS else None
+        if between is not None:
+            out["alike"] = between
+            if between >= 1.0 - EPISODE_CLOSE_SHARE:
+                level = [place if place is not None else 0.0 for place in places]
+                reach = [max([level[stay] for stay in group]) - min([level[stay] for stay in group])
+                         for group in groups]
+                apart = sorted([each for each in reach if each > 0.0])
+                out["same"] = (len(groups) - len(apart)) / len(groups)
+                out["apart"] = _grid_of(apart) if apart else []
+        ordered = sorted([place for place, cell in zip(places, mine)
+                          if place is not None and (not label or cell in kept)])
+        for hundredth in STAYS_CUTS if ordered else ():
+            cut = ordered[hundredth * len(ordered) // 100]
+            if not fact.cuts or cut > fact.cuts[len(fact.cuts) - 1]:
+                fact.cuts += [cut]
+        out["cuts"] = fact.cuts
+    else:
+        every = _several(nested.owner, [True for _cell in mine])
+        written = _several(nested.owner, [bool(_bare(cell)) for cell in mine])
+        if len(every) >= MIN_ROWS and len(written) >= MIN_ROWS:
+            found = _agreement(every, mine)
+            aside = _agreement(written, mine)
+            if aside[0] - found[0] > 0.02:
+                found = aside
+                out["blanks"] = True
+            out["same"] = found[0]
+            out["alike"] = max(0.0, (found[0] - found[1]) / (1.0 - found[1])) if found[1] < 1.0 else 0.0
+        counts: "dict[str, int]" = {}
+        for cell in mine:
+            if cell in kept and _bare(cell):
+                counts[cell] = (counts[cell] if cell in counts else 0) + 1
+        fact.levels = [cell for _negative, cell in sorted((-counts[cell], cell) for cell in counts)][:STAYS_LEVELS]
+        out["levels"] = fact.levels
+    if len(nested.starts) > 1:
+        kinds, width = _kinds_of(fact, mine)
+        shares = [[0.0 for _kind in range(width)] for _class in nested.starts]
+        patients = [0 for _class in nested.starts]
+        class_of = [_class_of(nested.starts, stays) for stays in nested.held]
+        for patient in range(len(nested.held)):
+            if nested.held[patient] > 0:
+                patients[class_of[patient]] += 1
+        for stay in range(len(mine)):
+            patient = nested.owner[stay]
+            shares[class_of[patient]][kinds[stay]] += 1.0 / nested.held[patient]
+        out["shares"] = [[share / max(1, patients[each]) for share in shares[each]] for each in range(len(shares))]
+    return out
+
+
+@dataclasses.dataclass
+class Outer:
+    """The patients laid over the zone's stays (`OUTER_KEY`), as the generate step reads them: the patient column; how
+    many patients hold each number of stays and of rows without a stay number (``apart``: the latter counted apart,
+    else each such row is a stay of its own); the least number of stays of each class of patients; the facts."""
+
+    column: str
+    census: "list[list[int]]"
+    apart: bool
+    starts: "list[int]"
+    facts: "list[StayFact]"
+
+
+def _fact_read(entry: "dict[str, object]") -> StayFact:
+    """A fact as `stay_fact` wrote it. Raises RelationsError on one it cannot read."""
+    worn = _list(entry["wrapper"]) if "wrapper" in entry else []
+    return StayFact(
+        _text(_get(entry, "column")), _text(_get(entry, "kind")) == NUMBER,
+        (_text(worn[0]), _text(worn[1])) if len(worn) == 2 else None,
+        _float(entry["same"]) if "same" in entry else 0.0, _float(entry["alike"]) if "alike" in entry else 0.0,
+        _floats(entry["apart"]) if "apart" in entry else [], "blanks" in entry,
+        _floats(entry["cuts"]) if "cuts" in entry else [],
+        [_text(level) for level in _list(entry["levels"])] if "levels" in entry else [],
+        [_floats(shares) for shares in _list(entry["shares"])] if "shares" in entry else [])
+
+
+def _the_patients(fact: StayFact) -> bool:
+    """Whether a fact is the patient's own: a number its stays share closely, a label one value on all of them."""
+    return (fact.alike >= 1.0 - EPISODE_CLOSE_SHARE if fact.number
+            else fact.same >= ONCE_SHARE and fact.alike > ONCE_ALIKE)
+
+
+def own_first(encoded: "list[Encoded]", facts: "list[dict[str, object]]") -> "list[Encoded]":
+    """The columns that are the patient's own by their facts (`stay_fact`), then every other column, each in its order
+    (lane SAME, plan P4-D667): what varies between a patient's stays is then fitted, and drawn, on what does not
+    (`patients_first`, a level up), wherever in the table it stands. The same list where no fact is the patient's."""
+    own = {fact.name for fact in [_fact_read(each) for each in facts] if _the_patients(fact)}
+    return ([column for column in encoded if _text(column.entry["name"]) in own]
+            + [column for column in encoded if _text(column.entry["name"]) not in own])
+
+
+def _facts_before(zone: "dict[str, object]", entry: "dict[str, object]") -> "list[StayFact]":
+    """The facts of a record release 0.1.0 wrote, which names the columns one value a patient (`fixed`) and the numbers
+    a patient's stays share closely (`close`) and keeps nothing else of them: the first written once a patient, the
+    second used to put the stays side by side alone. Raises RelationsError on an entry it cannot read."""
+    fixed = {_text(name) for name in (_list(entry["fixed"]) if "fixed" in entry else [])}
+    close = {_text(name) for name in (_list(entry["close"]) if "close" in entry else [])}
+    facts: "list[StayFact]" = []
+    for column in _list(_get(zone, "columns")):
+        name = _text(_get(column, "name"))
+        if name not in fixed and name not in close:
+            continue
+        number = _text(_get(column, "kind")) == NUMBER
+        worn = _list(_get(column, "wrapper")) if number and "wrapper" in _dict(column) else []
+        if not number:
+            number = reads_as_numbers([_text(level) for level in _list(_get(column, "levels"))])
+        facts += [StayFact(name, number, (_text(worn[0]), _text(worn[1])) if len(worn) == 2 else None,
+                           1.0 if name in fixed else 0.0, 1.0)]
+    return facts
+
+
+def outer_of(zone: "dict[str, object]") -> "Outer | None":
+    """The patients laid over the zone's stays (`OUTER_KEY`); None where the zone holds none or one this version cannot
+    read. A record release 0.1.0 wrote is read too (`_facts_before`). A fixed function of the zone; raises nothing."""
+    if OUTER_KEY not in zone:
         return None
-    column = entry["column"]
-    census = entry["census"]
-    counts = census["counts"] if isinstance(census, dict) and "counts" in census else None
-    fixed = entry["fixed"] if "fixed" in entry else []
-    if not isinstance(column, str) or not column or not isinstance(counts, list) or not isinstance(fixed, list):
-        return None
-    close = entry["close"] if "close" in entry else []
-    if not isinstance(close, list):
-        return None
-    pairs: "list[list[int]]" = []
-    for pair in counts:
-        if (not isinstance(pair, list) or len(pair) != 2 or not all(isinstance(one, int) and not isinstance(one, bool)
-                                                                   for one in pair) or pair[0] < 1 or pair[1] < 0):
+    try:
+        entry = _dict(zone[OUTER_KEY])
+        column = _text(_get(entry, "column"))
+        pairs = [[_int(count) for count in _list(pair)] for pair in _list(_get(_get(entry, "census"), "counts"))]
+        if not column or [pair for pair in pairs if len(pair) != 2 or pair[0] < 1 or pair[1] < 0]:
             return None
-        pairs += [[pair[0], pair[1]]]
-    return column, pairs, [name for name in fixed if isinstance(name, str)], [name for name in close
-                                                                               if isinstance(name, str)]
-
-
-def nested_over(units: "list[str]", census: "list[list[int]]", fixed: "list[list[str]]",
-                given: "list[str]", close: "list[list[str]] | None" = None) -> "list[str] | None":
-    """The twin's patient column laid over its stays (`OUTER_KEY`): each twin patient holds whole stays, as many as
-    ``census`` deals (`[[stays, patients], ...]`, scaled to the twin's stays by largest remainders where the counts
-    differ), the stays of one patient sharing the cells of every column of ``fixed`` (each column's cells, a row a
-    cell) where the twin's stays allow it; each patient takes one value of ``given`` (the description's twin's own
-    patient numbers, made up, in the order they first stand), every row of its stays written with it. ``units``
-    holds each row's stay as the twin writes it (a blank one a stay of its own row). Returns None where the twin holds
-    fewer different patient numbers than the census deals patients (the patient column is then left as drawn). Deterministic:
-    a fixed function of its arguments, no draw; raises nothing.
-
-    THE STAYS DEALT TO PATIENTS. The patients' numbers of stays, largest
-    first, each taken from the group of stays sharing one cell of every
-    ``fixed`` column that holds the most stays not yet dealt (the first such
-    group on a tie), its stays in the order of the numbers of ``close``
-    (each column's cells; a stay's first row's number, the first column
-    first, a stay holding none last) and then in the order they stand, so
-    one patient's stays stand near each other in them; where no group holds
-    enough, the patient takes the stays of the largest groups in turn.
-    """
-    first: "dict[str, int]" = {}
-    order: "list[str]" = []
-    keys_of: "list[str]" = []
-    for row in range(len(units)):
-        # ...a blank stay a stay of its own row, as `persons_of` reads it.
-        unit_key = units[row] if _bare(units[row]) else "\x00" + f"{row}"
-        keys_of += [unit_key]
-        if unit_key not in first:
-            first[unit_key] = row
-            order += [unit_key]
-    stays = len(order)
-    wanted = [[pair[0], pair[1]] for pair in census if pair[1] > 0]
-    total = sum([pair[0] * pair[1] for pair in wanted])
-    if stays == 0 or total == 0:
+        if STAYS_KEY not in entry:
+            return Outer(column, [[stays, 0, patients] for stays, patients in pairs], False, [1],
+                         _facts_before(zone, entry))
+        kept = _dict(entry[STAYS_KEY])
+        census = [[_int(count) for count in _list(each)] for each in _list(_get(kept, "held"))]
+        starts = [_int(start) for start in _list(_get(kept, "from"))]
+        if not starts or [each for each in census if len(each) != 3 or min(each) < 0]:
+            return None
+        return Outer(column, census, True, starts, [_fact_read(_dict(fact)) for fact in _list(_get(kept, "facts"))])
+    except RelationsError:
         return None
-    if total != stays:
+
+
+@dataclasses.dataclass
+class StayRows:
+    """The twin's rows by stay (`stay_rows`), the stays in the order they first stand: each stay's first row and number
+    of rows, whether it has a stay number (a row without one is a stay of its own), and each row's stay."""
+
+    first: "list[int]"
+    rows: "list[int]"
+    named: "list[bool]"
+    of_row: "list[int]"
+
+
+def stay_rows(units: "list[str]") -> StayRows:
+    """The rows of a stay column's cells by stay. A fixed function of the cells; raises what `_bare` raises."""
+    at: "dict[str, int]" = {}
+    out = StayRows([], [], [], [])
+    for row in range(len(units)):
+        named = bool(_bare(units[row]))
+        # ...a blank stay a stay of its own row, as `persons_of` reads it.
+        key = units[row] if named else "\x00" + f"{row}"
+        if key not in at:
+            at[key] = len(out.first)
+            out.first += [row]
+            out.rows += [0]
+            out.named += [named]
+        out.rows[at[key]] += 1
+        out.of_row += [at[key]]
+    return out
+
+
+@dataclasses.dataclass
+class Laid:
+    """The patients laid over the twin's stays (`nested_over`): each row's patient, and, for each fact written again,
+    the stay each stay takes its cell from (itself where it keeps its own)."""
+
+    patients: "list[str]"
+    sources: "dict[str, list[int]]"
+
+
+def _patients_wanted(outer: Outer, stays: StayRows, apart: bool) -> "tuple[list[tuple[int, int]], bool]":
+    """How many stays, and how many rows without a stay number, each twin patient holds, the patients of most stays
+    first, and whether those rows are counted apart: where the record counts them so, ``apart`` asks it and the twin
+    holds as many of both; else each such row a stay of its own, the numbers of stays scaled to the twin's by largest
+    remainders where they differ. An empty list where no patient holds a stay."""
+    named = len([each for each in stays.named if each])
+    if apart and outer.apart and (sum([each[0] * each[2] for each in outer.census]) == named
+                                  and sum([each[1] * each[2] for each in outer.census]) == len(stays.first) - named):
+        joint: "list[tuple[int, int]]" = []
+        for held, without, patients in sorted(outer.census, reverse=True):
+            joint += [(held, without) for _patient in range(patients) if held + without > 0]
+        return joint, True
+    counts: "dict[int, int]" = {}
+    for held, without, patients in outer.census:
+        if held + without > 0 and patients > 0:
+            counts[held + without] = (counts[held + without] if held + without in counts else 0) + patients
+    wanted = [[size, counts[size]] for size in sorted(counts)]
+    total = sum([size * patients for size, patients in wanted])
+    if total != len(stays.first) and total > 0:
         # ...scaled to the twin's stays: each size's patients by largest remainders of size x patients x stays / total,
         # the rest of the stays as patients of one stay each.
-        shares = [pair[0] * pair[1] * stays for pair in wanted]
-        held = [share // total for share in shares]
-        left = stays - sum(held)
-        remainders = [place for _rest, place in sorted((-(shares[place] % total), place) for place in range(len(wanted)))]
-        for place in remainders:
-            if left <= 0:
-                break
-            held[place] += 1
-            left -= 1
-        wanted = [[wanted[place][0], held[place] // wanted[place][0]] for place in range(len(wanted))]
-        dealt = sum([pair[0] * pair[1] for pair in wanted])
-        if dealt < stays:
-            wanted = [[1, stays - dealt]] + wanted
-    sizes: "list[int]" = []
-    for _negative, size, patients in sorted((-pair[0], pair[0], pair[1]) for pair in wanted):
-        sizes += [size for _patient in range(patients)]
+        shares = [size * patients * len(stays.first) for size, patients in wanted]
+        held_of = [share // total for share in shares]
+        left = len(stays.first) - sum(held_of)
+        for _rest, place in sorted((-(shares[place] % total), place) for place in range(len(wanted)))[:left]:
+            held_of[place] += 1
+        wanted = [[wanted[place][0], held_of[place] // wanted[place][0]] for place in range(len(wanted))]
+        wanted = [[1, len(stays.first) - sum([size * patients for size, patients in wanted])]] + wanted
+    single: "list[tuple[int, int]]" = []
+    for size, patients in sorted(wanted, reverse=True):
+        single += [(size, 0) for _patient in range(patients)]
+    return single, False
+
+
+def _raked(table: "list[list[float]]", rows: "list[float]", columns: "list[float]") -> "list[list[float]]":
+    """A table of shares scaled, row by row and column by column in turn, to the sums asked of its rows and its
+    columns."""
+    for _round in range(20):
+        for row in range(len(rows)):
+            total = math.fsum(table[row])
+            table[row] = [share * rows[row] / total for share in table[row]]
+        for column in range(len(columns)):
+            total = math.fsum([each[column] for each in table])
+            for each in table:
+                each[column] = each[column] * columns[column] / total
+    return table
+
+
+def _class_chances(facts: "list[StayFact]", cells: "dict[str, list[str]]", stays: "list[int]", count: int,
+                   wanted: "list[float]", patients: "list[int]") -> "list[list[float]]":
+    """Each stay's chance of going to a patient of each class of numbers of stays (a list a class, a share a stay of the
+    twin's ``count``), so that every fact's values fall to the classes as the record keeps them (`StayFact.shares`) and
+    each class takes its share of the ``stays`` (``wanted``).
+
+    A product of one weight a class for each fact's value (iterative proportional fitting): each fact's shares, with the
+    twin's own shares counted as `CHANCES_PRIOR` patients more in every class, are first raked to the twin's margins;
+    the weights are then found in `CHANCES_ROUNDS` rounds on at most `CHANCES_CAP` stays, a fixed hashed choice, and
+    read on every stay. With no such shares, or one class alone, every stay alike. A fixed function of its arguments;
+    raises nothing."""
+    classes = len(wanted)
+    chance = [[wanted[each] for _stay in range(count)] for each in range(classes)]
+    read = [fact for fact in facts if len(fact.shares) == classes]
+    if classes < 2 or not read or min(wanted) <= 0.0:
+        return chance
+    sample = stays
+    if len(stays) > CHANCES_CAP:
+        sample = [stay for _key, stay in sorted((_mix(stay), stay) for stay in stays)][:CHANCES_CAP]
+    kinds: "list[list[int]]" = []
+    targets: "list[list[list[float]]]" = []
+    weights: "list[list[list[float]]]" = []
+    for fact in read:
+        found, width = _kinds_of(fact, [cells[fact.name][stay] for stay in sample])
+        margin = [1e-12 for _kind in range(width)]
+        for kind in found:
+            margin[kind] += 1.0 / len(sample)
+        kinds += [found]
+        targets += [_raked([[wanted[each] * (fact.shares[each][kind] * patients[each] + CHANCES_PRIOR * margin[kind])
+                             / (patients[each] + CHANCES_PRIOR) + 1e-12 if margin[kind] > 1e-9 else 1e-12
+                             for kind in range(width)] for each in range(classes)], wanted, margin)]
+        weights += [[[1.0 for _kind in range(width)] for _class in range(classes)]]
+    held = [[wanted[each] for _stay in sample] for each in range(classes)]
+    for _round in range(CHANCES_ROUNDS):
+        for at in range(len(read)):
+            found = kinds[at]
+            now = [[0.0 for _kind in targets[at][each]] for each in range(classes)]
+            for each in range(classes):
+                for place in range(len(sample)):
+                    now[each][found[place]] += held[each][place]
+            ratio = [[targets[at][each][kind] * len(sample) / now[each][kind] if now[each][kind] > 0.0 else 1.0
+                      for kind in range(len(now[each]))] for each in range(classes)]
+            for place in range(len(sample)):
+                shares = [held[each][place] * ratio[each][found[place]] for each in range(classes)]
+                total = math.fsum(shares)
+                for each in range(classes):
+                    held[each][place] = shares[each] / total
+            weights[at] = [[weights[at][each][kind] * ratio[each][kind] for kind in range(len(ratio[each]))]
+                           for each in range(classes)]
+    for at in range(len(read)):
+        found, _width = _kinds_of(read[at], cells[read[at].name])
+        for stay in stays:
+            shares = [chance[each][stay] * weights[at][each][found[stay]] for each in range(classes)]
+            total = math.fsum(shares)
+            for each in range(classes):
+                chance[each][stay] = shares[each] / total
+    return chance
+
+
+def _split(group: "list[int]", cells: "list[str]") -> "list[int]":
+    """Each stay's group parted by its cell, the groups numbered in the order of the ones they part, then of the
+    cells."""
+    number: "dict[tuple[int, str], int]" = {}
+    for key in sorted(set([(group[stay], cells[stay]) for stay in range(len(group))])):
+        number[key] = len(number)
+    return [number[(group[stay], cells[stay])] for stay in range(len(group))]
+
+
+def _side_by_side(group: "list[int]", scores: "list[list[float]]") -> "list[int]":
+    """A group's stays put so that neighbours are near each other in every one of a few numbers: the group halved at the
+    middle of the first number, each half at the middle of the next, and so on in turn (each number's ranks in the
+    group, their halvings interleaved), the halves run through forwards and back in turn (the path read as a Gray
+    code), so that it does not jump where two of them meet; the first number's own order on a tie."""
+    count = len(group)
+    if not scores or count < 3:
+        return group
+    ranks: "list[list[int]]" = []
+    for score in scores:
+        rank = [0 for _stay in group]
+        for place, (_score, at) in enumerate(sorted((score[group[at]], at) for at in range(count))):
+            rank[at] = place
+        ranks += [rank]
+    # ...as many halvings of each number as one path of 64 places holds.
+    halvings = 1
+    while (1 << halvings) < count and (halvings + 1) * len(ranks) <= 64:
+        halvings += 1
+    placed: "list[tuple[int, int, int]]" = []
+    for at in range(count):
+        path = 0
+        for halving in range(halvings - 1, -1, -1):
+            for rank in ranks:
+                path = 2 * path + ((((rank[at] << halvings) // count) >> halving) & 1)
+        for shift in (1, 2, 4, 8, 16, 32):
+            path ^= path >> shift
+        placed += [(path, ranks[0][at], group[at])]
+    return [stay for _path, _rank, stay in sorted(placed)]
+
+
+@dataclasses.dataclass
+class _Line:
+    """The stays along one line: those that share what it parts them by together, near ones side by side; the runs of
+    the groups by the patient's own labels, the same places on every line (each its first place and the place past its
+    last); and the next place up and down that may still be free (`_free_from`)."""
+
+    order: "list[int]"
+    runs: "list[tuple[int, int]]"
+    up: "list[int]"
+    down: "list[int]"
+
+
+def _lines(count: int, own: "list[list[str]]", loose: "list[list[str]]", scores: "list[list[float]]") -> "list[_Line]":
+    """The lines the patients take their stays along (`_Line`): first the stays grouped by what the ``own`` columns part
+    them by, then the same groups parted by the first of the ``loose`` columns, by the first two, and so on."""
+    group = [0 for _stay in range(count)]
+    for cells in own:
+        group = _split(group, cells)
+    members: "list[list[int]]" = [[] for _group in range(max(group) + 1)]
+    for stay in range(count):
+        members[group[stay]] += [stay]
+    order: "list[int]" = []
+    runs: "list[tuple[int, int]]" = []
+    for each in members:
+        runs += [(len(order), len(order) + len(each))]
+        order += _side_by_side(each, scores)
+    spot = [0 for _stay in range(count)]
+    for place in range(count):
+        spot[order[place]] = place
+    lines: "list[_Line]" = []
+    for depth in range(len(loose) + 1):
+        if depth > 0:
+            group = _split(group, loose[depth - 1])
+        lines += [_Line([order[place] for _group, place in sorted((group[stay], spot[stay]) for stay in range(count))],
+                        runs, [place + 1 for place in range(count)], [place - 1 for place in range(count)])]
+    return lines
+
+
+def _patients_along(wanted: "list[tuple[int, int]]", starts: "list[int]", held: "list[int]",
+                    count: int) -> "list[list[int]]":
+    """The places on a line of ``count`` stays that the stays of the patients of several would take (`_dealt_along`): the
+    patients in a hashed order, evenly along it, each one's stays as far apart as the stays of its class lie. Of at most
+    `CHANCES_CAP` patients, evenly over their numbers of stays."""
+    several = [size for size, _without in wanted if size > 1]
+    several = [several[at] for at in range(0, len(several), len(several) // CHANCES_CAP + 1)]
+    out: "list[list[int]]" = []
+    for _key, at in sorted((_mix(at), at) for at in range(len(several))):
+        apart = max(1, count // held[_class_of(starts, several[at])])
+        size = min(several[at], (count - 1) // apart + 1)
+        first = (count - (size - 1) * apart) * len(out) // len(several)
+        out += [[first + apart * place for place in range(size)]]
+    return [places for places in out if len(places) > 1]
+
+
+def _alike_along(lines: "list[_Line]", places: "list[list[int]]", cells: "list[str]", number: bool) -> "list[float]":
+    """How alike the stays of some patients are in what a column parts the stays by (`_parting`), as the record counts it
+    (`StayFact.alike`), were they dealt along each line: ``places``, where their stays lie on it (`_patients_along`)."""
+    if not places:
+        return [0.0 for _line in lines]
+    level = [float(cell) for cell in cells] if number else []
+    out: "list[float]" = []
+    for line in lines:
+        groups = [[line.order[place] for place in each] for each in places]
+        if number:
+            between = _between(groups, level)
+            out += [between if between is not None else 0.0]
+        else:
+            same, by_chance = _agreement(groups, cells)
+            out += [(same - by_chance) / (1.0 - by_chance) if by_chance < 1.0 else 0.0]
+    return out
+
+
+def _line_shares(alike: "list[list[float]]", asked: "list[float]", lines: int) -> "list[float]":
+    """The share of the patients to deal along each of the ``lines``, so that a patient's stays are as alike in every
+    loose column as ``asked``, as nearly as the lines allow (least squares), from how alike they would be along each
+    line (``alike``, a list a column: `_alike_along`): the share moved from one line to another is the best one, over
+    every pair of lines, `SHARES_ROUNDS` times. (Each column's own likeness alone set the shares before: on the public table
+    of medicines the unit, the nights and the patient's class go together, so each made the others more alike than in
+    the real table.)"""
+    shares = [1.0] + [0.0 for _line in range(lines - 1)]
+    for _round in range(SHARES_ROUNDS):
+        for giver in range(lines):
+            for taker in range(lines):
+                steps = [each[taker] - each[giver] for each in alike]
+                size = math.fsum([step * step for step in steps])
+                if size <= 0.0:
+                    continue
+                lacks = [asked[at] - math.fsum([shares[line] * alike[at][line] for line in range(lines)])
+                         for at in range(len(alike))]
+                best = math.fsum([lacks[at] * steps[at] for at in range(len(alike))]) / size
+                moved = max(0.0, min(best, shares[giver]))
+                shares[giver] -= moved
+                shares[taker] += moved
+    return shares
+
+
+def _free_from(line: _Line, taken: "list[bool]", at: int, step: int) -> int:
+    """The nearest place of the line at or past ``at``, going up (1) or down (-1), whose stay is free; the line's
+    length, or -1, where none is. The places passed are linked to the one found, so all the walks together grow with the
+    stays."""
+    links = line.up if step > 0 else line.down
+    passed: "list[int]" = []
+    while 0 <= at < len(line.order) and taken[line.order[at]]:
+        passed += [at]
+        at = links[at]
+    for place in passed:
+        links[place] = at
+    return at
+
+
+def _free_near(line: _Line, taken: "list[bool]", at: int) -> "list[int]":
+    """The free stays nearest a place of the line, at most `STAYS_NEAR`."""
+    above = _free_from(line, taken, at, 1)
+    below = _free_from(line, taken, at - 1, -1)
+    found: "list[int]" = []
+    while len(found) < STAYS_NEAR and (above < len(line.order) or below >= 0):
+        if above < len(line.order) and (below < 0 or above - at <= at - below):
+            found += [line.order[above]]
+            above = _free_from(line, taken, above + 1, 1)
+        else:
+            found += [line.order[below]]
+            below = _free_from(line, taken, below - 1, -1)
+    return found
+
+
+def _drawn_by_weight(near: "list[int]", weight: "list[float]", share: float) -> int:
+    """One of a few stays, drawn by their weights at a share between nought and one."""
+    mark = share * math.fsum([weight[stay] for stay in near])
+    for stay in near:
+        mark -= weight[stay]
+        if mark <= 0.0:
+            return stay
+    return near[0]
+
+
+@dataclasses.dataclass
+class _Patient:
+    """One twin patient as its stays are dealt: the stays, how many of the first of them are of one group, the rows
+    without a stay number it is still to hold."""
+
+    stays: "list[int]"
+    own: int
+    without: int
+
+
+def _dealt_along(line: _Line, asked: "list[tuple[int, int]]", weight: "list[float]", step: float, taken: "list[bool]",
+                 salt: int) -> "list[_Patient]":
+    """Some patients' stays taken along a line (`_stays_dealt`). ``asked``: how many stays and rows without a stay
+    number each holds; ``weight``: how much of each stay is theirs; ``step``: how much of it one stay is to take;
+    ``taken``: the stays dealt, written.
+
+    The patients stand evenly along the groups by what is theirs in each, so every number of stays reaches every group.
+    On a group each patient's stays are the ones its marks fall on, ``step`` of what is theirs apart (closer on a group
+    asked for more than it holds), and what is left over lies evenly between the patients: neighbours on the line go to
+    one patient, and every stay is taken as often as it is theirs, however they are placed. A patient whose mark falls
+    on a stay already taken borrows a free one near it (`_free_near`), drawn by weight."""
+    room = [max(1e-12, math.fsum([weight[stay] for stay in line.order[start:end]])) for start, end in line.runs]
+    total = math.fsum(room)
+    need = sum([size for size, _without in asked])
+    on_run: "dict[int, list[tuple[int, int]]]" = {}
+    run = 0
+    upto = room[0]
+    passed = 0
+    for size, without in asked:
+        middle = (passed + 0.5 * size) * total / need
+        passed += size
+        while upto < middle and run + 1 < len(room):
+            run += 1
+            upto += room[run]
+        if run in on_run:
+            on_run[run] += [(size, without)]
+        else:
+            on_run[run] = [(size, without)]
+    patients: "list[_Patient]" = []
+    short: "list[tuple[_Patient, int, int]]" = []
+    for run in sorted(on_run):
+        start, end = line.runs[run]
+        free = [place for place in range(start, end) if not taken[line.order[place]]]
+        need = sum([size for size, _without in on_run[run]])
+        apart = min(step, room[run] / need)
+        between = (room[run] - apart * need) / len(on_run[run])
+        mark = 0.5 * (between + apart)
+        at = -1
+        upto = 0.0
+        for size, without in on_run[run]:
+            mine: "list[int]" = []
+            for _stay in range(size):
+                while upto < mark and at + 1 < len(free):
+                    at += 1
+                    upto += weight[line.order[free[at]]]
+                if at >= 0 and not taken[line.order[free[at]]]:
+                    taken[line.order[free[at]]] = True
+                    mine += [line.order[free[at]]]
+                mark += apart
+            mark += between
+            patients += [_Patient(mine, len(mine), without)]
+            if len(mine) < size:
+                short += [(patients[len(patients) - 1], size - len(mine), free[at] if at >= 0 else start)]
+    borrowed = 0
+    for patient, lack, place in short:
+        for _stay in range(lack):
+            stay = _drawn_by_weight(_free_near(line, taken, place), weight, _salted(salt, borrowed, _LANE_NEAR))
+            taken[stay] = True
+            patient.stays += [stay]
+            borrowed += 1
+    return patients
+
+
+def _stays_dealt(wanted: "list[tuple[int, int]]", starts: "list[int]", lines: "list[_Line]", shares: "list[float]",
+                 chance: "list[list[float]]", held: "list[int]", taken: "list[bool]") -> "list[_Patient]":
+    """The twin's stays dealt to its patients (`nested_over`), each patient's as many as ``wanted`` asks. ``held``: how
+    many stays each class of patients holds; ``shares``: the share of the patients dealt along each line; ``chance``:
+    each stay's chance of each class (`_class_chances`); ``taken``: the stays dealt, written.
+
+    A CLASS OF NUMBERS OF STAYS AT A TIME, from the most stays down, the class holding the most stays last, so that it
+    alone takes what the others leave; the patients of one stay of that class take the stays left, in the order they
+    stand. A class's patients stand in a hashed order, a hashed share of them on each line, the most parted line first.
+    WHAT OF A STAY IS THEIRS is its chance of the class, for the stays the class is still to take, against its chance
+    of every class not yet dealt: a stay the lines before this one left is likely one the class has little claim to
+    (read without that, a line's patients took the stays of their class in too narrow a band and filled up on others:
+    of 6,000 patients the nights of those of one stay came back 3.5 standard errors long)."""
+    count = len(taken)
+    classes = len(starts)
+    by_class: "list[list[tuple[int, int]]]" = [[] for _class in range(classes)]
+    class_of: "dict[int, int]" = {}
+    for size, without in wanted:
+        if size not in class_of:
+            class_of[size] = _class_of(starts, size)
+        if size > 0:
+            by_class[class_of[size]] += [(size, without)]
+    last = [each for each in range(classes) if held[each] == max(held)][0]
+    patients: "list[_Patient]" = []
+    others = [1.0 for _stay in range(count)]
+    for kind in [each for each in range(classes - 1, -1, -1) if each != last] + [last]:
+        others = [max(0.0, others[stay] - chance[kind][stay]) if kind != last else 0.0 for stay in range(count)]
+        by_line: "list[list[tuple[int, int]]]" = [[] for _line in lines]
+        for _key, at in sorted((_salted(kind, at, _LANE_TURN), at) for at in range(len(by_class[kind]))):
+            size, without = by_class[kind][at]
+            if size == 1 and kind == last:
+                continue
+            share = _salted(kind, at, _LANE_DEPTH)
+            depth = 0
+            while depth + 1 < len(lines) and share >= shares[depth]:
+                share -= shares[depth]
+                depth += 1
+            by_line[depth] += [(size, without)]
+        left = held[kind]
+        for depth in range(len(lines) - 1, -1, -1):
+            if not by_line[depth]:
+                continue
+            weight = [0.0 if taken[stay] else chance[kind][stay] * left / (chance[kind][stay] * left
+                                                                          + others[stay] * held[kind])
+                      for stay in range(count)]
+            patients += _dealt_along(lines[depth], by_line[depth], weight, math.fsum(weight) / left, taken,
+                                     _mix(len(patients)))
+            left -= sum([size for size, _without in by_line[depth]])
+    ones = [without for _key, without in sorted((_salted(classes, at, _LANE_TURN), by_class[last][at][1])
+                                                for at in range(len(by_class[last])) if by_class[last][at][0] == 1)]
+    at = 0
+    for stay in range(count):
+        if not taken[stay]:
+            taken[stay] = True
+            patients += [_Patient([stay], 1, ones[at])]
+            at += 1
+    return patients
+
+
+def _rows_without_a_stay(patients: "list[_Patient]", without: "list[int]", alone: "list[int]") -> None:
+    """The rows without a stay number (``without``, in the order they stand along the first line) dealt to the patients
+    who hold some beside their stays, in the order these stand along it, then ``alone`` (how many each) to the patients
+    who hold nothing else; the patients are written."""
+    at = 0
+    for patient in patients:
+        if patient.without > 0:
+            patient.stays += without[at:at + patient.without]
+            at += patient.without
+    for many in alone:
+        patients += [_Patient(without[at:at + many], many, 0)]
+        at += many
+
+
+def _stand_ins(written: "list[bool]", salt: int) -> "list[int]":
+    """Each stay itself where it holds a value; where it holds none, a hashed one of those that do: the stay whose place
+    it takes in an order (a blank set last would stand beside the highest)."""
+    held = [stay for stay in range(len(written)) if written[stay]]
+    return [stay if written[stay] or not held else held[int(_salted(salt, stay, _LANE_STAND) * len(held))]
+            for stay in range(len(written))]
+
+
+def _parting(fact: StayFact, cells: "list[str]", salt: int) -> "list[str]":
+    """What a fact parts the stays by: a label's cells, a number's bands. A stay that holds no number, or leaves a label
+    blank where the patient's others may not (`StayFact.blanks`), stands by a hashed one that does (`_stand_ins`)."""
+    if fact.number:
+        kinds, width = _kinds_of(fact, cells)
+        return [f"{kinds[stay]:02d}" for stay in _stand_ins([kind < width - 1 for kind in kinds], salt)]
+    return [cells[stay] for stay in _stand_ins([bool(_bare(cell)) for cell in cells], salt)] if fact.blanks else cells
+
+
+def _joined_bands(bands: "list[str]", alike: float, cuts: "list[float]") -> "list[str]":
+    """A number's bands (`_parting`; ``cuts``, between them) joined into fewer, of about as many stays each: one for
+    each 1 - ``alike`` of the stays, so few that a line's groups stay large and yet enough to hold the likeness asked
+    (halves hold 0.64 of a normal number's spread between them, thirds 0.79). Parted by every band of three numbers, the
+    groups of the public table of intensive-care orders held a stay or two, and a patient's fourth fact was no more
+    alike than chance.
+
+    A BAND AT A LONG END STANDS APART: one past a tenth of the stays (`BANDS_END`) and wider than all those between the
+    two tenths. Joined too, the longest third of the nights of the public table of medicines ran from 5 to 200, and none
+    of the spread of the nights as they are written lay between the patients (0.32 so, 0.75 in the real table)."""
+    fewest = int(1.0 / (1.0 - alike) + 0.5)
+    many = fewest if fewest > 2 else 2
+    counts: "dict[str, int]" = {}
+    for band in bands:
+        counts[band] = (counts[band] if band in counts else 0) + 1
+    place: "dict[str, float]" = {}
+    before = 0
+    for band in sorted(counts):
+        place[band] = (2 * before + counts[band]) / (2 * len(bands))
+        before += counts[band]
+    inner = [int(band) for band in sorted(counts) if BANDS_END <= place[band] <= 1.0 - BANDS_END]
+    apart: "set[str]" = set()
+    if inner and len(cuts) > 1:
+        # ...the first and the last band, open, as wide as the ones beside them.
+        edges = [2.0 * cuts[0] - cuts[1]] + cuts + [2.0 * cuts[len(cuts) - 1] - cuts[len(cuts) - 2]]
+        reach = edges[inner[len(inner) - 1] + 1] - edges[inner[0]]
+        apart = {band for band in counts if edges[int(band) + 1] - edges[int(band)] > reach}
+    joined: "dict[str, str]" = {}
+    label = ""
+    last = many
+    for band in sorted(counts):
+        part = -1 - int(band) if band in apart else int(many * place[band])
+        if part != last:
+            label = band
+        last = part
+        joined[band] = label
+    return [joined[band] for band in bands]
+
+
+def _speaks(patient: _Patient, anchor: int, written: "list[bool]") -> int:
+    """The stay whose value of a fact is the patient's: ``anchor``, or where that leaves it blank the first of its stays
+    that does not (the anchor again where all do)."""
+    for stay in [anchor] + patient.stays:
+        if written[stay]:
+            return stay
+    return anchor
+
+
+def _once_a_patient(fact: StayFact, cells: "list[str]", patients: "list[_Patient]", anchors: "list[int]",
+                    rows: "list[int]", salt: int) -> "list[int]":
+    """Each stay's source for a label that is the patient's own: every stay of a patient takes the level of the stay
+    that speaks for it (`_speaks`), a stay that leaves it blank where the patient's others do not left so
+    (`StayFact.blanks`), and the levels' counts over rows are then brought back by moving the fewest whole patients
+    (`_person_settled`; the `ONCE_LEVELS` commonest levels)."""
+    written = [not fact.blanks or bool(_bare(cell)) for cell in cells]
+    counts: "dict[str, int]" = {}
+    holder: "dict[str, int]" = {}
+    for stay in range(len(cells)):
+        if written[stay]:
+            counts[cells[stay]] = (counts[cells[stay]] if cells[stay] in counts else 0) + rows[stay]
+            if cells[stay] not in holder:
+                holder[cells[stay]] = stay
+    levels = [level for _negative, level in sorted((-counts[level], level) for level in counts)][:ONCE_LEVELS]
+    code_of: "dict[str, int]" = {}
+    for level in levels:
+        code_of[level] = len(code_of)
+    sources = list(range(len(cells)))
+    codes: "list[int]" = []
+    rows_of: "list[list[int]]" = []
+    whose: "list[list[int]]" = []
+    for at in range(len(patients)):
+        mine = [stay for stay in patients[at].stays if written[stay]]
+        if not mine:
+            continue
+        level = cells[_speaks(patients[at], anchors[at], written)]
+        for stay in mine:
+            if cells[stay] != level:
+                sources[stay] = holder[level]
+        if level in code_of:
+            rows_of += [[len(codes)] * sum([rows[stay] for stay in mine])]
+            codes += [code_of[level]]
+            whose += [mine]
+    before = [code for code in codes]
+    _person_settled(codes, rows_of, list(range(len(codes))), [counts[level] for level in levels], salt)
+    for at in range(len(codes)):
+        if codes[at] != before[at]:
+            for stay in whose[at]:
+                sources[stay] = holder[levels[codes[at]]]
+    return sources
+
+
+def _dealt_in_order(blocks: "list[tuple[float, float, list[int]]]", pool: "list[tuple[float, int]]", rows: "list[int]",
+                    sources: "list[int]") -> None:
+    """The cells of some stays (``pool``, in the order of their numbers) dealt again to blocks of those stays, in the
+    blocks' order: each block one cell, the one at the middle of as many rows' worth of the pool as its stays hold
+    (``rows``). ``sources`` is written."""
+    done = 0
+    at = 0
+    upto = rows[pool[0][1]] if pool else 0
+    for _place, _key, mine in sorted(blocks):
+        size = sum([rows[stay] for stay in mine])
+        while upto <= done + (size - 1) // 2:
+            at += 1
+            upto += rows[pool[at][1]]
+        for stay in mine:
+            sources[stay] = pool[at][1]
+        done += size
+
+
+def _brought_near(fact: StayFact, cells: "list[str]", places: "list[float | None]", patients: "list[_Patient]",
+                  anchors: "list[int]", rows: "list[int]", salt: int) -> "list[int]":
+    """Each stay's source for a number a patient's stays share closely (an age, a weight), so that they lie as far apart
+    as a real patient's: a cell of another of those stays, the patients of one stay keeping theirs.
+
+    EACH PATIENT ONE VALUE FIRST, the patients in the order of the number of the stay that speaks for them (`_speaks`,
+    the stay their labels are taken from; those of one number, as an age in years, in the order of the middle of their
+    stays) dealt the cells of those stays in order (`_dealt_in_order`), so the column's own cells stand, and the
+    numbers of a patient go with one another, and with its labels, as those of one stay do. (In
+    the order of the middle of its stays instead, two numbers of a patient were tied more than the real ones, each being
+    the middle of many draws: on an invented table of six numbers a patient a tie of -0.30 read -0.36.) THEN HOW FAR ITS
+    STAYS LIE APART: the patients whose stays lie nearest hold one value, as many as in the real table; the others'
+    reach is set to the real ones (`StayFact.apart`), the smallest to the smallest, in the number's own unit (a year is
+    a year at 30 as at 70, not so in ranks). Where the patients of one value are as many as the different numbers (an
+    age in years), each stay takes the number nearest to where it is to
+    lie, one end of its patient's reach on the patient's value; else (a weight to the tenth) the cells are dealt again
+    in order, for too few whole patients could settle the counts. Each cell's count over rows is then brought back
+    (`_counts_kept`). A row without a stay number is a stay of its own."""
+    level = [place if place is not None else 0.0 for place in places]
+    written = [place is not None for place in places]
+    held: "list[tuple[float, float, list[int]]]" = []
+    spoken: "list[tuple[float, float, float, list[int]]]" = []
+    for at in range(len(patients)):
+        mine = [stay for stay in patients[at].stays if written[stay]]
+        if len(mine) >= 2:
+            spots = [level[stay] for stay in mine]
+            key = _salted(salt, at, _LANE_NEAR)
+            held += [(max(spots) - min(spots), key, mine)]
+            spoken += [(level[_speaks(patients[at], anchors[at], written)], math.fsum(spots) / len(spots), key, mine)]
+    held = sorted(held)
+    pool = sorted((level[stay], stay) for _reach, _key, mine in held for stay in mine)
+    numbers = [number for number, _stay in pool]
+    sources = list(range(len(cells)))
+    _dealt_in_order([(float(place), 0.0, mine) for place, (_level, _middle, _key, mine) in enumerate(sorted(spoken))],
+                    pool, rows, sources)
+    one_value = int(fact.same * len(held) + 0.5) if fact.apart else len(held)
+    settled = one_value >= len(set(numbers))
+    blocks = [(level[sources[mine[0]]], key, mine) for _reach, key, mine in held[:one_value]]
+    for at in range(one_value, len(held)):
+        reach, key, mine = held[at]
+        want = _grid_value(fact.apart, (at - one_value + 0.5) / (len(held) - one_value))
+        spots = [level[stay] for stay in mine] if reach > 0.0 else [float(place) for place in range(len(mine))]
+        low, high = min(spots), max(spots)
+        end = (low if key < 0.5 else high) if settled else math.fsum(spots) / len(spots)
+        value = level[sources[mine[0]]]
+        for place in range(len(mine)):
+            goal = value + (spots[place] - end) * want / (high - low)
+            if settled:
+                near = min(len(pool) - 1, _first_at_least(numbers, goal))
+                if near > 0 and goal - numbers[near - 1] < numbers[near] - goal:
+                    near -= 1
+                sources[mine[place]] = pool[near][1]
+            else:
+                blocks += [(goal, key, [mine[place]])]
+    if not settled:
+        _dealt_in_order(blocks, pool, rows, sources)
+    _counts_kept(sources, cells, places, patients, rows)
+    return sources
+
+
+def _counts_kept(sources: "list[int]", cells: "list[str]", places: "list[float | None]", patients: "list[_Patient]",
+                 rows: "list[int]") -> None:
+    """Each different cell of a number brought back to its count over rows, as nearly as whole patients allow: along the
+    cells from the lowest number up, what a cell holds past its count goes to the next one and what it lacks comes from
+    it, a patient of one value at a time, the largest that fits first, so no patient moves past a neighbouring value at
+    a step. Then once more with the patients of several values, the stays of one that hold the cell at a time, each by
+    two values at most: at the ends of a column of few numbers (ages of 90 and over, one category) there may be no
+    patient of one value to move.
+    ``sources`` is written."""
+    known: "set[tuple[float, str]]" = set()
+    holder: "dict[str, int]" = {}
+    for stay in range(len(cells)):
+        place = places[stay]
+        if place is not None and cells[stay] not in holder:
+            holder[cells[stay]] = stay
+            known |= {(place, cells[stay])}
+    order = [cell for _place, cell in sorted(known)]
+    at: "dict[str, int]" = {}
+    for cell in order:
+        at[cell] = len(at)
+    past = [0 for _cell in order]
+    units: "list[list[int]]" = []
+    several: "list[bool]" = []
+    for patient in patients:
+        parts: "dict[str, list[int]]" = {}
+        for stay in patient.stays:
+            if places[stay] is not None:
+                past[at[cells[stay]]] -= rows[stay]
+                past[at[cells[sources[stay]]]] += rows[stay]
+                if cells[sources[stay]] not in parts:
+                    parts[cells[sources[stay]]] = []
+                parts[cells[sources[stay]]] += [stay]
+        units += [parts[cell] for cell in parts]
+        several += [len(parts) > 1 for _cell in parts]
+    for second in (False, True):
+        steps = [0 for _unit in units]
+        piles: "list[dict[int, list[int]]]" = [{} for _cell in order]
+        for unit in range(len(units)):
+            if several[unit] == second:
+                _put(piles[at[cells[sources[units[unit][0]]]]], sum([rows[stay] for stay in units[unit]]), unit)
+        for low in range(len(order) - 1):
+            giver, taker = (low, low + 1) if past[low] > 0 else (low + 1, low)
+            left = past[low] if past[low] > 0 else -past[low]
+            for size in sorted(piles[giver], reverse=True):
+                while size <= left and piles[giver][size]:
+                    unit = _taken(piles[giver], size)
+                    steps[unit] += 1
+                    if not second or steps[unit] < 2:
+                        _put(piles[taker], size, unit)
+                    past[giver] -= size
+                    past[taker] += size
+                    left -= size
+                    for stay in units[unit]:
+                        sources[stay] = holder[order[taker]]
+
+
+def _patient_column(patients: "list[list[int]]", stays: StayRows, given: "list[str]") -> "list[str] | None":
+    """Each row's patient: the twin's own patient numbers (``given``, the column as the description's twin holds it), in
+    the order they first stand there, one a patient in the patients' order. Where they are fewer than the patients, some
+    rows name no patient: as many patients of one stay as numbers lack are left blank, together as many rows as the
+    column holds blank, those blank there already first. None where too few patients hold one stay for that. A fixed
+    function of its arguments; raises what `_bare` raises."""
     values: "list[str]" = []
-    seen: "dict[str, bool]" = {}
+    known: "set[str]" = set()
     for cell in given:
-        if _bare(cell) and cell not in seen:
-            seen[cell] = True
+        if _bare(cell) and cell not in known:
+            known |= {cell}
             values += [cell]
-    if len(values) < len(sizes):
-        return None
-    groups: "dict[tuple[str, ...], list[str]]" = {}
-    keys: "list[tuple[str, ...]]" = []
-    reading = len(fixed)
-    while True:
-        groups, keys = {}, []
-        for stay in order:
-            key = tuple(column[first[stay]] for column in fixed[:reading])
-            if key not in groups:
-                groups[key] = []
-                keys += [key]
-            groups[key] += [stay]
-        # ...at most `EPISODE_GROUPS_MOST` groups: the last fixed columns let go first.
-        if len(keys) <= EPISODE_GROUPS_MOST or reading == 0:
-            break
-        reading -= 1
-    if close:
-        place_of: "dict[str, int]" = {}
-        for place, stay in enumerate(order):
-            place_of[stay] = place
-        for key in keys:
-            placed: "list[tuple[tuple[float, ...], int, str]]" = []
-            for stay in groups[key]:
-                numbers: "list[float]" = []
-                for column in close:
-                    value = _number(column[first[stay]])
-                    numbers += [value if value is not None and math.isfinite(value) else _INFINITY]
-                placed += [(tuple(numbers), place_of[stay], stay)]
-            groups[key] = [stay for _numbers, _place, stay in sorted(placed)]
-    taken: "dict[tuple[str, ...], int]" = {}
-    for key in keys:
-        taken[key] = 0
-    patient_of: "dict[str, int]" = {}
-    patient = 0
-    while patient < len(sizes) and sizes[patient] >= 2:
-        need = sizes[patient]
-        while need > 0:
-            best: "tuple[str, ...] | None" = None
-            for key in keys:
-                left = len(groups[key]) - taken[key]
-                if left >= need and (best is None or left > len(groups[best]) - taken[best]):
-                    best = key
-            if best is None:
-                for key in keys:
-                    left = len(groups[key]) - taken[key]
-                    if left > 0 and (best is None or left > len(groups[best]) - taken[best]):
-                        best = key
-            if best is None:
+    lack = len(patients) - len(values)
+    unknown: "set[int]" = set()
+    if lack > 0:
+        blank = len([cell for cell in given if not _bare(cell)])
+        if blank == 0:
+            return None
+        by_rows: "dict[int, list[tuple[bool, int]]]" = {}
+        for patient in range(len(patients)):
+            if len(patients[patient]) == 1:
+                stay = patients[patient][0]
+                entry = (bool(_bare(given[stays.first[stay]])), patient)
+                if stays.rows[stay] in by_rows:
+                    by_rows[stays.rows[stay]] += [entry]
+                else:
+                    by_rows[stays.rows[stay]] = [entry]
+        for size in by_rows:
+            by_rows[size] = sorted(by_rows[size], reverse=True)
+        for more in range(lack - 1, -1, -1):
+            sizes = [size for size in by_rows if by_rows[size]]
+            if not sizes:
                 return None
-            while need > 0 and taken[best] < len(groups[best]):
-                patient_of[groups[best][taken[best]]] = patient
-                taken[best] += 1
-                need -= 1
-        patient += 1
-    # ...and each patient of one stay the next stay not yet dealt, in the order the stays stand: no column to agree.
-    for stay in order:
-        if stay not in patient_of:
-            if patient >= len(sizes):
-                return None
-            patient_of[stay] = patient
-            patient += 1
-    if len(patient_of) != stays:
+            fits = [size for size in sizes if size <= blank - more]
+            size = max(fits) if fits else min(sizes)
+            unknown |= {by_rows[size][len(by_rows[size]) - 1][1]}
+            del by_rows[size][len(by_rows[size]) - 1]
+            blank -= size
+    number = ["" for _stay in stays.first]
+    at = 0
+    for patient in range(len(patients)):
+        if patient in unknown:
+            continue
+        for stay in patients[patient]:
+            number[stay] = values[at]
+        at += 1
+    return [number[stay] for stay in stays.of_row]
+
+
+def nested_over(stays: StayRows, outer: Outer, cells: "dict[str, list[str]]", given: "list[str]") -> "Laid | None":
+    """The twin's patients laid over its stays (`OUTER_KEY`): each twin patient holds whole stays, as many as the
+    record's count of stays a patient deals, and takes one of the twin's own patient numbers (``given``, made up).
+    ``cells`` holds each fact's cells, one a stay of ``stays`` (`stay_rows`). None where the twin holds too few patient
+    numbers (the column is then left as drawn). A fixed function of its arguments, no draw but fixed hashes; no cell is
+    made: a cell written again is another stay's cell of the same column. Raises what the readings of a cell raise.
+
+    WHAT IT HOLDS (lane SAME). What is one patient's is one value on all its stays: the stays of a patient are taken
+    from one group of stays sharing the labels that are the patient's own, and where a group runs short, the borrowed
+    stays are written with the patient's value (`_once_a_patient`). What a patient's stays share closely (a weight) lies
+    as far apart as in the real table (`_brought_near`), and what they share in part (a unit, the nights of a stay) is
+    as alike, or nearly (`_line_shares`). And every value falls to the patients of each class of numbers of stays as in
+    the real table (`_class_chances`), so a fact goes with the number of stays where it really does and there alone.
+    What varies between a patient's stays, and by row, is drawn again on what does not once this is done
+    (`generation._patients_over_stays`). With no fact of the patient, release 0.1.0's dealing: the patients of most
+    stays first, the stays in the order they stand."""
+    facts = [fact for fact in outer.facts if fact.name in cells]
+    wanted, apart = _patients_wanted(outer, stays, bool(facts))
+    if not wanted or not stays.first:
         return None
-    return [values[patient_of[keys_of[row]]] for row in range(len(units))]
+    if not facts:
+        groups: "list[list[int]]" = []
+        at = 0
+        for size, _without in wanted:
+            groups += [list(range(at, at + size))]
+            at += size
+        column = _patient_column(groups, stays, given)
+        return Laid(column, {}) if column is not None else None
+    count = len(stays.first)
+    named = [each or not apart for each in stays.named]
+    salts: "dict[str, int]" = {}
+    own: "list[tuple[int, int, StayFact]]" = []
+    loose: "list[tuple[float, int, StayFact]]" = []
+    near: "list[tuple[float, int, StayFact]]" = []
+    for at in range(len(facts)):
+        fact = facts[at]
+        salts[fact.name] = _mix(at)
+        if _the_patients(fact) and fact.number:
+            near += [(-fact.alike, at, fact)]
+        elif _the_patients(fact):
+            own += [(len(set(cells[fact.name])), at, fact)]
+        elif fact.alike >= LOOSE_ALIKE:
+            loose += [(-fact.alike, at, fact)]
+    # ...the patient's own labels from the one of fewest values on, so the groups next to each other share the most; the
+    # columns often shared and the close numbers from the most alike on.
+    own, loose, near = sorted(own), sorted(loose)[:LOOSE_MOST], sorted(near)
+    places: "dict[str, list[float | None]]" = {}
+    scores: "dict[str, list[float]]" = {}
+    for _alike, _at, fact in near:
+        places[fact.name] = _stay_places(fact, cells[fact.name])
+        scores[fact.name] = _stay_scores(places[fact.name])
+    parting = [_parting(fact, cells[fact.name], salts[fact.name]) for _alike, _at, fact in loose]
+    lines = _lines(count, [_parting(fact, cells[fact.name], salts[fact.name]) for _values, _at, fact in own],
+                   [_joined_bands(parting[at], loose[at][2].alike, loose[at][2].cuts) if loose[at][2].number else parting[at]
+                    for at in range(len(loose))],
+                   [[scores[fact.name][stay] for stay in _stand_ins([place is not None for place in places[fact.name]],
+                                                                    salts[fact.name])]
+                    for _alike, _at, fact in near[:NEAR_MOST]])
+    held = [0 for _class in outer.starts]
+    patients_of = [0 for _class in outer.starts]
+    for size, _without in wanted:
+        if size > 0:
+            held[_class_of(outer.starts, size)] += size
+            patients_of[_class_of(outer.starts, size)] += 1
+    along = _patients_along(wanted, outer.starts, held, count) if loose else []
+    alike = [_alike_along(lines, along, parting[at], loose[at][2].number) for at in range(len(loose))]
+    chance = _class_chances(facts, cells, [stay for stay in range(count) if named[stay]], count,
+                            [stays_held / max(1, sum(held)) for stays_held in held], patients_of)
+    patients = _stays_dealt(wanted, outer.starts, lines,
+                            _line_shares(alike, [fact.alike for _alike, _at, fact in loose], len(lines)), chance, held,
+                            [not each for each in named])
+    if apart:
+        spot = [0 for _stay in range(count)]
+        for place in range(count):
+            spot[lines[0].order[place]] = place
+        patients = [patients[at] for _spot, at in sorted((spot[patients[at].stays[0]], at)
+                                                         for at in range(len(patients)))]
+        _rows_without_a_stay(patients, [stay for stay in lines[0].order if not named[stay]],
+                             [without for size, without in wanted if size == 0])
+    # ...the stay that speaks for a patient, one for all its facts, so what goes together goes together (`_speaks`).
+    anchors = [patient.stays[int(_salted(count, at, _LANE_STAND) * patient.own)] for at, patient in enumerate(patients)]
+    sources: "dict[str, list[int]]" = {}
+    for _values, _at, fact in own:
+        sources[fact.name] = _once_a_patient(fact, cells[fact.name], patients, anchors, stays.rows, salts[fact.name])
+    for _alike, _at, fact in near:
+        if fact.same > 0.0 or fact.apart:
+            sources[fact.name] = _brought_near(fact, cells[fact.name], places[fact.name], patients, anchors, stays.rows,
+                                               salts[fact.name])
+    # ...the patients take their numbers in the order they first stand.
+    column = _patient_column([found for _first, found in sorted((min(patient.stays), patient.stays)
+                                                                for patient in patients)], stays, given)
+    return Laid(column, sources) if column is not None else None
+
+
+def rows_again(cells: "list[str]", sources: "list[int]", stays: StayRows) -> "list[int]":
+    """The row each row of a fact's column takes its cell from once its stays' cells are written again (`Laid.sources`):
+    its stay's source's first row; itself where the stay keeps its own, or where the row is blank and its stay is not
+    (one of the twin's all-empty records)."""
+    out = list(range(len(cells)))
+    for row in range(len(cells)):
+        stay = stays.of_row[row]
+        if sources[stay] != stay and (_bare(cells[row]) or not _bare(cells[stays.first[stay]])):
+            out[row] = stays.first[sources[stay]]
+    return out
+
+
+def words_lent(zone: "dict[str, object]", cells: "dict[str, list[str]]", patients: "list[str]",
+               stays: StayRows) -> "dict[str, dict[int, int]]":
+    """For each fact that varies between a patient's stays (``cells``, one a stay; ``patients``, each row's), the stays,
+    each by its first row, that are to read another stay's words when it is drawn again (`draw_columns`), and that
+    stay's first row: the first of the patient's stays holding the same cell of it, and of every such fact its fit
+    reads, and as many rows where it reads them. What the fit reads is then one thing on both, so one value stays one;
+    where it is not, a stay's own words bring it nearest to the value it had. A fixed function of its arguments; raises
+    RelationsError on a damaged zone."""
+    out: "dict[str, dict[int, int]]" = {}
+    for entry in _list(_get(zone, "columns")):
+        name = _text(_get(_dict(entry), "name"))
+        if name not in cells:
+            continue
+        read = _last_reads([entry])
+        alike = [cells[name]] + [cells[each] for each in read if each in cells and each != name]
+        sized = SIZES_NAME in read
+        lent: "dict[int, int]" = {}
+        speaks: "dict[tuple[str, ...], int]" = {}
+        for stay in range(len(stays.first)):
+            row = stays.first[stay]
+            held = (patients[row], f"{stays.rows[stay]}" if sized else "") + tuple([each[stay] for each in alike])
+            if held not in speaks:
+                speaks[held] = row
+            elif patients[row]:
+                lent[row] = speaks[held]
+        out[name] = lent
+    return out
 
 
 def size_scores(owners: "list[int]") -> "list[float]":
@@ -5067,6 +6766,27 @@ def patients_first(encoded: "list[Encoded]") -> "list[Encoded]":
     """The columns held once a person, in their order, then every other column in its order (`PATIENTS_FIRST`)."""
     return ([column for column in encoded if _level_of_entry(column) == PATIENT]
             + [column for column in encoded if _level_of_entry(column) != PATIENT])
+
+
+# A SCHEDULE BEFORE WHAT IS MEASURED ON IT (lane FEW, plan P4-D708). A column whose whole sequences are counted
+# (`SEQUENCES_KEPT`: the week of a visit, the period of a treatment, the eye) is written a person at a time, never row
+# by row given the columns before it. A column varying by row that stood before it was drawn without it, and what the
+# two owed to each other was lost, with all that ran through it: on an invented trial the hours of sleep, read as the
+# time an event is counted over, stood before the week, slept the same at every visit, and took with them a quarter of
+# the fall of a score that goes with sleep. The columns so written now stand right after the persons' own, so every
+# other column varying by row is fitted, and drawn, on them. With `SCHEDULES_FIRST` off, the order as before.
+SCHEDULES_FIRST = True
+
+
+def schedules_first(encoded: "list[Encoded]") -> "list[Encoded]":
+    """The columns held once a person, then those written as whole sequences (`SEQUENCES_KEY`), then every other column,
+    each in its order (`SCHEDULES_FIRST`). A fixed function of the encodings; the same list where none is so written."""
+    written = [column for column in encoded if SEQUENCES_KEY in column.entry]
+    if not SCHEDULES_FIRST or not written:
+        return encoded
+    return ([column for column in encoded if _level_of_entry(column) == PATIENT and SEQUENCES_KEY not in column.entry]
+            + written
+            + [column for column in encoded if _level_of_entry(column) != PATIENT and SEQUENCES_KEY not in column.entry])
 
 
 def reads_sizes(zone: "dict[str, object]") -> bool:
@@ -5116,12 +6836,18 @@ def fit_zone(encoded: "list[Encoded]", sample: int, rows: int, owners: "list[int
     (`PATIENTS_FIRST`), and every fit is offered the persons' numbers of
     rows as a parent (`SIZES`, `SIZES_NAME`); the zone holds `SIZES_KEY`
     where a fit reads it, which the draw reads off the twin's own persons.
+    A column written as whole sequences of the person comes next
+    (`schedules_first`, plan P4-D708), before every other column varying
+    by row.
     """
     if PATIENTS_FIRST and owners is not None:
         encoded = patients_first(encoded)
     encoded = events_first(exposures_first(encoded))
     event_of = event_pairs(encoded)
     timed_events = event_times(encoded)
+    # ...the pairs of an event and its time read beside each other first, then the schedules moved (plan P4-D708).
+    if owners is not None:
+        encoded = schedules_first(encoded)
     first: "list[bool] | None" = None
     if owners is not None:
         seen: "dict[int, bool]" = {}
@@ -5172,6 +6898,11 @@ def fit_zone(encoded: "list[Encoded]", sample: int, rows: int, owners: "list[int
         fitted = [row for row in range(sample) if first is None or not held_once or first[row]]
         # ...each target's key: its column's, which fit it is, and whether its rows are each person's first alone.
         held_word = "once" if held_once else "rows"
+        # ...a later number of one cell (lane PAIRS), fitted on the rows whose cell holds the numbers.
+        later = later_part(entry)
+        if later:
+            fitted = [row for row in fitted if column.states[row] in NUMBER_STATES]
+            held_word = held_word + " filled"
         kept_keys = keys if kept is not None else None
         if _text(entry["kind"]) == NUMBER:
             states = column.states
@@ -5203,6 +6934,16 @@ def fit_zone(encoded: "list[Encoded]", sample: int, rows: int, owners: "list[int
                     counted = _count_model(column, _dict(entry["value"]), frames, fitted, present, sample, positions)
                     if counted is not None:
                         _dict(entry["value"])["count"] = counted
+                # ...and a number whose strongest label's levels stand apart fitted inside them (plan P4-D737).
+                label, share = (_strongest_label(_dict(entry["value"]), frames, value)
+                                if name not in timed_events and SEQUENCES_KEY not in entry else ("", 0.0))
+                if label:
+                    entry[SHAPES_KEY], inside = _shapes_of(label, share, frames, value, owners)
+                    entry["value"] = fit_number(
+                        Target(NUMBER, inside, present, [], 0, ordinal=False), candidates, frames, sample,
+                        None if held_once else owners, kept,
+                        _key_of(["value", held_word, "inside", label, keys[label], own]) if kept is not None else "",
+                        kept_keys)
             else:
                 label_name, others, kinds = strata
                 offered = [block for block in candidates if block.parent != label_name]
@@ -5252,7 +6993,8 @@ def fit_zone(encoded: "list[Encoded]", sample: int, rows: int, owners: "list[int
                                                            _key_of(["value", held_word, "hazard", own, "event of",
                                                                     label_name, f"{code}"]), kept_keys, forced, products)}
                         for code, events in kinds]}
-            frames[name] = fit_frame(NUMBER, normal_scores(states, positions), states, [])
+            frames[name] = fit_frame(NUMBER, normal_scores(states, positions),
+                                     part_states(states) if later else states, [])
             # ...and the column's numbers let go once its frame holds their scores (lane W5-302): nothing reads them
             # again, and a wide table held them all through its whole fit (8 bytes a row and a float each).
             column.positions = []
@@ -5276,6 +7018,8 @@ def fit_zone(encoded: "list[Encoded]", sample: int, rows: int, owners: "list[int
         for name in frames:
             if name != SIZES_NAME:
                 frames_out[name] = frames[name]
+    # ...the numbers of one cell held in one entry of their column's own name (lane PAIRS).
+    columns = pairs_folded(columns)
     zone: "dict[str, object]" = {"version": ZONE_VERSION, "rows": rows, "sample_rows": sample, "person": person,
                                  "columns": columns}
     # ...named only where a fit reads it (lane FIXE1), so every other zone keeps its bytes; and then each column the
@@ -5631,14 +7375,19 @@ def _etas(model: "dict[str, object]", frames: "dict[str, Frame]", rows: int, lev
     return etas
 
 
-def _codes_of(etas: "list[list[float]]", rows: int, words: "list[int] | bytearray") -> "list[int]":
-    """Each row's level drawn by its log odds (`etas`) from its own word."""
+def _codes_of(etas: "list[list[float]]", rows: int, words: "list[int] | bytearray",
+              fitted: "FittedRows | None" = None) -> "list[int]":
+    """Each row's level drawn by its log odds (`etas`) from its own word; ``fitted`` gains each row's largest of them
+    and the sum of its odds over that one."""
     levels = len(etas)
     codes: "list[int]" = []
     for row in range(rows):
         top = max([etas[level][row] for level in range(levels)])
         lifted = [chain_walk.exponential(max(-700.0, etas[level][row] - top)) for level in range(levels)]
         total = math.fsum(lifted)
+        if fitted is not None:
+            fitted.tops += [top]
+            fitted.sums += [total]
         share = _uniform(_word(words, row)) * total
         running = 0.0
         code = levels - 1
@@ -5722,8 +7471,10 @@ def _value_scores(entry: "dict[str, object]", frames: "dict[str, Frame]", rows: 
     stratum = entry["value_event"] if "value_event" in entry else None
     statuses = entry["value_events"] if "value_events" in entry else None
     if not isinstance(stratum, dict) and not isinstance(statuses, dict):
-        return _scores_drawn(_dict(_get(entry, "value")), frames, rows, present, words, owners, person_words, word_at,
-                             person_at)
+        plain = _scores_drawn(_dict(_get(entry, "value")), frames, rows, present, words, owners, person_words, word_at,
+                              person_at)
+        # ...each level of a strong label with the number's own shape in it (plan P4-D737).
+        return _shaped(_dict(entry[SHAPES_KEY]), frames, rows, present, plain) if SHAPES_KEY in entry else plain
     # ...a status's every event level by its own model (`EVENT_STATUSES`), a two-level label's event by its one.
     held = _dict(stratum) if isinstance(stratum, dict) else _dict(statuses)
     label_name = _text(_get(held, "column"))
@@ -6072,6 +7823,15 @@ def draw_label(entry: "dict[str, object]", frames: "dict[str, Frame]", rows: int
         if spill and SPILL_SETTLED:
             _spill_settled(entry, frames, rows, words, count, codes, places, owners, source, floor)
         del source
+    if spill and NEVER_TWICE and persons_rows is not None and owners is None and ONCE_KEY in entry:
+        # ...and no person holding a value twice where the real persons hold none twice (lane FEW, `ONCE_KEY`).
+        spelt_keys = _spelling_keys(codes, places, len(levels), others, rest, listed) if places is not None else codes
+        empty = set(code for code in range(len(levels)) if not _bare(levels[code]))
+        apart = once_sources(spelt_keys, persons_rows, empty, _word(words, 0) if _word_count(words) else 0)
+        codes = [codes[apart[row]] for row in range(len(codes))]
+        if places is not None:
+            places = [places[apart[row]] for row in range(len(places))]
+        del spelt_keys, apart
     if owners is not None:
         codes = [codes[owners[row]] for row in range(rows)]
         if places is not None:
@@ -6666,6 +8426,406 @@ def _number_states(entry: "dict[str, object]", frames: "dict[str, Frame]", rows:
     return states, None, _constant_shares(counts)
 
 
+def standing_number(entry: "dict[str, object]", strict: "list[str]") -> Drawn:
+    """A number column of the zone left as the description's twin wrote it, with the frame the later columns read
+    (`redeal_number`'s own, off those cells; lane FEW, `POSITIONS_STAND`). A top-coded column keeps its top code.
+    A fixed function of its arguments; raises `RelationsError` where the entry holds its spikes another way."""
+    spikes = _list(_get(entry, "spikes"))
+    if len(spikes) != 2:
+        raise RelationsError("The inside record's relations zone holds a number's spikes another way; describe the table again.")
+    low = _float(_list(spikes[0])[0]) if isinstance(spikes[0], list) else None
+    high = _float(_list(spikes[1])[0]) if isinstance(spikes[1], list) else None
+    worn = _list(entry["wrapper"]) if "wrapper" in entry else None
+    wrapper = (_text(worn[0]), _text(worn[1])) if worn is not None and len(worn) == 2 else None
+    written = [_capped(cell, _int(_get(entry, "decimals")), _int(_get(entry, "top")), wrapper) for cell in strict]
+    kinds: "list[int]" = []
+    positions: "list[float]" = []
+    for text in written:
+        kind, spot = _number_class(text, low, high, wrapper)
+        kinds += [kind]
+        positions += [spot]
+    return Drawn([text for text in written], Frame(NUMBER, normal_scores(kinds, positions), kinds, []))
+
+
+def standing_label(entry: "dict[str, object]", strict: "list[str]") -> Drawn:
+    """A label column of the zone left as the description's twin wrote it, with the frame the later columns read
+    (`redeal_label`'s own, off those cells; lane FEW, `POSITIONS_STAND`). A fixed function of its arguments; raises
+    nothing of its own."""
+    levels = [_text(each) for each in _list(_get(entry, "levels"))]
+    code_of: "dict[str, int]" = {}
+    for code in range(len(levels)):
+        code_of[levels[code]] = code
+    return Drawn([text for text in strict],
+                 Frame(LABEL, [], [], [code_of[cell] if cell in code_of else len(levels) for cell in strict]))
+
+
+def sequenced_names(record: object) -> "set[str]":
+    """The columns of a record whose whole sequences are counted (`SEQUENCES_KEPT`); nothing is raised."""
+    zones = record["zones"] if isinstance(record, dict) and "zones" in record else None
+    zone = zones[ZONE] if isinstance(zones, dict) and ZONE in zones else None
+    entries = zone["columns"] if isinstance(zone, dict) and "columns" in zone else None
+    return {f"{entry['name']}" for entry in (entries if isinstance(entries, list) else [])
+            if SEQUENCES_KEPT and isinstance(entry, dict) and "name" in entry and SEQUENCES_KEY in entry}
+
+
+def _sequences_shared(counts: "list[int]", persons: int) -> "list[int]":
+    """How many of ``persons`` persons take each sequence, in the proportion the real persons hold them: whole shares,
+    the largest remainders rounded up, so the counts add up. A fixed function of its arguments; raises nothing."""
+    total = sum(counts)
+    out = [persons * count // total for count in counts]
+    ranked = sorted((-(persons * counts[at] % total), at) for at in range(len(counts)))
+    for place in range(persons - sum(out)):
+        out[ranked[place][1]] += 1
+    return out
+
+
+def _row_shares(etas: "list[list[float]]", row: int) -> "list[float]":
+    """Each level's chance at a row by the fit's log odds."""
+    top = max([eta[row] for eta in etas])
+    lifted = [chain_walk.exponential(max(-700.0, eta[row] - top)) for eta in etas]
+    total = math.fsum(lifted)
+    return [each / total for each in lifted]
+
+
+def _sequences_weighed(listed: "list[int]", counts: "list[int]", codes: "list[list[int]]", people: "list[int]",
+                       leads: "dict[int, int]", rows_of: "list[list[int]]", etas: "list[list[float]]",
+                       salt: int) -> "dict[int, int]":
+    """Each person's sequence drawn by the rows it holds, the counts of ``listed`` over ``people`` then held.
+
+    A sequence's chance for a person is its count times, at each of the
+    person's rows, how much likelier the column's fit makes its value there
+    than at the same place of the other persons (`_row_shares` against
+    their mean): so a tumour's second site goes with who the patient is and
+    a visit with its day, not the first value alone. The persons past a sequence's
+    count take the ones left over, by the same weights. A fixed function of
+    its arguments.
+    """
+    size = len(codes[listed[0]])
+    usual = [[0.0 for _level in etas] for _step in range(size)]
+    for person in people:
+        for step in range(size):
+            shares = _row_shares(etas, rows_of[person][step])
+            for level in range(len(shares)):
+                usual[step][level] += shares[level] / len(people)
+    hand: "list[int]" = []
+    left: "dict[int, int]" = {}
+    due = _sequences_shared([counts[at] for at in listed], len(people))
+    for place in range(len(listed)):
+        left[listed[place]] = due[place]
+        hand += [listed[place]] * due[place] if len(listed) > SEQUENCES_WEIGHED else []
+    taken: "dict[int, int]" = {}
+    late: "list[int]" = []
+    for turn in range(2):
+        waiting = people if turn == 0 else late
+        for person in waiting:
+            gains: "list[list[float]]" = []
+            for step in range(size):
+                shares = _row_shares(etas, rows_of[person][step])
+                gains += [[shares[level] / usual[step][level] if usual[step][level] > 0.0 else 0.0
+                           for level in range(len(shares))]]
+            if turn == 1:
+                offered = [at for at in listed if left[at] > 0]
+                weights = [float(left[at]) for at in offered]
+            elif hand:
+                offered = [hand[min(len(hand) - 1, int(_salted(salt, leads[person], _LANE_SEQUENCE + 1 + each) * len(hand)))]
+                           for each in range(SEQUENCES_WEIGHED)]
+                weights = [1.0 for _at in offered]
+            else:
+                offered = [at for at in listed]
+                weights = [float(counts[at]) for at in offered]
+            for place in range(len(offered)):
+                for step in range(size):
+                    # ...never nought, so a person no sequence fits still takes one by its count.
+                    weights[place] *= max(1e-12, gains[step][codes[offered[place]][step]])
+            share = _salted(salt, leads[person], _LANE_SEQUENCE) * math.fsum(weights)
+            running = 0.0
+            chosen = offered[-1]
+            for place in range(len(offered)):
+                running += weights[place]
+                if share < running:
+                    chosen = offered[place]
+                    break
+            if left[chosen] > 0:
+                taken[person] = chosen
+                left[chosen] -= 1
+            else:
+                late += [person]
+    return taken
+
+
+def _sequences_traded(taken: "dict[int, int]", people: "list[int]", leads: "dict[int, int]",
+                      rows_of: "list[list[int]]", codes: "list[list[int]]", etas: "list[list[float]]",
+                      salt: int) -> None:
+    """The persons' sequences traded two persons at a time, every count kept, so the ones a count sent elsewhere
+    (`_sequences_weighed`) come back to rows they go with.
+
+    A trade is taken with the chance the column's fit gives the two
+    persons' rows after it against before it (Metropolis's rule: each
+    sequence then stands with the chance the fit gives it, the counts
+    held); every other round trades only between sequences that open alike.
+    A fixed function of its arguments; writes ``taken`` in place.
+    """
+    for each_round in range(SEQUENCE_ROUNDS):
+        lane = _LANE_SEQUENCE + SEQUENCES_WEIGHED + 1 + 2 * each_round
+        keyed = sorted((codes[taken[person]][0] if each_round % 2 else 0, _salted(salt, leads[person], lane), person)
+                       for person in people)
+        for at in range(0, len(keyed) - 1, 2):
+            one, other = keyed[at][2], keyed[at + 1][2]
+            mine, yours = taken[one], taken[other]
+            if mine == yours:
+                continue
+            gain = 0.0
+            for step in range(min(len(codes[mine]), len(codes[yours]))):
+                here, there = rows_of[one][step], rows_of[other][step]
+                a, b = etas[codes[mine][step]], etas[codes[yours][step]]
+                gain += b[here] + a[there] - a[here] - b[there]
+            if gain >= 0.0 or _salted(salt, leads[one], lane + 1) < chain_walk.exponential(max(-700.0, gain)):
+                taken[one], taken[other] = yours, mine
+
+
+@dataclasses.dataclass
+class SequencesTaken:
+    """What a set of columns counted together has dealt so far: each person's sequence, each sequence's values in the
+    columns written so far as one text, and each person's level of the label that says who holds which ({}: none)."""
+
+    taken: "dict[int, int]"
+    before: "list[str]"
+    levels: "dict[int, int]"
+
+
+def draw_sequences(entry: "dict[str, object]", frames: "dict[str, Frame]", rows: int, words: "list[int] | bytearray",
+                   strict: "list[str]", dealing: Dealing, sets: "dict[int, SequencesTaken]") -> "Drawn | None":
+    """A column written a person at a time from the record's count of whole sequences (`SEQUENCES_KEPT`), or None where
+    the twin's persons do not repeat or no sequence is counted.
+
+    The persons of each number of rows take that number's sequences at the
+    real persons' shares (`_sequences_shared`), so no person holds a value
+    twice where no real one does and each value keeps its rows. WHO TAKES
+    WHICH follows the column's fit: a label's by every row the person
+    holds (`_sequences_weighed`, `_sequences_traded`); a number's persons
+    stand by their drawn scores at their first rows beside the sequences
+    by their first numbers. A column
+    counted together with one already drawn (`sequences_written`) keeps what
+    that one wrote (``sets``, `SequencesTaken`): the persons those values
+    leave alike take the sequences among them by this column's own fit, every
+    count held. Where the record names a label of the patient that says who
+    holds which (`SEQUENCES_BY_KEY`), the persons of each of its levels take
+    them at that level's counts. A person of more rows than any
+    sequence keeps the description's twin's cells where that twin holds
+    any, else takes the longest and is empty past it; the twin's all-empty
+    records stay. A value withheld (`SEQUENCE_WITHHELD`) takes the
+    description's twin's next cell this column's sequences do not write, or
+    stays empty. A fixed function of its arguments; raises what the fit's
+    readers raise.
+    """
+    rows_of = dealing.rows_of
+    if rows_of is None:
+        return None
+    place, listed = _list(entry[SEQUENCES_KEY])[0], _list(_list(entry[SEQUENCES_KEY])[1])
+    held = [[_text(value) for value in _list(_list(each)[0])] for each in listed]
+    counts = [_int(_list(each)[1]) for each in listed]
+    if not held:
+        return None
+    number = _text(_get(entry, "kind")) == NUMBER
+    if _int(place) not in sets:
+        by_length: "dict[int, list[int]]" = {}
+        for at in range(len(held)):
+            by_length[len(held[at])] = (by_length[len(held[at])] if len(held[at]) in by_length else []) + [at]
+        filled = _holds_a_cell(strict)
+        persons_by: "dict[int, list[int]]" = {}
+        for person in _free_persons(dealing):
+            size = len(rows_of[person])
+            while size not in by_length and size > 0:
+                size -= 1
+            if size and not (filled and size != len(rows_of[person])):
+                if size not in persons_by:
+                    persons_by[size] = []
+                persons_by[size] += [person]
+        level_of_each, by_level = _levels_that_say(entry, frames, rows, rows_of, counts)
+        groups: "list[tuple[list[int], list[int], list[int]]]" = []
+        for size in sorted(persons_by):
+            groups += _groups_of_a_size(by_length[size], counts, persons_by[size], level_of_each, by_level)
+        sets[_int(place)] = SequencesTaken(_sequences_dealt(entry, frames, rows, words, held, groups, rows_of),
+                                           ["" for _each in held], level_of_each)
+    else:
+        _dealt_among_alike(entry, frames, rows, words, held, sets[_int(place)], rows_of)
+    taken = sets[_int(place)].taken
+    before = sets[_int(place)].before
+    for at in range(len(held)):
+        said = before[at]
+        for value in held[at]:
+            said += f"{_SIDE}{value}"
+        before[at] = said
+    cells = [cell for cell in strict]
+    waiting: "list[int]" = []
+    for person in taken:
+        values = held[taken[person]]
+        for at in range(len(rows_of[person])):
+            cells[rows_of[person][at]] = values[at] if at < len(values) else ""
+            if at < len(values) and values[at] == SEQUENCE_WITHHELD:
+                waiting += [rows_of[person][at]]
+    if waiting:
+        known = {value for values in held for value in values}
+        worn = _list(entry["wrapper"]) if "wrapper" in entry else None
+        wrapper = (_text(worn[0]), _text(worn[1])) if worn is not None and len(worn) == 2 else None
+        spare = [cell for cell in strict if _bare(cell) and cell not in known
+                 and not (number and _place_in(_bare(cell), wrapper) is not None)]
+        waiting = sorted(waiting)
+        for at in range(len(waiting)):
+            cells[waiting[at]] = spare[at] if at < len(spare) else ""
+    return standing_number(entry, cells) if number else standing_label(entry, cells)
+
+
+def _levels_that_say(entry: "dict[str, object]", frames: "dict[str, Frame]", rows: int, rows_of: "list[list[int]]",
+                     persons_of_each: "list[int]") -> "tuple[dict[int, int], list[list[int]]]":
+    """Each twin person's level of the label the record names beside the sequences (`SEQUENCES_BY_KEY`), and each
+    sequence's persons by level, those of ``persons_of_each`` the record leaves out of its levels dealt again
+    (`_left_out_dealt`); ({}, []) where it names none, or the label is not drawn yet."""
+    by = _dict(entry[SEQUENCES_BY_KEY]) if SEQUENCES_BY_KEY in entry else None
+    if by is None or _text(_get(by, "column")) not in frames:
+        return {}, []
+    frame = frames[_text(_get(by, "column"))]
+    counts = [[_int(one) for one in _list(line)] for line in _list(_get(by, "counts"))]
+    if len(counts) != len(persons_of_each) or frame.kind != LABEL:
+        return {}, []
+    codes = frame_rows(frame, 0, rows).codes
+    levels = len(counts[0]) if counts else 0
+    level_of_each = {person: min(codes[rows_of[person][0]], levels - 1) for person in range(len(rows_of)) if rows_of[person]}
+    sizes = [0] * levels
+    for person in level_of_each:
+        sizes[level_of_each[person]] += 1
+    return level_of_each, _left_out_dealt(counts, persons_of_each, sizes)
+
+
+def _left_out_dealt(counts: "list[list[int]]", persons_of_each: "list[int]", sizes: "list[int]") -> "list[list[int]]":
+    """Each sequence's persons by level (``counts``, a line a sequence, a count under the floor kept as nought), those no
+    level shows dealt again: as many as the sequence's own count (``persons_of_each``) holds beyond its line, over the
+    levels kept as nought by how many of the twin's persons they hold (``sizes``), `SEQUENCE_FEW_MOST` a level at most.
+
+    Left at nought, ten patients of one arm who followed the other arm's schedule were none in the twin: schedule and
+    arm went together without an exception, and a model of the one on the other has no answer there (the outside review
+    of version 0.1.1). A line that shows all its persons holds true noughts alone and stands. Where any is dealt, every
+    count is given in `SEQUENCE_PARTS` of a person. A fixed function of its arguments; raises nothing.
+    """
+    if not any(persons_of_each[at] > sum(counts[at]) for at in range(len(counts))):
+        return counts
+    out: "list[list[int]]" = []
+    for at in range(len(counts)):
+        line = [SEQUENCE_PARTS * one for one in counts[at]]
+        left = SEQUENCE_PARTS * (persons_of_each[at] - sum(counts[at]))
+        most = SEQUENCE_PARTS * SEQUENCE_FEW_MOST
+        waiting = [level for level in range(len(line)) if not line[level] and sizes[level]]
+        while left > 0 and waiting:
+            persons = sum(sizes[level] for level in waiting)
+            full = [level for level in waiting if left * sizes[level] >= most * persons]
+            for level in full if full else waiting:
+                line[level] = most if full else left * sizes[level] // persons
+            left = left - most * len(full) if full else 0
+            waiting = [level for level in waiting if not line[level]]
+        out += [line]
+    return out
+
+
+def _groups_of_a_size(listed: "list[int]", counts: "list[int]", people: "list[int]", level_of_each: "dict[int, int]",
+                      by_level: "list[list[int]]") -> "list[tuple[list[int], list[int], list[int]]]":
+    """The persons of one number of rows as they are dealt: together at the sequences' counts, or the persons of each
+    level of the label that says who holds which at that level's own (a level no kept count speaks for at the counts of
+    all)."""
+    if not by_level:
+        return [(listed, counts, people)]
+    apart: "dict[int, list[int]]" = {}
+    for person in people:
+        if level_of_each[person] not in apart:
+            apart[level_of_each[person]] = []
+        apart[level_of_each[person]] += [person]
+    out: "list[tuple[list[int], list[int], list[int]]]" = []
+    for level in sorted(apart):
+        own = [line[level] for line in by_level]
+        held = [at for at in listed if own[at]]
+        out += [(held, own, apart[level]) if held else (listed, counts, apart[level])]
+    return out
+
+
+def _dealt_among_alike(entry: "dict[str, object]", frames: "dict[str, Frame]", rows: int, words: "list[int] | bytearray",
+                       held: "list[list[str]]", drawn: "SequencesTaken", rows_of: "list[list[int]]") -> None:
+    """The persons whose sequences read alike in the columns of a set written so far, dealt those sequences again by
+    this column's own fit (`_sequences_dealt`), each group's counts held; writes ``drawn``'s persons in place. A group
+    of one sequence stands. (The outside review of version 0.1.1: the first column's fit alone chose for all.)"""
+    taken = drawn.taken
+    group_of: "dict[tuple[int, int, str], int]" = {}
+    people: "list[list[int]]" = []
+    counts: "list[dict[int, int]]" = []
+    for person in taken:
+        at = taken[person]
+        alike = (len(held[at]), drawn.levels[person] if person in drawn.levels else 0, drawn.before[at])
+        if alike not in group_of:
+            group_of[alike] = len(people)
+            people += [[]]
+            counts += [{}]
+        people[group_of[alike]] += [person]
+        own = counts[group_of[alike]]
+        own[at] = (own[at] if at in own else 0) + 1
+    groups = [(sorted(counts[group]), [counts[group][at] if at in counts[group] else 0 for at in range(len(held))],
+               people[group]) for group in range(len(people)) if len(counts[group]) > 1]
+    if groups:
+        again = _sequences_dealt(entry, frames, rows, words, held, groups, rows_of)
+        for person in again:
+            taken[person] = again[person]
+
+
+def _sequences_dealt(entry: "dict[str, object]", frames: "dict[str, Frame]", rows: int,
+                     words: "list[int] | bytearray", held: "list[list[str]]",
+                     groups: "list[tuple[list[int], list[int], list[int]]]",
+                     rows_of: "list[list[int]]") -> "dict[int, int]":
+    """Which sequence each person takes (`draw_sequences`), the persons of each group apart: the sequences it is dealt,
+    each sequence's count there, its persons (all of as many rows as those sequences are long, or more)."""
+    salt = _word(words, 0) if _word_count(words) else 0
+    leads: "dict[int, int]" = {}
+    for _listed, _counts, members in groups:
+        for person in members:
+            leads[person] = rows_of[person][0]
+    out: "dict[int, int]" = {}
+    number = _text(_get(entry, "kind")) == NUMBER
+    scores: "dict[int, float]" = {}
+    etas: "list[list[float]]" = []
+    sequence_codes: "list[list[int]]" = []
+    if number:
+        order = [person for person in leads]
+        drawn = _value_scores(entry, frames, rows, [leads[person] for person in order], words, None, None, rows, 2 * rows)
+        for at in range(len(order)):
+            scores[order[at]] = drawn[at]
+    else:
+        levels = [_text(each) for each in _list(_get(entry, "levels"))]
+        code_of: "dict[str, int]" = {}
+        for code in range(len(levels)):
+            code_of[levels[code]] = code
+        modelled = len(levels) + (1 if _int(_get(entry, "rest")) > 0 else 0)
+        etas = _etas(_dict(_get(entry, "value")), frames, rows, modelled)
+        # ...a value no level holds read as the rest of them, or as the last level where the record counts no rest.
+        sequence_codes = [[min(code_of[value] if value in code_of else len(levels), modelled - 1) for value in values]
+                          for values in held]
+    for listed, counts, members in groups:
+        people = _hashed(members, [leads[person] for person in members], salt, _LANE_ORDER)
+        if number:
+            shares = _sequences_shared([counts[at] for at in listed], len(people))
+            opens: "dict[int, float]" = {}
+            for at in listed:
+                first = _number(held[at][0])
+                opens[at] = first if first is not None else -_INFINITY
+            hand: "list[tuple[float, int]]" = []
+            for place in range(len(listed)):
+                hand += [(opens[listed[place]], listed[place])] * shares[place]
+            hand = sorted(hand)
+            ranked = [person for _score, person in sorted((scores[person], person) for person in people)]
+            taken = {ranked[at]: hand[at][1] for at in range(len(ranked))}
+        else:
+            taken = _sequences_weighed(listed, counts, sequence_codes, people, leads, rows_of, etas, salt)
+            _sequences_traded(taken, people, leads, rows_of, sequence_codes, etas, salt)
+        for person in people:
+            out[person] = taken[person]
+    return out
+
+
 def redeal_number(entry: "dict[str, object]", frames: "dict[str, Frame]", words: "list[int] | bytearray", strict: "list[str]",
                   dealing: Dealing, persons_of_rows: "list[int] | None" = None) -> Drawn:
     """A number column drawn from the zone and written with the description's twin's own cells for it.
@@ -6787,7 +8947,7 @@ def redeal_number(entry: "dict[str, object]", frames: "dict[str, Frame]", words:
 
 def redeal_label(entry: "dict[str, object]", frames: "dict[str, Frame]", words: "list[int] | bytearray", strict: "list[str]",
                  dealing: Dealing, persons_rows: "list[list[int]] | None" = None,
-                 context: "list[int] | None" = None) -> Drawn:
+                 context: "list[int] | None" = None, moving: bool = False) -> Drawn:
     """A label column drawn from the zone and written with the description's twin's own cells for it.
 
     Each row's level is drawn by its fitted log odds as `draw_label` draws
@@ -6802,8 +8962,10 @@ def redeal_label(entry: "dict[str, object]", frames: "dict[str, Frame]", words: 
     FIXH1, `REPEATS`): each twin person's rows, for a column varying by
     row whose entry keeps how often a person's rows repeat a level
     (`REPEAT_KEY`): the drawn levels repeat inside the persons as often
-    (`_repeated`, a row copying an earlier row of its ``context``) before
-    they are settled on the counts.
+    (`_repeated`, a row copying an earlier row of its ``context``, and as far
+    as its own chances admit it where the fit reads a number ``moving``
+    inside the person, `REPEATS_FITTED`) before they are settled on the
+    counts.
     """
     rows = dealing.rows
     if len(strict) != rows:
@@ -6816,10 +8978,13 @@ def redeal_label(entry: "dict[str, object]", frames: "dict[str, Frame]", words: 
         code_of[levels[code]] = code
     kinds = [code_of[cell] if cell in code_of else rest for cell in strict]
     etas = _etas(_dict(_get(entry, "value")), frames, rows, modelled)
-    codes = _codes_of(etas, rows, words)
+    repeats = REPEATS and persons_rows is not None and dealing.rows_of is None and REPEAT_KEY in entry
+    fitted = FittedRows(etas, [], []) if repeats and moving and REPEATS_FITTED else None
+    codes = _codes_of(etas, rows, words, fitted)
     salt = _word(words, 0) if _word_count(words) else 0
-    if REPEATS and persons_rows is not None and dealing.rows_of is None and REPEAT_KEY in entry:
-        codes = _repeated(codes, persons_rows, _float(entry[REPEAT_KEY]), salt, context)
+    if repeats and persons_rows is not None:
+        codes = _repeated(codes, persons_rows, _float(entry[REPEAT_KEY]), salt, context, fitted)
+    del fitted
     cells: "list[str | None]" = [None for _row in range(rows)]
     rows_of = dealing.rows_of
     targets = [0 for _class in range(rest + 1)]
@@ -6858,6 +9023,457 @@ def redeal_label(entry: "dict[str, object]", frames: "dict[str, Frame]", words: 
     del cells
     final = [code_of[cell] if cell in code_of else rest for cell in written]
     return Drawn([text for text in written], Frame(LABEL, [], [], final))
+
+
+# -- TWO NUMBERS OR MORE IN ONE CELL (lane PAIRS, plans P4-D710 to P4-D712) ---------------------------------------------
+#
+# THE DEFECT. A blood pressure written `120/80` is one column whose every cell holds two numbers. The description reads it
+# as joined numbers and publishes each place's own percentiles and how often the two meet, nothing of the rest of the
+# row; this zone kept the column, so its cells stood where the description's twin put them. On an invented table of a
+# diabetes clinic's visits (release 0.1.0) the twin's systolic pressure rose by 0.14 mmHg for ten years of age against a
+# real 3.77 and by 0.04 for five units of body mass against 2.24; on invented births the second Apgar score had nothing
+# to do with the unit the newborn went to, on invented cancers the share of positive nodes nothing with the stage.
+#
+# WHAT THE ZONE CARRIES (`encode_pair`). Each number of the cell is read as a number column of its own, by its place in
+# the cell: fitted on the columns before it, a later number on the earlier ones of its own cell too, a person's share
+# split off where persons repeat, and read by every column after it. A cell that does not hold the numbers (a word, one
+# number alone) is a word of the column and a blank cell is empty, one state of the cell and not one a number: the
+# first number's model holds it, and the later numbers are fitted on the rows that hold them (`later_part`). A place
+# whose numbers hardly vary (the 20 of `20/40`) is no column and goes with its cell. The zone holds the column once,
+# under its own name, its numbers' models inside it (`PARTS_KEY`), so a record written before holds none and draws the
+# twin it drew.
+#
+# WHAT THE TWIN WRITES (`redeal_pair`). WHOLE CELLS, each one of the description's twin's own cells for the column: no
+# number is ever joined to another here, so no reading appears that the description's twin does not hold, and every
+# count of a cell stands. Each row's numbers are drawn from the models; the rows, in the order of their first number,
+# and the cells, in the order of theirs, are cut side by side into bands (`cells_matched`: about twice the square
+# root of the cells in each, a value never parted), and inside a band the rows take the cells in the order of the next
+# number. So the first number follows the row's other columns to within a band and the second follows them given the
+# first. The columns after it read the numbers of the cells as dealt. The draws are the column's own words
+# (`_pair_seed`), so no other column's words move.
+PAIRS_MODELLED = True
+PAIR = "pair"
+PARTS_KEY = "parts"
+PART_KEY = "part"
+# Why the description keeps such a column (`column_spec`), where nothing else does.
+KEPT_AS_JOINED = f"its kind ({contract.ROLE_JOINED}) is drawn by the description"
+# What each number's column reads where the cell does not hold the numbers: a word, never a number.
+_NOT_SPLIT = "?"
+
+
+def part_name(column: str, part: int) -> str:
+    """The name a cell's number goes by among the fits' frames, by its place from nought: no column of a table can take it."""
+    return f"{column}{_SIDE}{part + 1}"
+
+
+def is_part(entry: "dict[str, object]") -> bool:
+    """Whether a number entry is one number of a cell of two or more (`encode_pair`)."""
+    return PART_KEY in entry
+
+
+def later_part(entry: "dict[str, object]") -> bool:
+    """Whether a number entry is a cell's number after another modelled one: fitted on the rows whose cell holds the
+    numbers, its empty cells and words the earlier number's to say."""
+    return PART_KEY in entry and _get(entry[PART_KEY], "later") is True
+
+
+def part_states(states: "bytes | list[int]") -> "bytes | list[int]":
+    """A later number's states as the columns after it read them: an empty cell and a word read as a number at the
+    middle (its score is nought there), for the earlier number of the cell says both already."""
+    return _small_codes([PRESENT if state in (EMPTY, WORD) else state for state in states])
+
+
+def parts_of(entry: "dict[str, object]") -> "list[dict[str, object]]":
+    """A pair column's numbers, each its own entry; none for any other column's entry."""
+    return [_dict(part) for part in _list(entry[PARTS_KEY])] if PARTS_KEY in entry else []
+
+
+def frame_names_of(entry: "dict[str, object]") -> "list[str]":
+    """The names a column's drawn frames go by: its own, or each of its numbers' where its cells hold two or more."""
+    parts = parts_of(entry)
+    return [_text(_get(part, "name")) for part in parts] if parts else [_text(_get(entry, "name"))]
+
+
+def pair_form(spec: ColumnSpec, block: object) -> "tuple[str, int] | None":
+    """What stands between a column's numbers and how many a cell holds, where the description reads the column as joined
+    numbers and nothing else keeps it (a person, an identifier, a key, a Safe Harbor top code); None for any other."""
+    if not PAIRS_MODELLED or spec.kind or spec.why_kept != KEPT_AS_JOINED or spec.top != 0 or not isinstance(block, dict):
+        return None
+    separator = block["separator"] if "separator" in block else None
+    count = block["n_parts"] if "n_parts" in block else None
+    if not isinstance(separator, str) or not separator or isinstance(count, bool) or not isinstance(count, int):
+        return None
+    return (separator, count) if count >= 2 else None
+
+
+def pair_parts(cell: object, separator: str, count: int) -> "list[str] | None":
+    """A cell's ``count`` numbers as written, split as the description splits them (`taxonomy.splits_into_numbers`);
+    None for a cell that does not hold them."""
+    from synthtwin import taxonomy
+
+    found = taxonomy.splits_into_numbers(_bare(cell), separator)
+    if found is None or len(found) != count:
+        return None
+    for part in found:
+        if _number(part) is None:
+            return None
+    return found
+
+
+def part_cells(cells: "list[str]", separator: str, count: int) -> "list[list[str]]":
+    """Each number's own column of a pair column: the number as written, blank where the cell is, `_NOT_SPLIT` where the
+    cell does not hold the numbers. Each different cell is read once. A fixed function of its arguments."""
+    held: "dict[str, list[str]]" = {}
+    out: "list[list[str]]" = [[] for _part in range(count)]
+    for cell in cells:
+        if cell not in held:
+            if not _bare(cell):
+                held[cell] = ["" for _part in range(count)]
+            else:
+                found = pair_parts(cell, separator, count)
+                held[cell] = found if found is not None else [_NOT_SPLIT for _part in range(count)]
+        read = held[cell]
+        for part in range(count):
+            out[part] += [read[part]]
+    return out
+
+
+def encode_pair(spec: ColumnSpec, block: object, cells: "list[str]", rows: "list[int]",
+                persons: "Persons | None" = None) -> "list[Encoded]":
+    """The numbers of a column of joined numbers, each encoded for the zone as a number column (`encode_number`), in the
+    order of their places; none where the column is no such column or no place of it varies.
+
+    The level is the whole cell's (a pressure once a person or one a row; `level_of`) and every number takes it. Each
+    entry names its column, its place, what stands between the numbers, how many a cell holds and whether an earlier
+    number is modelled (`PART_KEY`). A fixed function of its arguments; raises nothing on cells of text.
+    """
+    form = pair_form(spec, block)
+    if form is None:
+        return []
+    separator, count = form
+    level = level_of(dataclasses.replace(spec, kind=LABEL), cells, persons)
+    columns = part_cells(cells, separator, count)
+    read = rows
+    if level == PATIENT and persons is not None:
+        # ...one cell a person described over each person's first row, as `encode` describes such a column.
+        firsts: "dict[int, int]" = {}
+        for row in range(len(cells)):
+            if persons.first[row]:
+                firsts[persons.person[row]] = len(firsts)
+        read = [firsts[persons.person[row]] for row in rows]
+    out: "list[Encoded]" = []
+    for part in range(count):
+        written = columns[part]
+        columns[part] = []
+        if level == PATIENT and persons is not None:
+            written = [written[row] for row in range(len(written)) if persons.first[row]]
+        found = encode_number(
+            dataclasses.replace(spec, name=part_name(spec.name, part), kind=NUMBER, why_kept=""), written, read)
+        if found is None:
+            continue
+        found.entry["level"] = level
+        found.entry[PART_KEY] = {"column": spec.name, "at": part, "separator": separator, "of": count,
+                                 "later": len(out) > 0}
+        found.fixed = spec.fixed and level == PATIENT
+        found.sized = spec.sized
+        out += [found]
+    return out
+
+
+def pairs_folded(columns: "list[object]") -> "list[object]":
+    """The zone's columns in the order fitted, the numbers of one cell held in one entry of their column's own name
+    (kind `PAIR`, its numbers' entries under `PARTS_KEY`); every other entry as it is."""
+    out: "list[object]" = []
+    held = ""
+    for column in columns:
+        entry = _dict(column)
+        if not is_part(entry):
+            out += [column]
+            held = ""
+            continue
+        part = _dict(entry[PART_KEY])
+        name = _text(_get(part, "column"))
+        if name == held:
+            numbers = _list(_dict(out[len(out) - 1])[PARTS_KEY])
+            numbers += [entry]
+            continue
+        held = name
+        out += [{"name": name, "place": entry["place"], "kind": PAIR, "level": entry["level"],
+                 "separator": part["separator"], "of": part["of"], PARTS_KEY: [entry]}]
+    return out
+
+
+@dataclasses.dataclass
+class PairDrawn:
+    """A pair column of the twin: its cells, and each modelled number's frame by the name the later fits read it by."""
+
+    cells: "list[str]"
+    frames: "dict[str, Frame]"
+
+
+def _pair_seed(seed: int, name: str) -> int:
+    """The seed of a pair column's own words: the draw's seed and the column's name mixed character by character."""
+    state = _mix(seed & _MASK64)
+    for character in _text(name):
+        state = _mix(state ^ ord(character))
+    return state
+
+
+def _pair_words(seed: int, count: int) -> bytearray:
+    """The ``count`` words one number of a pair column draws by, eight bytes each (`_word` reads them): the stream of a
+    seed of its own. A fixed function of the two."""
+    generator = numpy.random.default_rng(seed)
+    words = bytearray(8 * count)
+    at = 0
+    for word in generator.integers(0, _WORD_CEILING, size=int(count), dtype="uint64", endpoint=True):
+        value = int(word)
+        for shift in range(0, 64, 8):
+            words[at] = (value >> shift) & 255
+            at += 1
+    return words
+
+
+def _spike_ends(entry: "dict[str, object]") -> "tuple[float | None, float | None]":
+    """A number entry's low and high spike's values, None where it holds none."""
+    spikes = _list(_get(entry, "spikes"))
+    if len(spikes) != 2:
+        raise RelationsError("The inside record's relations zone holds a number's spikes another way; describe the table again.")
+    return (_float(_list(spikes[0])[0]) if isinstance(spikes[0], list) else None,
+            _float(_list(spikes[1])[0]) if isinstance(spikes[1], list) else None)
+
+
+def _band_least(count: int, left: int) -> int:
+    """The cells a band holds at least, of ``count`` cells still to be ordered by ``left`` numbers: twice the smallest
+    whole number whose ``left``-th power reaches ``count`` to the power ``left`` - 1 (twice the square root for a pair)."""
+    most = count ** (left - 1)
+    under, size = 0, max(1, count)
+    while size - under > 1:
+        middle = (under + size) // 2
+        if middle ** left < most:
+            under = middle
+        else:
+            size = middle
+    return 2 * size
+
+
+def cells_matched(units: "list[int]", weights: "list[int] | None", givers: "list[int]", ranks: "list[list[int]]",
+                  spots: "list[list[float]]", part: int, salt: int, given: "dict[int, int]") -> None:
+    """Each unit (a row, or a person by its first row) given one of the ``givers``' cells, by the order of its drawn
+    numbers: ``given[unit]`` is the row whose cell it takes.
+
+    ``ranks[part][unit]`` is a unit's place by its ``part``-th drawn number, ``spots[part][row]`` a cell's number there.
+    The last number's units take the cells in order, each covering as many cells as its ``weights`` rows (None: one
+    each) and taking the one in the middle. An earlier number's cells are cut into bands of `_band_least` cells or
+    more that never part one value, the units into the same bands by the cells they cover, and each band is matched by
+    the next number. With one row a unit and as many cells as units, every cell is given once. Ties among cells stand in
+    a hashed order (``salt``). A fixed function of its arguments.
+    """
+    ordered = [unit for _rank, unit in sorted((ranks[part][unit], unit) for unit in units)]
+    cells = sorted((spots[part][row], _salted(salt, row, _LANE_TIE), row) for row in givers)
+    held = len(cells)
+    if held == 0 or not ordered:
+        return
+    total = len(ordered) if weights is None else sum(weights[unit] for unit in ordered)
+    middles: "list[int]" = []
+    taken = 0
+    for unit in ordered:
+        weight = 1 if weights is None else weights[unit]
+        middles += [min(held - 1, ((2 * taken + weight) * held) // (2 * total))]
+        taken += weight
+    if part == len(ranks) - 1:
+        for at in range(len(ordered)):
+            given[ordered[at]] = cells[middles[at]][2]
+        return
+    least = _band_least(held, len(ranks) - part)
+    start = 0
+    first = 0
+    while start < held:
+        end = min(held, start + least)
+        while end < held and cells[end][0] == cells[end - 1][0]:
+            end += 1
+        # ...a remainder too short for a band of its own joins the last one.
+        if held - end < least // 2:
+            end = held
+        last = first
+        while last < len(ordered) and middles[last] < end:
+            last += 1
+        if last > first:
+            cells_matched(ordered[first:last], weights, [cell[2] for cell in cells[start:end]], ranks, spots, part + 1,
+                          salt, given)
+        start, first = end, last
+
+
+def _part_frame(kinds: "list[int]", spots: "list[float]", later: bool) -> Frame:
+    """A cell's number as the later fits read it: its normal scores among the rows holding it, and its states (a later
+    number's as `part_states`)."""
+    states = part_states(kinds) if later else kinds
+    return Frame(NUMBER, normal_scores(kinds, spots), [state for state in states], [])
+
+
+def redeal_pair(entry: "dict[str, object]", frames: "dict[str, Frame]", seed: int, strict: "list[str]", dealing: Dealing,
+                persons_of_rows: "list[int] | None" = None) -> PairDrawn:
+    """A column of cells holding two numbers or more, drawn from the zone and written with the description's twin's own
+    cells for it, whole.
+
+    ROW BY ROW: the first modelled number's states (a number, its spikes, an empty cell, a word) are drawn and settled
+    on the counts of those classes among that twin's cells, as `redeal_number` does; then each number's score is drawn
+    in turn from its model, a later one reading the earlier ones as the rows wanting them would hold them; and the rows
+    holding numbers take that twin's cells by `cells_matched`, the other rows a cell of their class in a hashed
+    order. The column's cells ARE that twin's. PERSON BY PERSON (one cell a person): the same at each person's first
+    row, whole persons settled (`_persons_dealt_settled`) and each writing one cell of that twin on all its rows, the one
+    in the middle of those its rows cover, as `_persons_valued` does for a number.
+
+    Where that twin holds the column blank on every row (the description publishes nothing of it) the cells stay blank
+    and the frames are the drawn numbers', so the columns after it are drawn as the real ones go together. Raises
+    `RelationsError` on an entry it cannot read or a twin of another size. A fixed function of its arguments.
+    """
+    rows = dealing.rows
+    if len(strict) != rows:
+        raise RelationsError("The description's twin holds another number of rows than the inside record draws.")
+    separator, count = _text(_get(entry, "separator")), _int(_get(entry, "of"))
+    parts = parts_of(entry)
+    places = [_int(_get(_get(part, PART_KEY), "at")) for part in parts]
+    if not parts or count < 2 or [place for place in places if not 0 <= place < count]:
+        raise RelationsError("The inside record's relations zone holds a cell's numbers another way; describe the table "
+                             "again.")
+    ends = [_spike_ends(part) for part in parts]
+    kinds, spots = _pair_read(strict, separator, count, places, ends)
+    blank = not _holds_a_cell(strict)
+    rows_of = dealing.rows_of
+    free = _free_rows(dealing) if rows_of is None else _free_persons(dealing)
+    # Each unit by its first row: a row its own, a person its first.
+    leads = free if rows_of is None else [rows_of[person][0] for person in free]
+    # ...each person weighing the rows it covers; one each where that twin's persons' values are taken one a person, as
+    # `redeal_number` takes a number's (`Dealing.apart`).
+    weights: "list[int] | None" = None
+    once = (rows_of is not None and dealing.apart and _dealt(parts[0]) == DEALT_PERSONS
+            and _one_a_person(strict, rows_of, free))
+    if rows_of is not None and not once:
+        weights = [0 for _row in range(rows)]
+        for person in free:
+            weights[rows_of[person][0]] = len(rows_of[person])
+    seen = {name: frames[name] for name in frames}
+    shared: "list[int]" = []
+    filled: "list[int]" = []
+    givers: "list[int]" = []
+    ranks: "list[list[int]]" = []
+    wanted: "dict[str, Frame]" = {}
+    salt = 0
+    for at in range(len(parts)):
+        part = parts[at]
+        words = _pair_words(_mix((seed + at) & _MASK64), (3 if persons_of_rows is not None else 2) * rows)
+        states, etas, constant = _number_states(part, seen, rows, words)
+        if at == 0:
+            salt = _word(words, 0) if _word_count(words) else 0
+            if not blank and rows_of is None:
+                targets = [0 for _class in range(STATES)]
+                for row in free:
+                    targets[kinds[0][row]] += 1
+                _settled(states, free, targets, etas, constant, salt)
+            elif not blank and rows_of is not None:
+                _persons_dealt_settled(states, rows_of, free, kinds[0], STATES, etas, constant, salt, dealing.apart,
+                                       _dealt(part))
+            shared = states
+            filled = [row for row in leads if states[row] in NUMBER_STATES]
+            dealt = (free if rows_of is None else leads if once
+                     else [row for person in free for row in rows_of[person]])
+            givers = [row for row in dealt if kinds[0][row] in NUMBER_STATES]
+        else:
+            # ...whether the cell holds its numbers is the first one's to say.
+            states = [shared[row] if shared[row] not in NUMBER_STATES
+                      else (states[row] if states[row] in NUMBER_STATES else PRESENT) for row in range(rows)]
+        del etas
+        present = [row for row in filled if states[row] == PRESENT]
+        drawn = _value_scores(part, seen, rows, present, words, persons_of_rows,
+                              words if persons_of_rows is not None else None, rows, 2 * rows)
+        # The units in the order of the number: its low spike's, the numbers by their scores, its high spike's.
+        ordered = [row for _state, _score, row in sorted(
+            [(0, _salted(salt, row, _LANE_ORDER), row) for row in filled if states[row] == LOW]
+            + [(1, drawn[k], present[k]) for k in range(len(present))]
+            + [(2, _salted(salt, row, _LANE_ORDER), row) for row in filled if states[row] == HIGH])]
+        del drawn, present, words
+        rank = [0 for _row in range(rows)]
+        for place in range(len(ordered)):
+            rank[ordered[place]] = place
+        ranks += [rank]
+        if at + 1 < len(parts) or blank:
+            name = _text(_get(part, "name"))
+            wanted[name] = _wanted_frame(ordered, weights, states, sorted([spots[at][row] for row in givers]), dealing,
+                                         ends[at], at > 0)
+            seen[name] = held_frame(wanted[name], rows)
+    if blank:
+        return PairDrawn([cell for cell in strict], wanted)
+    given: "dict[int, int]" = {}
+    cells_matched(filled, weights, givers, ranks, spots, 0, salt, given)
+    del ranks, seen, wanted
+    cells = [cell for cell in strict]
+    if rows_of is None:
+        for row in filled:
+            cells[row] = strict[given[row]]
+        for kind in (EMPTY, WORD):
+            pool = [row for row in free if kinds[0][row] == kind]
+            pool = _hashed(pool, pool, salt, _LANE_TIE + 1 + kind)
+            takers = [row for row in free if shared[row] == kind]
+            for at in range(len(takers)):
+                cells[takers[at]] = strict[pool[at]]
+    else:
+        written: "list[str | None]" = [None for _row in range(rows)]
+        for person in free:
+            lead = rows_of[person][0]
+            if lead in given:
+                for row in rows_of[person]:
+                    written[row] = strict[given[lead]]
+        for kind in (EMPTY, WORD):
+            pool = [row for person in free for row in rows_of[person] if kinds[0][row] == kind]
+            persons = [person for person in free if shared[rows_of[person][0]] == kind]
+            _spellings_dealt(written, rows_of, _hashed(persons, [rows_of[person][0] for person in persons], salt,
+                                                       _LANE_ORDER),
+                             [strict[row] for row in _hashed(pool, pool, salt, _LANE_TIE + 1 + kind)], salt)
+        for row in range(rows):
+            found = written[row]
+            if found is not None:
+                cells[row] = found
+    del kinds, spots, given
+    kinds, spots = _pair_read(cells, separator, count, places, ends)
+    return PairDrawn(cells, {_text(_get(parts[at], "name")): _part_frame(kinds[at], spots[at], at > 0)
+                             for at in range(len(parts))})
+
+
+def _pair_read(cells: "list[str]", separator: str, count: int, places: "list[int]",
+               ends: "list[tuple[float | None, float | None]]") -> "tuple[list[list[int]], list[list[float]]]":
+    """Each modelled number of a twin's cells as the draw's states read it: its class and its value on every row."""
+    columns = part_cells(cells, separator, count)
+    kinds: "list[list[int]]" = []
+    spots: "list[list[float]]" = []
+    for at in range(len(places)):
+        read = [_number_class(text, ends[at][0], ends[at][1]) for text in columns[places[at]]]
+        kinds += [[kind for kind, _spot in read]]
+        spots += [[spot for _kind, spot in read]]
+    return kinds, spots
+
+
+def _wanted_frame(ordered: "list[int]", weights: "list[int] | None", states: "list[int]", pool: "list[float]",
+                  dealing: Dealing, ends: "tuple[float | None, float | None]", later: bool) -> Frame:
+    """The frame a number of the cell would have were it dealt alone: the units, in the order of their drawn numbers,
+    holding the description's twin's numbers (``pool``, in order; the units' own places where it holds none) in turn,
+    a person's on all its rows."""
+    rows = dealing.rows
+    kinds = [state for state in states]
+    spots = [0.0 for _row in range(rows)]
+    total = len(ordered) if weights is None else sum(weights[row] for row in ordered)
+    taken = 0
+    for row in ordered:
+        weight = 1 if weights is None else weights[row]
+        middle = (2 * taken + weight) / (2 * total)
+        spots[row] = pool[min(len(pool) - 1, int(middle * len(pool)))] if pool else middle
+        if pool:
+            kinds[row] = LOW if spots[row] == ends[0] else (HIGH if spots[row] == ends[1] else PRESENT)
+        taken += weight
+    if dealing.rows_of is not None:
+        for held in dealing.rows_of:
+            for row in held:
+                kinds[row], spots[row] = kinds[held[0]], spots[held[0]]
+    return _part_frame(kinds, spots, later)
 
 
 def zone_of(record: object) -> "dict[str, object]":
@@ -6906,6 +9522,9 @@ def _last_reads(columns: "list[object]") -> "dict[str, int]":
     for place in range(len(columns)):
         entry = _dict(columns[place])
         models: "list[object]" = [entry[key] for key in ("value", "presence") if key in entry]
+        # ...each number of a cell of two or more by its own models (lane PAIRS).
+        for part in parts_of(entry):
+            models += [part[key] for key in ("value", "presence") if key in part]
         # ...and an event's time's second model, with its event label, which its draw reads (lane STATS-E).
         stratum = entry["value_event"] if "value_event" in entry else None
         if isinstance(stratum, dict):
@@ -6919,6 +9538,15 @@ def _last_reads(columns: "list[object]") -> "dict[str, int]":
                 models += [_dict(each)["model"] if "model" in _dict(each) else None]
             if "column" in statuses:
                 last[_text(statuses["column"])] = place
+        # ...and the patient's label that says who holds which whole sequence (`SEQUENCES_BY_KEY`).
+        by = entry[SEQUENCES_BY_KEY] if SEQUENCES_BY_KEY in entry else None
+        if isinstance(by, dict) and "column" in by:
+            last[_text(by["column"])] = place
+        # ...and the label a number, or a number of a cell of two or more, is kept inside the levels of (`SHAPES_KEY`).
+        for number in [entry, *parts_of(entry)]:
+            shapes = number[SHAPES_KEY] if SHAPES_KEY in number else None
+            if isinstance(shapes, dict) and "column" in shapes:
+                last[_text(shapes["column"])] = place
         for model in models:
             if isinstance(model, dict) and "terms" in model:
                 for term in _list(model["terms"]):
@@ -6927,10 +9555,23 @@ def _last_reads(columns: "list[object]") -> "dict[str, int]":
     return last
 
 
+# A VISIT NUMBER STANDS WHERE THE LIST PUT IT (lane FEW, plan P4-D703). The patient walk writes a position-like column
+# from its list, one value a position, so each patient holds each visit once and in order; the relations zone then
+# dealt its cells again over all rows by its fit, as any label's. On an invented trial of four visits (6,500 patients,
+# 15 per cent of the later visits missed) 30 per cent of the twin's rows held a visit the patient held twice and a
+# later row was a later visit on 69 per cent, both 0 and 100 per cent real; the groups zone then moved whole rows
+# between patients to give each its one first visit, and a patient's own diagnosis at the next stay went with them
+# (0.52 real, 0.51 as drawn, 0.26 after). Such a column now stands, and the columns after it read it as it stands.
+# With `POSITIONS_STAND` off, as before.
+POSITIONS_STAND = True
+
+
 def draw_columns(zone: "dict[str, object]", profile: contract.Profile, held: "dict[str, twinstore.HeldColumn]",
                  seed: int, keep: "frozenset[str] | set[str]" = frozenset(),
                  frames_out: "dict[str, Frame] | None" = None,
-                 kept: "list[bool] | None" = None) -> "dict[str, twinstore.HeldColumn]":
+                 kept: "list[bool] | None" = None,
+                 standing: "frozenset[str]" = frozenset(), first: "int | None" = None,
+                 lent: "dict[str, dict[int, int]] | None" = None) -> "dict[str, twinstore.HeldColumn]":
     """Every modelled column of a twin of `profile.n_rows` rows, drawn from the zone and the seed, each held at once.
 
     Guarantees: a fixed function of the zone, the description, the
@@ -6941,8 +9582,9 @@ def draw_columns(zone: "dict[str, object]", profile: contract.Profile, held: "di
     them (its all-empty records) and the seed. Each column draws exactly
     `2 n` words (a number: its presence, then its scores; `3 n` where
     persons repeat and it varies by row: a person's share read at each
-    person's first row), `n` (a label) or none (a sequence), in the zone's
-    order. A column held once a person is drawn on each twin person's
+    person's first row), `n` (a label) or none (a sequence; a column of two
+    numbers or more in a cell, whose words are its own, `_pair_words`), in the
+    zone's order. A column held once a person is drawn on each twin person's
     first row and deals whole persons' cells among persons of one number of
     rows; a sequence is each row's place among its person's rows. So every
     cell of a drawn column is a cell of the same column of the description's
@@ -6955,7 +9597,13 @@ def draw_columns(zone: "dict[str, object]", profile: contract.Profile, held: "di
     bytes a row, not Python objects) until the last fit that reads them,
     then let go, except the columns `keep` names (the missing-values zone's
     parents, lane IN-7), whose frames `frames_out` gains once every column
-    is drawn. Raises RelationsError
+    is drawn. ``standing`` names the columns the patient walk wrote from
+    their list of one value a position: each stays as that twin holds it
+    (`POSITIONS_STAND`), its draws taken all the same; and the patient's own
+    facts as the placing of the stays wrote them (``held`` then holds those
+    cells; `generation._patients_over_stays`). ``first``: only so many of the
+    zone's columns, from its first on. ``lent``: of a column, the rows that
+    read another row's words, and which one's. Raises RelationsError
     where the zone does not fit the description (another number of rows,
     a column it does not hold).
     """
@@ -6994,8 +9642,10 @@ def draw_columns(zone: "dict[str, object]", profile: contract.Profile, held: "di
         # ...each row its own person where the twin's persons do not repeat: every score the same, nought.
         frames[SIZES_NAME] = held_frame(sizes_frame(owners), rows)
     out: "dict[str, twinstore.HeldColumn]" = {}
+    # Each set of columns counted together: which of its sequences each person holds (lane FEW, `SEQUENCES_KEPT`).
+    sequence_sets: "dict[int, SequencesTaken]" = {}
     generator = numpy.random.default_rng(seed)
-    for place in range(len(entries)):
+    for place in range(len(entries) if first is None else first):
         entry = _dict(entries[place])
         name = _text(_get(entry, "name"))
         if name not in blocks or name not in held:
@@ -7005,6 +9655,17 @@ def draw_columns(zone: "dict[str, object]", profile: contract.Profile, held: "di
         if level == SEQUENCE:
             drawn = draw_sequence(persons, rows)
             out[name] = twinstore.held_column(_filled(drawn.cells, []))
+        elif kind == PAIR:
+            # ...a cell of two numbers or more, dealt whole (lane PAIRS, `redeal_pair`), on words of its own.
+            paired = redeal_pair(entry, frames, _pair_seed(seed, name),
+                                 _cells_once(twinstore.column_cells(held[name])),
+                                 by_person if level == PATIENT and persons is not None else by_row,
+                                 owners if persons is not None and level != PATIENT else None)
+            out[name] = twinstore.held_column(paired.cells)
+            for part_read in paired.frames:
+                if (part_read in last and last[part_read] > place) or part_read in keep:
+                    frames[part_read] = held_frame(paired.frames[part_read], rows)
+            del paired
         else:
             held_once = level == PATIENT and persons is not None
             split = persons is not None and not held_once and kind == NUMBER
@@ -7017,11 +9678,22 @@ def draw_columns(zone: "dict[str, object]", profile: contract.Profile, held: "di
                     for shift in range(0, 64, 8):
                         words[byte_at] = (value >> shift) & 255
                         byte_at += 1
+            borrowed = lent[name] if lent is not None and name in lent else {}
+            for row in borrowed:
+                for block in range(0, need, rows):
+                    at = 8 * (block + borrowed[row])
+                    words[8 * (block + row):8 * (block + row) + 8] = words[at:at + 8]
             # ...and the description's twin's cells for the column read back each value once (lane W5-2M): a
             # pointer a row, not a text object a row, while the column is drawn.
             strict = _cells_once(twinstore.column_cells(held[name]))
             dealing = by_person if held_once else by_row
-            if not _holds_a_cell(strict):
+            whole = (draw_sequences(entry, frames, rows, words, strict, by_person, sequence_sets)
+                     if SEQUENCES_KEPT and SEQUENCES_KEY in entry else None)
+            if whole is not None:
+                # ...a value standing once a patient, the patient's rows written together (lane FEW, `SEQUENCES_KEPT`).
+                drawn = whole
+                del whole
+            elif not _holds_a_cell(strict):
                 # A COLUMN THE DESCRIPTION PUBLISHES NOTHING OF (lane W5-PL): the patient layer empties the block of a
                 # repeated column no row family carries (contract 4.6c.5, S30), so the description's twin writes it
                 # blank on every row and there is no written form to keep; the zone's own writer draws it from the
@@ -7042,6 +9714,8 @@ def draw_columns(zone: "dict[str, object]", profile: contract.Profile, held: "di
                                        persons_rows=spilled[0] if spilled is not None else None,
                                        context=spilled_context)
                     del spilled_context
+            elif name in standing:
+                drawn = standing_number(entry, strict) if kind == NUMBER else standing_label(entry, strict)
             elif kind == NUMBER:
                 drawn = redeal_number(entry, frames, words, strict, dealing, owners if split else None)
             else:
@@ -7051,7 +9725,7 @@ def draw_columns(zone: "dict[str, object]", profile: contract.Profile, held: "di
                 context = (_contexts([out[parent] for parent in repeat[1] if parent in out], rows)
                            if repeat is not None and repeat[1] else None)
                 drawn = redeal_label(entry, frames, words, strict, dealing, repeat[0] if repeat is not None else None,
-                                     context)
+                                     context, repeat is not None and _reads_a_moving_number(entry, entries))
                 del context
             del strict
             del words
@@ -7527,6 +10201,20 @@ def share_of(word: int) -> float:
 # and the label's level spellings (the relations zone's own). HOW THE TWIN READS IT (`identities_held`, after every
 # zone): on those rows the column is written as the other column's twin cell, a made-up number already, so the
 # twin's cells stay made up and its two columns meet exactly where the real table's do.
+# ...AND THE OTHER ROWS TAKE WHAT THOSE LEAVE (lane SAME, plan P4-D664). Drawn for the whole column, the numbers of the
+# rows outside the rule were too many once the rule's rows held the other column's: 15,348 different subscribers on the
+# battery's accounts twin, 13,850 published, so the rule was held back from the twin. The outside rows now share as many
+# numbers as the rule's rows leave of the count, and the cells of each form they leave (`_identity_written`). How often
+# an outside row's number is one the rule's rows hold too (a spouse who is a patient of the table; the clinicians who
+# take a case over are those who start others) is kept as a share, `among`, where it is not nought.
+
+# ...AND NO ROW OUTSIDE THE RULE MEETS IT (the outside review of version 0.1.1, item 2; plan P4-D668). The numbers those
+# rows take were chosen by how often they stand alone, and a row that met the rule by accident was offered 64 others:
+# with two clinicians, one on 37 rows in 40, 820 of the 1,000 rows of a hand-over came out as the same clinician, for
+# there were not enough others to trade with. A number is now given to no more outside rows than do not face it in the
+# other column (`_kept_apart`), which costs the column's counts what the rule asks, and then every accident has a trade.
+# Where no other number is there at all, the column stands as drawn, and the twin says on how many rows the rule is
+# not held (`identity_broken`).
 
 IDENTITIES = "identities"
 IDENTITY_LEAST_ROWS = 50
@@ -7570,7 +10258,7 @@ def identities_of(numbers: "dict[str, list[str]]", labels: "dict[str, list[str]]
         if met < IDENTITY_LEAST_ROWS:
             continue
         if met == len(both):
-            out += [{"column": column, "equals": other, "by": "", "levels": []}]
+            out += [_identity(column, other, "", [], own, theirs)]
             taken = taken | {column}
             continue
         found: "dict[str, object] | None" = None
@@ -7590,7 +10278,7 @@ def identities_of(numbers: "dict[str, list[str]]", labels: "dict[str, list[str]]
             if all(seen[level][1] == 0 or seen[level][1] == seen[level][0] for level in seen):
                 levels = sorted(level for level in seen if seen[level][1] > 0)
                 if levels:
-                    found = {"column": column, "equals": other, "by": label, "levels": levels}
+                    found = _identity(column, other, label, levels, own, theirs)
                     break
         if found is not None:
             out += [found]
@@ -7598,30 +10286,212 @@ def identities_of(numbers: "dict[str, list[str]]", labels: "dict[str, list[str]]
     return out
 
 
-def identities_held(rules: object, cells: "dict[str, list[str]]") -> "dict[str, list[str]]":
-    """Each identity's column written as its other column's cell on the rows of its levels (every row both are
-    written, where it names no label); only the columns that change. A rule naming a column `cells` does not hold is
-    left out. Same rules and cells, same columns. Raises RelationsError on a damaged rule."""
+def _identity(column: str, other: str, label: str, levels: "list[str]", own: "list[str]",
+              theirs: "list[str]") -> "dict[str, object]":
+    """An identity as the record keeps it, with ``among`` where it is not nought: of the rows ``column`` is written on
+    and does not equal ``other``, the share whose number stands on a row where it does. Names, the label's spellings and
+    a share; raises what `_bare` raises."""
+    rule: "dict[str, object]" = {"column": column, "equals": other, "by": label, "levels": levels}
+    under: "set[str]" = set()
+    outside: "list[str]" = []
+    for row in range(min(len(own), len(theirs))):
+        if _bare(own[row]) and _bare(own[row]) == _bare(theirs[row]):
+            under |= {own[row]}
+        elif _bare(own[row]):
+            outside += [own[row]]
+    shared = len([cell for cell in outside if cell in under])
+    if shared > 0:
+        rule["among"] = shared / len(outside)
+    return rule
+
+
+def identities_held(rules: object, cells: "dict[str, list[str]]",
+                    never: "dict[str, set[str]] | None" = None) -> "dict[str, list[str]]":
+    """Each identity's column written as its other column's cell on the rows of its levels (every row, where it names no
+    label) where both are written, and its other rows dealt what those leave, none of them the other column's
+    (`_identity_written`); only the columns that change. ``never`` holds, by column, the numbers it may not take: a row
+    under the rule whose number is one of them keeps its own cell. A rule naming a column `cells` does not hold is left
+    out. Same rules and cells, same columns. Raises RelationsError on a damaged rule."""
     out: "dict[str, list[str]]" = {}
     for rule in _list(rules):
         entry = _dict(rule)
         column, other, label = _text(entry["column"]), _text(entry["equals"]), _text(entry["by"])
-        levels = {_text(level) for level in _list(entry["levels"])}
         if column not in cells or other not in cells or (label and label not in cells):
             continue
         own = out[column] if column in out else cells[column]
         theirs = out[other] if other in out else cells[other]
-        written = list(own)
-        changed = False
-        for row in range(min(len(own), len(theirs))):
-            if label:
-                if _bare(cells[label][row]) not in levels or not _bare(theirs[row]):
-                    continue
-            elif not (_bare(own[row]) and _bare(theirs[row])):
-                continue
-            if written[row] != theirs[row]:
-                written[row] = theirs[row]
-                changed = True
-        if changed:
+        refused = never[column] if never is not None and column in never else set()
+        under, outside = _identity_rows(entry, own, theirs, cells)
+        written = _identity_written(own, theirs, [row for row in under if theirs[row] not in refused], outside,
+                                    _float(entry["among"]) if "among" in entry else 0.0)
+        if written != own:
             out[column] = written
     return out
+
+
+def _identity_rows(rule: "dict[str, object]", own: "list[str]", theirs: "list[str]",
+                   cells: "dict[str, list[str]]") -> "tuple[list[int], list[int]]":
+    """Of the rows an identity's column (``own``) is written on: those the rule makes the other column's (``theirs``
+    written, the label at one of the rule's levels), and the others."""
+    label = _text(rule["by"])
+    levels = {_text(level) for level in _list(rule["levels"])}
+    under: "list[int]" = []
+    outside: "list[int]" = []
+    for row in range(min(len(own), len(theirs))):
+        if not _bare(own[row]):
+            continue
+        if not _bare(theirs[row]) or (label and _bare(cells[label][row]) not in levels):
+            outside += [row]
+        else:
+            under += [row]
+    return under, outside
+
+
+def identity_broken(rule: object, cells: "dict[str, list[str]]") -> int:
+    """On how many rows of some columns an identity does not stand: its two numbers differ where the rule makes them
+    one, or are one where it does not. Raises RelationsError on a damaged rule."""
+    entry = _dict(rule)
+    own, theirs = cells[_text(entry["column"])], cells[_text(entry["equals"])]
+    under, outside = _identity_rows(entry, own, theirs, cells)
+    return (len([row for row in under if _bare(own[row]) != _bare(theirs[row])])
+            + len([row for row in outside if _bare(own[row]) == _bare(theirs[row])]))
+
+
+def _identity_written(own: "list[str]", theirs: "list[str]", under: "list[int]", outside: "list[int]",
+                      among: float) -> "list[str]":
+    """A column written as another one's cells on the rows ``under`` an identity, its rows ``outside`` dealt the cells
+    those leave (lane SAME, plan P4-D664). No cell is made, and no draw but fixed hashes: a fixed function of its
+    arguments, in time linear in the rows.
+
+    THE COLUMN HOLDS WHAT IT HELD. A number of a form the column never writes is not taken, so its published forms and
+    lengths stand (`parsing.layout_form`). As many cells of each form: where the rule's rows bring more of one than they
+    give up, outside rows holding it take cells of the forms given up. No more different numbers: of the outside rows'
+    own ones a hashed choice stands, as many as the rule's rows leave of the count, and the rows of each other one take,
+    together, one of those, or, on the share ``among`` of the rows, those the rule's rows hold, each as many as the
+    column leaves it beside them (`_room_dealt`; where they hold too few numbers, `cli._count_made_up` makes the rest).
+    And no outside row meets the rule by accident (`_kept_apart`)."""
+    form_of: "dict[str, str]" = {}
+    given: "dict[str, list[str]]" = {}
+    for row in under + outside:
+        if own[row] not in form_of:
+            form_of[own[row]] = parsing.layout_form(_bare(own[row]), parsing.LAYOUT_PLAIN)
+            given[form_of[own[row]]] = []
+    for row in under:
+        if theirs[row] not in form_of:
+            form_of[theirs[row]] = parsing.layout_form(_bare(theirs[row]), parsing.LAYOUT_PLAIN)
+    under = [row for row in under if form_of[theirs[row]] in given]
+    written = [cell for cell in own]
+    brought: "dict[str, int]" = {}
+    past = {form: 0 for form in given}
+    for row in under:
+        written[row] = theirs[row]
+        given[form_of[own[row]]] += [own[row]]
+        past[form_of[own[row]]] -= 1
+        past[form_of[theirs[row]]] += 1
+        brought[theirs[row]] = (brought[theirs[row]] if theirs[row] in brought else 0) + 1
+    spare = [cell for form in sorted(given) for cell in given[form][:max(0, -past[form])]]
+    dealt = [row for _key, row in sorted((_mix(row), row) for row in outside)]
+    for row in dealt:
+        if spare and past[form_of[own[row]]] > 0:
+            past[form_of[own[row]]] -= 1
+            written[row] = spare[len(spare) - 1]
+            del spare[len(spare) - 1]
+    rows_of: "dict[str, list[int]]" = {}
+    for row in dealt:
+        if written[row] in rows_of:
+            rows_of[written[row]] += [row]
+        elif written[row] not in brought:
+            rows_of[written[row]] = [row]
+    asked = max(0, len(set([own[row] for row in under + outside])) - len(brought))
+    numbers = [cell for _key, cell in sorted((_mix(at), cell) for at, cell in enumerate(sorted(rows_of)))]
+    stand: "dict[str, list[str]]" = {form: [] for form in given}
+    common: "dict[str, list[str]]" = {form: [] for form in given}
+    moved: "dict[str, list[int]]" = {form: [] for form in given}
+    for cell in numbers[:asked]:
+        stand[form_of[cell]] += [cell]
+    for _negative, cell in sorted((-brought[cell], cell) for cell in brought):
+        common[form_of[cell]] += [cell]
+    shared = among * len(outside)
+    turn = 0
+    for cell in numbers[asked:]:
+        form = form_of[cell]
+        if common[form] and (shared > 0.0 or not stand[form]):
+            moved[form] += rows_of[cell]
+            shared -= len(rows_of[cell])
+        elif stand[form]:
+            for row in rows_of[cell]:
+                written[row] = stand[form][turn % len(stand[form])]
+            turn += 1
+    held: "dict[str, int]" = {}
+    for row in under + outside:
+        held[own[row]] = (held[own[row]] if own[row] in held else 0) + 1
+    sizes: "dict[str, list[int]]" = {form: [] for form in given}
+    for size, form in sorted((-held[cell], form_of[cell]) for cell in held):
+        sizes[form] += [-size]
+    for form in moved:
+        if moved[form]:
+            room = [max(0, size - brought[cell]) for size, cell in zip(sizes[form], common[form])]
+            _room_dealt(written, moved[form], common[form], room)
+    _kept_apart(written, theirs, dealt, form_of, [cell for form in sorted(common) for cell in common[form]]
+                + [cell for form in sorted(given) for cell in given[form]])
+    return written
+
+
+def _room_dealt(written: "list[str]", rows: "list[int]", numbers: "list[str]", room: "list[int]") -> None:
+    """Some rows given some numbers, each number as many of them as its share of the ``room`` (the first ones' where
+    they are fewer than the numbers; alike where there is none), the parts lost in rounding to the largest. ``written``
+    is written."""
+    weights = room if sum(room) > 0 else [1 for _number in numbers]
+    total = sum(weights)
+    parts = [len(rows) * weight // total for weight in weights]
+    lost = sorted((-(len(rows) * weights[at] % total), at) for at in range(len(weights)))
+    for _part, at in lost[:len(rows) - sum(parts)]:
+        parts[at] += 1
+    done = 0
+    for at in range(len(parts)):
+        for row in rows[done:done + parts[at]]:
+            written[row] = numbers[at]
+        done += parts[at]
+
+
+def _kept_apart(written: "list[str]", theirs: "list[str]", rows: "list[int]", form_of: "dict[str, str]",
+                more: "list[str]") -> None:
+    """The cells of some rows (``rows``) moved so that none is the other column's on its row, in time linear in them.
+    ``written`` is written; it stands as it is where the column holds no other number at all.
+
+    A number can stand on as many of the rows as do not face it in the other column, and no more; at most one passes
+    that, for two would need more rows than there are. What it holds past it goes to the numbers of the other rows, in
+    their shares, of its form where there are any, or, where they hold no other, to those of ``more`` (the numbers the
+    rule's rows hold, and those they gave up). Then each row that meets trades with the next one along that neither
+    holds nor faces its number: there are as many as are wanted, and a row passed over once is never wanted again."""
+    holds: "dict[str, int]" = {}
+    faces: "dict[str, int]" = {}
+    meets: "dict[str, list[int]]" = {}
+    for row in rows:
+        mine, across = _bare(written[row]), _bare(theirs[row])
+        holds[mine] = (holds[mine] if mine in holds else 0) + 1
+        faces[across] = (faces[across] if across in faces else 0) + 1
+        if mine == across and mine not in meets:
+            meets[mine] = [row]
+        elif mine == across:
+            meets[mine] += [row]
+    for number in meets:
+        past = holds[number] + faces[number] - len(rows)
+        if past <= 0:
+            continue
+        form = form_of[written[meets[number][0]]]
+        others = ([written[row] for row in rows if _bare(written[row]) != number]
+                  or [cell for cell in more if _bare(cell) != number])
+        if not others:
+            return
+        alike = [cell for cell in others if form_of[cell] == form]
+        for at in range(past):
+            written[meets[number][at]] = (alike or others)[at % len(alike or others)]
+    for number in meets:
+        at = 0
+        for row in meets[number]:
+            while _bare(written[row]) == number:
+                other = rows[at]
+                at += 1
+                if _bare(written[other]) != number and _bare(theirs[other]) != number:
+                    written[row], written[other] = written[other], written[row]

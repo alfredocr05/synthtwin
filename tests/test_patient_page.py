@@ -709,7 +709,7 @@ def test_the_verifys_green_mutants_are_pinned():
     assert "else TWO exchanges on different patients whose half-steps sum to it, else" in _g16()
     cases = _part("10")
     assert "extra rows are at least `settings.small_cell_floor` (it is also" in cases
-    assert "readings of 4.6c.6 (d)'s tie world at most 20." in cases
+    assert "readings of 4.6c.6 (d)'s tie world at most 20, and its list describing" in cases
     assert "`(2 Q_P + h) u / (2 |P| Sxx(r))`, with `h` one half" in _part("1")
     assert "holds a reading on every row (its published `n_missing` over tabled rows is 0)" in _part("1")
     assert "every other column's `n_distinct_by_occurrences` is `null` unless its" in _part("3")

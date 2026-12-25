@@ -125,6 +125,9 @@ def as_enter_did() -> str:
     none:
 
     - the last screen: `go`;
+    - the medicines or tests of a long table (plan P4-D672): its "not
+      sure", which keeps their numbers hidden, as they were before a
+      question was put about them;
     - a list (`QUESTION n OF m: ...`, the ID numbers' list): its [1], the
       key its answers open with;
     - a column's question: the patient's answer where the column's name says
@@ -171,6 +174,9 @@ def as_enter_did() -> str:
         return by_name if by_name else open_key
     if heading == "WHO ARE THE ROWS ABOUT?":
         return open_key
+    if heading.endswith("MEDICINES OR TESTS: ARE THEY ALL MEASUREMENTS?"):
+        kept = re.search(r"\[([^\]]+)\] not sure", options)
+        return kept.group(1) if kept else ""
     if heading.startswith("QUESTION") or heading.endswith("LOOK LIKE ID NUMBERS OR SHORT CODE LISTS"):
         return whole.group(1) if whole else "1"
     column = re.match(r"Column \d+ of \d+: '(.*)'$", heading)

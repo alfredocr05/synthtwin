@@ -21,7 +21,7 @@ same with the small package or the macOS bundle (its name ends in
 `macos_arm64` where the Linux one's ends in `linux_x86_64`) and `shasum
 -a 256` where step 1 types `sha256sum`. On a protected Windows computer, steps 1 to 3 are the
 ready folder's (`windows-install.md`, beside this page) and steps 4 to 6
-are typed the same way in the window it opens; version 0.1.0 does not
+are typed the same way in the window it opens; version 0.1.1 does not
 offer the ready folder (section 3), so with it steps 1 to 3 are the
 Windows bundle's, from the front page's "Installing".
 
@@ -35,10 +35,10 @@ and other hidden dates in years no date of your table takes.
 
 **What you need first.** If your protected area allows downloads from
 the public Python index, synthtwin's small package (a zip named like
-`synthtwin-0.1.0-public-index.zip`, a few megabytes; its libraries come
+`synthtwin-0.1.1-public-index.zip`, a few megabytes; its libraries come
 from the index as it installs); otherwise the whole synthtwin bundle for
 your kind of computer (for Linux, a zip named like
-`synthtwin-0.1.0-linux_x86_64.zip`, which carries every library). Either
+`synthtwin-0.1.1-linux_x86_64.zip`, which carries every library). Either
 with the SHA-256 published beside it, brought into the protected area
 the way your institution lets files in; Python 3.11, 3.12, 3.13 or 3.14 on that
 computer (type `python3 --version`; on many shared computers
@@ -64,9 +64,9 @@ for "a terminal in the notebook service".
 
    or, for the whole bundle, `sha256sum synthtwin-*-linux_x86_64.zip`.
    It prints one long line of letters and figures. It must start with
-   the SHA-256 published beside the zip -- for version 0.1.0, the line
+   the SHA-256 published beside the zip -- for version 0.1.1, the line
    naming the zip in `SHA256SUMS` on its release page,
-   <https://github.com/alfredocr05/synthtwin/releases/tag/v0.1.0>; if it
+   <https://github.com/alfredocr05/synthtwin/releases/tag/v0.1.1>; if it
    does not, bring it in again. (A zip downloaded from the project's automatic tests comes
    zipped once more: unzip that download first, before it is brought in,
    and bring in the zip inside it.)
@@ -94,15 +94,15 @@ for "a terminal in the notebook service".
    `SYNTHTWIN_PYTHON=/full/path/to/python3.11` before `sh` on the same
    line.
 3. **Switch synthtwin on**, in this window and in every new terminal,
-   in the folder you unzipped (`synthtwin-0.1.0-public-index` or
-   `synthtwin-0.1.0-linux_x86_64`):
+   in the folder you unzipped (`synthtwin-0.1.1-public-index` or
+   `synthtwin-0.1.1-linux_x86_64`):
 
    ```
    source .venv/bin/activate
    ```
 
    From another folder, give the full path:
-   `source /full/path/to/synthtwin-0.1.0-public-index/.venv/bin/activate`
+   `source /full/path/to/synthtwin-0.1.1-public-index/.venv/bin/activate`
    (or the bundle's folder in its place).
 
 4. **Check the computer against your table:**
@@ -171,7 +171,10 @@ sh scripts/run-journey.sh --background /full/path/to/my-table.csv -- --person pa
 
 Name your patient column after `--person`: nobody is at the keyboard to
 answer that question, and without it the twin keeps nothing about each
-patient's rows. The journey will not start until its line says it: a
+patient's rows. Where another column numbers a stay, a visit or an
+operation of the patient, name it after `--stay` on the same line;
+without that the first run asks about it in the questions file and
+stops. The journey will not start until its line says the patient: a
 line with neither `-- --person` nor `--no-person` stops at once, writes
 nothing, and gives the line to type, naming the columns of a text
 table's first row whose names say a person. Where every row is a
@@ -245,7 +248,17 @@ stay. Every date it draws, in any spelling synthtwin reads
 (`3/14/21 7:05` among them), keeps the real month, weekday and time of
 day and its order and spacing within the row, with the day of the
 month made up; two clocked times of one day keep their real interval,
-and a stored length of stay is placed on its dates.
+and a stored length of stay is placed on its dates. Each date is one a
+patient, one a stay or one a row, as on your table: a patient has one
+birth and one death date, a stay one admission and one discharge,
+whether or not you name the stay. The two numbers of a cell such as
+`120/80` go with the rest of the row as any other number does. A number
+that counts days, weeks, months or years goes with the dates: survival in
+months is the time between the two dates of its row, and a patient's age,
+study week or months since enrolment rise from one row to the next by the
+time between them, where the number agrees with the dates on nearly every
+row of your table (80 in 100 for two dates of one row, 98 in 100 from one
+row of a patient to the next). The last three are new in version 0.1.1.
 Record numbers, names, places and the other identifiers the Safe Harbor
 rule lists (45 CFR 164.514(b)(2)) are made up wherever synthtwin reads a
 column as one of them or you name it so.
@@ -485,18 +498,17 @@ nothing finer: a year fewer than eleven patients share is pooled with
 its neighbours, every year that shows an age of 90 or more is written
 as one year (1937: this release's reference year, 2027, less 90), and
 the month and day are made up, evenly over the year. Each patient has
-one birth date, never after their own visits. Where the table has one
-row a patient and an age column agrees with the birth, the twin's birth
-agrees with the twin's age. Where a patient has several visits, the age
-written beside each visit is drawn row by row and is not tied to the
-patient's one birth: on an invented table of about ten visits a
-patient, about 1 row in 100 agreed on the twin, against every row of
-the real table. So take an age either from the birth date or from the
-age column, and do not expect the two to agree on the twin. On
-the project's invented tables of 20,000 rows, ages computed from a
-twin's births had the same median as the real ages (58 against 58) and
-none was below nought; before this release every one was. No birth on the twin is any
-patient's own date, but a made-up date can fall by chance on another
+one birth date, never after their own visits. Where an age column
+agrees with the birth, the twin's birth agrees with the twin's age: on
+every row where the table has one row a patient, and on nearly every row
+where a patient has several visits (a patient with an age of 90 or over
+keeps the ages it was drawn; before version 0.1.1 about 1 row in 100
+agreed). So take an age either
+from the birth date or from the age column, and expect the two to
+differ on some rows of the twin. On the project's invented tables of
+20,000 rows, ages computed from a twin's births had the same median as
+the real ages (58 against 58) and none was below nought. No birth on
+the twin is any patient's own date, but a made-up date can fall by chance on another
 patient's real birthday, as often as it does in a second sample of
 real patients. The other hidden dates -- a case date kept as an Excel
 day number, visit, admission and discharge dates written as day counts
@@ -658,9 +670,9 @@ measurement on invented tables, not a promise about yours.
 way: one zip, checked by its SHA-256, unzipped, started by
 double-clicking `START-HERE`. It needs no internet, no administrator
 and no Python. `windows-install.md`, beside this page, walks through it
-step by step. Version 0.1.0 does not offer it: until the SHA-256 of the
+step by step. Version 0.1.1 does not offer it: until the SHA-256 of the
 Python it carries is written into the project its folder is named
-`-unpinned` and is not meant for a real table, so with version 0.1.0 a
+`-unpinned` and is not meant for a real table, so with version 0.1.1 a
 Windows computer installs the offline bundle for Windows with a Python
 3.11 to 3.14 from python.org, as the front page's "Installing" says.
 
@@ -832,8 +844,10 @@ its columns.
 
 The journey asks nothing. Everything after `--` on its line goes to the
 describing step, so name what only you know there: `-- --person
-patient_no` for the patient column, `--identifier` and `--code` for
-record numbers and codes. Every line that describes the table, `--again`
+patient_no` for the patient column, `--stay visit_no` for the column that
+numbers a stay, a visit or an operation of the patient, `--identifier`
+and `--code` for other record numbers and for codes. Every line that
+describes the table, `--again`
 included, names the patient column or says `--no-person` (before the
 table's path); otherwise the journey stops before any work and says
 what to type. A line that only goes on after a finished describing step
@@ -917,14 +931,12 @@ The round opens with two lists about single columns:
   type [2] if it is the patient. Answer that such a column is not the
   patient in a way that would show its numbers, and synthtwin asks once
   more, each answer typed: the same number again, [2] for the patient,
-  or [3] to keep it hidden. Once a column is named as the patient, [3]
-  at another such question keeps that column hidden as a number of one
-  stay, order or test of the patient's; where that column may number a
+  or [3] to keep it hidden as an ID number. Where the column may number a
   stay, a visit or an operation of the patient, one more numbered answer
-  says so: the column is hidden as an ID number is, and the twin keeps
-  each stay's rows together inside its patient, the stay's own facts
-  once a stay (release 40m). Where no column is named as the
-  patient, a column left open here whose values could not name a person
+  says so, whether or not the patient is named yet: the column is hidden
+  as an ID number is, and once the patient is named the twin keeps each
+  stay's rows together inside its patient, the stay's own facts once a
+  stay. Where no column is named as the patient, a column left open here whose values could not name a person
   -- free text in words, or amounts and measurements with figures after
   their point -- counts nobody: the rows of your table are counted
   instead, under the same floor of 11. One whose values could name a
@@ -952,7 +964,13 @@ The round opens with two lists about single columns:
   its patient, the stay's own facts once a stay (release 40m; in the
   questions file the same answer is `record`); where no column is named
   as the patient, it hides the column as an ID number and reads no
-  stay. A short list read as
+  stay. Where you gave the patient on the command (`--person`), every ID
+  number that lies inside one patient's rows is on this list too, so that
+  a stay can be said. Where the numbers of a column would be days of our
+  time as a spreadsheet counts them, its line says which years they would
+  run over, and `excel-1900` (or `excel-1904`) typed after its name reads
+  it as dates. `measurement` for a column of two numbers in one cell
+  (`120/80`) reads them as two measurements. A short list read as
   codes keeps each code 11 or more of your patients have and replaces
   the rarer ones with made-up codes. A name with any other word
   (`unit_id`, `clinic_id`, `state_fips_id`) is read as an ID number. The
@@ -1042,7 +1060,12 @@ what it does to the twin and what it shows under HIPAA:
    weeks or days, whose cap is then 90 years in that unit (1,080 months,
    4,695 weeks, 32,871 days). A column whose name says it is an age,
    typed as not an age, is asked once more: type its name again if it is
-   not an age, or [1] to keep it capped.
+   not an age, or [1] to keep it capped. A column of results that writes
+   some as a limit (`<5`, `>60`) and the others as numbers is asked one
+   thing more once you say it is not an age: whether its numbers are
+   amounts. `measurement` keeps them as numbers, the high ones too;
+   `keep` leaves the column a list of labels, whose rare values, the
+   highest results among them, are pooled.
 4. **Numbers that may be dates of people.** [1] leaves each value that
    reads as a date blank in the description and in the twin. Type the
    name of a column that is an amount, a count or a laboratory value.
@@ -1096,8 +1119,42 @@ hold some of its codes the twin makes the whole column up, and typing
 `--code` and its name on the command line reads it as codes, the rarer
 ones replaced.
 
+**Dates kept as a count.** Each word below names a first day and what is
+counted from it. Type it after the column's name at the list, write it
+beside `your_answer` in the questions file, or give the column and the
+word as an option:
+`synthtwin profile my-table.csv --date-count seen_on excel-1900`.
+
+| Word | What the numbers count |
+|---|---|
+| `excel-1900` | days from 30 December 1899: Excel, Sheets, LibreOffice |
+| `excel-1904` | days from 1 January 1904: older Excel for Mac |
+| `days-since-1960` | days from 1 January 1960: SAS, Stata |
+| `days-since-1970` | days from 1 January 1970: R |
+| `days-since-1840` | days from 31 December 1840: MUMPS |
+| `seconds-since-1960`, `milliseconds-since-1960` | moments of SAS, of Stata |
+| `seconds-since-1970`, `milliseconds-since-1970`, `microseconds-since-1970`, `nanoseconds-since-1970` | moments of Unix and Python, of JavaScript, of Parquet, of pandas |
+| `seconds-since-1582` | dates of SPSS |
+
+**Medicines or tests.** In a table with one column for the medicine or
+test and one for its number, synthtwin asks one more question, the last
+one: whether all the medicines or tests it names hold measurements, such
+as the dose given or the result. Their numbers are written as ZIP codes,
+ID numbers or dates counted in days also are, so they stay hidden until
+you say. Type 1 if all of them are measurements, or the names of those
+that are not. A name listed with a reason (each patient has one number of
+their own, or the numbers may be dates) stays hidden unless you type that
+name and the word measurement. A name that says a record number, an
+account, a phone, a ZIP code or a date stays hidden whatever you answer.
+In a questions file, write `yes` beside `your_answer` under
+`all_at_once`; in a plain-text answers file, write
+`measurements_asked = yes`.
+
 **Typing a column's name changes that column's reading**; nothing else
-does. A last screen, "BEFORE ANYTHING IS WRITTEN", read off your table
+does. An answer can raise a further question about the same column (a
+column you say holds no dates may still hold codes or measurements): it
+is put before the last page, so when you type `go` nothing is left open.
+A last screen, "BEFORE ANYTHING IS WRITTEN", read off your table
 described once more with your answers (a few minutes more on a large
 table, and again each time you change an answer there, nothing written),
 lists what the twin will hide, which ages it caps at 90 (90 meaning "90 or older"), which
@@ -1108,7 +1165,8 @@ list of ID numbers, the ID numbers answered there before the patient
 was named, and what a rule decided from what you typed (a repeating
 column of fewer than 1,000 different values read as codes or labels,
 listed on the number columns' screen, whose [1] you typed says so; a
-column you typed as dates not asked whether it holds ZIP codes). Values
+column you typed as dates not asked whether it holds ZIP codes, as it is
+only where its name says a place or its numbers say ZIP codes). Values
 that read as dates in a column whose name says money are no longer kept
 by a rule: the column is on the list NUMBERS THAT MAY BE DATES OF
 PEOPLE, where typing its name keeps them as written (the owner's ruling
@@ -1273,8 +1331,11 @@ synthtwin check my-table.csv
 
 They read the twin in `my-table-synthtwin` against your table, on the
 protected computer: C1 copied rows; C2 rows closer to a real one than
-chance allows; C3 copied patients; C4 real identifiers, ages past 90 and
-rare real dates; and C5 combinations only one real row holds. C2 splits
+chance allows; C3 copied patients, by their readings, their dates or
+their whole list of values of any column; C4 real identifiers, people's
+names (also in another column than their own), ages past 90 and rare real
+dates; and C5 combinations only one real person holds, more often than
+chance. C2 splits
 your table in two by person three ways and averages what it reads at
 the three, so its answer does not hang on how one split happened to
 fall: on invented tables, new samples of the same invented population
@@ -1286,12 +1347,26 @@ only a little nearer the real ones than new patients' would, or a few
 copied with small changes, can pass it, as they could at one split by
 luck. C2 takes about three times as long as one split did: measured
 on a table of 2,000,000 rows, 3.3 minutes against 1.1, so the five
-checks take about 23 minutes there where they took 20. The
-screen shows counts and a verdict for each check, never a value of
+checks take about 23 minutes there where they took 20.
+
+**Names of things.** "Lactated Ringers", "Heart Rate" and "Anemia,
+Unspecified" are written as a person's name is. The checks believe what
+you answered about a column (`no`, `code` or `measurement`) as far as its
+values bear it out. A column with common given names, titles or degrees,
+or with one name a patient, is read as people's names whatever you
+answered, and no answer frees a record number or a postal code. The
+screen names the columns it took as names of things on your answer, and
+how many of their values look like a person's name. Look once more at
+those columns before the twin leaves: a single name on no list, typed by
+mistake among medicines, is not seen.
+
+The screen shows counts and a verdict for each check, never a value of
 either table, and the same report is written beside the twin as
 `my-table-twin-checks.txt` (it stays on the protected computer). A check
 marked `n/a` found nothing on this table to measure and counts as
-passed. The last line is the answer:
+passed: C1 where a row of your table is only a code and its name, C2
+where one column alone could be measured, C5 where no column says
+anything of the patient. The last line is the answer:
 
 - `RESULT: PASS` -- all five checks passed; the twin may leave once
   your institution approves.
@@ -1307,6 +1382,12 @@ passed. The last line is the answer:
   `your_answer` for each in the questions file and type the two lines
   the screen prints; if they are ages, keep every twin on the protected
   computer and ask the project.
+- `RESULT: FAIL (C4)` followed by "Another seed will not help here" --
+  either the values of a column look like people's names and nobody has
+  said whether they are, or you answered that a column names no person
+  and its values say otherwise. The screen names the column and prints
+  the line that gives the answer and makes the twin again. Type it only
+  where its words are true of the column.
 
 It works the same in the Windows ready folder's window and in an
 ordinary install. If you made the twin with `--out-dir`, give the check
@@ -1335,6 +1416,17 @@ What can differ between the two runs, and why:
 - **Identifiers are made up.** Joining the twin to another table by a
   record number finds nothing real; two twins of one study join by the
   patient column only when made with `--linked-to`.
+- **Words typed among numbers.** Where a column of numbers, dates or
+  times also holds a few words (`refused`, `not done`, a remark about one
+  patient), the twin writes the words that 11 patients or more have and
+  puts `text-1`, `text-2` in place of the others. A day, a telephone number
+  or `chart 1234` typed there is one patient's own, whatever words many
+  share beside it, and goes the same way; an amount with its sign (`<0.15`,
+  `$12,500`) and a range (`5-10`) stay as they are. Version 0.1.0 could
+  write a remark that one patient alone had: make again, with this version,
+  any twin of a real table before you share it. In a column of more than
+  1,000 different values every such word becomes `text-1`, the common ones
+  too.
 - **Rare values are pooled.** A label fewer than 11 rows hold is not
   named in the summary (fewer than 11 patients, where a column names
   the patient). A twin made from the summary alone writes made-up
@@ -1363,8 +1455,9 @@ What can differ between the two runs, and why:
   (section 5).
 - **Births keep their years only.** A birth's month and day are made
   up, everyone aged 90 or more is born in 1937, and on a table of
-  several visits a patient the age written beside each visit is not
-  tied to the patient's birth (section 1).
+  several visits a patient the age written beside a visit can differ
+  from the patient's birth where one of the patient's ages is 90 or over
+  (section 1).
 - **A patient's own level** across repeated rows is kept only in part
   (section 9), so a mixed model's patient variance comes out smaller on
   the twin.
@@ -1434,6 +1527,8 @@ names.
 | "--delimiter takes one of four characters", "You said the columns of ... are separated by ...", "... is a workbook ... no character between its columns to declare" | The separator given is not one synthtwin reads, contradicts the file, or was given for a workbook. | Give a comma, semicolon, vertical bar or `tab`, or leave the option out. |
 | "--century takes a column's name ...", "--date-count takes a column's name and then the system ...", "--metadata-rows takes 0 or 2 ..." | An option was given a value it does not take. | Use one of the values the message lists. |
 | "The column ... was named with both --identifier and --code", "... both --decimal-comma and --code", "You named the value ... with --missing-value, and you also used --decimal-comma" | Two options ask for opposite things. | Keep the one you meant. |
+| "The column ... was named with both --person and --stay." | `--person` names the patient, `--stay` a stay of that patient; one column cannot be both. | Name the patient's column with `--person` and the stay's with `--stay`. |
+| "The column ... is said to be two things: the patient ... and a stay ..." | The same, said in two places: an option and an answer of your file, or two answers of the file. The sentence names both. | Keep the one that is right: the sentence says what to take off the command or to write in the file. Nothing was written. |
 | "You asked synthtwin to treat a column called ... but this table has no column with that name" | A column name was misspelled. | Write it as the message lists the table's columns. |
 
 **Where files go, and names already taken.**
@@ -1509,6 +1604,7 @@ read it).
 | "There is no twin at ... to check" | No twin in the folder `synthtwin twin` writes. | Make the twin first; or give `--out-dir` the folder you used, or `--twin` the twin's file. |
 | "RESULT: FAIL (...). Do not let this twin leave this computer" | A check found the twin too close to the real table. | Make another twin with another seed and check it again; if the same check fails again, keep every twin inside and ask the project (section 6). |
 | "RESULT: FAIL (C2) ... Another seed will not help here" | Columns whose age question is open, written with every value from 90 up as 90. | Answer `no` for columns that are not ages, as the screen says; otherwise keep every twin inside and ask the project. |
+| "RESULT: FAIL (C4) ... Another seed will not help here" | A column's values look like people's names and nobody has said whether they are; or you answered that they are not, and they read as people's names or numbers. | Type the line the screen prints where it is true of the column. Where the column may name a person, answer `identifier`. |
 | "There was not enough memory to check the twin against ..." | The checks ran out of memory. | Close other programs, or use more memory. |
 
 **A fault in synthtwin itself.** "This is a fault in synthtwin itself"
@@ -1643,12 +1739,35 @@ will take it up next, in the words of what it does to an analysis:
 - **Births and ages.** A birth keeps its real year only, and everyone
   aged 90 or more is born in 1937 whatever year the table was counted in
   (section 10). On a table of several visits a patient, the age written
-  beside each visit is not tied to the patient's birth (section 1). On a
+  beside a visit can differ from the patient's birth where one of the
+  patient's ages is 90 or over (section 1). On a
   table of newborns, a birth written with a time of day on the day of a
   visit can, rarely, fall after that visit's time, and where a length of
   stay is stored, a discharge set by it can fall before the birth (on a
   test table built with every birth one day before discharge, 853 rows
   of 20,000).
+- **What stands beside a date** (measured on version 0.1.1's invented
+  tables). A yes or no that the row before decides, such as readmitted
+  within 30 days, is drawn as any other column and does not follow the
+  twin's dates: it was right on 73 of 100 second stays. Work it out from
+  the dates. The same holds for the YEAR of a date in a column of its
+  own, right on 17 rows in 100: the column carries what changes with the
+  years, the date beside it does not. In a trial with planned visits the
+  study day, the week and the visit's name keep the plan and each other,
+  and the dates do not follow it. In a long table of tests, how a result
+  changes with the days since an operation fades. A score taken every day
+  of a stay keeps its level, and not its rise or fall on the ward, as in
+  version 0.1.0. An age group beside an age that goes with no date follows
+  the age on about half of the rows. Ages typed wrong on more than 2 rows
+  in 100 are left as drawn. A date that your table writes on some of a
+  patient's rows alone, such as a transfer on the last two, stands on as
+  many rows of the twin but on more patients: count such patients on your
+  own table. A column written in two forms of date can put the same
+  parts together in other ways in the twin (a `T` or a space, with or
+  without seconds, with or without the zone): read such a column with a
+  program that takes any of them. A filler date such as `0001-01-01` is
+  read as a date of the year 1: blank it, or name it with
+  `--missing-value`.
 - **Hidden dates on a twin built from the description alone** are
   written in years no date of your table takes (section 1, "Not a twin
   of a moved description").
@@ -1682,7 +1801,10 @@ will take it up next, in the words of what it does to an analysis:
   section 10 gives the public long tables' figures). A mixed model's
   patient variance, an intraclass correlation and the effect of a
   patient's earlier stays on the next come out weaker on the twin, or
-  even reversed.
+  even reversed. This is most so where each stay has many rows and you
+  name the stay: on an invented table of two visits a patient the two
+  visits' mean results go together at 0.72, in the twin at 0.61 with the
+  visit hidden as an ID number, and not at all with it named as a stay.
 - **Rows within a patient's visits.** The rules release 40 keeps there
   have edges: a key written in several layouts can have its rows spread
   over other patients (about one key in six on the hardest invented
@@ -1793,7 +1915,13 @@ will take it up next, in the words of what it does to an analysis:
 - **C2** can pass a twin with a few rows copied from the real table
   with small changes, as it could at one split by luck; **C3** can,
   rarely, fail a good twin through a chance date match: make another
-  twin with another seed, as the screen says.
+  twin with another seed, as the screen says. It compares whole lists of
+  codes: a patient copied with one code left out, or whose three or four
+  codes many could have, is not seen.
+- **C4** takes the names of medicines, tests and operations on your word
+  (section 6). **C5** reads what stays the same for one person (gender,
+  age, ward, insurance, weight), not the entry of a catalogue such as a test with
+  its unit and its flag.
 
 **Before you trust a result, check:**
 
@@ -1807,8 +1935,8 @@ will take it up next, in the words of what it does to an analysis:
 4. The analysis does not rest on the day of the month, on a rare label
    or code, on an identifier's value, on ages above 89, on the exact
    ends of a column, on a month fewer than 11 patients fall in, on how
-   alike one patient's repeated values are, or on an age at a visit
-   checked against the birth date.
+   alike one patient's repeated values are, or on an age of 90 or over at
+   a visit checked against the birth date.
 5. Its kind is among the analyses measured above. Where it rests on
    something not yet reliable on the twin, check on the real table that
    every step of the code still does what it did on the twin (the same
@@ -1816,17 +1944,18 @@ will take it up next, in the words of what it does to an analysis:
 6. No conclusion, positive or negative, was drawn from the twin.
 7. Only the results your institution allows leave the protected area.
 
-## 10. Known limits of version 0.1.0
+## 10. Known limits of version 0.1.1
 
 <!-- Sources: STATDIAG-1, PUBDATA-3, PUBDATA-4, PUBDATA-5, FIXA-1 to FIXJ-1, LAND40L-1, LAND40M-1, ROADMAP-AFTER-0.1.0. -->
 
-This section gathers the measured limits of version 0.1.0: what the
+This section gathers the measured limits of version 0.1.1: what the
 twin carries reliably, where it is weaker, what to check before a
 result is trusted, the privacy limits, the technical limits, and the
 planned work that addresses each. Every figure is a count or a model
 result, measured on public health tables or on the project's invented
 tables, and each names the release it was measured on (releases 40f to
-40m4 led to version 0.1.0, whose program is release 40m4's).
+40m4 led to version 0.1.0, whose program is release 40m4's; what version
+0.1.1 repaired is said in its notes, and here where a figure changed).
 
 ### How the public tables were measured
 
@@ -1967,8 +2096,13 @@ What these tables still lose, with release 40l:
 numbers a stay, a visit or an operation of the patient and you answer
 so -- `stay` after its name at the list of ID numbers, `record` in the
 questions file (section 5; release 40m) -- the twin keeps each stay's
-rows together inside its patient, the stay's own facts once a stay. On
-a public intensive-care orders table (75,604 orders of 1,857 stays), a
+rows together inside its patient, the stay's own facts once a stay. A
+patient's own facts (gender, age, who died) are one thing on all that
+patient's stays, and go with the number of stays only as they do in your
+table; and two columns of record numbers that are the same on the rows
+of one label (the subscriber is the patient where the relationship is
+`Self`) are the same on those rows of the twin too, with made-up numbers
+(both since version 0.1.1). On a public intensive-care orders table (75,604 orders of 1,857 stays), a
 stay's admission weight is one value on every twin stay (release 40l:
 94 stays in 100), the number of orders a stay follows the stay's
 severity score (correlation 0.28 on the twin, 0.30 on the real table,
@@ -2473,13 +2607,14 @@ dates are set release by release.
 
 | Limit | Planned work | Version |
 | --- | --- | --- |
-| Several rows of one patient, one stay or one operation: their order, the intervals between them, an operation's medicines, how alike one patient's repeated readings are | A redesign around the relations between rows -- a patient, the patient's stays, the events of a stay -- drawn as one unit | the first work after 0.1.0 |
-| Confidence-interval coverage, false-positive rates and bias on the twin | Measured for every analysis family of the project's battery, with the ratio of standard errors and a check against unseen halves of the real table | 0.1.1 |
-| Dense series of monitor readings: the dependence of one reading on the last, episodes under a threshold | Kept within each case | 0.1.1 |
-| Groups other than the patient: clinicians within sites | Each clinician's sites kept as in the real table | 0.1.1 |
-| A date column written several ways | Every spelling read as a date, each spelling's share kept | 0.1.1 |
-| The Safe Harbor wording | "Safe Harbor-informed" on every page that names the rule, with the date handling stated | 0.1.1 |
-| Columns computed from others, and rules between columns | A count of each rule's breaks in the private report, and rules a person can declare in the questions file | 0.2 |
+| Several rows of one patient, one stay or one operation: their order, the intervals between them, an operation's medicines, how alike one patient's repeated readings are | A redesign around the relations between rows -- a patient, the patient's stays, the events of a stay -- drawn as one unit | 0.1.2 |
+| Confidence-interval coverage, false-positive rates and bias on the twin | Measured for every analysis family of the project's battery, with the ratio of standard errors and a check against unseen halves of the real table | 0.2 |
+| Dense series of monitor readings: the dependence of one reading on the last, episodes under a threshold | Kept within each case | 0.1.3, with the laboratory results |
+| Groups other than the patient: clinicians within sites | Each clinician's sites kept as in the real table | after 0.1.2 |
+| A date column written several ways | Every spelling read as a date, each spelling's share kept | after 0.1.2 |
+| The day of the week and the hour of the day beside the other columns: a longer wait in the busy hours, fewer steps at the weekend | Read as any other column of the row | after 0.1.2 |
+| The Safe Harbor wording | "Safe Harbor-informed" on every page that names the rule, with the date handling stated | 0.2 |
+| Columns computed from others, and rules between columns: a body mass index, a rate, a ratio of two results | The product and the ratio of two columns kept row by row; a count of each rule's breaks in the private report; rules a person can declare in the questions file | 0.2 |
 | Diagnosis code slots | Slots 1 to 25 filled in order, each code once | 0.2 |
 | Privacy measured by attack as well as by closeness | Membership, singling-out, linkage and attribute-inference tests, measured first, then an added check in `synthtwin check` | 0.2 |
 | A document for an expert's determination | Written beside each twin: each Safe Harbor column and its handling, the date handling, the floors and the checks' verdicts, as counts | 0.2 |
@@ -2501,7 +2636,7 @@ inside a patient, a code list of more than 100 different values
 written in figures that another question named first, a short code
 list of consecutive values whose end codes few patients hold, and the
 billing-code column the owner keeps held -- are
-recorded for the releases after 0.1.0, each with the work that takes
+recorded for the releases after 0.1.1, each with the work that takes
 it up.
 
 <!-- LAND40L-1, "Carried, each with its owner"; FIXE-1 to FIXJ-1, CARRIED; LAND40M-1; PUBDATA-5, the results of each table. -->

@@ -460,8 +460,8 @@ def test_the_rewrite_runs_after_the_rows_within_groups(monkeypatch: pytest.Monke
     def grouped(twin: "generation.Twin", *rest: object) -> "generation.Twin":
         return dataclasses.replace(twin, held_columns=(twinstore.held_column(["1", "11", "11"]),))
 
-    for name in ("_gaps_tied_again", "_identities_held", "_bounds_held", "_durations_placed", "_clocks_linked",
-                 "_members_written", "_rare_values_replaced", "_relation_bounds_held"):
+    for name in ("_long_numbers_moved", "_gaps_tied_again", "_identities_held", "_bounds_held", "_durations_placed",
+                 "_clocks_linked", "_members_written", "_rare_values_replaced", "_relation_bounds_held"):
         monkeypatch.setattr(cli, name, through)
     monkeypatch.setattr(cli, "_groups_held", grouped)
     monkeypatch.setattr(generation, "top_category_held", lambda loaded, held, names: (held, []))

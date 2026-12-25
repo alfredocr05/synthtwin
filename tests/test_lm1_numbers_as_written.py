@@ -51,6 +51,8 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import fixtures  # noqa: E402
 import health_zoo  # noqa: E402
 
+import version_free
+
 SETTINGS = taxonomy.Settings()
 SEED = 0
 
@@ -559,11 +561,14 @@ _BASE_CODE_DIGESTS = (
 # VERSION 0.1.0'S RELEASE COMMIT: both descriptions re-recorded -- their one moved value is `created_with`, the
 # installed version, 0.1.0 where it read 0.1.0.dev0 (863aed59... and ddbd93a6... before), diffed against release
 # 40m4's files; the six other files are release 40m4's byte for byte.
+# LANE ASK (version 0.1.1, plan P4-D630): the questions file re-recorded -- its one moved value is `how_to_answer`
+# (in a text file, the same line twice for two questions that take the same answer): with 0.1.0's sentence put back it
+# is 21f47b1d..., 0.1.0's byte for byte; the seven other files are 0.1.0's.
 _BASE_ZOO_DIGESTS: "dict[str, str]" = {
     "instrument_magnitudes-profile-unanswered.json": "f233e369e663383dd5dfe863b2359855178a9fd0c36755691d189046760a2412",
     "instrument_magnitudes-profile.json": "6648e95f9d52f616b44bad9a2715a462976006f70df26b8ab99bc27a8ad8e577",
     "instrument_magnitudes-profile.txt": "2acc80c64f3aeeb0345e27b27963829ec4fd6caca8d125132a280e3685586ba3",
-    "instrument_magnitudes-questions.json": "21f47b1d3d80a3d076fe41fd5b44379ce16df6437830c8ba79183da876d48d5b",
+    "instrument_magnitudes-questions.json": "42faacaaae48f9d51a21fc9ce57b26252576890d2f9a6f46fa85d56e63ab7c22",
     "instrument_magnitudes-twin-quality.txt": "bd8d0fb602900dcc1a9a9c2946dc8c71eece65e585e9f8dbd2e37d54319724d9",
     "instrument_magnitudes-twin-report.txt": "c205c31302a5941ceed11b65e7cf3daecddcd6f99cde54f16cfb5073d6069ea7",
     "instrument_magnitudes-twin.csv": "4b07194be4e289e1e43e185652fd99ef4d709924280542b3768ac610d9e44846",
@@ -724,5 +729,7 @@ def test_the_zoo_magnitudes_write_as_the_base_did_at_the_table_floor(tmp_path: p
     """
     table = health_zoo.table_named("instrument_magnitudes")
     health_zoo.run_table(table, tmp_path, health_zoo.KPI_ROWS, health_zoo.seed_of(table), small_tables_refused=True)
-    written = {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in sorted(tmp_path.iterdir()) if path.is_file()}
+    files = {path.name: path.read_bytes() for path in sorted(tmp_path.iterdir()) if path.is_file()}
+    files = {name: version_free.as_recorded(files[name]) if "-profile" in name and name.endswith(".json") else files[name] for name in files}
+    written = {name: hashlib.sha256(files[name]).hexdigest() for name in files}
     assert written == _BASE_ZOO_DIGESTS

@@ -1912,7 +1912,8 @@ SH2_ANSWERED = {
 # date-count question, which offers `identifier` and so holds the column
 # (lane SH's ADDENDUM 6); answered `excel-1900`, the Safe Harbor question
 # follows (`dob_serial_xl`).
-SH2_FIRST_ASKED = {"dob_serial": ["measurement", "excel-1900", "excel-1904", "code", "identifier"]}
+# ...with `record` beside `identifier`, as every question about a repeating number offers it (version 0.1.1, plan P4-D633).
+SH2_FIRST_ASKED = {"dob_serial": ["measurement", "excel-1900", "excel-1904", "code", "identifier", "record"]}
 # ...lane SH3's unit offer (plan P4-D454): an age column's one question offers
 # the four units beside yes and no, so the five age tails are put one question
 # of six answers, not the base's two. A TABLE OF ITS OWN (batch 4o's fix round,

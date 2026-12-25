@@ -194,7 +194,8 @@ def once_of(relations: "dict[str, object]") -> "set[str]":
     for entry in _list(_get(relations, "columns")):
         mapping = _dict(entry)
         if "level" in mapping and mapping["level"] == PATIENT:
-            found = found | set([_text(_get(mapping, "name"))])
+            # ...a cell of two numbers or more by each number's own name (lane PAIRS).
+            found = found | set(inside_relations.frame_names_of(mapping))
     return found
 
 

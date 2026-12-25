@@ -193,10 +193,9 @@ _KEEP_VALUE_HELP = (
     "called NA, or -999 as a real reading. A value that reads as "
     "a number is matched as a NUMBER, so -999 also covers "
     "-999.00; anything else is matched as text, ignoring "
-    "surrounding spaces and upper or lower case -- with one "
-    "exception, NaT, which synthtwin matches exactly as written "
-    "because ignoring its capitals would make it a person's "
-    "name. In the settings "
+    "surrounding spaces and upper or lower case -- except NaT, "
+    "matched exactly as written, because without its capitals it "
+    "is a person's name. In the settings "
     "block the profile records how many different values you "
     "named, the rule that matched them, and -- where what you "
     "named is one of synthtwin's own words for 'no value', such "
@@ -413,6 +412,7 @@ _HELP_EPILOG = """examples:
 # The options each command reads, in the order its page lists them.
 _PROFILE_DECLARATIONS = (
     "--person",
+    "--stay",
     "--identifier",
     "--code",
     "--measurement",
@@ -459,6 +459,7 @@ _SHORT_HELP = {
     "--seed": ("NUMBER", "which twin to build, a whole number (default 0)"),
     "--twin": ("PATH", "the CSV file to measure (default: the twin)"),
     "--person": ("COLUMN", "who the rows are about: held, people counted"),
+    "--stay": ("COLUMN", "a stay, visit or operation of the patient: held"),
     "--identifier": ("COLUMN", "record numbers: no value of it is published"),
     "--code": ("COLUMN", "codes, not measurements: kept as written"),
     "--measurement": ("COLUMN", "numbers in one cell that are quantities: 120/80"),
@@ -561,7 +562,7 @@ _PAGE_HEADS = {
 _PAGE_PROSE = {
     _TWIN: (
         "It reads every option of synthtwin profile that says what a column "
-        "holds, and hands it to the profile step: --person, --identifier, --code, "
+        "holds, and hands it to the profile step: --person, --stay, --identifier, --code, "
         "--measurement, --decimal-comma, --date-column, --date-count, "
         "--century, --twelve-hour, --day-first, --first-row, --metadata-rows, "
         "--delimiter, --sheet and --smallest-group (synthtwin help profile "
@@ -570,6 +571,7 @@ _PAGE_PROSE = {
 }
 _PROSE_NAMES = (
     "--person",
+    "--stay",
     "--identifier",
     "--code",
     "--measurement",
@@ -1275,10 +1277,29 @@ class _Session:
     #     (lane FIXH1): each a stay of the patient, read as the switched run
     #     reads a `record` answer of the questions file (`_ChainState.records_said`).
     records_typed: "list[str]" = dataclasses.field(default_factory=list)
+    #     ...those named with `--stay` (plan P4-D636), among them; and every stay the run reads, a file's answer among
+    #     them, for the line that repeats the run (`_how_to_repeat`).
+    stays_typed: "list[str]" = dataclasses.field(default_factory=list)
+    stays_read: "tuple[str, ...]" = ()
     #     ...and whether this run offers the stay at all (a switched run, lane
     #     FIXH1): the list's word `stay`, and the person question's answer after
-    #     its hidden one once another column is named the patient (`_stay_said`).
+    #     its hidden one (`_stay_said`).
     stays_offered: bool = False
+    #     ...and what was answered BEFORE ANY COLUMN WAS NAMED THE PATIENT (plan
+    #     P4-D633): each person question answered `stay` or "another ID number",
+    #     by column, role and reason, and the columns answered `stay` there or at
+    #     the list. Each is taken as if typed after the patient, whenever and
+    #     wherever the round names it (`_waiting_for_the_patient_taken`,
+    #     `_ids_taken_once_named`), so the order of the columns changes no answer;
+    #     the columns the round so declares ID numbers for the description
+    #     running now stand in the last list.
+    persons_waiting: "list[tuple[str, str, str]]" = dataclasses.field(default_factory=list)
+    stays_waiting: "list[str]" = dataclasses.field(default_factory=list)
+    round_identifiers: "list[str]" = dataclasses.field(default_factory=list)
+    #     ...the columns of figures seen written as a code list while the
+    #     question about ages stood before them (`_code_shaped_beside`): the
+    #     list of number columns says so once that question is answered too.
+    code_shaped: "list[str]" = dataclasses.field(default_factory=list)
     #     ...whether a notice sent the person to the twin made again from the
     #     start, whose line the twin's end then prints (`_from_the_start`), and
     #     the typed person a notice said another column may stand for, with
@@ -1336,6 +1357,10 @@ class _Session:
     one_round: bool = False
     holding: bool = False
     held_document: "dict[str, object] | None" = None
+    #     ...and the questions about a column it holds that no answer settles
+    #     (`_column_questions_open`: what stops a run with nobody at the
+    #     keyboard), which the round puts next (plan P4-D634).
+    held_open: "tuple[results.Asked, ...]" = ()
     held_reading: "tuple[tuple[str, str, bool], ...]" = ()
     # ...and each column's detection evidence in it, as its block words it
     # (`_hidden_unasked_said`; the owner's first trial of 12-10).
@@ -1351,6 +1376,12 @@ class _Session:
     # THE ONE ROUND'S ARGUMENTS (lane FIXB1, `_RoundContext`): what its last screen's description and the description
     # that writes the files read; None outside the one round.
     round_context: "_RoundContext | None" = None
+    # The medicines or tests of a long table whose numbers wait for a person, as the last description found them, the
+    # names of those no answer frees, and the round's answers about them, each by its value column and its name
+    # (`_put_the_items`, plan P4-D672).
+    measured: "tuple[asking.MeasurementAsked, ...]" = ()
+    measured_hidden: "tuple[str, ...]" = ()
+    measured_answers: "dict[tuple[str, str], str]" = dataclasses.field(default_factory=dict)
     # ...and whether the last screen reads the table described with the round's answers, the ID numbers answered
     # before the patient was named taken in it (`_round_refreshed`; landing 40k), rather than the held description
     # made before the round.
@@ -1666,8 +1697,9 @@ def _measurements_waiting_said(
         listed = f"'{_shown(name)}'" if not listed else f"{listed}, '{_shown(name)}'"
     return (
         f"\nIn the column '{_shown(column)}', the measurement(s) {listed} are "
-        f"written the way record numbers are also written, so their values "
-        f"are held back and the twin writes made-up values there. Say "
+        f"written the way record numbers or dates are also written, so the "
+        f"values that could be one are held back and the twin writes made-up "
+        f"values, or blanks, there. Say "
         f"whether each is a measurement, a code or record numbers under "
         f"'{asking.MEASUREMENTS_ASKED}' in {questions}, then run synthtwin "
         f"profile again with --answers naming that file."
@@ -2299,6 +2331,20 @@ def _read_as_dates_in(document: "dict[str, object]", name: str) -> bool:
     return False
 
 
+def _made_up_whole_in(document: "dict[str, object]", name: str) -> bool:
+    """Whether a description publishes no value of a column: an ID number, or one held as such, whose twin is made up whole (plan P4-D635).
+
+    Guarantees: a function of the two; False for a column the description
+    does not hold. Raises nothing. No I/O.
+    """
+    from synthtwin import taxonomy
+
+    for block in _described_columns(document):
+        if "name" in block and "role" in block and f"{block['name']}" == name:
+            return block["role"] == taxonomy.ROLE_IDENTIFIER
+    return False
+
+
 def _warn(
     message: str, caution: str = "", column: str = "", step: str = ""
 ) -> None:
@@ -2487,6 +2533,8 @@ class _Options:
     first_row_typed: bool = False
     # -- lane EZ-a (P4-D479): the columns named with `--person`.
     persons: "list[str]" = dataclasses.field(default_factory=list)
+    # ...and those named with `--stay` (plan P4-D636).
+    stays: "list[str]" = dataclasses.field(default_factory=list)
     # THE INSTALLATION'S FOUR (contract 4.6b.4; LANE ST RULINGS 1 (4); lane
     # CHON, plan P4-D464): the table's name, the two confirmations, and the
     # private report's folder, read by `profile` and handed on by `twin`.
@@ -2570,6 +2618,7 @@ _LONG_OPTIONS = (
     "--replace",
     "--smallest-group",
     "--person",
+    "--stay",
     "--identifier",
     "--code",
     "--decimal-comma",
@@ -2907,6 +2956,20 @@ def _parse_arguments(
             "another record-number column named with --identifier beside it "
             "(a clinician's or an encounter's) is held and joins nobody. May "
             "be given more than once"
+        ),
+    )
+    parser.add_argument(
+        "--stay",
+        action="append",
+        default=None,
+        metavar="COLUMN",
+        help=(
+            "name the column that numbers a stay, a visit or an operation of "
+            "the patient --person names. It is held as --identifier holds a "
+            "column, and where the patient has several rows and each stay "
+            "belongs to one patient, the twin keeps each stay's rows together "
+            "inside its patient, the stay's own facts once a stay. May be "
+            "given more than once"
         ),
     )
     parser.add_argument(
@@ -3402,6 +3465,8 @@ def _parse_arguments(
     named = args.identifier if args.identifier is not None else []
     # -- lane EZ-a (P4-D479): the columns said to name the person.
     person_named = args.person if args.person is not None else []
+    # ...and the columns said to number the patient's stays (plan P4-D636).
+    stay_named = args.stay if args.stay is not None else []
     code_named = args.code if args.code is not None else []
     measured_named = args.measurement if args.measurement is not None else []
     comma_named = (
@@ -3456,6 +3521,7 @@ def _parse_arguments(
         centuries=list(century_named),
         date_columns=list(date_named),
         persons=list(person_named),
+        stays=list(stay_named),
         name=None if args.name is None else f"{args.name}",
         replace_description=bool(args.replace_description),
         new_key=bool(args.new_key),
@@ -4117,7 +4183,10 @@ def _not_sure_said(question: asking.Question, held: bool) -> "tuple[str, str] | 
                 "by this column follows your table",
             )
         return (
-            "neither, or you are not sure -- another ID number (of a visit, an order, a test), never shown",
+            # ...the visit has its own answer where the run offers it (`_stay_said`).
+            "neither, or you are not sure -- another ID number "
+            + ("(of an order, a test)" if _stay_said(question) is not None else "(of a visit, an order, a test)")
+            + ", never shown",
             "the twin writes made-up numbers in it and keeps no patient's rows together by it: your analysis programs "
             "still run on it, but no count, test or model by this column follows your table",
         )
@@ -4131,24 +4200,29 @@ def _not_sure_said(question: asking.Question, held: bool) -> "tuple[str, str] | 
 
 
 def _stay_said(question: asking.Question) -> "tuple[str, str] | None":
-    """THE STAY OF THE PATIENT AT ANOTHER PERSON QUESTION (lane FIXH1): once another column is named the patient, the
-    person question of a repeating column takes one more answer after `_not_sure_said`'s -- the column numbers a stay,
-    a visit or an operation of the patient (`asking.ANSWER_RECORD`, in `asking.RECORD_STAY_MEANS`'s words): its numbers
-    hidden as an ID number's, and its rows read a stay at a time inside the patient (`_Session.records_typed`). Only
-    where the run offers the stay (`_Session.stays_offered`, a switched run's one round); its meaning and what the twin
-    then does, or None. Names no value. Raises nothing."""
+    """THE STAY OF THE PATIENT AT A PERSON QUESTION (lane FIXH1): the person question of a repeating column takes one
+    more answer after `_not_sure_said`'s -- the column numbers a stay, a visit or an operation of the patient
+    (`asking.ANSWER_RECORD`, in `asking.RECORD_STAY_MEANS`'s words): its numbers hidden as an ID number's, and its rows
+    read a stay at a time inside the patient (`_Session.records_typed`). FROM THE FIRST PERSON QUESTION ON (plan
+    P4-D633): it was offered only once another column was named the patient, so a table whose operation number stands
+    before the patient's lost which rows are one operation, its person asked once and offered no true answer. Typed
+    before the patient is named, it waits for that (`_Session.stays_waiting`). Only where the run offers the stay
+    (`_Session.stays_offered`, a switched run's one round); its meaning and what the twin then does, or None. Names no
+    value. Raises nothing."""
     session = _current()
     if (session is None or not session.stays_offered or not session.one_round
             or question.reason != asking.BECAUSE_REPEATS_AND_MANY):
         return None
     named = [one for one in _persons_said_now() + _persons_typed_now() if one != question.name]
-    if not named:
-        return None
+    inside = (
+        f"and keeps each stay's rows together inside its patient ('{_shown(named[0])}' is the patient)"
+        if named
+        else "and, once a column is named as the patient, keeps each stay's rows together inside its patient"
+    )
     return (
         asking.RECORD_STAY_MEANS,
-        f"the twin writes made-up numbers here, as for an ID number, and keeps each stay's rows together inside its "
-        f"patient ('{_shown(named[0])}' is the patient): the rows a stay, the stay's own facts once a stay, and its "
-        "rows' values following them",
+        f"the twin writes made-up numbers here, as for an ID number, {inside}: the rows a stay, the stay's own facts "
+        "once a stay, and its rows' values following them",
     )
 
 
@@ -4731,6 +4805,7 @@ def _option_typed_as(name: str, answer: str) -> str:
         asking.ANSWER_DATES: "--date-column",
         # ...and a column typed `--person`, set against the subject question's answer (Codex's item 3).
         asking.TYPED_PERSON: "--person",
+        asking.TYPED_STAY: "--stay",
     }
     if name == asking.DAY_FIRST_SUBJECT:
         return "--day-first"
@@ -4779,6 +4854,46 @@ def _typed_against_answered_said(path: str, against: "tuple[tuple[str, str, str]
         f"questions file (under '{asking.ANSWERED_BEFORE}' too, where it stands there) and run the command again "
         f"without the option; where the file's question about that column does not offer the answer the option "
         f"gives, take the file's answer out of the questions file instead and run the command again with the option."
+    )
+
+
+def _patient_and_a_stay_said(
+    path: str, one: "tuple[str, str, str]", kept: "tuple[tuple[str, ...], tuple[str, ...]]"
+) -> str:
+    """The refusal of a column said to be the patient in one place and a stay of the patient in another (plan P4-D636): both answers in one sentence, then what to change for each.
+
+    ``one`` is a disagreement of `asking.typed_against_answered` that
+    `asking.patient_and_a_stay` holds: the column, the option typed (or the
+    question who each row is about), and the answer of the questions file
+    at ``path`` that says otherwise; ``kept``, the patients and the stays an
+    earlier run was given (`asking.columns_said`): the column's question is
+    not in the file any more. Raises nothing. No I/O.
+    """
+    name, said, given = one
+    column = _shown(name)
+    in_the_file = (
+        "leave --answers off and answer the questions again"
+        if name in kept[1 if given == asking.ANSWER_RECORD else 0]
+        else f"write '{asking.ANSWER_IDENTIFIER if given == asking.ANSWER_RECORD else asking.ANSWER_RECORD}' for "
+        f"'{column}' in that file"
+    )
+    patient, not_the_patient = f"the answer '{asking.ANSWER_IDENTIFIER}' in {path}", in_the_file
+    stay, no_stay = f"the answer '{asking.ANSWER_RECORD}' in {path}", in_the_file
+    if said == asking.TYPED_STAY:
+        stay = _typed_option(said, name)
+        no_stay = f"leave {stay} off the command"
+    if said == asking.TYPED_PERSON:
+        patient = _typed_option(said, name)
+        not_the_patient = f"leave {patient} off the command"
+    elif said == asking.ROWS_PER_PERSON or given != asking.ANSWER_IDENTIFIER:
+        patient = f"the answer '{column}' to who each row is about, in {path}"
+        not_the_patient = "answer that question with the column that numbers the patient"
+        if said == asking.ROWS_PER_PERSON:
+            stay = f"the answer '{asking.ANSWER_RECORD}' in the same file"
+    return (
+        f"The column '{column}' is said to be two things: the patient each row is about ({patient}), and a stay, a "
+        f"visit or an operation of that patient ({stay}). If it is the patient, {no_stay}; if it numbers a stay, "
+        f"{not_the_patient}. Then run the command again. Nothing was written."
     )
 
 
@@ -5408,7 +5523,8 @@ def _assumptions_notice(
         # one width fell through to the measurements' block, which said its
         # percentiles were printed in the summary -- of a column the summary
         # holds whole, none of whose values is shown.
-        elif question.reason in asking.HOLDING_REASONS and asking.offers_identifier(question):
+        elif (question.reason in asking.HOLDING_REASONS + (asking.BECAUSE_INSIDE_THE_PATIENT,)
+              and asking.offers_identifier(question)):
             singles += [question]
         else:
             numeric += [question]
@@ -6549,6 +6665,50 @@ def _what_its_name_says(name: str) -> str:
 _AS_READ = "(as its line reads it)"
 
 
+def _measurement_typed(offered: "list[str]") -> str:
+    """What `measurement` typed at a list answers, of the answers its question offers: a measurement, two numbers in one cell, or `keep`, the reading a question that offers neither stands on; '' where it offers none.
+
+    A BLOOD PRESSURE CALLED A MEASUREMENT IS READ AS ONE (plan P4-D639):
+    `120/80` stood on the list of ID numbers, whose `measurement` was taken
+    as `keep` there -- the cells read as text, each pressure a code -- where
+    the questions file offers "measurements written as two numbers in one
+    cell". Raises nothing.
+    """
+    for answer in (asking.ANSWER_MEASUREMENT, asking.ANSWER_JOINED, asking.ANSWER_KEEP):
+        if answer in offered:
+            return answer
+    return ""
+
+
+def _date_words_of(question: asking.Question) -> "list[str]":
+    """The words a question takes for dates kept as a count, one a counting system it offers, in its order (plan P4-D637). Raises nothing."""
+    return [choice.answer for choice in question.choices if choice.answer in date_counts.MEMBERS]
+
+
+def _date_words_said(question: asking.Question) -> str:
+    """What a column's numbers would be as dates, on its lines of the ID numbers' list: each word of its question for dates kept as a count, with the years its dates would then run over and what the numbers count (plan P4-D637); '' where it takes none.
+
+    A column of days counted from a first day (`45000`, as Excel keeps
+    dates) stood on that list with no word for what it is: `excel-1900`,
+    which the questions file takes for it, was refused, and every answer
+    offered lost its dates. No value of the table. Raises nothing.
+    """
+    lines = ""
+    for choice in question.choices:
+        if choice.answer not in date_counts.MEMBERS:
+            continue
+        counts = _before(f"{date_counts.TABLE[choice.answer].means}", ", with ")
+        years = asking.date_count_years(choice)
+        lines = lines + "\n" + _short_lines(
+            f"-- {years}: {counts}" if years else f"-- {counts}", f"          {choice.answer} ", " " * 14
+        )
+    if not lines:
+        return ""
+    return "\n" + _short_lines(
+        "If it holds dates kept as a count: type its name, then the word beside the years that are right:", "      "
+    ) + lines
+
+
 def _put_the_record_numbers(
     listed: "list[asking.Question]", coded_at_enter: "list[str] | None" = None, patient_named: bool = False
 ) -> "dict[str, str] | None":
@@ -6597,7 +6757,7 @@ def _put_the_record_numbers(
     for question in listed:
         name = _shown(question.name)
         offered_here = [choice.answer for choice in question.choices]
-        measured = asking.ANSWER_MEASUREMENT in offered_here or asking.ANSWER_KEEP in offered_here
+        measured = bool(_measurement_typed(offered_here))
         lines = lines + "\n\n" + f"  {name}\n" + _short_lines(
             _one_stop(_plain_shape(_first_clause(question.shape))), "      what synthtwin saw: ", "      "
         )
@@ -6607,19 +6767,22 @@ def _put_the_record_numbers(
             continue
         # ...the words to type said, never the column's name and `code` as one line to copy (the physician's
         # second reading of 12-08: `device_key code`, copied, wrote all 26 serials).
+        a_measurement = "a measurement" + (
+            " (two numbers in one cell, such as a blood pressure, are one)" if asking.ANSWER_JOINED in offered_here else ""
+        )
         change = (
-            "codes or a measurement: type its name, then code or measurement"
+            f"codes or {a_measurement}: type its name, then code or measurement"
             if asking.ANSWER_CODE in offered_here and measured
             else "codes: type its name, then code"
             if asking.ANSWER_CODE in offered_here
-            else "a measurement: type its name, then measurement"
+            else f"{a_measurement}: type its name, then measurement"
             if measured
             else ""
         )
         lines = lines + (
             "\n      synthtwin reads it as: an ID number, kept hidden." if question.name in as_ids
             else "\n      synthtwin reads it as: an ID number of something other than the patient, kept hidden."
-        ) + (
+        ) + _date_words_said(question) + (
             "\n" + _short_lines(f"If it holds {change}.", "      ") if change else ""
         ) + (
             # ...the stay of the patient, where its question offers it (lane FIXH1).
@@ -6653,7 +6816,7 @@ def _put_the_record_numbers(
                 _hipaa_said(asking.ANSWER_CODE, role_of),
             )
         ]
-    if asking.ANSWER_MEASUREMENT in every_offered or asking.ANSWER_KEEP in every_offered:
+    if _measurement_typed(every_offered):
         legend += [
             (
                 "measurement",
@@ -6669,9 +6832,21 @@ def _put_the_record_numbers(
                 _SHOWS_NOTHING,
             )
         ]
+    # ...AND THE WORDS OF DATES KEPT AS A COUNT, where a column of the list takes them (plan P4-D637), said together.
+    # ``words_taken`` the words a column of the list takes, and no other (plan P4-D636).
+    words_taken = [word for word, _does, _shows in legend]
+    date_words: "list[str]" = []
+    for question in listed:
+        date_words += [word for word in _date_words_of(question) if word not in date_words]
+    if date_words:
+        legend += [(_one_of(date_words), _DATE_COUNT_TWIN_SAID, _DATE_COUNT_SHOWS)]
     words_listed = "What each word does:"
     for word, does, shows in legend:
-        words_listed = words_listed + "\n" + _short_lines(_one_stop(does), f"  {word}{' ' * (14 - len(word))}", " " * 16)
+        opening = f"  {word}{' ' * (14 - len(word))}"
+        if len(word) > 13:
+            words_listed = words_listed + "\n" + _short_lines(word, "  ", "  ")
+            opening = " " * 16
+        words_listed = words_listed + "\n" + _short_lines(_one_stop(does), opening, " " * 16)
         words_listed = words_listed + "\n" + _short_lines(_one_stop(f"HIPAA: {shows}"), " " * 16, " " * 16)
     words_said = "\n\n" + words_listed
     # ...THE LIST'S TWO ANSWERS AS A WHOLE, each with what it does, none taken by
@@ -6740,7 +6915,7 @@ def _put_the_record_numbers(
         )
         + "\n" + _short_lines(
             "type a column's name and a word ("
-            + ("hide, code, measurement or stay" if asking.ANSWER_RECORD in every_offered else "hide, code or measurement")
+            + _one_of(words_taken + date_words)
             + ") for each column you answer otherwise, a "
             f"comma between them. Every column needs an answer: type {as_read_key} or {all_hidden_key} first for the "
             "columns you do not name"
@@ -6779,20 +6954,23 @@ def _put_the_record_numbers(
         f"\n{'=' * 66}\n{heading}\n{'=' * 66}\n"
         + _short_lines(
             "These columns look like ID numbers (a number given to one visit, sample or patient, as an encounter or "
-            "chart number is) or like the codes of a short list (an admission type, a ward, a discharge code).\n"
-            "Under each one: what synthtwin reads it as, and what to type to answer it otherwise."
+            "chart number is) or like the codes of a short list (an admission type, a ward, a discharge code)"
+            + (", or like dates kept as a count of days or seconds" if date_words else "")
+            + ".\nUnder each one: what synthtwin reads it as, and what to type to answer it otherwise."
         )
         + f"{lines}{words_said}{names_read}{answers_said}"
     )
     _options_put("\n" + words_listed + answers_said, heading)
-    typed = "hide, code or measurement" if coded else "hide, measurement or code"
-    if asking.ANSWER_RECORD in every_offered:
-        typed = "hide, code, measurement or stay" if coded else "hide, measurement, code or stay"
+    typed = _one_of(
+        [word for word in (("hide", "code", "measurement") if coded else ("hide", "measurement", "code")) + ("stay",)
+         if word in words_taken]
+        + date_words
+    )
     keys = (as_read_key, all_hidden_key)
     while True:
         # ...the list's two keys read as a column's name is (`_names_typed`), no column being named so (`_free_key`).
         read = _read_a_list_line(
-            names + keys, tuple(_RECORD_NUMBER_WORDS),
+            names + keys, tuple(_RECORD_NUMBER_WORDS) + tuple(date_words),
             f"Please type {as_read_key}, or {all_hidden_key}, or a column's name listed above and {typed}.",
         )
         if read is None:
@@ -6815,14 +6993,14 @@ def _put_the_record_numbers(
                 refused = name
                 break
             question = [one for one in listed if one.name == name][0]
-            answer = _RECORD_NUMBER_WORDS[word] if word in _RECORD_NUMBER_WORDS else ""
+            answer = _RECORD_NUMBER_WORDS[word] if word in _RECORD_NUMBER_WORDS else word if word in date_words else ""
             offered = [choice.answer for choice in question.choices]
             # ...`measurement` is the reading a person question's `keep` stands on
             # where the question offers no `measurement` of its own (the outside
             # review's item 8: a code column named as a key, listed here, refused
             # the answer the screen invites).
-            if answer == asking.ANSWER_MEASUREMENT and answer not in offered and asking.ANSWER_KEEP in offered:
-                answer = asking.ANSWER_KEEP
+            if answer == asking.ANSWER_MEASUREMENT:
+                answer = _measurement_typed(offered)
             if not answer or answer not in offered:
                 refused = name
                 break
@@ -6849,7 +7027,7 @@ def _put_the_record_numbers(
             # same line typed again stands; `hide` keeps the column hidden.
             for name in list(found):
                 word = _identifying_word(name)
-                if not word or found[name] in (asking.ANSWER_IDENTIFIER, asking.ANSWER_RECORD):
+                if not word or found[name] in (asking.ANSWER_IDENTIFIER, asking.ANSWER_RECORD) + date_counts.MEMBERS:
                     continue
                 # ...at the smallest group in force, counted in the patients where they
                 # are named and in rows where not (lane FIX-A, the review I40F's item 9).
@@ -6866,19 +7044,107 @@ def _put_the_record_numbers(
                     question = [one for one in listed if one.name == name][0]
                     offered = [choice.answer for choice in question.choices]
                     answer = _RECORD_NUMBER_WORDS[again[0][1]]
-                    if answer == asking.ANSWER_MEASUREMENT and answer not in offered and asking.ANSWER_KEEP in offered:
-                        answer = asking.ANSWER_KEEP
+                    if answer == asking.ANSWER_MEASUREMENT:
+                        answer = _measurement_typed(offered)
                     same = answer == found[name]
                 if not same:
                     found[name] = asking.ANSWER_IDENTIFIER
             for name in missing:
                 found[name] = others
             return found
+        # ...the words said are those the column refused takes (plan P4-D636): `stay` was named after a column whose
+        # question took none, so the same line was typed and refused again.
+        taken_there: "list[str]" = []
+        for question in listed:
+            if question.name == refused:
+                offered = [choice.answer for choice in question.choices]
+                taken_there = (
+                    ["hide"]
+                    + (["code"] if asking.ANSWER_CODE in offered else [])
+                    + (["measurement"] if _measurement_typed(offered) else [])
+                    + (["stay"] if asking.ANSWER_RECORD in offered else [])
+                    + _date_words_of(question)
+                )
         _say(
             _short_lines(
-                f"Please type {as_read_key}, or {all_hidden_key}, or {typed} after {_shown(refused)}.", "    "
+                f"Please type {as_read_key}, or {all_hidden_key}, or {_one_of(taken_there) if taken_there else typed} "
+                f"after {_shown(refused)}.",
+                "    ",
             )
         )
+
+
+def _waiting_for_the_patient_taken(identifiers: "list[str]", left_open: "list[tuple[str, str, str]]") -> None:
+    """The person questions answered `stay` or "another ID number" before the patient was named, taken once the first prompt has named it (plan P4-D633).
+
+    The questions come in the order of the columns: a stay's number that
+    stands before the patient's is asked first, and its answer was kept as
+    "not sure" for good -- the stay not offered at all, the other ID number
+    left open and asked once more after the files were written. Each is an
+    ID number now, as the same answer typed after the patient is
+    (`_put_the_questions_on_screen`): added to ``identifiers``, taken off
+    ``left_open`` (both grown or cut in place) and off the notes of a typed
+    "not sure", and a stay noted as one (`_Session.records_typed`). Nothing
+    is done while no column is named, or for a column named so itself.
+    Raises nothing.
+    """
+    session = _current()
+    named = _persons_said_now() + _persons_typed_now()
+    if session is None or not named:
+        return
+    taken = [put for put in session.persons_waiting if put[0] not in named]
+    session.persons_waiting = []
+    for put in taken:
+        column = put[0]
+        if column not in identifiers:
+            identifiers += [column]
+        _answer_stands(asking.ANSWER_IDENTIFIER, put)
+        if column in session.stays_waiting:
+            if column not in session.records_typed:
+                session.records_typed += [column]
+            continue
+        session.records_at_enter += [column]
+        session.records_at_their_question += [column]
+        session.auto_said += [
+            (
+                column,
+                f"kept hidden as an ID number of one stay, order or test, as you answered at its question, the "
+                f"patient being '{_shown(named[0])}'",
+                "",
+            )
+        ]
+    still = [put for put in left_open if put not in taken]
+    left_open[:] = still
+    session.not_sure_put = [put for put in session.not_sure_put if put not in taken]
+    session.answers_put = [
+        (put, asking.ANSWER_IDENTIFIER if put in taken else word) for put, word in session.answers_put
+    ]
+
+
+def _listed_with_the_stay(question: asking.Question, distinct: "dict[str, int] | None") -> asking.Question:
+    """A question of the ID numbers' list, the stay of the patient offered there too where it is the person question of a key (plan P4-D636).
+
+    `_a_key_that_names_no_person` puts such a key on the list, where its question offered no stay, though the
+    list named the word `stay` for the columns beside it and the questions file offers it for this one. Only where
+    the run offers the stay (`_Session.stays_offered`) and the column holds different values enough for one: a stay
+    is read only where `inside_relations.EPISODE_SEVERAL_LEAST` patients hold two or more, so a short list of
+    admission types or wards is offered none. Any other question as it stands. Raises nothing.
+    """
+    from synthtwin import inside_relations
+
+    session = _current()
+    if (question.reason != asking.BECAUSE_REPEATS_AND_MANY or session is None or not session.stays_offered
+            or distinct is None or question.name not in distinct
+            or distinct[question.name] < 2 * inside_relations.EPISODE_SEVERAL_LEAST):
+        return question
+    return asking.with_the_stay(question)
+
+
+def _one_of(words: "list[str]") -> str:
+    """Words as a sentence offers them: `hide`, `hide or code`, `hide, code or stay`. Raises nothing."""
+    if len(words) < 2:
+        return _joined(words, ", ")
+    return _joined(words[: len(words) - 1], ", ") + " or " + words[len(words) - 1]
 
 
 def _asked_once_more_options(name: str) -> str:
@@ -6981,11 +7247,12 @@ def _put_the_questions_on_screen(
     if session is not None and session.one_round:
         listed = [
             question for question in questions
-            if question.name in held
+            if (question.name in held or question.reason == asking.BECAUSE_INSIDE_THE_PATIENT)
             and (question.reason != asking.BECAUSE_REPEATS_AND_MANY or _a_key_that_names_no_person(question, distinct))
             and question.name not in enter_gives and asking.offers_identifier(question)
         ]
         questions = [question for question in questions if question not in listed]
+        listed = [_listed_with_the_stay(question, distinct) for question in listed]
     # ...and what this prompt puts, for the list a line handed in with no answer says (the owner's ruling of
     # 2026-12-14, `_unanswered_listed`).
     if session is not None:
@@ -7162,6 +7429,21 @@ def _put_the_questions_on_screen(
             )
             placed[0] = place
             return True
+        # ...TYPED BEFORE THE PATIENT IS NAMED, THE STAY AND THE OTHER ID NUMBER WAIT FOR IT (plan P4-D633): the
+        # question stays open meanwhile, which hides the column, and is answered as if typed after the patient
+        # once a column is named so (`_waiting_for_the_patient_taken`, `_ids_taken_once_named`).
+        if (
+            not named_now
+            and session is not None
+            and session.one_round
+            and first.reason == asking.BECAUSE_REPEATS_AND_MANY
+            and len(group) == 1
+            and answer in (asking.ANSWER_RECORD, _LEFT_OPEN)
+        ):
+            session.persons_waiting += [asking.question_put(first)]
+            if answer == asking.ANSWER_RECORD:
+                session.stays_waiting += [first.name]
+                answer = _LEFT_OPEN
         if named_now and answer == _LEFT_OPEN:
             # (the list `_put_the_questions` returns, grown in place)
             identifiers[len(identifiers):] = [first.name]
@@ -7217,6 +7499,7 @@ def _put_the_questions_on_screen(
     for group in asked_first:
         if not put(group):
             return None
+    _waiting_for_the_patient_taken(identifiers, left_open)
     # ...ONCE THE PATIENT IS NAMED, A KEY THAT NAMES NO PERSON IS NO OPEN QUESTION
     # (the outside review's item 2): the description that follows asks such a
     # column nothing, the person being named (plan P4-D401's route three), so
@@ -7258,8 +7541,11 @@ def _put_the_questions_on_screen(
                 continue
             # ...`stay` typed (lane FIXH1) reads a stay of the patient once the patient is named; before that it
             # hides the column as an ID number, as `hide` typed does, so no stay is read with no patient to hold it.
+            # ...AND IS THE STAY AGAIN ONCE THE ROUND NAMES THE PATIENT (plan P4-D633, `_ids_taken_once_named`).
             if listed_answer == asking.ANSWER_RECORD and not named_patient:
                 listed_answer = asking.ANSWER_IDENTIFIER
+                if session is not None and question.name not in session.stays_waiting:
+                    session.stays_waiting += [question.name]
             hides = listed_answer in (_AS_READ, asking.ANSWER_IDENTIFIER)
             # ...A KEY PUT THE PERSON QUESTION, KEPT HIDDEN, NEVER AS THE PERSON
             # (lane FIX-A, the outside review I40F's item 6): through
@@ -7269,7 +7555,10 @@ def _put_the_questions_on_screen(
             # named one the questions file kept the ward as a person for the next
             # run. With the patient named it is an ID number, held and joining
             # nobody; else its question stays open, which holds it (a repeating
-            # record number declared with no patient named counts the people).
+            # record number declared with no patient named counts the people)
+            # -- UNTIL THE ROUND NAMES THE PATIENT, when it is declared one too
+            # (plan P4-D633, `_ids_taken_once_named`): the description that
+            # follows asks it nothing, so an open question would hold nothing.
             if hides and question.reason == asking.BECAUSE_REPEATS_AND_MANY:
                 if named_patient:
                     identifiers += [question.name]
@@ -7277,9 +7566,13 @@ def _put_the_questions_on_screen(
                     if session is not None:
                         session.records_at_enter += [question.name]
                 else:
-                    left_open += [put_now]
+                    _answer_taken(
+                        _LEFT_OPEN, question, False, codes, identifiers, measurements, commas, twelve, counted,
+                        left_open, figures,
+                    )
                     if session is not None:
                         session.hidden_as_typed += [question.name]
+                        session.persons_waiting += [put_now]
                 continue
             # ...AN ID-NUMBER QUESTION ANSWERED SO -- [1] or [2] or `hide` typed --
             # IS `identifier` (the owner's rulings of 2026-12-14): left open, the
@@ -7354,7 +7647,8 @@ def _how_to_repeat(
     `answered_before`, so handing it back repeats the description byte for
     byte; the options stand beside it, each the same answer typed. A column
     said to name the person is repeated as `--person`
-    (`_Session.persons_said`). ONE parameter carries both lanes' answers
+    (`_Session.persons_said`), one said to number a stay as `--stay`
+    (`_Session.stays_read`). ONE parameter carries both lanes' answers
     (batch 4t's merge of lane EZ-a).
 
     ``taken_out`` are options the person typed that an answer replaced,
@@ -7399,8 +7693,11 @@ def _how_to_repeat(
     for name in sorted(forced_codes):
         parts += [_typed_option("--code", name)]
     said = _persons_repeated()
+    # ...and a stay of the patient as `--stay` (plan P4-D636).
+    repeating_session = _current()
+    stays = repeating_session.stays_read if repeating_session is not None else ()
     for name in sorted(forced_identifiers):
-        parts += [_typed_option("--person" if name in said else "--identifier", name)]
+        parts += [_typed_option("--person" if name in said else "--stay" if name in stays else "--identifier", name)]
     for name in sorted(forced_measurements):
         parts += [_typed_option("--measurement", name)]
     # -- lanes TR (P4-D473) and EZ-a (P4-D479): the questions file, for the
@@ -7638,7 +7935,10 @@ def _answers_loaded(answers_path: str) -> "dict[str, object]":
     `contract.load_answers`, matched where the file is plain text against
     the questions file the run writes beside the table
     (`_Session.questions_beside`); the columns the file says name the
-    person join the run's (`_persons_in_the_answers`).
+    person join the run's (`_persons_in_the_answers`), less a column the
+    same file says is a stay of the patient (`asking.columns_said`), as
+    version 0.1.0 read such a file: read as a patient too, a stay's rows
+    had left their patient in the twin.
     """
 
     session = _current()
@@ -7646,8 +7946,10 @@ def _answers_loaded(answers_path: str) -> "dict[str, object]":
     if session is not None and session.questions_beside is not None:
         beside = _questions_beside(*session.questions_beside) or None
     document = _answers_document_at(answers_path, beside)
+    stays = asking.columns_said(document)[1]
     for name in _persons_in_the_answers(document):
-        _person_said(name)
+        if name not in stays:
+            _person_said(name)
     return document
 
 
@@ -8507,8 +8809,11 @@ class _ChainState:
     recorded: bool = False
     described: bool = False
     # The columns the open person question holds, which the hold's paragraph
-    # names (lane CHON's repair 1, F2).
+    # names (lane CHON's repair 1, F2) -- and those among them whose question
+    # somebody answered `not sure`: nobody is asked about them again, so the
+    # subject question waits for them no longer (plan P4-D631).
     person_held: "tuple[str, ...]" = ()
+    person_unsure: "tuple[str, ...]" = ()
     # Whether the table is under the owner's floor, as the run last counted
     # it (`_floor_noted`); a run's `layer_at_the_floor` draws no layer then
     # (lane W5-PL).
@@ -8655,6 +8960,19 @@ def _population_settled(
     session = _current()
     if session is not None and session.persons_typed:
         chain_state.persons_said = tuple(sorted(set(chain_state.persons_said) | set(session.persons_typed)))
+    # ...AND THE PATIENT NAMED AT ITS OWN QUESTION (plan P4-D631): "identifies the person", typed at the keyboard, was
+    # read only beside a second ID number, so WHO IS EACH ROW ABOUT? asked for the patient a second time wherever the
+    # stay's number, asked first, stood open.
+    if session is not None and session.persons_said:
+        chain_state.persons_said = tuple(sorted(
+            set(chain_state.persons_said) | {name for name in session.persons_said if name in declared}
+        ))
+    # ...and a column named with `--stay` is read as one answered `record` in the file (plan P4-D636): no candidate for
+    # who the rows are about.
+    if session is not None and session.stays_typed:
+        chain_state.records_said = tuple(sorted(
+            set(chain_state.records_said) | {name for name in session.stays_typed if name in declared}
+        ))
     said = _named_once(
         [name for name in declared if name in chain_state.persons_said or name == chain_state.person_named]
     )
@@ -8987,7 +9305,10 @@ def _people_said_settled(
     if session is not None:
         session.persons_counted = ()
     named = _named_once(list(declared or []))
-    repeating = found[0]
+    # ...NEVER A COLUMN SAID TO NUMBER A STAY OF THE PATIENT (plan P4-D636): `chart_no` answered an ID number and
+    # `visit_no` a stay at one question, "Which of them is the patient number?" offered them both.
+    stays = session.records_typed + session.stays_typed if session is not None else []
+    repeating = tuple(name for name in found[0] if name not in stays)
     said = [name for name in named if name in _persons_said_now()]
     if not said and len(repeating) < 2:
         return found
@@ -9250,18 +9571,32 @@ def _chained_description(
     # does one whose repeating column the open person question holds, until
     # that question is answered: the subject question is not put. The hold
     # stands either way.
+    # ...ANSWERED, `not sure` INCLUDED (plan P4-D631): "neither, or you are not
+    # sure" typed at a stay's question is that question's answer, and nothing
+    # puts it again; waiting for it, WHO IS EACH ROW ABOUT? never came where
+    # the patient's own number stood on the list of ID numbers (`012-34567`),
+    # nobody was named the patient, and half the columns were made up.
+    person_waits = chain.person_question_holds(chained) and any(
+        name not in chain_state.person_unsure for name in held_by_person
+    )
+    # ...AND AN ID NUMBER THAT REPEATS, HIDDEN AT THE LIST WHILE NOBODY IS THE PATIENT, IS A REPEATING KEY AS ONE DECLARED
+    # IS (plan P4-D631): read as a possible patient it hid every other column but one of a table of adverse events, so
+    # too few were left for a chain, and the one question that frees them was not put.
+    session = _current()
+    waiting = [put[0] for put in session.ids_waiting + session.persons_waiting] if session is not None else []
+    hidden_keys = [name for name in _repeating_columns(published) if name in waiting] if waiting else []
     if (
         chain_state.subject_put
         and not chain_state.rows_answer
         and not chain_state.subject_keys
-        and (chain.too_few_columns(chained) or chain.person_question_holds(chained))
+        and ((chain.too_few_columns(chained) and not hidden_keys) or person_waits)
     ):
         chain_state.subject_put = False
     # THE HOLD THE SCREEN NAMES (plan P4-D464; LANE CHON RULINGS 1 (2), LANE
     # BT3 RULINGS 1 (6)): only the subject question stands between this table
     # and a chain, or the person question before it.
     if chained.statistical is None and chain.off_reason(chained) == chain.OFF_SUBJECT:
-        chain_state.waiting = _WAITS_FOR_PERSON if chain.person_question_holds(chained) else _WAITS_FOR_SUBJECT
+        chain_state.waiting = _WAITS_FOR_PERSON if person_waits else _WAITS_FOR_SUBJECT
     relationships = published["relationships"]
     if not isinstance(relationships, dict):
         return published
@@ -9388,11 +9723,13 @@ def _held_once_a_value(cells: "list[str]") -> "list[str]":
     return out
 
 
-def _inside_trajectories(read: "typing.Any", document: "dict[str, object]", written: pathlib.Path) -> None:
+def _inside_trajectories(read: "typing.Any", document: "dict[str, object]", written: pathlib.Path,
+                         texts_aside: "dict[str, dict[str, str]]") -> None:
     """The trajectories zone written into the description's inside record (lane IN-3, plan P4-D498); nothing where no record stands for it.
 
     The person column and the record-number columns are the description's
-    settings; every column is read through `reading.column_values`. BOUND
+    settings; every column is read through `reading.column_values`, each
+    text of ``texts_aside`` as what stands for it (plan P4-D743). BOUND
     AS THE RELATIONS ZONE IS (Codex's review of batch 4w, item 14): the zone
     joins the record `_inside_record_written` wrote at this description's
     own place (`_inside_record_at`, its resolved path) for these very bytes
@@ -9403,7 +9740,7 @@ def _inside_trajectories(read: "typing.Any", document: "dict[str, object]", writ
     Nothing is printed: the record's path and size are the only things a
     screen may say of it, and IN-10 owns those words.
     """
-    from synthtwin import inside, inside_relations, inside_trajectories, reading
+    from synthtwin import inside, inside_relations, inside_text, inside_trajectories, reading
 
     settings_block = document["settings"] if "settings" in document else None
     if not isinstance(settings_block, dict):
@@ -9436,7 +9773,9 @@ def _inside_trajectories(read: "typing.Any", document: "dict[str, object]", writ
         for place in range(len(names)):
             if names[place] in identifiers and names[place] != f"{persons[0]}":
                 continue
-            columns[names[place]] = _held_once_a_value(reading.column_values(read, place))
+            columns[names[place]] = _held_once_a_value(inside_text.set_aside(
+                reading.column_values(read, place),
+                texts_aside[names[place]] if names[place] in texts_aside else {}))
         zone = inside_trajectories.zone_from_columns(columns, f"{persons[0]}", identifiers)
         columns = {}
         if zone is None:
@@ -9461,9 +9800,12 @@ def _inside_trajectories_for(description: str, names: "list[str]", rows: int) ->
 
 
 def _dates_drawn(record: "dict[str, object] | None", drawn: "list[str]") -> "tuple[dict[str, object] | None, list[str]]":
-    """The dates zone of the record a twin was drawn from and the date columns it wrote in that twin (None and none where the twin's dates are the description's)."""
-    zones = record["zones"] if record is not None and "zones" in record else None
-    found = zones["dates"] if isinstance(zones, dict) and "dates" in zones else None
+    """The dates zone of the record a twin was drawn from and the date columns it wrote in that twin (None and none where
+    the twin's dates are the description's); without the dates of the patient, which `_levels_held` writes last, and
+    before the stays dealt after the draw are (`_stays_dated`)."""
+    from synthtwin import inside_levels
+
+    found = inside_levels.rows_zone(record, False) if record is not None else None
     order = found["order"] if isinstance(found, dict) and "order" in found else None
     if not isinstance(found, dict) or not isinstance(order, list):
         return None, []
@@ -10128,6 +10470,24 @@ def _repeating_columns(published: object) -> "frozenset[str]":
     return frozenset(found)
 
 
+def _standing_columns(loaded: "typing.Any", record: "dict[str, object] | None") -> "tuple[str, ...]":
+    """The columns whose cells the draw settled a patient at a time: the ones the description lists one value a
+    position, and the ones whose whole sequences the record counts (lane FEW, plan P4-D703). Raises nothing."""
+    from synthtwin import contract, inside_relations
+
+    names = set(contract.position_like(loaded.relationships.grain)) if inside_relations.POSITIONS_STAND else set()
+    return tuple(sorted(names | inside_relations.sequenced_names(record)))
+
+
+def _position_column(published: "dict[str, object]") -> str:
+    """The date column the patient layer places each patient's rows by (its grain's `position`), or nothing (lane
+    FEW, plan P4-D703). Raises nothing."""
+    relationships = published["relationships"] if "relationships" in published else None
+    grain = relationships["grain"] if isinstance(relationships, dict) and "grain" in relationships else None
+    place = grain["position"] if isinstance(grain, dict) and "position" in grain else None
+    return place if isinstance(place, str) else ""
+
+
 def _layer_stands(published: "dict[str, object]") -> bool:
     """Whether the description holds the patient layer (its `relationships.grain`), whose trajectories zone reads the
     patient as its person (lane FIXH1: a stay is then not read as the record's unit). Raises nothing."""
@@ -10136,31 +10496,33 @@ def _layer_stands(published: "dict[str, object]") -> bool:
 
 
 def _episode_of(read: object, specs: "list[typing.Any]", persons: "typing.Any", person: str,
-                records: "tuple[str, ...]") -> "tuple[str, typing.Any, dict[str, object]] | None":
+                records: "tuple[str, ...]") -> "tuple[str, typing.Any, dict[str, object], typing.Any] | None":
     """The stay of the patient the inside record reads its rows by (lane FIXH1), or None: a column the person
     answered `record` (``records``), held as record numbers, repeating, nested inside the patient column ``person``
     (`inside_relations.nested_census`) and held two or more times by at least `inside_relations.EPISODE_SEVERAL_LEAST`
     patients; of several, the one of fewest values (the stay, not an order inside it). Returns its name, its
-    `inside_relations.Persons` and the patients' entry (`inside_relations.OUTER_KEY`: the patient column and how many
-    patients hold each number of stays, counts only). Reads the table's columns; raises what
-    `reading.column_values` raises."""
+    `inside_relations.Persons`, the patients' entry (`inside_relations.OUTER_KEY`: the patient column and how many
+    patients hold each number of stays, counts only) and its stays under their patients (`inside_relations.Nested`, lane
+    SAME). Reads the table's columns; raises what `reading.column_values` raises."""
     from synthtwin import inside_relations, reading
 
     if not inside_relations.EPISODES or persons is None or not isinstance(read, reading.Table):
         return None
-    best: "tuple[str, typing.Any, dict[str, object]] | None" = None
+    best: "tuple[str, typing.Any, dict[str, object], typing.Any] | None" = None
     for place in range(len(specs)):
         name = specs[place].name
         if name == person or name not in records or specs[place].why_kept not in inside_relations.RECORD_NUMBERS:
             continue
-        found = inside_relations.persons_of(reading.column_values(read, place))
+        cells = reading.column_values(read, place)
+        found = inside_relations.persons_of(cells)
         if not found.repeats:
             continue
         nested = inside_relations.nested_census(found.person, persons.person)
         if nested is None or nested[1] < inside_relations.EPISODE_SEVERAL_LEAST:
             continue
         if best is None or len(found.rows_of) < len(best[1].rows_of):
-            best = (name, found, {"column": person, "census": nested[0]})
+            best = (name, found, {"column": person, "census": nested[0]},
+                    inside_relations.stays_under(cells, persons.person))
     return best
 
 
@@ -10168,7 +10530,8 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
                            rows_described: "dict[str, object] | None" = None,
                            absent: "tuple[str, ...]" = (), counted_in_others: bool = False,
                            zip_held: "tuple[str, ...]" = (), zip_answered: "tuple[str, ...]" = (),
-                           records: "tuple[str, ...]" = (), settings_read: "typing.Any" = None) -> None:
+                           records: "tuple[str, ...]" = (), settings_read: "typing.Any" = None,
+                           texts_aside: "dict[str, dict[str, str]] | None" = None) -> "tuple[str, ...]":
     """Write the inside record of a table just described (lane IN-2, plan P4-D496): its marginals and its relations.
 
     THE TWIN IS BUILT FROM IT. Once the description is written, the table
@@ -10207,7 +10570,14 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
     ``settings_read``: the settings the description was written under
     (`taxonomy.Settings`), by which the bands zone bands a number column as
     the description banded it (landing 40m, plan P4-D611); None writes no
-    bands zone.
+    bands zone. ``texts_aside`` takes, a column a name, the texts few people
+    typed among its numbers, dates or times and what the record reads in
+    their place (version 0.1.1, plan P4-D743), for the zone the caller
+    writes after this one.
+
+    Returns the columns of the record that hold a long number, in the
+    table's order, for `_inside_long_numbers` to read again once every zone
+    stands (version 0.1.1, plan P4-D654); none where no record is written.
 
     Where the guard refuses the private folder, the record is not written
     and the twin is built from the description alone; the refusal is said
@@ -10224,7 +10594,7 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
     if not isinstance(read, reading.Table):
         raise TypeError("internal check: the table is not a table")
     if not _inside_record_switched_on():
-        return
+        return ()
     places = inside.default_places()
     target = _inside_record_at(written, places.private)
     refusal = inside.place_refusal(target, places)
@@ -10235,21 +10605,23 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
                 "columns the record would carry.",
                 caution=results.CAUTION_CHAIN,
             )
-        return
+        return ()
     rows = published["n_rows"] if "n_rows" in published else None
     if not isinstance(rows, int):
-        return
+        return ()
+    if texts_aside is None:
+        texts_aside = {}
     # THE TABLE FLOOR (lane IN-2b): the product twins no table under the owner's floor (`_below_the_table_floor`), so
     # the record is written for a table at or above it alone (its rows, and its people where a person column
     # repeats); a table under it, described under a test's internal switch, keeps the twin of its description.
     if rows < parsing.TABLE_ROW_FLOOR:
-        return
+        return ()
     # THE HOLDS OF A COLUMN THE LAYER EMPTIES (batch 4y's fix round, Codex's review of the batch, item 1): every reading
     # of a column's holds below reads them off the rows' description where the layer emptied its block.
     holding = inside_relations.record_document(published, rows_described)
     specs = inside_relations.specs_of(holding)
     if len(specs) != len(read.column_names):
-        return
+        return ()
     # THE PERSONS FIRST, where a person column repeats: a column held once a
     # person is described and fitted a person at a time.
     persons: "inside_relations.Persons | None" = None
@@ -10260,7 +10632,7 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
             if found_persons.repeats:
                 persons, person = found_persons, specs[place].name
     if persons is not None and len(persons.rows_of) < parsing.TABLE_PEOPLE_FLOOR:
-        return
+        return ()
     # THE STAY INSIDE THE PERSON (lane FIXH1, STATDIAG-1's class 2): a column the person answered `record` (a stay, a
     # visit, an operation of the patient), nested inside the person and repeating, is the unit every zone of the
     # record reads its rows by -- the census of rows a stay, the stay's own facts fitted once a stay and first, the
@@ -10269,10 +10641,11 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
     # patient layer stands in the description (its own trajectories read the patient), the patient as before.
     unit, unit_column = persons, person
     outer: "dict[str, object] | None" = None
+    nested: "inside_relations.Nested | None" = None
     if persons is not None and records and not _layer_stands(published):
         found_episode = _episode_of(read, specs, persons, person, records)
         if found_episode is not None:
-            unit_column, unit, outer = found_episode
+            unit_column, unit, outer, nested = found_episode
     # THE LINKED TABLE'S KEY (lane W5-F14): the column that names the person,
     # whether or not it repeats, read below with the others and kept for the
     # links zone where `--linked-to` named the study's other table.
@@ -10283,8 +10656,7 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
         if linking and not link_key and specs[place].why_kept == inside_relations.NAMES_THE_PERSON:
             link_key = specs[place].name
     key_cells: "list[str]" = []
-    outer_fixed: "list[str]" = []
-    outer_close: "list[tuple[float, str]]" = []
+    stay_facts: "list[dict[str, object]]" = []
     sample = inside_relations.sample_rows(rows, persons=unit)
     marginals: "dict[str, object]" = {}
     encoded: "list[inside_relations.Encoded]" = []
@@ -10315,10 +10687,17 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
     # reads as dates, stamps, counted dates or a birth's four-figure years, read by the census under that reading, so
     # the twin writes a usable calendar (`inside_dates.HELD_DATES_ON_THE_CALENDAR`, `inside_dates.BIRTH_YEARS_KEPT`).
     held_readings, held_centuries = _inside_held_date_readings(holding)
-    gathered: "inside_dates.Census | None" = inside_dates.census(person, _inside_date_readings(published), skipped,
+    # ...A DATE COLUMN THE PATIENT LAYER HOLDS IS READ TOO (lane FEW, plan P4-D700): the layer empties its block, so the
+    # description written names no reading for it, and release 0.1.0 left it blank on every row of the twin -- the
+    # admission date of a table whose patients hold one or two stays each. Its rows' description names the reading.
+    date_readings = _inside_date_readings(holding if isinstance(holding, dict) else published)
+    named_readings = _inside_date_readings(published)
+    gathered: "inside_dates.Census | None" = inside_dates.census(person, date_readings, skipped,
                                                                  True, _inside_dated_held(published), held_readings,
                                                                  held_centuries, _text_zone_floor(settings_block),
-                                                                 _inside_partial_dates(holding), absent)
+                                                                 _inside_partial_dates(holding), absent,
+                                                                 tuple(name for name in date_readings
+                                                                       if name not in named_readings))
     # THE TIES' SOURCES (lane STATS-B): each modelled column's cells on a fixed spread of at most
     # `inside_dates.TIE_ROWS` rows, so a chain's gap can be fitted on the other columns of its row once the dates zone
     # is built (`inside_dates.tie_chains`); at most 200,000 cells a column, never the table (lane STATS-E: 8,000
@@ -10326,6 +10705,13 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
     # bytes and a byte a row, a label's bare spelling as a code of a byte or two a row), never as its text.
     tie_at = inside_dates.tie_rows(rows)
     tie_sources: "list[inside_dates.TieSource]" = []
+    # ...and each number's on every row of some patients, for the numbers that keep pace with their dates (lane PACE).
+    pace_at = inside_dates.pace_rows(persons.person, len(persons.rows_of)) if persons is not None else []
+    pace_people = [persons.person[row] for row in pace_at] if persons is not None else []
+    pace_sources: "list[inside_dates.TieSource]" = []
+    # ...the columns hardly any patient holds a value of twice, and of those the ones whose whole sequences are kept.
+    once_a_patient: "list[str]" = []
+    whole_sequences: "list[str]" = []
     # ...and each record-number column's cells on the same rows, for the identities between two of them (lane
     # STATS-B, `inside_relations.identities_of`).
     numbered_cells: "dict[str, list[str]]" = {}
@@ -10346,6 +10732,8 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
     # ...and the few-values zone (lane L, plan P4-D612): each number column of few whole numbers, the values the floor's
     # people hold and their rows (`inside_text.few_values_entry`).
     few_entries: "dict[str, dict[str, object]]" = {}
+    # ...and the columns that hold a number of seven figures or more (version 0.1.1, plan P4-D654).
+    long_held: "list[str]" = []
     # ...COUNTED IN EVERY PERSON COLUMN THE DESCRIPTION BANDS IN, as the bands zone reads them, else in the record's own
     # person (no person column read again: `tests/test_inside_scale.py`, the hook reading each column once).
     few_people: "tuple[list[str], list[list[str]], list[bool]]" = (
@@ -10372,12 +10760,26 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
     from synthtwin import inside_groups
 
     groups_finder = inside_groups.finder(unit_column, [unit.person[row] for row in sample]) if unit is not None else None
+    # A PATIENT'S WHOLE SEQUENCES (lane FEW, plan P4-D703): the columns whose sequences are counted, and the date
+    # column the patient layer reads each patient's rows in the order of (its grain's `position`).
+    sequenced: "dict[str, tuple[dict[str, object], list[str]]]" = {}
+    shown_as: "dict[int, list[str]]" = {}
+    sequence_facts: "list[inside_relations.SequenceFact]" = []
+    placed_by = _position_column(published)
+    placed_cells: "list[str]" = []
     try:
         for place, name in enumerate(read.column_names):
             if specs[place].name != name:
-                return
+                return ()
             names += [name]
             cells = reading.column_values(read, place)
+            # THE TEXTS FEW PEOPLE TYPED AMONG NUMBERS, DATES AND TIMES, FIRST (version 0.1.1, plan P4-D743): a remark
+            # about one patient in a column of results is read as `text-1` from here on, so no zone holds it.
+            typed = _texts_set_aside(cells, blocks[place] if place < len(blocks) else None,
+                                     persons.person if persons is not None else None, text_floor, absent)
+            if typed:
+                texts_aside[name] = typed
+                cells = inside_text.set_aside(cells, typed)
             if order_finder is not None:
                 try:
                     inside_order.see(order_finder, name, cells)
@@ -10420,18 +10822,34 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
                     or block_role in (contract.ROLE_TEXT, contract.ROLE_IDENTIFIER)):
                 numbered_cells[name] = inside_dates.tie_cells(cells, tie_at)
             found = inside_relations.encode(spec, cells, sample, unit)
+            # ...and a cell of two numbers or more (`120/80`), each number read as a column of its own (lane PAIRS).
+            paired = inside_relations.encode_pair(spec, block, cells, sample, unit) if found is None else []
+            if name == placed_by:
+                placed_cells = _held_once_a_value(cells)
             if found is not None:
                 encoded += [found]
-                # ...a column one value a patient, kept one a patient when the twin lays its patients over the stays;
-                # and a number of the stay a patient's stays share closely, by which they stand near each other.
-                if outer is not None and persons is not None and unit is not None:
-                    if inside_relations.level_of(spec, cells, persons) == inside_relations.PATIENT_LEVEL:
-                        outer_fixed += [name]
-                    elif found.entry["kind"] == inside_relations.NUMBER and "level" in found.entry and \
-                            found.entry["level"] == inside_relations.PATIENT_LEVEL:
-                        closeness = inside_relations.close_share(cells, unit.person, persons.person)
-                        if closeness is not None and closeness <= inside_relations.EPISODE_CLOSE_SHARE:
-                            outer_close += [(closeness, name)]
+                # ...a column one value a stay: how alike a patient's stays are in it, and how its values fall to the
+                # patients by their number of stays, for the dealing of the twin's stays to its patients (lane SAME).
+                # An addition: a column it cannot read is left out, and the record stands.
+                if (nested is not None and "level" in found.entry
+                        and found.entry["level"] == inside_relations.PATIENT_LEVEL):
+                    try:
+                        stay_facts += [inside_relations.stay_fact(found.entry, cells, nested)]
+                    except (ValueError, ArithmeticError, IndexError, KeyError, TypeError):
+                        pass
+                # ...a label of the patient, for the whole sequences that go with it (a crossover's group).
+                fact = inside_relations.sequence_fact(found.entry, cells, persons) if persons is not None else None
+                if fact is not None:
+                    sequence_facts += [fact]
+                # ...a value standing once a patient, its cells kept until the patients' rows can be read in time
+                # (lane FEW, `inside_relations.SEQUENCES_KEPT`).
+                if persons is not None and inside_relations.sequenced(spec, cells, persons.person):
+                    sequenced[name] = (found.entry, _held_once_a_value(cells))
+                    shown = inside_relations.shown_in_sequences(
+                        spec, found.entry, sequenced[name][1],
+                        _few_absent(cells, block, absent, _declared_with_a_comma(name, settings_block), settings_read))
+                    if shown is not sequenced[name][1]:
+                        shown_as[len(sequenced) - 1] = shown
                 tie_entry = found.entry
                 if "level" not in tie_entry or tie_entry["level"] != inside_relations.SEQUENCE_LEVEL:
                     numbered = tie_entry["kind"] == inside_relations.NUMBER
@@ -10442,6 +10860,11 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
                         inside_dates.tie_held(cells, tie_at, "number" if numbered else "label"),
                         inside_dates.tie_grid([float(point) for point in typing.cast("list[float]", grid)]),
                         [str(level) for level in typing.cast("list[str]", levels)], place)]
+                    if pace_at and numbered:
+                        pace_sources += [inside_dates.TieSource(
+                            name, "number", inside_dates.tie_held(cells, pace_at, "number"), [], [], place)]
+            elif paired:
+                encoded += paired
             else:
                 missing = inside_missing.kept_column(spec, block, cells, sample, unit)
                 if missing is not None:
@@ -10557,6 +10980,10 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
                         few_entries[name] = found_few
                 except (ValueError, ArithmeticError, IndexError, KeyError, TypeError, MemoryError):
                     pass
+            as_numbers = found is not None and found.entry["kind"] == inside_relations.NUMBER
+            if name != person and name not in few_people[0] and _long_numbers_read_on(block, as_numbers) and \
+                    inside_text.holds_a_long_number(cells, _declared_with_a_comma(name, settings_block)):
+                long_held += [name]
             del cells, text_cells
         key_cells_kept = {}
         owners = [unit.person[row] for row in sample] if unit is not None else None
@@ -10569,16 +10996,29 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
             "building the private model of your table, which keeps how its columns go together on this computer; "
             "on a table of 100,000 rows it can take hours"
         )
+        # ...and first how many patients hold each whole sequence of a value standing once a patient (lane FEW, plan
+        # P4-D703), each patient's rows in the order of the date column the layer places them by.
+        if sequenced and persons is not None:
+            in_time = (inside_dates.rows_in_time(placed_cells, date_readings[placed_by] if placed_by in date_readings
+                                                 else "", persons.person) if placed_cells else None)
+            inside_relations.sequences_written([sequenced[name] for name in sequenced], persons.person, in_time,
+                                               text_floor, shown_as, sequence_facts)
+            once_a_patient = [name for name in sequenced]
+            whole_sequences = [name for name in sequenced if inside_relations.SEQUENCES_KEY in sequenced[name][0]]
+            sequenced, placed_cells, shown_as, sequence_facts = {}, [], {}, []
         # ...the census of the persons' numbers of rows counted on every row's person, never on the fit's sample (the
         # outside review of release 40l, item 5).
-        zone = inside_relations.fit_zone(encoded, len(sample), rows, owners, unit_column, frames, kept_fits,
+        # ...what is one patient's fitted before what varies between its stays (lane SAME, plan P4-D667).
+        zone = inside_relations.fit_zone(inside_relations.own_first(encoded, stay_facts), len(sample), rows, owners,
+                                         unit_column, frames, kept_fits,
                                          census_owners=unit.person if unit is not None else None)
-        # ...and the patients laid over the stays (lane FIXH1): the stays a patient holds, counts only, and the
-        # columns one value a patient.
-        if outer is not None and "person" in zone and zone["person"] == unit_column:
-            outer["fixed"] = [name for name in outer_fixed if name in inside_relations.modelled_names(zone)]
-            outer["close"] = [name for _share, name in sorted(outer_close)
-                              if name in inside_relations.modelled_names(zone)][:2]
+        # ...and the patients laid over the stays (lane FIXH1): the stays a patient holds, counts only, and what the
+        # columns one value a stay are to the patients (lane SAME).
+        if outer is not None and nested is not None and "person" in zone and zone["person"] == unit_column:
+            modelled = inside_relations.modelled_names(zone)
+            outer[inside_relations.STAYS_KEY] = {
+                "from": nested.starts, "held": nested.census,
+                "facts": [fact for fact in stay_facts if fact["column"] in modelled]}
             zone[inside_relations.OUTER_KEY] = outer
     except (ValueError, ArithmeticError, IndexError, KeyError, TypeError):
         # The description is written: a fit that stops leaves it and the exit
@@ -10589,7 +11029,7 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
             "will be built from the description alone, without the relations between columns the record would carry.",
             caution=results.CAUTION_CHAIN,
         )
-        return
+        return ()
     # THE KEYED ZONE'S ROWS (lane SPEED-2M), taken while the persons are held: every row up to its bound, else
     # whole persons hashed under it (`_keyed_rows_of`).
     keyed_rows = _keyed_rows_of(rows, unit)
@@ -10634,7 +11074,38 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
     # (lane IN-8), at every size: the census holds a date column's days and
     # seconds and a label's words, about 16 and 8 bytes a row, never the table.
     dates_zone: "dict[str, object] | None" = None
+    # ...the rows within groups first (lane ROWS-1), which name a record number nested in the person: an addition, so a
+    # read that stops leaves the record without them.
+    groups_zone: "dict[str, object] | None" = None
+    if groups_finder is not None:
+        try:
+            groups_zone = inside_groups.finished(groups_finder)
+        except (ValueError, ArithmeticError, IndexError, KeyError, TypeError, MemoryError):
+            groups_zone = None
+    # THE LEVEL OF EACH DATE (lane DATES, plan P4-D640, `inside_levels`): one a patient, one a stay (the column the
+    # person answered `record`, else the record number the groups zone found nested in the person), or one a row. Read
+    # before the dates zone is built, so the order in time of a patient's rows stands on a date that moves within the
+    # patient, whatever stands first in the file; a table of one date column, or of none that is a patient's or a
+    # stay's, is read as before.
+    from synthtwin import inside_levels
+
+    dated_levels: "inside_levels.Levels | None" = None
+    levels_zone: "dict[str, object] | None" = None
+    dated_census, dated_stay, stays_dealt = gathered, unit_column if outer is not None else "", False
     if gathered is not None:
+        try:
+            inside_keys = [] if outer is not None or groups_finder is None else inside_groups.nested_keys(
+                groups_zone, groups_finder)
+            by_key = inside_levels.levels_by_key(gathered, sample, inside_keys) if inside_keys else None
+            if by_key is not None:
+                dated_census, dated_levels, dated_stay = by_key
+                stays_dealt = True
+            else:
+                dated_levels = inside_levels.levels_of(
+                    gathered, unit.person if unit is not None and outer is not None else None)
+        except (ValueError, ArithmeticError, IndexError, KeyError, TypeError, MemoryError):
+            dated_levels = None
+        groups_finder = None
         try:
             built = inside_dates.zone_of(gathered)
             # ...and each chain's tie to the other columns of its row (lane STATS-B): an addition, so a fit that
@@ -10657,6 +11128,30 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
                     built["durations"] = durations
             except (ValueError, ArithmeticError, IndexError, KeyError, TypeError, MemoryError):
                 pass
+            # ...and each number that rises from one row of a patient to the next as the dates of the row do (lane PACE,
+            # plan P4-D721), with the columns read off one, or off a number of weeks, months or years: an addition, so a
+            # search that stops leaves the zone as it was built.
+            try:
+                durations = typing.cast("list[dict[str, object]]", built["durations"] if "durations" in built else [])
+                counted = [f"{rule['column']}" for rule in durations] + whole_sequences
+                of_patient = [] if dated_levels is None else [
+                    name for name in dated_levels.of if dated_levels.of[name] == "patient"]
+                paces = inside_dates.paces_of(
+                    gathered, [name for name in typing.cast("list[str]", built["order"]) if name not in of_patient],
+                    pace_people, pace_at, [source for source in pace_sources if source.name not in counted])
+                held_to = [f"{rule['column']}" for rule in durations if inside_dates.is_long(rule)]
+                if paces or held_to:
+                    followers = inside_dates.followers_of(paces, held_to, tie_sources, len(tie_at), once_a_patient)
+                    paces = inside_dates.paces_alone(paces, followers, tie_sources, len(tie_at))
+                    held_to += [f"{pace['column']}" for pace in paces]
+                    followers = [rule for rule in followers if rule["by"] in held_to and "once" not in rule]
+                    if paces:
+                        built["paces"] = [{**pace, "person": person} for pace in paces]
+                    if followers:
+                        built["followers"] = followers
+            except (ValueError, ArithmeticError, IndexError, KeyError, TypeError, MemoryError):
+                pass
+            pace_sources = []
             # ...and a zone holding no date column of its own is kept where it
             # counted dates the description holds (lane ZOO-Y, plan P4-D517), or births (lane DATES).
             if (built["order"] or inside_dates.held_columns(built) or inside_dates.birth_columns(built)
@@ -10664,7 +11159,15 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
                 dates_zone = built
         except (ValueError, ArithmeticError, IndexError, KeyError, TypeError, MemoryError):
             dates_zone = None
-    gathered = None
+        # ...and the dates of a patient or a stay, read once each (plan P4-D640): an addition, so a read that stops
+        # leaves the record without them and those dates drawn a row at a time.
+        if dates_zone is not None and dated_levels is not None and dated_census is not None:
+            try:
+                levels_zone = inside_levels.zone_of(dated_census, dated_levels, dated_stay, tie_at, tie_sources,
+                                                    None if dated_census is gathered else sample, stays_dealt, dates_zone)
+            except (ValueError, ArithmeticError, IndexError, KeyError, TypeError, MemoryError):
+                levels_zone = None
+    gathered = dated_census = None
     # THE BOUNDS BETWEEN NUMBERS (lane CLOCK-1, `inside_bounds`): a number never past another on any row, and a count
     # above nought exactly on one side of a number's cut, read on the ties' sources. An addition: a search that stops
     # leaves the record without it.
@@ -10698,7 +11201,8 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
             identities = inside_relations.identities_of(
                 numbered_cells, {source.name: inside_dates.tie_words(source) for source in tie_sources
                                  if source.kind == "label"},
-                tuple(spec.name for spec in specs if spec.why_kept == inside_relations.NAMES_THE_PERSON))
+                tuple(spec.name for spec in specs
+                      if spec.why_kept == inside_relations.NAMES_THE_PERSON or spec.name == unit_column))
         except (ValueError, ArithmeticError, IndexError, KeyError, TypeError):
             identities = []
     numbered_cells = {}
@@ -10717,12 +11221,13 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
         try:
             from synthtwin import inside_keyed
 
-            dated = (tuple(str(each) for each in typing.cast("list[object]", dates_zone["order"]))
-                     if dates_zone is not None else ())
+            # ...the time of a stay's rows read on a date that moves within it (lane DATES, `inside_levels.axis_first`).
+            dated = (inside_levels.axis_first(dated_levels, [str(each) for each in typing.cast(
+                "list[object]", dates_zone["order"])]) if dates_zone is not None else ())
             # THE KEY FROM THE SAMPLE FIRST (lane W5-302): a table holding no key is never read whole as text.
             if _keyed_sample_holds_a_key(read, unit_column, skipped + inside_keyed.kept_by_description(holding), dated,
                                          keyed_rows):
-                whole = _keyed_columns(read, keyed_rows)
+                whole = _keyed_columns(read, keyed_rows, texts_aside)
                 tops, held = inside_keyed.key_blocks_of(holding)
                 keyed_zone = inside_keyed.build_zone(whole, unit_column,
                                                      skipped + inside_keyed.kept_by_description(holding), dated, tops,
@@ -10744,6 +11249,8 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
     }
     if dates_zone is not None:
         record["zones"]["dates"] = dates_zone  # type: ignore[index]
+    if levels_zone is not None:
+        record["zones"][inside_levels.ZONE] = levels_zone  # type: ignore[index]
     if text_entries:
         record["zones"][inside_text.ZONE] = inside_text.zone_of(text_entries)  # type: ignore[index]
     text_entries = {}
@@ -10756,6 +11263,10 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
     if few_entries:
         record["zones"][inside_text.FEW_ZONE] = inside_text.few_zone_of(few_entries)  # type: ignore[index]
     few_entries = {}
+    # ...NO LONG NUMBER TO NAME IS SAID HERE (version 0.1.1, plan P4-D654), so a record without this zone is one nobody
+    # counted in: the finished twin then trusts no stored number (`generation.long_numbers_moved`).
+    if not long_held:
+        record["zones"][inside_text.LONG_ZONE] = inside_text.long_zone_of({})  # type: ignore[index]
     if missing_zone is not None and inside_missing.carried(missing_zone):
         record["zones"][inside_missing.ZONE] = missing_zone  # type: ignore[index]
     if keyed_zone is not None:
@@ -10769,14 +11280,7 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
     order_finder = None
     if order_zone is not None:
         record["zones"][inside_order.ZONE] = order_zone  # type: ignore[index]
-    # ...and the rows within groups (lane ROWS-1): an addition, so a read that stops leaves the record without it.
-    groups_zone: "dict[str, object] | None" = None
-    if groups_finder is not None:
-        try:
-            groups_zone = inside_groups.finished(groups_finder)
-        except (ValueError, ArithmeticError, IndexError, KeyError, TypeError, MemoryError):
-            groups_zone = None
-    groups_finder = None
+    # ...and the rows within groups (lane ROWS-1), read before the dates zone.
     if groups_zone is not None:
         record["zones"][inside_groups.ZONE] = groups_zone  # type: ignore[index]
     # THE LINKS ZONE (lane W5-F14): how this table joins the study's other
@@ -10803,7 +11307,7 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
             "alone, without the relations between columns the record would carry.",
             caution=results.CAUTION_CHAIN,
         )
-        return
+        return ()
     _fits_kept_written(kept_fits, target, places)
     # ...on a network drive (lane NET) the record is written as anywhere else, and the line recalls the start's caution.
     drive = (" It is on a network drive or another disk, as the caution at the start of this run said: check that its "
@@ -10824,6 +11328,76 @@ def _inside_record_written(read: object, published: "dict[str, object]", written
             f"as the two tables do, build that table's twin first, then this one with  --linked-to  and that "
             f"table's description, at the same --seed."
         )
+    return tuple(long_held)
+
+
+def _declared_with_a_comma(name: str, settings_block: object) -> bool:
+    """Whether a description's settings declare a column to write its decimals with a comma. Raises nothing; no I/O."""
+    commas = settings_block["forced_decimal_commas"] if isinstance(settings_block, dict) and \
+        "forced_decimal_commas" in settings_block else None
+    return isinstance(commas, list) and name in commas
+
+
+def _long_numbers_read_on(block: object, modelled: bool) -> bool:
+    """Whether a column's cells are read for long numbers of few people (plan P4-D654): one of numbers, bare or beside
+    a unit or labels, a label column that holds numbers among its labels, a long table's value column, or one the
+    private record models as numbers whatever the description reads it as (``modelled``). Any other column stores no
+    number of its own. Raises nothing; no I/O."""
+    if modelled or _numbers_among_labels(block):
+        return True
+    if not isinstance(block, dict) or "role" not in block:
+        return False
+    return block["role"] in _TEXT_ZONE_NUMBERS or ("keyed_by" in block and bool(block["keyed_by"]))
+
+
+def _inside_long_numbers(read: "typing.Any", document: "dict[str, object]", written: pathlib.Path,
+                         columns: "tuple[str, ...]", counted_in_others: bool, settings_read: "typing.Any") -> None:
+    """The long numbers of few people named in the description's inside record, once every zone of it stands (plan P4-D654).
+
+    The twin is worked out from the description and the record, and both
+    hold numbers of the real table as they stand: percentiles, the record's
+    points, a measurement's few spellings. ``columns`` are those that hold a
+    number of seven figures or more (`_inside_record_written`), read once
+    more here: each long number the two store, at any place, and that one
+    to ten people hold is named in the record's zone `inside_text.LONG_ZONE`,
+    and the finished twin writes it otherwise (`_long_numbers_moved`).
+    COUNTED IN EVERY PERSON COLUMN the description bands in
+    (`_person_subjects`), in rows where none repeats; nothing is named where
+    the description counted its values in a column the record does not count
+    in (``counted_in_others``), and the twin then trusts no stored number.
+
+    Bound as the trajectories zone is (`_inside_trajectories`): it joins the
+    record written for this description, and is written nowhere else.
+    Nothing is printed. AN ADDITION: what stops it leaves the record as it
+    was, which the twin reads as one that names nothing.
+    """
+    from synthtwin import inside, inside_text, reading
+
+    settings_block = document["settings"] if "settings" in document else None
+    if not columns:
+        return
+    try:
+        places = inside.default_places()
+        target = _inside_record_at(written, places.private)
+        subjects = _person_subjects(read, settings_read)
+        if inside.place_refusal(target, places) or not inside.carries_marker(target) or (
+                subjects is None and counted_in_others):
+            return
+        owners = [typing.cast("list[object]", keys) for keys in subjects[1]] if subjects is not None else []
+        record = inside.load_record(target)
+        zones = typing.cast("dict[str, object]", record["zones"])
+        stored = inside_text.numbers_stored([zones, document])
+        entries: "dict[str, dict[str, object]]" = {}
+        for place, name in enumerate(read.column_names):
+            if name in columns:
+                comma = _declared_with_a_comma(name, settings_block)
+                own = inside_text.long_numbers_of_few(reading.column_values(read, place), stored, owners,
+                                                      _text_zone_floor(settings_block), comma)
+                entries[name] = {"own": own, "comma": comma}
+        zones[inside_text.LONG_ZONE] = inside_text.long_zone_of(entries)
+        inside.write_record(record, target, places)
+    except (ArithmeticError, IndexError, KeyError, MemoryError, OSError, TypeError, ValueError):
+        return
 
 
 def _stay_stands(read: object, published: "dict[str, object]", records: "tuple[str, ...]") -> bool:
@@ -10853,6 +11427,91 @@ def _stay_stands(read: object, published: "dict[str, object]", records: "tuple[s
     except (ValueError, ArithmeticError, IndexError, KeyError, TypeError, MemoryError):
         return False
     return False
+
+
+def _ids_inside_the_patient(
+    read: object, described: "dict[str, object]", told: "list[str]"
+) -> "list[asking.InsideThePatient]":
+    """The columns nobody was asked about whose values each stand on one patient's rows, many patients holding several (plan P4-D636, `asking.inside_the_patient_questions`).
+
+    Read only where the inside record would read a stay (`_stay_stands`): a table at the row floor whose patient,
+    named in ``described``, has several rows and stands at the people floor. The candidates, in the table's order, are
+    the repeating columns not in ``told``, of different values enough (`EPISODE_SEVERAL_LEAST` patients of two), read
+    as ID numbers -- at most `EPISODE_MIXED_SHARE` of the values under two patients, as `_episode_of` reads a stay --
+    as text whose every value is written as a key is (`f72364538674b798`; `_values_inside_the_patients`), on the same
+    terms, or as whole numbers, alone or with letters: there NO value under two patients, which no measurement of a
+    table so long keeps, so a count or a dose is asked nothing. A blank cell names no value. HIPAA: counts only leave this
+    function. Cost: one reading of the patient's column and of each candidate, a column of numbers let go at the
+    first value met under a second patient. Raises nothing: a reading that fails finds none.
+    """
+    from synthtwin import inside_relations, reading, taxonomy
+
+    if not inside_relations.EPISODES or not isinstance(read, reading.Table) or not _inside_record_switched_on():
+        return []
+    if read.n_rows < parsing.TABLE_ROW_FLOOR:
+        return []
+    least = inside_relations.EPISODE_SEVERAL_LEAST
+    found: "list[asking.InsideThePatient]" = []
+    try:
+        specs = inside_relations.specs_of(described)
+        blocks = described["columns"]
+        if not isinstance(blocks, list) or len(specs) != len(read.column_names):
+            return []
+        named = [place for place in range(len(specs)) if specs[place].why_kept == inside_relations.NAMES_THE_PERSON]
+        repeating = _repeating_columns(described)
+        candidates = [
+            place for place in range(len(specs))
+            if named and place not in named and specs[place].name in repeating and specs[place].name not in told
+            and blocks[place]["n_distinct"] >= 2 * least
+            and (blocks[place]["role"] in (taxonomy.ROLE_IDENTIFIER, taxonomy.ROLE_TEXT)
+                 or (blocks[place]["role"] in (taxonomy.ROLE_COUNT, taxonomy.ROLE_AFFIXED)
+                     and blocks[place]["integer_valued"] is True))
+        ]
+        if not candidates:
+            return []
+        persons = inside_relations.persons_of(reading.column_values(read, named[0]))
+        if not persons.repeats or len(persons.rows_of) < parsing.TABLE_PEOPLE_FLOOR:
+            return []
+        for place in candidates:
+            role = blocks[place]["role"]
+            numbered = role in (taxonomy.ROLE_COUNT, taxonomy.ROLE_AFFIXED)
+            nested = _values_inside_the_patients(
+                reading.column_values(read, place), persons.person,
+                0.0 if numbered else inside_relations.EPISODE_MIXED_SHARE, role == taxonomy.ROLE_TEXT,
+            )
+            if nested is not None and nested[1] >= least:
+                found += [asking.InsideThePatient(specs[place].name, role, nested[0], nested[1], nested[2])]
+    except (ValueError, ArithmeticError, IndexError, KeyError, TypeError, MemoryError):
+        return []
+    return found
+
+
+def _values_inside_the_patients(
+    cells: "list[str]", owners: "list[int]", share: float, keys_only: bool = False
+) -> "tuple[int, int, bool] | None":
+    """A column's different values, the patients holding two or more of them and whether each stands under one patient alone; None once more than ``share`` of them stand under two (`_ids_inside_the_patient`). ``owners`` each row's patient. A blank cell names no value; a value counts for the patient of its first row. ``keys_only``: None too where a value holds a blank, as words do, or where half of them or fewer hold a figure, as names do. One pass; counts only."""
+    first_owner: "dict[str, int]" = {}
+    mixed: "dict[str, bool]" = {}
+    held: "dict[int, int]" = {}
+    figured = 0
+    for row in range(len(cells)):
+        value = parsing.trimmed(cells[row])
+        if not value:
+            continue
+        if value not in first_owner:
+            if keys_only:
+                if " " in value:
+                    return None
+                figured = figured + (1 if any("0" <= mark <= "9" for mark in value) else 0)
+            first_owner[value] = owners[row]
+            held[owners[row]] = (held[owners[row]] if owners[row] in held else 0) + 1
+        elif first_owner[value] != owners[row]:
+            if share <= 0.0:
+                return None
+            mixed[value] = True
+    if len(mixed) > share * len(first_owner) or (keys_only and 2 * figured <= len(first_owner)):
+        return None
+    return len(first_owner), len([owner for owner in held if held[owner] >= 2]), not mixed
 
 
 def _keyed_zone_stands(read: object, published: "dict[str, object]") -> bool:
@@ -10950,16 +11609,21 @@ def _keyed_sample_holds_a_key(read: object, person: str, skipped: "tuple[str, ..
         raise TypeError("internal check: the table is not a table")
     # ...on the rows the zone reads (``kept_rows``, lane SPEED-2M: whole persons past the bound), so the key found
     # is the one `build_zone` finds on them.
-    count = read.n_rows if kept_rows is None else len(kept_rows)
-    sample = inside_keyed.key_sample_rows(count)
-    if kept_rows is not None:
-        sample = [kept_rows[at] for at in sample]
-    sampled: "dict[str, list[str]]" = {}
     person_cells: "list[str]" = []
     for place, name in enumerate(read.column_names):
-        cells = reading.column_values(read, place)
         if name == person:
+            cells = reading.column_values(read, place)
             person_cells = [str(cell) for cell in cells] if kept_rows is None else [str(cells[row]) for row in kept_rows]
+            del cells
+    # ...the rows of whole persons (plan P4-D734), so the person column is read first.
+    held = inside_keyed.key_sample_rows_of(person_cells)
+    sample = held if kept_rows is None else [kept_rows[at] for at in held]
+    sampled: "dict[str, list[str]]" = {}
+    for place, name in enumerate(read.column_names):
+        if name == person:
+            sampled[name] = [person_cells[at] for at in held]
+            continue
+        cells = reading.column_values(read, place)
         sampled[name] = [str(cells[row]) for row in sample]
         del cells
     return bool(inside_keyed.sampled_key(person_cells, sampled, person, skipped, dated))
@@ -11041,6 +11705,9 @@ def _inside_report_head(drawn: "list[str]", births_written: bool = False) -> str
     columns built from the description alone speak of the other columns
     only. No value and no count of the record is printed. ``births_written``:
     the record wrote a column of births (lane DATES), which they then name.
+    A grade "N (not carried)" in the report's list of analyses is the
+    description's alone too (contract 4.6b.8), and these lines say so:
+    0.1.0's page left a reader to take it for the whole twin (plan P4-D692).
     """
     if not drawn:
         return ""
@@ -11060,9 +11727,9 @@ def _inside_report_head(drawn: "list[str]", births_written: bool = False) -> str
         "the real table inside; a date among them keeps the real month, weekday and\n"
         f"{births}"
         "description's own twin's, made by every rule it keeps. Where the report below\n"
-        "speaks of columns built from the description alone, it speaks of those other\n"
-        "columns only. The relations are approximate: check on your table any effect\n"
-        "the twin shows.\n\n"
+        "speaks of columns built from the description alone, or grades an analysis\n"
+        "N (not carried), it speaks of those other columns only. The relations drawn\n"
+        "from the record are approximate: check on your table any effect the twin shows.\n\n"
     )
 
 
@@ -11088,15 +11755,19 @@ def _keyed_rows_of(rows: int, persons: object) -> "list[int] | None":
     return inside_relations.sample_rows(rows, _KEYED_ZONE_MOST_ROWS, persons)
 
 
-def _keyed_columns(read: object, kept_rows: "list[int] | None") -> "dict[str, list[str]]":
-    """Every column of the table as text on the keyed zone's rows (all where ``kept_rows`` is None), a column at a time."""
-    from synthtwin import reading
+def _keyed_columns(read: object, kept_rows: "list[int] | None",
+                   texts_aside: "dict[str, dict[str, str]] | None" = None) -> "dict[str, list[str]]":
+    """Every column of the table as text on the keyed zone's rows (all where ``kept_rows`` is None), a column at a time,
+    each text of ``texts_aside`` read as what stands for it (plan P4-D743)."""
+    from synthtwin import inside_text, reading
 
     if not isinstance(read, reading.Table):
         raise TypeError("internal check: the table is not a table")
     out: "dict[str, list[str]]" = {}
     for place, name in enumerate(read.column_names):
         cells = reading.column_values(read, place)
+        if texts_aside is not None and name in texts_aside:
+            cells = inside_text.set_aside(cells, texts_aside[name])
         out[name] = ([str(cell) for cell in cells] if kept_rows is None
                      else [str(cells[row]) for row in kept_rows])
         del cells
@@ -11303,8 +11974,33 @@ def _text_zone_floor(settings_block: object) -> int:
 _TEXT_ZONE_ROLES = ("free_text", "long_tail_labels", "categorical")
 # The roles the rare zone guards (lane FIXG1, plan P4-D602): every column of labels or of text, whose values the twin
 # may write as they stand. A column of record numbers is kept off every real key by the text zone's own filters, and
-# a column of numbers or dates writes no label.
+# the texts typed in a column of numbers, dates or times are set aside before the record reads it (`_TYPED_ROLES`).
 _RARE_GUARDED_ROLES = ("free_text", "long_tail_labels", "categorical", "binary", "constant")
+# ...and the roles whose cells are numbers, dates or times, among which a text few people share is set aside before the
+# record reads the column (version 0.1.1, plan P4-D743; `inside_text.texts_of_few`): the last two, dates and times.
+_TYPED_ROLES = ("count", "continuous", "affixed_number", "numbers_with_labels", "joined_numbers",
+                "numeric_unrepresentable", "datetime", "time_of_day")
+_TYPED_DATED = ("datetime", "time_of_day")
+
+
+def _texts_set_aside(cells: "list[str]", block: object, persons: "list[int] | None", floor: int,
+                     absent: "tuple[str, ...]") -> "dict[str, str]":
+    """What the record reads in place of each text few people typed in a column of numbers, dates or times
+    (`inside_text.texts_of_few`); empty for any other column. ``absent`` are the spellings of nothing the settings
+    declare. A fixed function of its arguments; no I/O."""
+    from synthtwin import inside_text
+
+    if not isinstance(block, dict) or "role" not in block or block["role"] not in _TYPED_ROLES:
+        return {}
+    # ...a column every cell of which is a number holds none. No other count of the description is asked: one of amounts
+    # written in two ways (`0.81` and `<0.15`) says that nothing is left out of its statistics and counts its words
+    # nowhere.
+    if "n_numeric" in block and "n_present" in block and block["n_numeric"] == block["n_present"]:
+        return {}
+    missing = block["missing_by_source"] if "missing_by_source" in block else None
+    keep = [f"{each}" for each in missing] if isinstance(missing, dict) else []
+    return inside_text.texts_of_few(cells, keep + list(absent), persons, floor, block["role"] in _TYPED_DATED,
+                                    block["role"] == "time_of_day")
 
 
 def _published_spellings(block: object) -> "list[str]":
@@ -12005,7 +12701,8 @@ def _outcome_of_a_drawn_twin(description: str, measured: str, outcome: "typing.A
     reads: the weekday counts and the counts of its hours, minutes and
     seconds are judged at the draw's precision, each group within three
     standard deviations of a draw at its published share
-    (`_within_its_sampling_window`), the stamps at midnight strictly, and
+    (`_within_its_sampling_window`; a date of the patient or of the stay is
+    drawn once for all their rows, `inside_levels.spread_of`), the stamps at midnight strictly, and
     a ladder or tail miss is excused only where every twin date of the
     column lies in the months the real column held dates in
     (`_within_the_real_months`, which reads the twin again as
@@ -12032,7 +12729,7 @@ def _outcome_of_a_drawn_twin(description: str, measured: str, outcome: "typing.A
     but its name, place and role excused (`_INSIDE_HELD_KEPT_FACTS`): the
     description describes it without its dates, which the twin makes up.
     """
-    from synthtwin import inside, inside_relations, validation
+    from synthtwin import inside, inside_levels, inside_relations, validation
 
     # The twin's report lies beside the measured file under its stem: 'visits-twin.csv' -> 'visits-twin-report.txt'.
     named = pathlib.Path(f"{measured}")
@@ -12071,6 +12768,7 @@ def _outcome_of_a_drawn_twin(description: str, measured: str, outcome: "typing.A
             within = _within_the_real_months(record["zones"], measured, guarded, contract.load_profile(description))
         text_filled = _text_held_filled(record["zones"])
         zone_written = _held_dates_written_by_the_zone(record["zones"])
+        spread = inside_levels.spread_of(record["zones"])
         month_only: "set[str]" = set()
         for each in _month_only_written(record["zones"]):
             if parsing.visible(each) in drawn:
@@ -12089,7 +12787,7 @@ def _outcome_of_a_drawn_twin(description: str, measured: str, outcome: "typing.A
         and (check.fact not in _INSIDE_RANGE_GUARDED_FACTS or check.column in within)
         else dataclasses.replace(check, verdict=validation.AUTHORIZED_DEVIATION, citation=_INSIDE_WINDOW_CITATION)
         if check.verdict == validation.MISSED and check.column in made_up and check.fact in _INSIDE_WINDOWED_DATE_FACTS
-        and _within_its_sampling_window(check.published, check.achieved)
+        and _within_its_sampling_window(check.published, check.achieved, spread[check.column] if check.column in spread else 1000)
         else dataclasses.replace(check, verdict=validation.AUTHORIZED_DEVIATION, citation=_INSIDE_MONTH_ONLY_CITATION)
         if check.verdict == validation.MISSED and check.column in month_only and check.fact in _INSIDE_MONTH_ONLY_FACTS
         else check
@@ -12271,7 +12969,7 @@ _INSIDE_WINDOW_CITATION = ("the inside record's dates zone draws each made-up da
                            "of such a draw, plus one, of its published count")
 
 
-def _within_its_sampling_window(published: str, achieved: str) -> bool:
+def _within_its_sampling_window(published: str, achieved: str, spread: int = 1000) -> bool:
     """Whether a census's achieved counts each lie within the sampling window of a draw at the published shares.
 
     Both sides are read as validate prints a census (`Monday 3169, Tuesday
@@ -12280,7 +12978,8 @@ def _within_its_sampling_window(published: str, achieved: str) -> bool:
     published total n, is in its window where the drawn count d meets
     |d - c| <= 1 or (|d - c| - 1)^2 * n <= 9 * c * (n - c): three standard
     deviations of a binomial draw at share c/n, plus one, decided in
-    integers. A side that is not read so (a short group printed as such, a
+    integers; ``spread`` thousandths of that variance where the date is
+    drawn once for several rows (`inside_levels.spread_of`). A side that is not read so (a short group printed as such, a
     group named differently, no group) is not in its window. Raises
     nothing; no I/O.
     """
@@ -12295,7 +12994,7 @@ def _within_its_sampling_window(published: str, achieved: str) -> bool:
         return False
     for (_name, wanted), (_same, drawn) in zip(asked, shown):
         off = abs(drawn - wanted)
-        if off > 1 and (off - 1) * (off - 1) * total > 9 * wanted * (total - wanted):
+        if off > 1 and (off - 1) * (off - 1) * total * 1000 > 9 * wanted * (total - wanted) * spread:
             return False
     return True
 
@@ -13170,6 +13869,7 @@ def _run_profile(
     small_tables_refused: bool = True,
     replace: bool = False,
     persons_given: "list[str] | None" = None,
+    stays_given: "list[str] | None" = None,
 ) -> str:
     """Do the work of `synthtwin profile`; return the exit code (`_run_profile_body`).
 
@@ -13191,16 +13891,25 @@ def _run_profile(
     (`progress`); and where somebody is at the keyboard, every question the
     written questions file holds open is put after the files are written
     (`_profile_rounds`).
+
+    `--stay` (``stays_given``, plan P4-D636) declares its columns held the
+    same way, each the number of a stay of the patient: the answer `record`
+    of the questions file, typed (`_Session.records_typed`). A column named
+    with both is refused, and nothing is read.
     """
-    persons: "list[str]" = []
-    for one in persons_given or []:
-        if one not in persons:
-            persons += [one]
-    forced_identifiers = list(forced_identifiers) + [one for one in persons if one not in forced_identifiers]
+    persons = _named_once(list(persons_given or []))
+    stays = _named_once(list(stays_given or []))
+    both = [one for one in stays if one in persons]
+    if both:
+        _warn(_person_and_stay_said(both[0]))
+        return results.UNUSABLE
+    forced_identifiers = _named_once(list(forced_identifiers) + persons + stays)
     session = _current()
     if session is not None:
         session.persons_said = list(persons)
         session.persons_typed = list(persons)
+        session.records_typed = list(stays)
+        session.stays_typed = list(stays)
         session.floor_refuses = small_tables_refused
         session.questions_beside = (table, out_dir)
         # ...on a switched run too since lane CHON's merge (batch 4u, step 2):
@@ -13220,6 +13929,15 @@ def _run_profile(
         )
     finally:
         progress.switch_off()
+
+
+def _person_and_stay_said(name: str) -> str:
+    """The refusal of a column named with both `--person` and `--stay` (plan P4-D636). Raises nothing."""
+    return (
+        f"The column '{_shown(name)}' was named with both --person and --stay. --person names the patient each row is "
+        f"about, and --stay the number of one stay, visit or operation of that patient, which a patient may have "
+        f"several of. Keep the one that is right for this column and run the command again. Nothing was written."
+    )
 
 
 def _run_profile_switched(
@@ -13545,6 +14263,26 @@ def _column_put_already(record: "results.Asked") -> bool:
         if column == record.column and reason in _SAFE_HARBOR_ENTRY_REASONS:
             return True
     return False
+
+
+def _answered_under_another_role(record: "results.Asked", questions: "pathlib.Path | None") -> bool:
+    """Whether an entry of the questions file this run wrote is a question the run put, and shows its answer there (plan P4-D634).
+
+    An answer of the round can change how a column is read, and the entry
+    then carries another role: values that read as dates left blank, a
+    column of blood pressures was read as codes, and the question just
+    answered came once more after the last screen, the files being written.
+    Told by its column, its reason and the answers it offers. Reads that
+    file; raises what reading it raises.
+    """
+    from synthtwin import contract
+
+    session = _current()
+    if session is None or questions is None or record.section not in _COLUMN_SECTIONS:
+        return False
+    if (record.column, record.reason) not in [(column, reason) for column, _role, reason in session.put]:
+        return False
+    return not _column_questions_open([record], (), (), _answered_shown(contract.load_answers(f"{questions}")))
 
 
 def _entry_keys(record: "results.Asked") -> "tuple[tuple[str, str], ...]":
@@ -14241,6 +14979,16 @@ def _unanswered_listed(after_files: bool) -> "list[str]":
             f"{about}: {_answers_in_words(pairs)}"
             + ("; or the name of the column that says who the person is" if record.section == asking.BETWEEN_COLUMNS else "")
         ]
+    items = [] if after_files else _items_left()
+    if items:
+        whole, none = _items_keys(items)
+        unsure, _becomes = _items_unsure_said(items)
+        words = (
+            f"{whole} = they are all measurements; {none} = not sure, {unsure}; or the names of those that "
+            "are not measurements" if [one for one in items if asking.freed_by_the_yes(one)]
+            else f"{whole} = not sure, {unsure}; or a name and the word measurement"
+        )
+        said += [f"the medicines or tests {_joined([_shown(one.measurement) for one in items], ', ')}: {words}"]
     if not after_files and session.first_questions and not records:
         said += [
             "questions about how other columns are read may follow these, once they are answered, each with its "
@@ -14409,7 +15157,7 @@ def _column_questions_open(
                 continue
         if record.subject in kept and asking.ANSWER_IDENTIFIER in words:
             continue
-        key = asking.offered_key(record.subject, words)
+        key = asking.offered_key(record.subject, words, record.saw)
         if [word for word in words if (key, word) in answered]:
             continue
         found += [record]
@@ -14453,7 +15201,8 @@ def _answered_shown(document: "dict[str, object] | None") -> "set[tuple[tuple[st
         for choice in choices if isinstance(choices, list) else []:
             if isinstance(choice, dict) and "answer" in choice:
                 offered += [f"{choice['answer']}"]
-        found |= {(asking.offered_key(f"{entry['column']}", offered), parsing.trimmed(written))}
+        saw = entry["what_synthtwin_saw"] if "what_synthtwin_saw" in entry else ""
+        found |= {(asking.offered_key(f"{entry['column']}", offered, saw), parsing.trimmed(written))}
     return found
 
 
@@ -14475,7 +15224,8 @@ def _answers_echoed(document: "dict[str, object] | None") -> "tuple[tuple[str, t
         for choice in choices if isinstance(choices, list) else []:
             if isinstance(choice, dict) and "answer" in choice:
                 offered += [f"{choice['answer']}"]
-        column, offers = asking.offered_key(f"{entry['column']}", offered)
+        saw = entry["what_synthtwin_saw"] if "what_synthtwin_saw" in entry else ""
+        column, offers = asking.offered_key(f"{entry['column']}", offered, saw)
         found += [(column, offers, parsing.trimmed(written))]
     return tuple(found)
 
@@ -14506,19 +15256,24 @@ def _measured_blank_in(document: "dict[str, object] | None") -> "tuple[tuple[str
     again, where a file handed back with a question about a column left
     blank writes nothing. Raises nothing.
     """
-    if document is None:
-        return ()
+    return tuple(
+        (f"{entry['column']}", f"{entry['measurement']}")
+        for entry in (_measured_entries_in(document) if document is not None else []) if _subject_open(entry)
+    )
+
+
+def _measured_entries_in(document: "dict[str, object]") -> "list[dict[object, object]]":
+    """Each measurement asked on its own in a questions file's document, by its column and its name; none where it holds none."""
     section = document[asking.MEASUREMENTS_ASKED] if asking.MEASUREMENTS_ASKED in document else None
     listed = (
         section[asking.MEASUREMENTS_ENTRIES]
         if isinstance(section, dict) and asking.MEASUREMENTS_ENTRIES in section
         else []
     )
-    found: "list[tuple[str, str]]" = []
-    for entry in listed if isinstance(listed, list) else []:
-        if isinstance(entry, dict) and "column" in entry and "measurement" in entry and _subject_open(entry):
-            found += [(f"{entry['column']}", f"{entry['measurement']}")]
-    return tuple(found)
+    return [
+        entry for entry in (listed if isinstance(listed, list) else [])
+        if isinstance(entry, dict) and "column" in entry and "measurement" in entry
+    ]
 
 
 def _numbered_answers(words: "list[tuple[str, str]]") -> str:
@@ -14540,8 +15295,9 @@ def _column_questions_listed(
 
     A column's question on a line of its own; the checklist's columns
     together, as the keyboard puts them on one screen; the subject
-    question; each measurement asked on its own. Names columns and the
-    answers' own words, never a value. Raises nothing.
+    question; the measurements one `yes` answers together, and each other
+    one asked on its own. Names columns and the answers' own words, never a
+    value. Raises nothing.
     """
     said: "list[str]" = []
     listed = [record for record in open_records if record.section == results.SECTION_CHECKLIST]
@@ -14567,7 +15323,24 @@ def _column_questions_listed(
             if isinstance(choice, dict) and "answer" in choice and "means" in choice:
                 offered += [(f"{choice['answer']}", f"{choice['means']}")]
         said += [f"who each row is about ('{asking.ROWS_PER_PERSON}'): {_numbered_answers(offered)}"]
+    together = [
+        entry for entry in measured
+        if asking.MEASUREMENTS_BY_THE_YES in entry and entry[asking.MEASUREMENTS_BY_THE_YES] is True
+    ]
+    if together:
+        named = [f"{entry['measurement'] if 'measurement' in entry else ''}" for entry in together]
+        names = _joined([f"'{_shown(one)}'" for one in named], ", ")
+        words = [
+            (asking.ANSWER_ALL_MEASUREMENTS, asking.ALL_MEASUREMENTS_MEANS),
+            (asking.ANSWER_NOT_SURE, asking.ALL_HIDDEN_MEANS),
+        ]
+        said += [
+            f"the medicines or tests {names} ('{asking.MEASUREMENTS_TOGETHER}' under '{asking.MEASUREMENTS_ASKED}'). "
+            f"{asking.MEASUREMENTS_TOGETHER_QUESTION} {_numbered_answers(words)}"
+        ]
     for entry in measured:
+        if entry in together:
+            continue
         measurement = entry["measurement"] if "measurement" in entry else ""
         column = entry["column"] if "column" in entry else ""
         offered = []
@@ -14594,6 +15367,13 @@ def _answers_command_said(questions: pathlib.Path) -> str:
     return "\n      " + (line if line else f"synthtwin profile <your table> --answers {_typed_path(questions)}")
 
 
+def _a_file_of_their_own(handed: str, questions: pathlib.Path) -> bool:
+    """Whether answers were handed in, in a file other than the questions file of the run's folder (plan P4-D638). Raises nothing."""
+    from synthtwin import writing
+
+    return bool(handed) and not writing.is_the_same_file(pathlib.Path(handed), questions)
+
+
 def _questions_need_a_person_said(
     case: str,
     open_records: "list[results.Asked]",
@@ -14601,6 +15381,8 @@ def _questions_need_a_person_said(
     measured: "list[dict[object, object]]",
     questions: pathlib.Path,
     handed: str,
+    alike: "list[tuple[str, str, int]]",
+    left: "list[str]",
 ) -> str:
     """What a run nobody answers says where questions about a column stand unanswered (lane FIXD1; the owner's ruling of 2026-12-14).
 
@@ -14611,13 +15393,38 @@ def _questions_need_a_person_said(
     written again, every answer kept). In a physician's words: why the run
     stopped, the files that stand, each question with its numbered answers
     and the word to write, and how to answer -- at a keyboard, or in the
-    file and the same command again, with nobody at the keyboard. Names
-    columns, never a value. Raises nothing.
+    file and the same command again, with nobody at the keyboard. THE FILE
+    NAMED IS ONE THAT STANDS (plan P4-D638): under `blank` nothing was
+    written, and the last lines named the questions file of the output
+    folder all the same; they name the file handed in, the one to complete:
+    lines `column = answer` are completed by a line. ``alike``: the open
+    questions that take a word the file keeps as another answer about the
+    same column (`contract.answers_alike`): a text file says it once for
+    each question (plan P4-D630), and the lines say so with the column's own
+    line. ``left``: the medicines or tests still open though the answer about
+    all of them was given (`contract.items_left_open`), which its line in a
+    text file does not answer. Names columns, never a value. Raises nothing.
     """
+    from synthtwin import contract
+
     listed = _column_questions_listed(open_records, subject, measured)
     count = len(listed)
     them = "it" if count == 1 else "them"
+    as_lines = case == "blank" and bool(handed) and contract.answers_are_lines(handed)
+    # ...one line then ends a twin's run, the file handed in named in it (`_twin_ended`).
+    one_line = case == "blank" and _a_file_of_their_own(handed, questions)
+    write_them = (
+        f"write a line 'column = answer' for each question in {_shown(handed)} (or the word of one answer beside "
+        f"'your_answer' of each in {_shown(questions)})"
+    )
+    if case == "blank" and handed:
+        questions = pathlib.Path(handed)
     shown_questions = _shown(questions)
+    if not as_lines:
+        write_them = (
+            f"write the word of one answer beside 'your_answer' of each question in {shown_questions} (or lines "
+            "'column = answer' in a text file named after --answers)"
+        )
     rule = (
         "synthtwin answers no question about a column for you: a person must read each column and choose (the "
         "owner's rule of 2026-12-14)."
@@ -14625,8 +15432,12 @@ def _questions_need_a_person_said(
     if case == "blank":
         heading = f"{count} {_BLANK_REFUSED_HEADING}"
         opening = (
-            f"{rule} {count} question(s) about your columns in {_shown(handed)} have nothing beside 'your_answer', "
-            "so nothing was written and your table was not changed."
+            (
+                f"{rule} No line of {_shown(handed)} answers {count} question(s) about your columns, "
+                if as_lines
+                else f"{rule} {count} question(s) about your columns in {_shown(handed)} have nothing beside 'your_answer', "
+            )
+            + "so nothing was written and your table was not changed."
         )
     elif case == "raised":
         heading = f"YOUR ANSWERS RAISED {count} MORE QUESTION(S) ABOUT YOUR COLUMNS"
@@ -14648,20 +15459,39 @@ def _questions_need_a_person_said(
     lines = lines + "\nEach question, and its answers (the number, then the word to write in the file):"
     for place in range(count):
         lines = lines + f"\n  ({place + 1}) {listed[place]}"
-    if _in_a_twin():
+    if _in_a_twin() and one_line:
+        lines = lines + (
+            f"\nTo answer {them}, use the line at the end of this run: at a keyboard, it puts each question on the "
+            f"screen with its answers explained; or {write_them}, save it, and run the same line, with nobody at the "
+            "keyboard if you like."
+        )
+    elif _in_a_twin():
         lines = lines + (
             f"\nTo answer {them}, use the two lines at the end of this run: the first, at a keyboard, puts each "
-            "question on the screen with its answers explained; or write the word of one answer beside "
-            f"'your_answer' of each question in {shown_questions} (or lines 'column = answer' in a text file named "
-            "after --answers), save it, and run the second, with nobody at the keyboard if you like."
+            f"question on the screen with its answers explained; or {write_them}, save it, and run the second, with "
+            "nobody at the keyboard if you like."
         )
     else:
         lines = lines + (
-            f"\nTo answer {them}, write the word of one answer beside 'your_answer' of each question in "
-            f"{shown_questions} (or lines 'column = answer' in a text file named after --answers), save it, and run "
-            f"this line, with nobody at the keyboard if you like:{_answers_command_said(questions)}"
+            f"\nTo answer {them}, {write_them}, save it, and run this line, with nobody at the keyboard if you "
+            f"like:{_answers_command_said(questions)}"
             "\nRun at a keyboard, the same line puts each question still unanswered on the screen with its answers "
             "explained."
+        )
+    if alike:
+        each = [
+            f"'{_shown(column)} = {word}' {'twice' if times == 2 else f'{times} times'}" for column, word, times in alike
+        ]
+        lines = lines + (
+            f"\nIn a text file, write one line for each question: {_joined(each, ', ')}, if that is your answer here "
+            "too."
+        )
+    if left and handed and contract.answers_are_lines(handed):
+        lines = lines + (
+            f"\nIn a text file, the line about all the medicines or tests ('{asking.MEASUREMENTS_ASKED} = ...') answers "
+            f"those it answered before, not the {len(left)} still open: write a line for each of these with the word of "
+            f"one of its answers, for example '{_shown(left[0])} = {asking.ANSWER_MEASUREMENT}', or '{_shown(left[0])} = "
+            f"{asking.ANSWER_IDENTIFIER}' to keep its numbers hidden."
         )
     lines = lines + (
         "\nOnce every question about a column is answered, the same command runs to the end with nobody at the "
@@ -15087,6 +15917,7 @@ def _options_left(options: _Options, replaced: "list[tuple[str, str]]") -> _Opti
     return dataclasses.replace(
         options,
         persons=_typed_left(options.persons, asking.ANSWER_IDENTIFIER, replaced),
+        stays=_typed_left(options.stays, asking.ANSWER_IDENTIFIER, replaced),
         identifiers=_typed_left(options.identifiers, asking.ANSWER_IDENTIFIER, replaced),
         codes=_typed_left(options.codes, asking.ANSWER_CODE, replaced),
         measurements=_typed_left(options.measurements, asking.ANSWER_MEASUREMENT, replaced),
@@ -15623,6 +16454,11 @@ _PERSON_KEPT_AS_NUMBERS = (
 _DATE_COUNT_TWIN_SAID = (
     "the twin reads its numbers as dates counted that way, and writes made-up dates back as numbers counted the "
     "same way"
+)
+# ...and what the dates show for HIPAA (plan P4-D637), as the manual says it of every date.
+_DATE_COUNT_SHOWS = (
+    "in the twin the day of the month of every date is made up; its month, its year and the day of the week follow "
+    "your table"
 )
 
 
@@ -16305,14 +17141,27 @@ def _put_the_subject_prompt(record: "results.Asked", number: int, total: int) ->
     # in its place is the one whose name says the patient, of the owner's floor
     # of people and the only one (lane FIX-A, `_replacement_subject`). BOTH
     # TYPED, NEITHER TAKEN BY ENTER (the owner's ruling of 2026-12-14).
-    instead = _replacement_subject(answer, session.held_counts if session is not None else {})
-    if instead:
+    # ...AND ONE SAID TO NUMBER A STAY OF THE PATIENT (plan P4-D636): `--stay visit`, or the answer at its own question,
+    # then `visit` typed here. The first was refused once every question was answered, and the second made each visit
+    # a patient without a word.
+    told = ""
+    while answer != told:
+        instead = _replacement_subject(answer, session.held_counts if session is not None else {})
+        stay_by = _a_stay_by(answer)
+        if not instead and not stay_by:
+            break
+        told = answer
         again_said = _short_lines(
             f"'{_shown(answer)}' is different on every row: taken as the person, every row would be a person of "
             f"its own, and a patient's repeated stays would not be linked (visits per patient, readmissions of "
             f"one patient and analyses by patient would not follow your table). '{_shown(instead)}' repeats and "
             f"its name says the patient. Type {_shown(answer)} again to keep it, or type {_shown(instead)} to take "
-            "it.",
+            "it."
+            if instead
+            else f"'{_shown(answer)}' is said to be two things: a stay, a visit or an operation of the patient "
+            f"({stay_by}), and here the patient each row is about. Type the name of the column that numbers the "
+            f"patient, or type {_shown(answer)} again to take it as the patient: it is then no stay, and each of its "
+            "values is a patient of its own in the twin.",
             "    ",
         )
         _say(again_said)
@@ -16328,8 +17177,19 @@ def _put_the_subject_prompt(record: "results.Asked", number: int, total: int) ->
             return None
         if again == _LEFT_OPEN:
             return [(record, asking.ANSWER_NOT_SURE)]
-        return [(record, again)]
+        answer = again
     return [(record, answer)]
+
+
+def _a_stay_by(name: str) -> str:
+    """What says in this run that the column numbers a stay of the patient (plan P4-D636): `--stay` as typed, or an answer at the keyboard or in the questions file; '' where nothing does. Raises nothing."""
+    session = _current()
+    if session is None:
+        return ""
+    if name in session.stays_typed:
+        return _typed_option(asking.TYPED_STAY, name)
+    said = session.stays_waiting + session.records_typed + list(session.stays_read)
+    return "your answer to its own question" if name in said else ""
 
 
 # THE SUBJECT QUESTION'S "NOT SURE", TYPED (the owner's ruling of 2026-12-14): Enter gave it until then.
@@ -16797,8 +17657,22 @@ def _put_the_checklist_prompt(
             if read == []:
                 return []
             _say(_short_lines(f"Please type {whole} to go on: these columns are read as listed.", "    "))
-    example = f"{_shown(records[0].subject)} code"
     shared = asking.shared_by(_floor_in_force(), bool(_persons_named_now()))
+    # ...THE WORDS THAT CHANGE A READING, `measurement` AMONG THEM WHERE A COLUMN IS READ AS CODES ALREADY (plan
+    # P4-D639): only `code` and `hide` were said, so an age read as codes could be called a measurement in the
+    # questions file, which offers it, and not here, where the word typed was taken but never named.
+    changes: "list[tuple[str, str]]" = []
+    if measured:
+        changes += [("code", f"a coding system: the twin writes a value as it is only where {shared} share it")]
+    if coded:
+        changes += [(
+            "measurement",
+            "an amount, a score, a count or a blood pressure: the twin keeps its average, its spread and how it moves "
+            "with the other columns",
+        )]
+    changes += [("hide", "an ID number: the twin shows none of its values")]
+    change_words = _one_of([word for word, _means in changes])
+    example = f"{_shown(records[0].subject)} {'measurement' if records[0] in coded else 'code'}"
     # ...THE SCREEN THE OWNER CALLED AMAZING KEEPS EVERY SENTENCE BUT ENTER'S (the owner's ruling of 2026-12-14):
     # "Enter (the default) = keep these readings." is its [1] now, typed, with what it does to the twin and what it
     # shows under HIPAA; "To change one, ..." stands as it was.
@@ -16827,8 +17701,8 @@ def _put_the_checklist_prompt(
         )
         + "\n"
         + _short_lines(
-            f"To change one, type its name and code (a coding system: the twin writes a value as it is only where "
-            f"{shared} share it) or hide (an ID number: the twin shows none of its values), for example: {example}"
+            f"To change one, type its name and {_one_of([f'{word} ({means})' for word, means in changes])}, for "
+            f"example: {example}"
         )
         + "\n"
         + _short_lines(f"To answer, type {whole} or a change as the line above says: an answer is needed.")
@@ -16845,7 +17719,7 @@ def _put_the_checklist_prompt(
     while True:
         read = _read_a_list_line(
             names, tuple(_CHECKLIST_WORDS),
-            f"Please type {whole} to keep these readings, or a column's name listed above and code or hide.",
+            f"Please type {whole} to keep these readings, or a column's name listed above and {change_words}.",
             "", whole,
         )
         if read is None:
@@ -16864,22 +17738,264 @@ def _put_the_checklist_prompt(
                 f"\n    Or type {whole} to keep the readings listed."
             )
         else:
-            _say(f"    Please type code or hide after {_shown(bare[0])}, or {whole} to keep these readings.")
+            _say(f"    Please type {change_words} after {_shown(bare[0])}, or {whole} to keep these readings.")
     given = [(record, _CHECKLIST_WORDS[word]) for record, word in _each_named(records, read)]
     given = [(record, answer) for record, answer in given if answer in [offer.answer for offer in record.offers]]
     # ...AND EVERY COLUMN THE LINE DID NOT NAME ANSWERED BY THE LIST'S [1], AS THE QUESTIONS FILE WRITES IT (lane
-    # FIXD1; the owner's ruling of 2026-12-14): its own reading's word (`measurement`, `code`), which keeps the reading
-    # it stands on, or `not sure` where it is held as ID numbers while open -- so the file this run writes holds the
-    # question answered, as the screen did, and a run with nobody at the keyboard reads it back.
+    # FIXD1; the owner's ruling of 2026-12-14): its own reading's word (`measurement`, `code`), so the file this run
+    # writes holds the question answered, as the screen did, and a run with nobody at the keyboard reads it back.
+    # ...THE READING THE LIST NAMES, FOR A COLUMN HIDDEN WHILE ITS QUESTION IS OPEN TOO (plan P4-D632): "These columns
+    # are read as measurements ... [1] keep these readings" was written `not sure` for such a one, so a count of
+    # patients released at the list before was made up whole, the person having answered every question.
     named = [record for record, _answer in given]
     for record in records:
         if record in named:
             continue
-        if asking.not_sure_offered(record.section, record.read_as_now, record.reason):
-            given += [(record, asking.ANSWER_NOT_SURE)]
-        elif record.read_as_now in [offer.answer for offer in record.offers]:
-            given += [(record, record.read_as_now)]
+        offered = [offer.answer for offer in record.offers]
+        reading = record.read_as_now
+        if reading == asking.ANSWER_IDENTIFIER or reading not in offered:
+            reading = asking.ANSWER_CODE if record in coded else asking.ANSWER_MEASUREMENT
+        if reading in offered:
+            given += [(record, reading)]
     return given
+
+
+# THE MEDICINES OR TESTS OF A LONG TABLE, IN ONE QUESTION (plan P4-D672). In a table with one column for the medicine or
+# test and one for its number, a dose of 1,000 units or more is as wide as a ZIP code and a sodium result as even as a
+# record number, so their numbers wait for a person (`asking.MEASUREMENTS_ASKED`). The keyboard put no such question, and
+# a person who answered every one it did put was given nine of 25 ordinary medicines made up, and sodium with them. One
+# question about all of them, after every other answer is in (`_the_one_round`): most of them are known only then.
+_ITEMS_TITLE = "MEDICINES OR TESTS: ARE THEY ALL MEASUREMENTS?"
+_ITEM_WORDS = {
+    "": asking.ANSWER_IDENTIFIER,
+    "hide": asking.ANSWER_IDENTIFIER,
+    "measurement": asking.ANSWER_MEASUREMENT,
+    "measurements": asking.ANSWER_MEASUREMENT,
+    "code": asking.ANSWER_CODE,
+    "codes": asking.ANSWER_CODE,
+}
+
+
+def _items_left() -> "list[asking.MeasurementAsked]":
+    """The medicines or tests the last description left open (`_Session.measured`) and the round has not answered: each one `measurement` would describe."""
+    session = _current()
+    return [
+        one for one in session.measured
+        if asking.ANSWER_MEASUREMENT in [answer for answer, _role in one.releases]
+        and (one.column, one.measurement) not in session.measured_answers
+    ] if session is not None else []
+
+
+def _items_keys(items: "list[asking.MeasurementAsked]") -> "tuple[str, str]":
+    """The two numbers typed at the question about these medicines or tests, 1 and 2 but where one of them is called so."""
+    names = tuple(sorted({one.measurement for one in items}))
+    whole = _free_key(names)
+    return whole, _free_key(names + (whole,), f"{int(whole) + 1}")
+
+
+def _item_as_it_stands(one: asking.MeasurementAsked) -> str:
+    """The answer that leaves a medicine or test as it stands: hidden whole (`identifier`), or described but for the numbers that would read as dates (`not sure`)."""
+    return asking.ANSWER_IDENTIFIER if one.held else asking.ANSWER_NOT_SURE
+
+
+def _items_unsure_said(items: "list[asking.MeasurementAsked]") -> "tuple[str, list[str]]":
+    """What `not sure` does to these medicines or tests: the answer's own words, then what becomes of their numbers, a line each (plan P4-D672).
+
+    ONE HELD ONLY IN PART (``held`` False) keeps its numbers that could be
+    dates hidden, blank in the twin, and its others are described: the
+    words said of all of them that none of their numbers is shown (the
+    outside review of 2026-12-24, item 6). Said as the questions file says it.
+    """
+    part = sorted({_shown(one.measurement) for one in items if not one.held})
+    made_up = "your analysis programs still run, but no count, test or model on them follows your table"
+    if not part:
+        return "keep them all hidden", [
+            f"the twin makes up their numbers: {made_up}", "HIPAA: none of their numbers is shown"]
+    said = [
+        f"{_joined_or_none(part)}: the twin leaves blank the numbers that could be dates; the other numbers are read as "
+        "measurements, and their average and spread are shown in the summary of your table"
+    ]
+    if [one for one in items if one.held]:
+        said += [f"the others: the twin makes up every number; {made_up}"]
+    return "keep hidden what could be a ZIP code, an ID number or a date", said + [
+        "HIPAA: none of the numbers kept hidden is shown"]
+
+
+def _items_hidden_said() -> str:
+    """The words naming the medicines or tests no answer frees, held for their name (`profile.measurements_held_for_their_name`); '' where there is none."""
+    session = _current()
+    hidden = session.measured_hidden if session is not None else ()
+    if not hidden:
+        return ""
+    return (
+        "hidden whatever you answer, because the name says an ID number, a phone, an account, a person, a place, a ZIP "
+        "code or a date: "
+        + _joined_or_none([_shown(name) for name in hidden])
+    )
+
+
+def _items_said() -> str:
+    """The last screen's lines about the medicines or tests of a long table: those read as measurements or codes by the answers, those hidden by them, and those hidden for their name; '' where there is none."""
+    session = _current()
+    answers = session.measured_answers if session is not None else {}
+    lines = ""
+    for word, opening in (
+        (asking.ANSWER_MEASUREMENT, "medicines or tests read as measurements by your answer"),
+        (asking.ANSWER_CODE, "medicines or tests read as codes by your answer"),
+        (asking.ANSWER_IDENTIFIER, "medicines or tests hidden by your answer, their numbers made up in the twin"),
+        (asking.ANSWER_NOT_SURE, "medicines or tests whose numbers that could be dates stay blank by your answer"),
+    ):
+        names = sorted({name for column, name in answers if answers[(column, name)] == word})
+        if names:
+            lines = lines + "\n" + _short_lines(f"{opening}: {_joined_or_none([_shown(name) for name in names])}", "  ", "      ")
+    hidden = _items_hidden_said()
+    if hidden:
+        lines = lines + "\n" + _short_lines(f"medicines or tests {hidden}", "  ", "      ")
+    return lines
+
+
+def _put_the_items_prompt(items: "list[asking.MeasurementAsked]", number: int) -> "dict[tuple[str, str], str] | None":
+    """The medicines or tests whose numbers wait for a person, in one list: [1] says all are measurements, [2] leaves them all as they stand, a name typed hides that one (plan P4-D672).
+
+    NOTHING IS FREED THAT WAS NOT SAID: [1] reaches no block whose numbers
+    each stand for one person or may be dates (`asking.freed_by_the_yes`),
+    freed by its name and the word measurement; those a name holds are named and not
+    asked; and a line that says measurement of some leaves the others to be
+    answered. Every one of the list is answered, each by its value column
+    and its name. None where the person ended input.
+    """
+    names = tuple(sorted({one.measurement for one in items}))
+    by_the_yes = sorted({one.measurement for one in items if asking.freed_by_the_yes(one)})
+    alone = sorted({one.measurement for one in items if not asking.freed_by_the_yes(one)})
+    reasons = _joined([
+        f"{_joined([_shown(one.measurement) for one in items if one.alone == why], ', ')}: {why}"
+        for why in sorted({one.alone for one in items if one.alone})
+    ], "; ")
+    whole, none = _items_keys(items)
+    shared = asking.shared_by(_floor_in_force(), bool(_persons_named_now()))
+    under = _NO_MARK + "    "
+    listed = ""
+    if by_the_yes:
+        listed = (
+            "\n" + _short_lines(asking.MEASUREMENTS_TOGETHER_QUESTION)
+            + "\n" + _short_lines(_joined_or_none([_shown(name) for name in by_the_yes]), "  ")
+            + "\n" + _short_lines(asking.MEASUREMENTS_TOGETHER_WHY)
+        )
+    if alone:
+        listed = listed + (
+            "\n" + _short_lines(
+                f"{reasons}. Those numbers stay hidden unless you type the name and the word measurement, for example: "
+                f"{_shown(alone[0])} measurement"
+            )
+        )
+    hidden = _items_hidden_said()
+    if hidden:
+        listed = listed + "\n" + _short_lines(f"These stay {hidden}.")
+    answers = "\nThe answers:"
+    if by_the_yes:
+        answers = answers + (
+            "\n" + _short_lines("yes, they are all measurements", _NO_MARK + f"[{whole}] ", under)
+            + "\n" + _short_lines(
+                "-- the twin keeps each one's average, its spread and how it moves with the other columns", under, under + "   ")
+            + "\n" + _short_lines(
+                "-- HIPAA: none of these numbers is a ZIP code, an ID number or a date; their averages, spreads and the "
+                f"values at their ends that {shared} share are shown in the summary of your table", under, under + "   ")
+        )
+    unsure, becomes = _items_unsure_said(items)
+    answers = answers + "\n" + _short_lines(
+        f"not sure: {unsure}", _NO_MARK + f"[{none if by_the_yes else whole}] ", under)
+    for line in becomes:
+        answers = answers + "\n" + _short_lines(f"-- {line}", under, under + "   ")
+    if by_the_yes:
+        answers = answers + "\n" + _short_lines(
+            "type the names of those that are not measurements, a comma between them: every number of those is hidden, "
+            "and all the others are read as measurements", _NO_MARK + "or ", _NO_MARK + "   ")
+    if [one for one in items if asking.ANSWER_CODE in [answer for answer, _role in one.releases]]:
+        answers = answers + "\n" + _short_lines(
+            f"type a name and code for a coding system (the twin writes a code as it is only where {shared} share it)",
+            _NO_MARK + "or ", _NO_MARK + "   ")
+    answers = answers + "\n" + _short_lines(
+        f"To answer, type {whole} or what the lines above say: an answer is needed.")
+    _say(_round_header(number, number, _ITEMS_TITLE) + listed + answers)
+    _options_put(answers, f"QUESTION {number} OF {number}: {_ITEMS_TITLE}")
+    said: "dict[str, str]" = {}
+    while True:
+        read = _read_a_list_line(
+            names + ((none,) if by_the_yes else ()), tuple(word for word in _ITEM_WORDS if word),
+            f"Please type {whole}" + (f" or {none}" if by_the_yes else "") + ", or names listed above.",
+            "", whole,
+        )
+        if read is None:
+            return None
+        if (none, "") in read:
+            return {(one.column, one.measurement): _item_as_it_stands(one) for one in items}
+        refused = [
+            name for name, word in read
+            if [one for one in items if one.measurement == name and _ITEM_WORDS[word] != asking.ANSWER_IDENTIFIER
+                and _ITEM_WORDS[word] not in [answer for answer, _role in one.releases]]
+        ]
+        if refused:
+            _say(_short_lines(f"{_shown(refused[0])} cannot be shown as codes: type its name alone to keep it hidden.", "    "))
+            continue
+        for name, word in read:
+            said[name] = _ITEM_WORDS[word]
+        # ...a line that says measurement, and nothing else, leaves the others to be answered.
+        still = [name for name in by_the_yes if name not in said]
+        if read and still and [name for name, word in read if _ITEM_WORDS[word] != asking.ANSWER_MEASUREMENT] == []:
+            _say(_short_lines(
+                f"Noted. And the others ({_joined_or_none([_shown(name) for name in still])}): type {whole} if they are all "
+                "measurements, or the names of those that are not.", "    "))
+            continue
+        break
+    # ...each by its own column: one name may stand for a dose in one and for something asked by itself in another.
+    return {
+        (one.column, one.measurement): said[one.measurement] if one.measurement in said
+        else asking.ANSWER_MEASUREMENT if asking.freed_by_the_yes(one) else _item_as_it_stands(one)
+        for one in items
+    }
+
+
+def _put_the_items(number: int) -> bool:
+    """The one round's last question, about the medicines or tests its description left open (`_items_left`), put as question ``number``; False where the person ended input (plan P4-D672).
+
+    LAST, SINCE MOST OF THEM ARE READ ONLY ONCE THEIR COLUMN'S OWN QUESTIONS
+    ARE ANSWERED. Their answers are kept on the session, not with the round's
+    own (each is about a name of the item column AND a value column), and
+    change no other reading, so nothing is described again for them. Nothing
+    is put where none is left.
+    """
+    session = _current()
+    left = _items_left()
+    if session is None or not left:
+        return True
+    got = _put_the_items_prompt(left, number)
+    if got is None:
+        return False
+    session.measured_answers = {**session.measured_answers, **got}
+    session.prompted = session.prompted + 1
+    return True
+
+
+def _items_given_up() -> bool:
+    """Take the round's answers about the medicines or tests back, so their question is put again: its number typed at the last screen, or another question answered again, which may read them otherwise. Whether there were any (plan P4-D672)."""
+    session = _current()
+    if session is None or not session.measured_answers:
+        return False
+    session.measured_answers = {}
+    return True
+
+
+def _items_written(document: "dict[str, object]", shown: str, floor: int) -> None:
+    """Write the round's answers about the medicines or tests into the questions file's document ``shown`` names, each in its section's own form beside those answered there already: most of them were read only since it was written (plan P4-D672)."""
+    session = _current()
+    answers = session.measured_answers if session is not None else {}
+    if answers:
+        together: "dict[tuple[str, str], str]" = {}
+        before = [one for one in asking.measurement_answers(document, shown, together) if (one[0], one[1]) not in answers]
+        now = [(column, name, answers[(column, name)]) for column, name in answers]
+        section = asking.measurement_section([], tuple(before + now), floor, (), together)
+        if section is not None:
+            document[asking.MEASUREMENTS_ASKED] = section
 
 
 def _round_kind(record: "results.Asked") -> str:
@@ -16985,6 +18101,8 @@ def _the_last_screen(
     which prompt each column was put in, for answering it again. Names
     only, and counts measured on this computer; no value of the table.
     """
+    from synthtwin import taxonomy
+
     session = _current()
     reading = session.held_reading if session is not None else ()
     counts = session.dated_counts if session is not None else {}
@@ -17017,6 +18135,10 @@ def _the_last_screen(
     # 12-10: "why is glipizide-metformin hidden? I made no choice about it").
     unasked: "dict[str, str]" = {}
     asked_now = _columns_asked_this_run()
+    # ...ONE LIST, MADE FROM THE DESCRIPTION ITSELF (plan P4-D632): where the screen reads the table described with the
+    # answers, a column that description hides is hidden whatever was answered about it -- it was listed released, its
+    # twin made up -- and says why under it.
+    settled = session is not None and session.read_with_answers
     by_rule = [column for column, _words, _detail in decided]
     # ...THE PATIENT'S NOTE ON THE PATIENT ALONE (lane FIX-C, the physician review
     # of 40f, item 6): every column a rule decided and the held description
@@ -17035,6 +18157,9 @@ def _the_last_screen(
     if subject and subject not in (asking.ANSWER_ONE_ROW_EACH, asking.ANSWER_NO_PERSON_COLUMN):
         patients_named += [subject] if subject not in patients_named + patients_by_rule else []
     dated_by_rule = session.dated_by_rule if session is not None else {}
+    # ...and the stays, visits or operations of the patient, by any road (plan P4-D636): the answer `stay`, `record` in
+    # the file, `--stay`.
+    stays = (list(session.records_typed) + list(session.stays_read)) if session is not None else []
     for name, role, top_coded in reading:
         shown = _shown(name)
         if name in by_rule:
@@ -17056,7 +18181,7 @@ def _the_last_screen(
             for _record, answer in answers
             if answer in (asking.ANSWER_CODE, asking.ANSWER_IDENTIFIER, asking.ANSWER_RECORD)
         ]
-        if released_by:
+        if released_by and not (settled and role == _HIDDEN_ROLE):
             kind = _round_kind(released_by[0])
             released += [
                 (
@@ -17067,16 +18192,25 @@ def _the_last_screen(
                 )
             ]
             continue
+        if name in stays and role == _HIDDEN_ROLE:
+            hidden += [f"{shown} (the number of a stay, a visit or an operation of the patient, as you said)"]
+            continue
         if coded and coded[0] == asking.ANSWER_IDENTIFIER:
             hidden += [shown]
             continue
-        if coded and not (session is not None and name in session.codes_at_enter):
+        if coded and not (session is not None and name in session.codes_at_enter) and not (
+            settled and role == _HIDDEN_ROLE
+        ):
             changed += [f"{shown} (codes)"]
         if role == _HIDDEN_ROLE:
             hidden += [shown]
-            why = "" if answers or name in asked_now else _hidden_unasked_said(name)
+            answered_to_show = settled and (bool(released_by) or bool(coded))
+            why = "" if (answers or name in asked_now) and not answered_to_show else _hidden_unasked_said(name)
             if why:
-                unasked[shown] = why
+                unasked[shown] = (
+                    f"hidden all the same, although your answer would show it: {why}" if answered_to_show
+                    else f"not asked, because no answer about it can change this: {why}"
+                )
         elif units:
             capped += [f"{shown} (counted in {units[0]})"]
         elif top_coded and session is not None and name in session.held_ages_kept:
@@ -17122,9 +18256,7 @@ def _the_last_screen(
     for shown in hidden:
         lines = lines + f"\n      {shown}"
         if shown in unasked:
-            lines = lines + "\n" + _short_lines(
-                f"not asked, because no answer about it can change this: {unasked[shown]}.", "        "
-            )
+            lines = lines + "\n" + _short_lines(f"{unasked[shown]}.", "        ")
     # ...AND THE ID NUMBERS ANSWERED BEFORE THE PATIENT WAS NAMED (the owner's
     # rulings of 2026-12-14, `_ids_taken_once_named`): where this screen reads
     # the description made before the patient was named, each was still a
@@ -17140,9 +18272,13 @@ def _the_last_screen(
         for column, _role, _reason in (session.ids_waiting if session is not None else [])
         if column != subject and column not in _persons_said_now()
     ]
-    if waiting_ids and (
-        _persons_said_now() or (subject and subject not in (asking.ANSWER_ONE_ROW_EACH, asking.ANSWER_NO_PERSON_COLUMN))
-    ):
+    patient_said = bool(_persons_said_now()) or (
+        bool(subject) and subject not in (asking.ANSWER_ONE_ROW_EACH, asking.ANSWER_NO_PERSON_COLUMN)
+    )
+    if patient_said:
+        # ...a stay is said so above (plan P4-D636).
+        waiting_ids = [column for column in waiting_ids if column not in stays]
+    if waiting_ids and patient_said:
         lines = lines + "\n" + _short_lines(
             "ID numbers by your answer at their list, the patient being named: "
             f"{_joined_or_none([_shown(one) for one in waiting_ids])} -- "
@@ -17190,8 +18326,13 @@ def _the_last_screen(
                 "ID numbers by your answer at their list, no column named as the patient, their numbers repeating: "
                 f"{_joined_or_none([_shown(one) for one in repeating])} -- each stays hidden, its question open, and "
                 "is also read as a possible patient number, so a value of another column few of its numbers share "
-                "stays hidden too; to change that, answer a question again and name the patient at WHO IS EACH ROW "
-                "ABOUT?",
+                "stays hidden too; to change that, "
+                # ...the question named only where this round put it (plan P4-D638).
+                + (
+                    "answer a question again and name the patient at WHO IS EACH ROW ABOUT?"
+                    if [key for key in given if given[key][0].section == asking.BETWEEN_COLUMNS]
+                    else "stop here and run the command again with --person and the name of the patient's column"
+                ),
                 "  ",
                 "      ",
             )
@@ -17241,6 +18382,21 @@ def _the_last_screen(
         )
     if changed:
         lines = lines + "\n" + _short_lines(f"read otherwise by your answers: {_joined_or_none(changed)}", "  ", "      ")
+    # ...AND THE COLUMNS CALLED DATES KEPT AS A COUNT (plan P4-D637), said beside the ZIP code question that is not put
+    # about them; one a rule answered it for is said below, with why.
+    counting = {put[0]: word for put, word in session.answers_put if word in date_counts.MEMBERS} if session is not None else {}
+    called_dates = [
+        f"{_shown(name)} (read as dates counted as {_before(date_counts.TABLE[counting[name]].means, ', with ')})"
+        for name, role, _top_coded in reading
+        if name in counting and name not in by_rule and role == taxonomy.ROLE_DATETIME
+    ]
+    if called_dates:
+        lines = lines + "\n" + _short_lines(
+            f"not asked whether its numbers are ZIP codes, as you said they are dates: {_joined_or_none(called_dates)}",
+            "  ",
+            "      ",
+        )
+    lines = lines + _items_said()
     # ...and the short lists of codes named as keys that Enter read as codes (the
     # owner's ruling Q2, lane ASKFIX).
     # ...AT THE SMALLEST GROUP IN FORCE, AND A COLUMN HIDDEN WHOLE SAID HIDDEN
@@ -17424,10 +18580,21 @@ def _the_one_round(
     categories: "list[results.Asked] | None" = None,
     refresh: bool = False,
 ) -> "dict[tuple[str, str, str, str], tuple[results.Asked, str]] | None":
-    """Put every entry left, grouped by kind, then the last screen; return each entry answered with its answer, None where the person ended input.
+    """Put every entry left, grouped by kind, then every question those answers raise, then the last screen; return each entry answered with its answer, None where the person ended input.
 
     One prompt a kind (`_round_kind`, in `_KINDS_IN_ORDER`), each entry of
-    it recorded as put at a prompt. At the last screen `_GO_ON` typed goes
+    it recorded as put at a prompt. THE QUESTIONS THE ANSWERS RAISE COME
+    BEFORE THE LAST SCREEN (plan P4-D634): the description made again with
+    the answers (below) holds the questions the questions file would ask
+    next -- of a column released, whether its numbers are measurements or
+    codes -- and each is put, as further prompts, until none is raised.
+    They were left unanswered with nothing said, which kept the column
+    hidden, or were put after the files were written. ONE LIST OF THE NUMBER
+    COLUMNS: where an answer of the turn releases a column, whose reading is
+    asked next, the list of measurements and codes is put with it then, in
+    the place it had, and not once now and once more after. A prompt answered
+    again gives up its own answers alone: a question its new answers raise
+    as before keeps the answer it has. At the last screen `_GO_ON` typed goes
     on (Enter until the owner's ruling of 2026-12-14; a line that holds no
     answer is asked again or, handed in, stops the run), a prompt's number
     puts that prompt again (its earlier answers given up), and the end of
@@ -17435,62 +18602,141 @@ def _the_one_round(
     is described again, held, with the answers given so far before the
     last screen is shown, each time they change (`_round_refreshed`, lane
     FIXB1): the last screen reads that description. A line that holds no
-    answer changes no answer, so it describes nothing again.
+    answer changes no answer, so it describes nothing again. THE MEDICINES
+    OR TESTS OF A LONG TABLE are asked about after that description, in one
+    question of their own (`_put_the_items`, plan P4-D672).
     """
     session = _current()
-    grouped: "dict[str, list[results.Asked]]" = {}
-    for record in entries:
-        kind = _round_kind(record)
-        if kind not in grouped:
-            grouped[kind] = []
-        grouped[kind] += [record]
-    # ...decision 3's columns, listed as categories in the checklist's prompt.
-    if categories and _KIND_CHECKLIST not in grouped:
-        grouped[_KIND_CHECKLIST] = []
-    prompts = [(kind, grouped[kind]) for kind in _KINDS_IN_ORDER if kind in grouped]
-    total = len(prompts)
     given: "dict[tuple[str, str, str, str], tuple[results.Asked, str]]" = {}
-    numbers: "dict[str, int]" = {}
+    # ...each prompt: the turn it belongs to (0 the first description's
+    # questions, 1 those its answers raised, and so on), its kind, its entries,
+    # and decision 3's columns, listed as categories in the checklist's prompt.
+    prompts: "list[tuple[int, str, list[results.Asked], list[results.Asked]]]" = []
+    # ...and the list of number columns waiting for the next turn, its entries and its categories.
+    waiting: "list[tuple[list[results.Asked], list[results.Asked]]]" = []
 
-    def put(at: int) -> bool:
-        kind, records = prompts[at - 1]
-        listed_too = list(categories or []) if kind == _KIND_CHECKLIST else []
-        for record in records + listed_too:
+    def put(at: int, among: "list[results.Asked]") -> bool:
+        _turn, kind, _records, listed_too = prompts[at - 1]
+        for record in among + listed_too:
             key = _entry_key(record)
             if key in given:
                 del given[key]
-        got = _put_one_prompt(kind, records, at, total, listed_too)
+        got = _put_one_prompt(kind, among, at, len(prompts) + len(waiting), listed_too)
         if got is None:
             return False
         for record, answer in got:
             given[_entry_key(record)] = (record, answer)
-        for record in records + listed_too:
-            numbers[record.subject] = at
-        for record in records:
+        for record in among:
             if session is not None:
                 one = (record.column, record.role, record.reason)
                 if one not in session.put:
                     session.put += [one]
         if session is not None:
-            session.prompted = session.prompted + max(1, len(records))
+            session.prompted = session.prompted + max(1, len(among))
         return True
 
-    for at in range(1, total + 1):
-        if not put(at):
-            return None
+    def waits(at: int) -> bool:
+        """Whether this prompt is the list of number columns, none of it answered, and an answer of its turn releases a column the next turn's list may hold."""
+        turn, kind, records, _listed = prompts[at - 1]
+        turns = session.round_context.turns if session is not None and session.round_context is not None else []
+        if kind != _KIND_CHECKLIST or not refresh or not turns or len(turns) >= _ANSWER_ROUNDS_AT_MOST:
+            return False
+        if [record for record in records if _entry_key(record) in given]:
+            return False
+        lists = (_KIND_HARBOR, _KIND_AGES, _KIND_DATED)
+        keys = [_entry_key(one) for prompt in prompts if prompt[0] == turn and prompt[1] in lists for one in prompt[2]]
+        return bool([key for key in keys if key in given and given[key][1] == asking.ANSWER_SAFE_HARBOR_NO])
+
+    def put_turn(turn: int, found: "list[results.Asked]", listed: "list[results.Asked]", now: bool = False) -> bool:
+        """Every prompt of one turn, its entries grouped by kind; an entry answered already (its question raised again) keeps its answer. The list of number columns may wait for the next turn (``waits``), but ``now``."""
+        grouped: "dict[str, list[results.Asked]]" = {}
+        for record in found:
+            kind = _round_kind(record)
+            if kind not in grouped:
+                grouped[kind] = []
+            grouped[kind] += [record]
+            key = _entry_key(record)
+            if key in given:
+                given[key] = (record, given[key][1])
+        if listed and _KIND_CHECKLIST not in grouped:
+            grouped[_KIND_CHECKLIST] = []
+        first = len(prompts)
+        for kind in _KINDS_IN_ORDER:
+            if kind in grouped:
+                prompts[len(prompts):] = [(turn, kind, grouped[kind], listed if kind == _KIND_CHECKLIST else [])]
+        at = first + 1
+        while at <= len(prompts):
+            if not now and waits(at):
+                _turn, _kind, records, categories_too = prompts[at - 1]
+                prompts[at - 1 : at] = []
+                waiting[:] = [(records, categories_too)]
+                if session is not None and session.round_context is not None:
+                    # ...no entry of this turn any more: the file its answers make holds each, and it is raised there.
+                    of_turn = session.round_context.turns[turn]
+                    of_turn.entries = [record for record in of_turn.entries if record not in records]
+                continue
+            left = [record for record in prompts[at - 1][2] if _entry_key(record) not in given]
+            if (left or prompts[at - 1][3]) and not put(at, left):
+                return False
+            at = at + 1
+        return True
+
+    def settled(turn: int) -> bool:
+        """The table described with the answers given, and every question they raise put, until they raise none; False where the person ended input."""
+        kept = [prompt for prompt in prompts if prompt[0] <= turn]
+        prompts[:] = kept
+        turns = session.round_context.turns if session is not None and session.round_context is not None else []
+        turns[turn + 1 :] = []
+        while True:
+            raised = _round_refreshed(given)
+            listed_then, categories_then = waiting[0] if waiting else ([], [])
+            waiting[:] = []
+            if raised is None or len(turns) <= turn + 1:
+                # ...where the description did not finish, the list that waited is put as it stood; where it raised
+                # nothing, the columns read as categories are still shown.
+                if raised is None and listed_then:
+                    turns[turn].entries = turns[turn].entries + listed_then
+                if (raised is None and listed_then) or categories_then:
+                    if not put_turn(turn, listed_then if raised is None else [], categories_then, True):
+                        return False
+                break
+            turn = turn + 1
+            count = len([
+                one for one in raised
+                if _entry_key(one) not in given
+                and not ((listed_then or categories_then) and _round_kind(one) == _KIND_CHECKLIST)
+            ])
+            if count:
+                _say(_answers_raised_said(count))
+            if not put_turn(turn, raised, categories_then):
+                return False
+        # ...an answer whose question the others no longer raise is given up.
+        asked_now = [_entry_key(record) for prompt in prompts for record in prompt[2] + prompt[3]]
+        for key in [key for key in given if key not in asked_now]:
+            del given[key]
+        return True
+
+    if not put_turn(0, entries, list(categories or [])):
+        return None
     twin = bool(session is not None and session.twin_step)
     refreshed_for: "list[tuple[tuple[str, str, str, str], str]] | None" = None
+    changed_from = 0
     while True:
-        dated = grouped[_KIND_DATED] if _KIND_DATED in grouped else []
         # ...READ OFF THE TABLE DESCRIBED WITH THESE ANSWERS (lane FIXB1; round 2 of
         # the public-data trials, a discharge table at Enter: the last screen called 24 of 33
         # columns hidden, nine of them "no answer about it can change this", read
         # off the description made before the round's answers, and the twin kept
         # seven of the nine and both code columns the round's Enter kept as codes).
-        now = sorted((key, given[key][1]) for key in given)
-        if refresh and now != refreshed_for:
-            _round_refreshed(given)
-            refreshed_for = now
+        if refresh and sorted((key, given[key][1]) for key in given) != refreshed_for:
+            if not settled(changed_from):
+                return None
+            refreshed_for = sorted((key, given[key][1]) for key in given)
+        # ...THE MEDICINES OR TESTS LAST (plan P4-D672), numbered after the others and offered below as they are.
+        if not _put_the_items(len(prompts) + 1):
+            return None
+        total = len(prompts) + (1 if session is not None and session.measured_answers else 0)
+        numbers = {f"{at}": at for at in range(1, total + 1)}
+        dated = [record for prompt in prompts if prompt[1] == _KIND_DATED for record in prompt[2]]
         _say(_the_last_screen(given, numbers, twin, dated))
         _options_put(
             _last_screen_options(total, twin, [f"{one}" for one in sorted({numbers[name] for name in numbers})]),
@@ -17509,7 +18755,12 @@ def _the_one_round(
         if typed == _GO_ON:
             return given
         if parsing.is_digit_text(typed) and 1 <= int(typed) <= total:
-            if not put(int(typed)):
+            # ...the medicines or tests asked again after it: another answer may read them otherwise.
+            _items_given_up()
+            if int(typed) > len(prompts):
+                continue
+            changed_from = prompts[int(typed) - 1][0]
+            if not put(int(typed), prompts[int(typed) - 1][2]):
                 return None
             continue
         _say(
@@ -17517,6 +18768,16 @@ def _the_one_round(
                 f"Please type {_GO_ON} to go on, or the number of a question above to answer it again.", "    "
             )
         )
+
+
+def _answers_raised_said(count: int) -> str:
+    """The line before the questions the round's answers raised (plan P4-D634): how many, and why they come now."""
+    questions = "question" if count == 1 else "questions"
+    them = "it" if count == 1 else "them"
+    return "\n" + _short_lines(
+        f"Your answers above raise {count} more {questions}: synthtwin could not ask {them} before. Nothing is "
+        "written yet."
+    )
 
 
 def _the_one_round_on() -> bool:
@@ -17554,6 +18815,7 @@ def _hold_the_screen() -> None:
     session.one_round = True
     session.holding = True
     session.held_document = None
+    session.held_open = ()
     session.auto_said = []
     session.dated_counts = {}
     session.dated_by_rule = {}
@@ -17653,6 +18915,8 @@ def _the_one_round_described(
 
     session = _current()
     assert session is not None and session.held_document is not None
+    # ...the questions the first prompt put, which no turn of the round puts again.
+    first_put = tuple(session.put)
     questions = f"{profile.questions_output_path(pathlib.Path(table), out_dir)}"
     session.answers_in_memory = (questions, canonical.serialize(session.held_document))
     try:
@@ -17686,21 +18950,24 @@ def _the_one_round_described(
             table, out_dir, smallest_group, floor_chosen, forced_identifiers, forced_codes, forced_measurements,
             forced_decimal_commas, kept_values, missing_values, first_row, day_first, sheet, metadata_rows_given,
             delimiter_given, date_counts_given, forced_twelve_hours, centuries_given, date_columns_given,
-            first_row_typed, small_tables_refused, replace, chain, questions, session.answers_in_memory[1], decided,
+            first_row_typed, small_tables_refused, replace, chain, questions,
+            first_put,
+            [_RoundTurn(session.answers_in_memory[1], session.questions, entries, decided)],
         )
         session.read_with_answers = False
         given: "dict[tuple[str, str, str, str], tuple[results.Asked, str]] | None" = {}
-        if entries or decided or session.put or session.auto_said:
+        if entries or decided or session.put or session.auto_said or _items_left():
             given = _the_one_round(entries, by_rule, bool(entries or decided))
         if given is None:
             _warn(_not_finished_said(), step=results.STEP_QUESTIONS)
             _folder_for_the_round_taken_back()
             return results.REFUSED
-        answered = [given[key] for key in given] + decided
+        turns = session.round_context.turns
+        answered = [given[key] for key in given] + [one for turn in turns for one in turn.decided]
         # ...and the ID numbers answered before the patient was named, taken where the round named one (the owner's
         # rulings of 2026-12-14): `_round_described` writes them into the answers it describes the table with, as
         # it does for the last screen's description, and each stands with the round's own answers.
-        verdict, taken = _round_described(session.round_context, answered, False)
+        verdict, taken = _round_described(session.round_context, _answers_of_the_turn(turns, given), False)
         answered = answered + taken
         if verdict == results.NO_MISS:
             for record, answer in answered:
@@ -17713,14 +18980,33 @@ def _the_one_round_described(
 
 
 @dataclasses.dataclass
+class _RoundTurn:
+    """One turn of the one round (plan P4-D634): the questions file its questions were read off, before their answers (``base_text``), that file's records, the entries put (``entries``) and those a rule answered (``decided``).
+
+    The first turn's file is the first description's; each later turn's is
+    the one the description made with the answers of the turns before it
+    would write, which keeps those answers under `answered_before`, exactly
+    as a questions file handed back a second time does.
+    """
+
+    base_text: str
+    questions: "tuple[results.Asked, ...]"
+    entries: "list[results.Asked]"
+    decided: "list[tuple[results.Asked, str]]"
+    # The ID numbers the turns before took once the patient was named
+    # (`_ids_taken_once_named`), which stand answered in ``base_text``.
+    taken: "list[tuple[results.Asked, str]]" = dataclasses.field(default_factory=list)
+
+
+@dataclasses.dataclass
 class _RoundContext:
     """What the one round's table is described with once its answers are given (`_the_one_round_described`; lane FIXB1).
 
-    The command's own arguments, the questions file's path and its text
-    before the round (``base_text``), and the entries a rule answered
-    (``decided``), so the last screen's description (`_round_refreshed`)
-    and the description that writes the files (`_round_described`) read
-    the same arguments.
+    The command's own arguments, the questions file's path, the questions
+    the first prompt put (``first_put``) and the round's turns, each with
+    its questions file's text (``turns``), so the last screen's description
+    (`_round_refreshed`) and the description that writes the files
+    (`_round_described`) read the same arguments.
     """
 
     table: str
@@ -17747,8 +19033,19 @@ class _RoundContext:
     replace: bool
     chain: "ChainRun | None"
     questions: str
-    base_text: str
-    decided: "list[tuple[results.Asked, str]]"
+    first_put: "tuple[tuple[str, str, str], ...]"
+    turns: "list[_RoundTurn]"
+
+
+def _answers_of_the_turn(
+    turns: "list[_RoundTurn]", given: "dict[tuple[str, str, str, str], tuple[results.Asked, str]]"
+) -> "list[tuple[results.Asked, str]]":
+    """The answers given to the round's last turn, a rule's among them: those of the turns before stand in its questions file already."""
+    last = turns[len(turns) - 1]
+    keys = [_entry_key(record) for record in last.entries]
+    # ...decision 3's columns, listed beside the first turn's checklist, are no entries of it.
+    first = [key for key in given if key not in [_entry_key(record) for turn in turns for record in turn.entries]]
+    return [given[key] for key in given if key in keys or (len(turns) == 1 and key in first)] + last.decided
 
 
 def _round_described(
@@ -17758,8 +19055,9 @@ def _round_described(
 
     ``held``: the last screen's description (`_round_refreshed`), which
     writes nothing and asks nothing, the subject question included. The
-    questions file's text before the round, with each answer written
-    beside 'your_answer', is handed over from memory. THE ID NUMBERS
+    questions file's text before the round's last turn, with each answer of
+    that turn (``answered_now``) written beside 'your_answer', is handed
+    over from memory. THE ID NUMBERS
     ANSWERED BEFORE THE PATIENT WAS NAMED (the owner's rulings of
     2026-12-14, `_ids_taken_once_named`) are written into those answers
     here, for the last screen's description as for the one that writes the
@@ -17773,7 +19071,9 @@ def _round_described(
     session = _current()
     if session is None or context is None:
         return results.REFUSED, []
-    document = contract.answers_from_text(context.base_text, context.questions)
+    turn = context.turns[len(context.turns) - 1]
+    session.questions = turn.questions
+    document = contract.answers_from_text(turn.base_text, context.questions)
     for record, answer in answered_now:
         entry = _entry_of(document, record)
         if entry is not None:
@@ -17782,6 +19082,7 @@ def _round_described(
     # ...AND EVERY QUESTION THE PERSON LEFT OPEN BY A TYPED "NOT SURE" ANSWERED SO IN THE FILE (lane FIXD1; the owner's
     # ruling of 2026-12-14): an ID number waiting for the patient that the round could not take is among them.
     _not_sure_written(document)
+    _items_written(document, context.questions, context.smallest_group)
     session.answers_in_memory = (context.questions, canonical.serialize(document))
     typed = _typed_said(
         context.forced_identifiers, context.forced_codes, context.forced_measurements,
@@ -17835,8 +19136,10 @@ def _round_described(
     return verdict, taken
 
 
-def _round_refreshed(given_now: "dict[tuple[str, str, str, str], tuple[results.Asked, str]]") -> None:
-    """The last screen's reading made again with the answers given so far (lane FIXB1): one more held description.
+def _round_refreshed(
+    given_now: "dict[tuple[str, str, str, str], tuple[results.Asked, str]]",
+) -> "list[results.Asked] | None":
+    """The last screen's reading made again with the answers given so far (lane FIXB1): one more held description, and the questions those answers raise (plan P4-D634).
 
     It writes nothing and asks nothing (`_hold_the_screen`), and leaves the
     session's answers, questions and the readings decided before the round
@@ -17849,30 +19152,90 @@ def _round_refreshed(given_now: "dict[tuple[str, str, str, str], tuple[results.A
     (`_Session.records_at_enter`, `_Session.hidden_as_typed`) is left as it
     was: only the description that writes the files notes it. Whether the
     screen now reads this description is kept in
-    `_Session.read_with_answers`. Raises nothing a description refuses
-    with.
+    `_Session.read_with_answers`. Returns the entries of the questions file
+    it would write that no answer settles and no prompt put
+    (`_raised_by_the_answers`), and keeps that file as the round's next turn
+    where it holds one; None where it did not finish. Raises nothing a
+    description refuses with.
     """
+    from synthtwin import canonical
+
     session = _current()
     if session is None or session.round_context is None:
-        return
+        return []
     context = session.round_context
+    after: "_RoundTurn | None" = None
+    left_open: "tuple[results.Asked, ...]" = ()
     kept = (session.auto_said, session.dated_by_rule, session.questions, session.held_document,
             session.typed_replaced, session.answers_in_memory)
-    noted = (list(session.records_at_enter), list(session.hidden_as_typed))
+    noted = (list(session.records_at_enter), list(session.hidden_as_typed), list(session.records_typed))
     _hold_the_screen()
     read = False
     try:
-        _round_described(context, [given_now[key] for key in given_now] + context.decided, True)
+        _verdict, taken = _round_described(context, _answers_of_the_turn(context.turns, given_now), True)
         # ...`_held_for_the_round` keeps the reading only where the description finished.
         read = session.held_document is not None
+        if session.held_document is not None:
+            after = _RoundTurn(canonical.serialize(session.held_document), session.questions, [], [], taken)
+            left_open = session.held_open
     except (errors.ProfileError, PathValidationError):
         pass
     finally:
         _screen_given_back(shown=False)
         (session.auto_said, session.dated_by_rule, session.questions, session.held_document,
          session.typed_replaced, session.answers_in_memory) = kept
-        session.records_at_enter, session.hidden_as_typed = noted
+        session.records_at_enter, session.hidden_as_typed, session.records_typed = noted
+        session.round_identifiers = []
         session.read_with_answers = session.read_with_answers or read
+    return None if after is None else _raised_by_the_answers(context, after, left_open)
+
+
+def _raised_by_the_answers(
+    context: "_RoundContext", turn: "_RoundTurn", left_open: "tuple[results.Asked, ...]"
+) -> "list[results.Asked]":
+    """The questions the round's answers raise, read off the questions file the description made with them would write (``turn``, whose entries are found here); that file becomes the round's next turn where it holds one (plan P4-D634).
+
+    THE SAME QUESTIONS AT THE KEYBOARD AND IN THE QUESTIONS FILE: a question
+    about a column is raised where a run with nobody at the keyboard stops
+    for it (``left_open``, `_column_questions_open`), one about the file
+    itself where no prompt has put it, and WHO IS EACH ROW ABOUT? where it
+    stands open. Not raised: what the first prompt or an earlier turn put,
+    whose answer stands; decision 3's columns; and what a rule answers from
+    a typed answer (`_decided_in_the_round`). Each raised entry is the
+    round's: put at a prompt as far as the rounds after the files read
+    (`_Session.round_keys`), which put what a round of
+    `_ANSWER_ROUNDS_AT_MOST` turns leaves. Raises nothing.
+    """
+    session = _current()
+    if session is None or len(context.turns) >= _ANSWER_ROUNDS_AT_MOST:
+        return []
+    asked = [
+        _entry_key(record) for one in context.turns for record in one.entries + [rule for rule, _word in one.decided]
+    ]
+    open_now = [_entry_key(one) for one in left_open]
+    found = [
+        one
+        for one in turn.questions
+        if one.offers
+        and _entry_key(one) not in asked
+        and (one.column, one.role, one.reason) not in context.first_put
+        and not (one.column in session.decided_first and one.reason == asking.BECAUSE_REPEATS_AND_MANY)
+        and (_entry_key(one) in open_now or one.section == results.SECTION_ABOUT_FILE)
+    ]
+    # ...the subject question, read off that file as the first turn reads it off the first one.
+    if asking.BETWEEN_COLUMNS not in [key[0] for key in asked]:
+        kept, session.answers_in_memory = session.answers_in_memory, (context.questions, turn.base_text)
+        session.subject_entry_put = False
+        found = _subject_entry_now(pathlib.Path(context.questions)) + found
+        session.answers_in_memory = kept
+    turn.entries, turn.decided = _decided_in_the_round(found)
+    if not turn.entries and not turn.decided:
+        return []
+    context.turns += [turn]
+    for record in turn.entries + [one for one, _word in turn.decided]:
+        if _entry_key(record) not in session.round_keys:
+            session.round_keys += [_entry_key(record)]
+    return turn.entries
 
 
 def _patients_named_in_the_round(document: "dict[str, object]") -> "list[str]":
@@ -17936,9 +19299,19 @@ def _ids_taken_once_named(document: "dict[str, object]") -> "list[tuple[results.
     Returns each entry answered, with its answer. Raises nothing.
     """
     session = _current()
-    if session is None or not session.ids_waiting:
+    if session is None or not (session.ids_waiting or session.persons_waiting):
         return []
     patients = _patients_named_in_the_round(document)
+    # ...AND THE PERSON QUESTIONS ANSWERED SO BEFORE THE PATIENT WAS NAMED (plan P4-D633): `identifier` written at one
+    # says the patient, so these are declared to the description itself (`_Session.round_identifiers`), as the same
+    # answer typed after the patient declares them; a stay is the stay the private model reads the rows by.
+    session.round_identifiers = [
+        put[0] for put in session.persons_waiting if patients and put[0] not in patients
+    ]
+    session.records_typed = [
+        name for name in session.records_typed if name not in session.stays_waiting
+    ] + [name for name in session.stays_waiting if patients and name not in patients]
+    session.hidden_as_typed = [name for name in session.hidden_as_typed if name not in session.round_identifiers]
     taken: "list[tuple[results.Asked, str]]" = []
     for column, role, reason in session.ids_waiting:
         if column in patients:
@@ -17962,7 +19335,19 @@ def _ids_taken_once_named(document: "dict[str, object]") -> "list[tuple[results.
             taken += [(record, asking.ANSWER_IDENTIFIER)]
             if patients and column not in session.records_at_enter:
                 session.records_at_enter += [column]
+    # ...and those an earlier turn of the round took (plan P4-D634): answered in the file this turn reads.
+    turns = session.round_context.turns if session.round_context is not None else []
+    for record, answer in turns[len(turns) - 1].taken if turns else []:
+        taken += [(record, answer)]
+        if patients and record.column not in session.records_at_enter:
+            session.records_at_enter += [record.column]
     return taken
+
+
+def _ids_the_round_declares() -> "list[str]":
+    """The columns the one round's answers declare ID numbers for the description running now, beside those its questions file names (`_Session.round_identifiers`, plan P4-D633)."""
+    session = _current()
+    return [] if session is None or session.answers_in_memory is None else list(session.round_identifiers)
 
 
 def _not_sure_written(document: "dict[str, object]") -> "list[tuple[results.Asked, str]]":
@@ -17989,7 +19374,8 @@ def _not_sure_written(document: "dict[str, object]") -> "list[tuple[results.Aske
     done: "list[tuple[results.Asked, str]]" = []
     for record in session.questions:
         key = (record.column, record.role, record.reason)
-        if key not in typed:
+        # ...but an ID number the round has just declared (`_ids_taken_once_named`): answered, and not "not sure".
+        if key not in typed or record.column in session.round_identifiers:
             continue
         word = typed[key]
         offered = [offer.answer for offer in record.offers]
@@ -18265,6 +19651,7 @@ def _profile_rounds(
             for one in session.questions
             if one.section != results.SECTION_HELD and one.offers and _entry_key(one) not in put
             and not _column_put_already(one)
+            and not _answered_under_another_role(one, questions)
         ]
         # THE SUBJECT QUESTION, IN A ROUND OF ITS OWN once the file's other
         # entries are put (Codex's review of batch 4u, item 6), the only
@@ -18653,6 +20040,8 @@ def _run_profile_body(
     # (value column, measurement, answer), and the blocks the describe
     # puts that question to.
     measurement_answered: "tuple[tuple[str, str, str], ...]" = ()
+    # ...with what the answer about all of them gave each one it was about (plan P4-D672).
+    answered_together: "dict[tuple[str, str], str]" = {}
     blocks_asked: "list[asking.MeasurementAsked]" = []
     # ...and the columns whose question offering `identifier` the file
     # answered `keep` (plan P4-D401): nothing is declared, and their
@@ -18763,7 +20152,16 @@ def _run_profile_body(
             # question's answer too (Codex's review of landing 40l, item 3).
             typing_session = _current()
             typed_persons = tuple(typing_session.persons_typed) if typing_session is not None else ()
-            against = asking.typed_against_answered(handed_back, typed_now, typed_persons)
+            typed_stays = tuple(typing_session.stays_typed) if typing_session is not None else ()
+            against = asking.typed_against_answered(handed_back, typed_now, typed_persons, typed_stays)
+            # ...A COLUMN SAID TO BE THE PATIENT AND A STAY OF THE PATIENT, in a sentence of its own (plan P4-D636). In
+            # the one round WHO IS EACH ROW ABOUT? has said so and asked once more: the answer typed then stands.
+            two_things = [one for one in against if asking.patient_and_a_stay(one)]
+            if _answers_held_in_memory(answers_path):
+                against = tuple(one for one in against if one not in two_things)
+            elif two_things:
+                _warn(_patient_and_a_stay_said(_shown(answers_path), two_things[0], asking.columns_said(handed_back)))
+                return results.UNUSABLE
             if against:
                 _warn(_typed_against_answered_said(_shown(answers_path), against))
                 return results.UNUSABLE
@@ -18777,7 +20175,7 @@ def _run_profile_body(
             )
             # -- lane IN-4c (P4-D514): ...and each key block's own question.
             measurement_answered = asking.measurement_answers(
-                handed_back, _shown(answers_path)
+                handed_back, _shown(answers_path), answered_together
             )
             # -- lane FIXD1: ...and the questions answered `not sure`, kept open and written back so.
             not_sure_names = written.left_open
@@ -18992,7 +20390,8 @@ def _run_profile_body(
         # ...AND, BEHIND THE CHAIN'S SWITCH ALONE, THE COLUMN THE SUBJECT
         # QUESTION'S ANSWER NAMES (lane GRa, plan P4-D449): declared as
         # record numbers, so that where it repeats it is the person column.
-        for one in _subject_named(chain_state):
+        # ...AND THE ID NUMBERS ANSWERED SO AT THEIR OWN QUESTION BEFORE THE ROUND NAMED THE PATIENT (plan P4-D633).
+        for one in _subject_named(chain_state) + _ids_the_round_declares():
             if one not in forced_identifiers:
                 forced_identifiers = sorted(forced_identifiers + [one])
         forced_measurements = sorted(
@@ -19998,8 +21397,12 @@ def _run_profile_body(
                 continue
             if described_column["role"] == "datetime":
                 continue
+            # ...A COLUMN HELD WITH THE RECORD OF ITS DATES did read as dates
+            # (plan P4-D653): the reason it is hidden is said, not another one.
             _warn(
-                errors.the_dates_declaration_did_not_reach(
+                errors.the_dates_declared_are_hidden(name, f"{described_column['detection_evidence']}")
+                if "time_grain" in described_column
+                else errors.the_dates_declaration_did_not_reach(
                     name, f"{described_column['role']}"
                 ),
                 caution=results.CAUTION_DECLARATION_DID_NOT_REACH,
@@ -20080,6 +21483,7 @@ def _run_profile_body(
         False,
         (),
         False,
+        tuple(safe_harbor_no),
     )
     # AN ANSWER GIVEN IS NOT ASKED AGAIN (plan P4-D408; the orchestrator's
     # LANE UN-1a RULINGS 1 (2)): Q-UNIT answered `keep` stays answered.
@@ -20093,6 +21497,21 @@ def _run_profile_body(
         offering_session = _current()
         if offering_session is not None:
             offering_session.stays_offered = True
+    # ...AND, THE PATIENT NAMED, EACH ID NUMBER THAT LIES INSIDE THE PATIENT AND WAS ASKED NOTHING IS ASKED WHETHER IT
+    # NUMBERS A STAY (plan P4-D636, `_ids_inside_the_patient`). A column read as numbers is an open question as any
+    # other, held until answered; one read as an ID number or as text (``inside_ids``) publishes nothing whatever is
+    # answered and names nobody beside the patient, so it is put and written with the others and counted in no hold below.
+    shows_nothing = (taxonomy.ROLE_IDENTIFIER, taxonomy.ROLE_TEXT)
+    told_inside = already_answered + list(identities_kept) + units_kept + commas_kept + safe_harbor_no + safe_harbor_yes
+    inside_asked: "list[asking.Question]" = []
+    inside_of: "tuple[object, list[str]]" = (document, [])
+    if chain_state is not None:
+        inside_of = (document, told_inside + [question.name for question in asked_about])
+        inside_asked = asking.inside_the_patient_questions(
+            _ids_inside_the_patient(read, document, inside_of[1]), settings.small_cell_floor
+        )
+        asked_about = [*asked_about, *(one for one in inside_asked if one.role not in shows_nothing)]
+    inside_ids = [one for one in inside_asked if one.role in shows_nothing]
     # THE PEOPLE'S QUESTION OF A KEY BESIDE A PERSON IS ITS OWN (lane
     # ID-ROOM4, plan P4-D489; skeptic 1's item 1, the orchestrator's LANE
     # ID-ROOM4 RULINGS 4, item 1): a `keep` given to another question --
@@ -20133,12 +21552,12 @@ def _run_profile_body(
     # asked, so that run reads every question as it always did.
     answered_here: "list[tuple[str, str, str]]" = []
     assumptions_said = False
-    if asked_about:
+    if asked_about or inside_ids:
         # ...the questions this prompt puts, or would put, kept for the twin
         # that teaches the answers command (Codex's item 9).
         prompting = _current()
         if prompting is not None and prompting.twin_step:
-            prompting.promptable = [asking.question_put(one) for one in asked_about]
+            prompting.promptable = [asking.question_put(one) for one in asked_about + inside_ids]
         # ...AND WITH NOBODY AT THE KEYBOARD NO PATIENT IS TAKEN BY ITS NAME
         # (lane FIXD1; the owner's ruling of 2026-12-14, final: "No question
         # about a COLUMN may be answered by the tool on its own. People must
@@ -20158,7 +21577,7 @@ def _run_profile_body(
                 asked_now.question_floor = settings.small_cell_floor
         if _there_is_somebody_to_ask():
             given = _put_the_questions(
-                asked_about,
+                asked_about + inside_ids,
                 asking.unanswered_identities(
                     asked_about,
                     document,
@@ -20185,7 +21604,7 @@ def _run_profile_body(
             if given is not None:
                 # ...but a question the one round's rule answered was put
                 # at no prompt (decision 3, lane Q-FLOW).
-                _put_at_a_prompt(_put_not_decided(asked_about))
+                _put_at_a_prompt(_put_not_decided(asked_about + inside_ids))
             if given is None:
                 _warn(
                     _not_finished_said(),
@@ -20198,7 +21617,7 @@ def _run_profile_body(
             ) = given
             answered_here = [
                 asking.question_put(question)
-                for question in asked_about
+                for question in asked_about + inside_ids
                 if asking.question_put(question) not in left_open
             ]
             # -- 3b.R4 (P4-D384): a column answered with a counting system
@@ -20889,10 +22308,21 @@ def _run_profile_body(
     # ...and the values that read as dates in the other columns the first
     # description named (plan P4-D446): read as blank cells on the one
     # written, the questions having been worked out from every cell.
+    # ...BUT AN ID NUMBER'S, WHOSE TWIN IS MADE UP WHOLE (plan P4-D635): no value
+    # of one is published whatever it reads as, so none is left blank and the
+    # question about dates is not put. One of 30,601 numbers of an operation
+    # (`12dec3a20190304b`, letters and figures) read as a date, and its blank
+    # cell lost the rows a join takes from another table. A number the people
+    # count holds, or an open "is this the patient?"; one the description below
+    # does not hold whole after all is left blank as any other column's.
+    dated_made_up = tuple(
+        name for name in dated_values if name in candidates or _made_up_whole_in(document, name)
+    )
     dated_held = tuple(
         name
         for name in dated_values
         if name not in withheld and name not in five_held and name not in harbor_held
+        and name not in dated_made_up
     )
     # ...AND THE MADE-UP SPELLINGS READ AGAIN IN THE SUBJECTS THE FINAL
     # DESCRIBE COUNTS IN (lane ID-ROOM4, plan P4-D489; the orchestrator's
@@ -20976,12 +22406,14 @@ def _run_profile_body(
         # cannot be made (live on codes beside eleven cells `t10000`, Codex's
         # review of lane ID-ROOM4, item 5); a hold changed no block's hole
         # spellings on any table measured.
-        # ONE LOOP, TWO STOP CONDITIONS (the orchestrator's LANE ID-ROOM4
-        # RULINGS 3 (5)): a pass ends it only when every names column waiting
-        # is held whole by the count in people (`unheld` empty) and the second
-        # reading names no column more (`again` and `apart` empty); every
-        # further pass takes a name off `waiting` or adds one to the made-up
-        # holds, so the loop ends.
+        # ONE LOOP, THREE STOP CONDITIONS (the orchestrator's LANE ID-ROOM4
+        # RULINGS 3 (5); the third, plan P4-D635): a pass ends it only when
+        # every names column waiting is held whole by the count in people
+        # (`unheld` empty), the second reading names no column more (`again`
+        # and `apart` empty) and every ID number whose dates were not left
+        # blank is made up whole (`dated_shown` empty); every further pass
+        # takes a name off `waiting`, adds one to the made-up holds or leaves
+        # one more column's dates blank, so the loop ends.
         waiting = list(names_beside_open)
         while True:
             counted_in_people = []
@@ -21059,8 +22491,13 @@ def _run_profile_body(
                 for name in named_again
                 if (name in spelled_held or name in unmade_again) and name not in spelled_apart
             )
-            if not unheld and not again and not apart:
+            dated_shown = tuple(
+                name for name in dated_made_up
+                if name not in dated_held and not _made_up_whole_in(published, name)
+            )
+            if not unheld and not again and not apart and not dated_shown:
                 break
+            dated_held = dated_held + dated_shown
             waiting = [name for name in waiting if name not in unheld]
             spelled_held = spelled_held + again
             spelled_apart = spelled_apart + apart
@@ -21162,7 +22599,14 @@ def _run_profile_body(
         if stays_typed is not None and stays_typed.records_typed:
             chain_state.records_said = tuple(sorted(
                 (set(chain_state.records_said) | set(stays_typed.records_typed)) - set(chain_state.persons_said)))
+        if stays_typed is not None:
+            stays_typed.stays_read = chain_state.records_said
         chain_state.stay_stands = _stay_stands(read, published, chain_state.records_said)
+        # ...the columns whose person question is answered `not sure`, in the file handed back or typed at its prompt.
+        chain_state.person_unsure = tuple(not_sure_names) + tuple(
+            key[0] for key, word in (stays_typed.answers_put if stays_typed is not None else [])
+            if word == asking.ANSWER_NOT_SURE and key[2] == asking.BECAUSE_REPEATS_AND_MANY
+        )
         published = _chained_description(
             chain_state,
             pathlib.Path(table),
@@ -21506,19 +22950,22 @@ def _run_profile_body(
             # THE INSIDE RECORD (lane IN-2, plan P4-D496): the table, still open, read
             # into the record the twin is built from, once the description is written.
             # ...a ZIP question answered `yes` keeping its column off its real layout (lane ZIPAGE-1).
-            _inside_record_written(read, published, profile_path, rows_described, settings.declared_missing_values,
-                                   bool([subject for subject in final_subjects if subject not in person_columns]),
-                                   tuple(name for name in five_held if name in five_figures),
-                                   tuple(name for name in safe_harbor_yes if name in five_figures
-                                         and name not in harbor_reasons),
-                                   chain_state.records_said if chain_state is not None else (),
-                                   settings_read=settings)
+            counted_in_others = bool([subject for subject in final_subjects if subject not in person_columns])
+            texts_aside: "dict[str, dict[str, str]]" = {}
+            long_held = _inside_record_written(
+                read, published, profile_path, rows_described, settings.declared_missing_values, counted_in_others,
+                tuple(name for name in five_held if name in five_figures),
+                tuple(name for name in safe_harbor_yes if name in five_figures and name not in harbor_reasons),
+                chain_state.records_said if chain_state is not None else (), settings_read=settings,
+                texts_aside=texts_aside)
             # THE TRAJECTORIES ZONE OF THE INSIDE RECORD (lane IN-3, plan P4-D498):
             # where the patient layer stands in the description written, its
             # patients' visits as a model, joining that record (Codex's review of
             # batch 4w, item 14), never in the description.
             if chain_state is not None and chain_state.grain is not None:
-                _inside_trajectories(read, published, profile_path)
+                _inside_trajectories(read, published, profile_path, texts_aside)
+            # THE LONG NUMBERS OF FEW PEOPLE (version 0.1.1, plan P4-D654), last: every number the record holds stands.
+            _inside_long_numbers(read, published, profile_path, long_held, counted_in_others, settings)
             # THE PRIVATE REPORT (lane ST, plan P4-D458), behind the chain's switch
             # alone, once the ledger holds the run and the description is written.
             if chain_state is not None:
@@ -21624,6 +23071,7 @@ def _run_profile_body(
         month_moved and not answered_month_first,
         day_or_month,
         True,
+        tuple(safe_harbor_no),
     )
     codes_seen = last_questions.codes_seen
     dates_seen = last_questions.dates_seen
@@ -21643,6 +23091,18 @@ def _run_profile_body(
     # of theirs is a measurement to name, and the file says why (below).
     listed_about = [question for question in last_questions.listed if question.name not in spelled_held]
     asked_about = asked_about + coded_about
+    # ...AND THE ID NUMBERS INSIDE THE PATIENT (plan P4-D636), read again where an answer named the patient or moved the
+    # description; a column asked its own question leaves the checklist.
+    if chain_state is not None:
+        told_now = (settled + date_columns + list(identities_kept) + units_kept + commas_kept + safe_harbor_no
+                    + safe_harbor_yes + [question.name for question in asked_about + dates_asked])
+        if document is not inside_of[0] or told_now != inside_of[1]:
+            inside_asked = asking.inside_the_patient_questions(
+                _ids_inside_the_patient(read, document, told_now), settings.small_cell_floor
+            )
+        inside_names = [question.name for question in inside_asked]
+        asked_about = asked_about + inside_asked
+        listed_about = [question for question in listed_about if question.name not in inside_names]
     # ...AND QUESTION Q5, of every column of dates whose years are two
     # figures and whose century nobody gave (landing R2a), and of every
     # column the codes question would read so (the Codex review of
@@ -21689,7 +23149,8 @@ def _run_profile_body(
         harbor_reasons,
         harbor_year,
         ages_established,
-        tuple(dated_values),
+        # ...an ID number's left out: no value of it is published (plan P4-D635).
+        tuple(name for name in dated_values if name in dated_held or name not in dated_made_up),
         # ...and the question about values that read as dates answered, or
         # not to be put where `yes` holds the column whole (plan P4-D446),
         # nor beside another question to the same column this run.
@@ -21768,6 +23229,9 @@ def _run_profile_body(
         # the person's answer, never decided for them.
         shaped_beside = _code_shaped_beside(harbor_asked, listed_about, read, settings,
                                             profile.commas_read(published, tuple(forced_decimal_commas)))
+        seen_by = _current()
+        if seen_by is not None:
+            seen_by.code_shaped += [name for name in shaped_beside if name not in seen_by.code_shaped]
         own_round = [
             question.name
             for question in harbor_asked
@@ -21807,6 +23271,16 @@ def _run_profile_body(
             _caution_kept_unsaid(
                 _safe_harbor_years_notice(tuple(years_coded), harbor_year - _AGE_SHOWN), results.CAUTION_SAFE_HARBOR
             )
+    # ...AND WHAT WAS SEEN IS STILL SAID WHERE THE LIST IS PUT AFTER THE AGES QUESTION'S ANSWER (plan P4-D634: a list that
+    # an answer of its turn may change waits for the next one). The question once answered names the column no more, so
+    # the hint P4-D612 gives left the list in 0.1.1's first joined copies; the run keeps what it saw.
+    said_by = _current()
+    if said_by is not None:
+        listed_about = [
+            asking.listed_code_shaped(question)
+            if question.name in said_by.code_shaped and question.reason == asking.BECAUSE_LISTED else question
+            for question in listed_about
+        ]
     # ...AND ONCE THAT SAFE HARBOR QUESTION IS ANSWERED, `yes` or `no`, the
     # question offering `identifier` its column answered `keep` is put
     # neither again: both answers stand in the file's `answered_before`
@@ -21935,6 +23409,8 @@ def _run_profile_body(
     profiled = _current()
     if profiled is not None:
         profiled.subject_columns = tuple(read.column_names)
+    # ...and the medicines or tests of a long table no answer frees, held for their name (plan P4-D672).
+    held_for_names = profile.measurements_held_for_their_name(published)
     # THE QUESTIONS FILE AS A DOCUMENT, BUILT BEFORE IT IS WRITTEN (lane
     # Q-FLOW, step 2), so the one round's held description keeps it for the
     # round's prompts and writes nothing.
@@ -22014,14 +23490,23 @@ def _run_profile_body(
         # -- lane IN-4c (P4-D514): each key block's own question,
         # open, and every one answered, written back.
         measurements_asked=asking.measurement_section(
-            blocks_asked, measurement_answered, settings.small_cell_floor
+            blocks_asked, measurement_answered, settings.small_cell_floor, held_for_names, answered_together
         ),
         # -- lane FIXD1: ...and `not sure` written back beside each question the person answered so, and every
         # answer the file handed back gave a question put again here, beside it (`asking.offered_key`).
         not_sure=not_sure_names,
         echoed=_answers_echoed(handed_document),
     )
+    running = _current()
+    if running is not None:
+        running.measured, running.measured_hidden = tuple(blocks_asked), held_for_names
     if holding:
+        held_now = _current()
+        if held_now is not None:
+            held_now.held_open = tuple(_column_questions_open(
+                list(question_records), not_sure_names, tuple(identities_kept_answered),
+                _answered_shown(questions_document),
+            ))
         return _held_for_the_round(questions_document, published, read, question_records)
     if gated:
         # NO QUESTION ABOUT A COLUMN IS ANSWERED BY THE TOOL ON ITS OWN (lane FIXD1; the owner's ruling of 2026-12-14,
@@ -22045,18 +23530,7 @@ def _run_profile_body(
             else None
         )
         subject_left = subject_entry if isinstance(subject_entry, dict) and _subject_open(subject_entry) else None
-        measured_section = (
-            questions_document[asking.MEASUREMENTS_ASKED] if asking.MEASUREMENTS_ASKED in questions_document else None
-        )
-        measured_listed = (
-            measured_section[asking.MEASUREMENTS_ENTRIES]
-            if isinstance(measured_section, dict) and asking.MEASUREMENTS_ENTRIES in measured_section
-            else []
-        )
-        measured_left: "list[dict[object, object]]" = [
-            entry for entry in (measured_listed if isinstance(measured_listed, list) else [])
-            if isinstance(entry, dict) and _subject_open(entry)
-        ]
+        measured_left = [entry for entry in _measured_entries_in(questions_document) if _subject_open(entry)]
         if open_records or subject_left is not None or measured_left:
             blank_there = _blank_in(handed_document)
             # ...and each measurement asked on its own the file handed in leaves blank (Codex's review of landing
@@ -22081,6 +23555,10 @@ def _run_profile_body(
                 _questions_need_a_person_said(
                     case, open_records, subject_left, measured_left, questions_path,
                     f"{answers_path}" if answers_path is not None else "",
+                    contract.answers_alike(
+                        handed_document if case == "blank" and handed_document is not None else questions_document
+                    ),
+                    contract.items_left_open(questions_document),
                 ),
                 step=results.STEP_QUESTIONS,
             )
@@ -22374,16 +23852,27 @@ def _twin_drawn(description: str, loaded: "typing.Any", record: "dict[str, objec
 
     THE FINISHING ORDER, one and fixed (release 40; pinned by
     tests/test_review_40.py): after the draw and the trajectories zone,
-    the rows within groups (`_groups_held`), the values a description
+    the rows within groups (`_groups_held`), the dates of the stays
+    those groups are (`_stays_dated`, plan P4-D640), the values a description
     joins into bands written as the value each is joined to
     (`_banded_values_replaced`, landing 40m: after every step that writes
-    a number of its own, before every step that moves or places one),
+    a number of its own, before every step that moves or places one), the
+    long numbers of few people moved off (`_long_numbers_moved`, plan
+    P4-D654, there for the same reason),
     the dates zone's ties
-    (`_gaps_tied_again`), the identities (`_identities_held`), the bounds
+    (`_gaps_tied_again`), the bounds
     zone's orders and cuts (`_bounds_held`), the stored durations
     (`_durations_placed`), the clock links (`_clocks_linked`, lane FIXI1:
-    after every step that moves a date), the published top category, the placeholder
-    members (`_members_written`) and, last, the relations zone's bounds
+    after every step that moves a date), the numbers that keep pace with
+    the dates (`_paces_held`, plan P4-D721), the patients' own dates
+    (`_levels_held`, plan P4-D640: after every step that moves a date of
+    a row or a number they go by), the numbers counted from these
+    (`_paces_held` again), the published top category, the placeholder
+    members (`_members_written`), the values few people hold
+    (`_rare_values_replaced`), the identities (`_identities_held`, lane SAME:
+    after every step that writes a number or a label again, the numbers they
+    copy cleared before the first of these steps, `_identities_cleared`)
+    and, last, the relations zone's bounds
     held once more on the finished twin (`_relation_bounds_held`). Every
     hold of an order between numbers runs after the ties, which deal a
     chained gap's numbers again; the durations follow the bounds zone, so
@@ -22427,15 +23916,23 @@ def _twin_drawn(description: str, loaded: "typing.Any", record: "dict[str, objec
             # ...an addition: a zone the twin cannot take leaves the twin as the walk made it.
             try:
                 twin = inside_trajectories.twin_with_zone(twin, loaded, zone, seed, dates=dates_zone,
-                                                          written=dates_written)
+                                                          written=dates_written,
+                                                          standing=_standing_columns(loaded, record))
             except (ArithmeticError, IndexError, KeyError, TypeError, ValueError):
                 pass
     # THE TIES OF THE DATES ZONE, LAST (lane STATS-B): each chained gap dealt again within its cells by the other
     # columns of its row as the twin now holds them, after every zone that writes or moves them.
     if record is not None:
+        # THE NUMBERS AN IDENTITY COPIES, CLEARED FOR THE COLUMN THAT TAKES THEM TOO (lane SAME, plan P4-D665), before
+        # any step below reads or copies one.
+        if _identities_switched_on():
+            twin = _identities_cleared(twin, record)
         # THE ROWS WITHIN GROUPS (lane ROWS-1), after every zone that moves a person's rows, before the ties and the
         # identities read the rows as they then stand.
         twin = _groups_held(twin, loaded, record, seed)
+        # ...AND THE DATES OF THE STAYS THOSE GROUPS ARE (lane DATES, plan P4-D640), where nobody named the stay: one
+        # admission and one discharge a stay, its rows between the two, drawn once the stays are dealt.
+        twin = _stays_dated(twin, loaded, record, seed)
         # THE VALUES A DESCRIPTION JOINS INTO BANDS, NEVER WRITTEN AS THEY STAND (landing 40m, plan P4-D611): after
         # every step that writes a number of its own -- the draw, the trajectories zone and the rows within groups,
         # whose line numbers can write a joined value again (the outside review of release 40m, item 4) -- and before
@@ -22448,9 +23945,10 @@ def _twin_drawn(description: str, loaded: "typing.Any", record: "dict[str, objec
         # that only move or place a value.
         if FEW_VALUES_GUARDED:
             twin = _few_values_held(twin, loaded, record)
+        # ...AND NO LONG NUMBER OF FEW PEOPLE (version 0.1.1, plan P4-D654): after the draw and before the steps that
+        # move a value or work one out from others, so a sum and its parts still agree.
+        twin = _long_numbers_moved(twin, loaded, record, seed)
         twin = _gaps_tied_again(twin, loaded, record, seed)
-        if _identities_switched_on():
-            twin = _identities_held(twin, loaded, record)
         # THE BOUNDS BETWEEN NUMBERS, AFTER THE TIES (lane CLOCK-1): a summary's first and last inside its lowest and
         # highest, its minutes under a threshold on exactly the rows whose lowest is under it, by cells exchanged
         # between rows...
@@ -22462,6 +23960,17 @@ def _twin_drawn(description: str, loaded: "typing.Any", record: "dict[str, objec
         # ...THEN THE CLOCK LINKS (lane FIXI1): two clocked times of one day keep their real interval, after every step
         # that moves a date, each date's day as those steps left it.
         twin = _clocks_linked(twin, loaded, record, seed)
+        # ...THEN THE NUMBERS THAT RISE WITH A PATIENT'S DATES (lane PACE, plan P4-D721): an age, a week of the study, dealt
+        # again so that a patient's rise by the time between its dates, after every step that moves a date of a row; the
+        # dates of the next step go by them (a death by the age the twin ends with).
+        twin = paced = _paces_held(twin, loaded, record, seed)
+        # ...AND THE PATIENTS' OWN DATES (lane DATES, plan P4-D640): one birth and one death a patient, each drawn from
+        # the first or the last date of the patient's rows as every step above left them.
+        twin = _levels_held(twin, loaded, record, seed)
+        # ...AND THOSE NUMBERS ONCE MORE where that step moved a date they go by (an age counted from the birth).
+        twin = _paces_held(twin, loaded, record, seed, paced)
+    else:
+        twin = _long_numbers_moved(twin, loaded, None, seed)
     # THE PUBLISHED TOP CATEGORY HELD BY ITS FLOOR'S PEOPLE, LAST (lane LEDGER): after every zone that writes or moves
     # a column's cells or its people, so validate's description of the twin keeps a top-coded column's published mark
     # (`generation.top_category_held`; the 2,000,000-row proof's two columns one value short).
@@ -22478,6 +23987,11 @@ def _twin_drawn(description: str, loaded: "typing.Any", record: "dict[str, objec
     # spelling of its kind (`_rare_values_replaced`).
     if record is not None and RARE_VALUES_GUARDED:
         twin = _rare_values_replaced(twin, loaded, record)
+    # THE IDENTITIES, AFTER EVERY STEP THAT WRITES A NUMBER OR A LABEL AGAIN (lane SAME, plan P4-D664): held before the
+    # two steps above, a subscriber the rare zone's filter held by a false alarm was written again beside its patient
+    # (4 of the 12,015 `Self` rows of the battery's accounts twin).
+    if record is not None and _identities_switched_on():
+        twin = _identities_held(twin, loaded, record)
     # THE BOUNDS BETWEEN TWO NUMBERS OF A ROW HELD ON THE FINISHED TWIN, LAST (lane GATE-1): the real range draws a cell
     # past a column's ends again, the text zone writes a measurement's real spellings by rank and the published top
     # category is held by its people, each column on its own, so a row the relations draw held can break its bound
@@ -22539,6 +24053,7 @@ def _held_by_the_clock_zones(record: "dict[str, object]", every: "set[str]") -> 
             out |= set(inside_bounds.sum_columns(typing.cast("dict[str, object]", zones[inside_bounds.ZONE])))
         if "dates" in zones and isinstance(zones["dates"], dict):
             out |= set(inside_dates.duration_columns(typing.cast("dict[str, object]", zones["dates"])))
+            out |= set(inside_dates.pace_columns(typing.cast("dict[str, object]", zones["dates"])))
     except (inside_bounds.BoundsError, inside_dates.DatesError, ArithmeticError, IndexError, KeyError, TypeError,
             ValueError):
         return frozenset(every)
@@ -22787,6 +24302,60 @@ def _banded_values_replaced(twin: "typing.Any", loaded: "typing.Any", record: "d
                                approximations=approximations, remarks=tuple(twin.remarks) + tuple(added))
 
 
+def _long_numbers_moved(twin: "typing.Any", loaded: "typing.Any", record: "dict[str, object] | None",
+                        seed: int) -> "typing.Any":
+    """The twin with no long number of few people standing as its description or its private record holds it (plan
+    P4-D654; `generation.long_numbers_moved`), drawn beside its record or from the description alone.
+
+    Each column so written carries `generation.LONG_NUMBERS_NOTE`, and its outcome is measured again on its new cells,
+    as the bands zone's columns are (`_banded_values_replaced`). A record whose zones cannot be read names nobody's
+    numbers, so every long one it holds is moved, as beside a record of version 0.1.0; what stops that as well stops the
+    command, and no twin is written with such a number in it. Deterministic: a fixed function of the four."""
+    from synthtwin import generation, inside_text, twinstore
+
+    if twin.held_columns is None:
+        return twin
+    names = [f"{each}" for each in twin.names]
+    try:
+        written = generation.long_numbers_moved(loaded, record, twin.held_columns, names, seed)
+    except (KeyError, ValueError, IndexError, TypeError, ArithmeticError):
+        zones = record["zones"] if isinstance(record, dict) and "zones" in record else None
+        unread = {**zones, inside_text.LONG_ZONE: None, inside_text.BANDS_ZONE: None, "unread": [zones]} if isinstance(
+            zones, dict) else None
+        written = generation.long_numbers_moved(loaded, {"zones": unread}, twin.held_columns, names, seed)
+    if not written:
+        return twin
+    held = list(twin.held_columns)
+    outcomes = list(twin.outcomes)
+    added: "list[typing.Any]" = []
+    measured: "dict[str, typing.Any]" = {}
+    for at in range(len(names)):
+        name = names[at]
+        if name not in written:
+            continue
+        held[at] = twinstore.held_column(written[name])
+        remark = generation.Remark(column=name, subject=generation.LONG_NUMBERS_SUBJECT, held="moved off one person's",
+                                   note=generation.LONG_NUMBERS_NOTE)
+        added += [remark]
+        place = _place_in_description(loaded, name)
+        if at < len(outcomes) and place is not None:
+            try:
+                measured[name] = generation.outcome_measured_again(loaded, outcomes[at], place, written[name])
+            except (ValueError, ArithmeticError, IndexError, KeyError, TypeError):
+                measured[name] = outcomes[at]
+            outcomes[at] = dataclasses.replace(measured[name], remarks=measured[name].remarks + (remark,))
+    # ...and the rows sorted again where the column they are sorted by moved, as after the ties (`_gaps_tied_again`).
+    order = loaded.source.dialect.row_order
+    if order.column and order.column <= len(held) and names[order.column - 1] in written:
+        held = generation.sorted_again(held, order, generation.all_empty_rows(tuple(held), int(twin.n_rows)), loaded)
+    return dataclasses.replace(
+        twin, held_columns=tuple(held), outcomes=tuple(outcomes), remarks=tuple(twin.remarks) + tuple(added),
+        deviations=_column_entries_replaced(
+            twin.deviations, {name: measured[name].deviations for name in measured}, names),
+        approximations=_column_entries_replaced(
+            twin.approximations, {name: measured[name].approximations for name in measured}, names))
+
+
 def _column_entries_replaced(entries: "tuple[typing.Any, ...]", fresh: "dict[str, tuple[typing.Any, ...]]",
                              names: "list[str]") -> "tuple[typing.Any, ...]":
     """A twin's list of per-column entries (deviations or approximations, each naming its `column`) with each column
@@ -22887,14 +24456,14 @@ def _members_written(twin: "typing.Any", loaded: "typing.Any", record: "dict[str
                                remarks=tuple(twin.remarks) + tuple(added))
 
 
-# THE IDENTITIES' OWN SUB-SWITCH (lane STATS-B): the record holds the identities between record-number and code
-# columns whatever it is (a model, never data), and the twin is drawn with them only where it is on. OFF on the
-# shipped route until the owner rules: held, the battery's accounts twin writes each `Self` account's subscriber as its
-# (made-up) patient, as the real table does (K-RU-01's account script 0 to 9 of 9 runs), and the subscriber column
-# then holds the patient keys' made-up form, wider than its own, so validate misses its published lengths, its one
-# shape and its count of different values (exit 3 on that table, every other obligation held). Set on in place, the
-# twin holds them; the product reads no environment.
-_IDENTITIES_SHIPPED = False
+# THE IDENTITIES' OWN SUB-SWITCH (lane STATS-B; on since lane SAME, plan P4-D664): the record holds the identities
+# between record-number and code columns, and the twin holds them where it is on. It was off while the column written
+# lost its published count of different values (15,348 subscribers for 13,850 on the battery's accounts table) and, a
+# patient's made-up number then being longer than a real one, its lengths and its form: the numbers are written in
+# their column's own layout since lane CAT-C, and the rows outside the rule now share what its rows leave
+# (`inside_relations.identities_held`). Set off in place, the twin's columns stand as they are drawn; the product
+# reads no environment.
+_IDENTITIES_SHIPPED = True
 
 
 def _identities_switched_on() -> bool:
@@ -22902,39 +24471,205 @@ def _identities_switched_on() -> bool:
     return _IDENTITIES_SHIPPED
 
 
+def _identity_rules(twin: "typing.Any", record: "dict[str, object]") -> "list[dict[str, typing.Any]]":
+    """The record's identities (`inside_relations.identities_of`) between columns the twin holds; none for a twin held
+    as a workbook, nor one that would write the column the rows are read by (the person, a stay or its patient), whose
+    numbers hold the rows together. Raises what `inside_relations.person_of` raises on a damaged zone."""
+    from synthtwin import inside_relations
+
+    zones = record["zones"] if "zones" in record else None
+    found = zones[inside_relations.IDENTITIES] if isinstance(zones, dict) and inside_relations.IDENTITIES in zones else None
+    if twin.held_columns is None or not isinstance(found, dict) or not isinstance(zones, dict):
+        return []
+    read_by: "set[str]" = set()
+    relations = zones[inside_relations.ZONE] if inside_relations.ZONE in zones else None
+    if isinstance(relations, dict):
+        outer = inside_relations.outer_of(relations)
+        read_by = {inside_relations.person_of(relations), outer.column if outer is not None else ""}
+    names = [f"{each}" for each in twin.names]
+    out: "list[dict[str, typing.Any]]" = []
+    for rule in found["rules"] if "rules" in found and isinstance(found["rules"], list) else []:
+        if isinstance(rule, dict) and "column" in rule and "equals" in rule:
+            if rule["column"] in names and rule["equals"] in names and rule["column"] not in read_by:
+                out += [rule]
+    return out
+
+
+def _identity_refused(record: "dict[str, typing.Any]", column: str, numbers: "set[str]") -> "set[str]":
+    """Of some numbers, those an identity may not write into a column (`_identities_held`): a filter the record keeps
+    of its real values -- the rare zone's, of those few people hold, or the text zone's, of a record number -- may
+    hold them. Raises `inside_text.TextError` for a damaged filter."""
+    from synthtwin import inside_text
+
+    zones = record["zones"]
+    rare = zones[inside_text.RARE_ZONE] if inside_text.RARE_ZONE in zones else None
+    key = _key_filter_in(record, column)
+    return {number for number in numbers
+            if (rare is not None and inside_text.rare_may_hold(rare, column, number))
+            or (key is not None and inside_text.may_be_real(key, number))}
+
+
+def _numbers_in_use(numbers: "set[str]") -> "set[str]":
+    """A column's numbers as a walk of made-up ones keeps off them (`_cleared_number`): each folded, and as the key a
+    person is counted by (`parsing.merged_key`), the same for `001233` and `1233`."""
+    return {key for number in numbers for key in (parsing.folded(number), parsing.merged_key(number))}
+
+
+def _cleared_number(record: "dict[str, typing.Any]", column: str, number: str, taken: "set[str]",
+                    skips: "dict[tuple[str, str, str], str]") -> str:
+    """A made-up number of a number's own walk (`parsing.stand_ins_from`) that is no person of ``taken``
+    (`_numbers_in_use`) and that neither a column's filters (`_identity_refused`) nor any filter of a record number's
+    real values (`_filters_in`) may hold; '' where these refuse `inside_text.RARE_WALKED`, or the walk ends.
+
+    ``taken`` gains every number looked at, and ``skips`` the runs of them the walk steps over: handed to every call
+    for one column, no number is looked at twice. Raises `inside_text.TextError` for a damaged filter."""
+    from synthtwin import inside_text
+
+    guards = _filters_in(record)
+    refused = 0
+    while refused < inside_text.RARE_WALKED:
+        found = parsing.stand_ins_from(number, 1, taken, skips)
+        if not found:
+            return ""
+        person = parsing.merged_key(found[0])
+        used = person in taken
+        taken |= {parsing.folded(found[0])}
+        if used:
+            continue
+        if not _identity_refused(record, column, {found[0]}) and not [
+                1 for guard in guards if inside_text.may_be_real(guard, found[0])]:
+            taken |= {person}
+            return found[0]
+        refused += 1
+    return ""
+
+
+# The most of a column's different numbers an identity's clearing writes again (`_identities_cleared`): a filter's
+# false alarms are one number in some thousands; where it may hold more, the rule is left unheld on their rows.
+_IDENTITY_CLEARED_LEAST, _IDENTITY_CLEARED_SHARE = 3, 0.01
+
+
+def _identities_cleared(twin: "typing.Any", record: "dict[str, object]") -> "typing.Any":
+    """The twin with each number an identity is to copy into a second column (`_identities_held`), and that column may
+    not take (`_identity_refused`), written again wherever it stands in its own (lane SAME, plan P4-D665), as a number
+    of its kind in no use there that no filter of the record's real numbers may hold (`_cleared_number`).
+
+    HIPAA first: a patient's number is made up clear of every real record number; copied into a column of text, it must
+    be clear of that column's real values too. One number for one, on all its rows, and no other patient's written
+    another way, so every count stands; a number with no such spelling, or of a patient written several ways, stands,
+    and its rows are left out of the rule. A record that cannot be read leaves the twin as it stands. Deterministic: a
+    fixed function of the twin and the record (no draw). Raises nothing of its own."""
+    from synthtwin import inside_relations, inside_text, twinstore
+
+    held = list(twin.held_columns) if twin.held_columns is not None else []
+    names = [f"{each}" for each in twin.names]
+    written = False
+    try:
+        for rule in _identity_rules(twin, record):
+            for at in range(len(names)):
+                if names[at] != rule["equals"]:
+                    continue
+                cells = twinstore.column_cells(held[at])
+                numbers = {cell for cell in cells if parsing.trimmed(cell)}
+                refused = _identity_refused(record, rule["column"], numbers)
+                if not refused or len(refused) > max(_IDENTITY_CLEARED_LEAST, _IDENTITY_CLEARED_SHARE * len(numbers)):
+                    continue
+                taken = _numbers_in_use(numbers)
+                people = sorted(parsing.merged_key(number) for number in numbers)
+                several = {person for place, person in enumerate(people[1:]) if person == people[place]}
+                skips: "dict[tuple[str, str, str], str]" = {}
+                renamed: "dict[str, str]" = {}
+                for number in sorted(refused):
+                    made = "" if parsing.merged_key(number) in several else _cleared_number(
+                        record, rule["column"], number, taken, skips)
+                    if made:
+                        renamed[number] = made
+                held[at] = twinstore.held_column([renamed[cell] if cell in renamed else cell for cell in cells])
+                written = True
+    except (inside_relations.RelationsError, inside_text.TextError, ArithmeticError, IndexError, KeyError, TypeError,
+            ValueError):
+        return twin
+    return dataclasses.replace(twin, held_columns=tuple(held)) if written else twin
+
+
+def _count_made_up(record: "dict[str, typing.Any]", column: str, before: "list[str]", written: "list[str]",
+                   theirs: "list[str]") -> None:
+    """An identity's column (``written``, in place) given as many different numbers as it held ``before``, where the
+    rule's rows bring too few and the outside rows held no more of their own (lane SAME, plan P4-D664): of the outside
+    rows sharing a number, one at a time takes a made-up number of its kind (`_cleared_number`), as far as they go.
+    Raises `inside_text.TextError` for a damaged filter."""
+    lack = len(set(before)) - len(set(written))
+    seen: "set[str]" = set()
+    # ...none of them the other column's either, which an outside row may not meet (plan P4-D668).
+    taken = _numbers_in_use(set(written) | set(theirs)) if lack > 0 else set()
+    skips: "dict[tuple[str, str, str], str]" = {}
+    for row in range(len(written)):
+        if lack <= 0:
+            return
+        if not parsing.trimmed(written[row]) or written[row] == theirs[row]:
+            continue
+        if written[row] in seen:
+            made = _cleared_number(record, column, written[row], taken, skips)
+            if made:
+                written[row] = made
+                lack -= 1
+        seen |= {written[row]}
+
+
+def _rules_said(remarks: "tuple[typing.Any, ...]", said: "list[typing.Any]") -> "tuple[typing.Any, ...]":
+    """Some remarks with ``said`` in place of what they said before of a rule between two columns. No I/O."""
+    from synthtwin import generation
+
+    return tuple([each for each in remarks if each.subject != generation.RULE_UNHELD_SUBJECT] + said)
+
+
 def _identities_held(twin: "typing.Any", loaded: "typing.Any", record: "dict[str, object]") -> "typing.Any":
     """The twin with each identity of the record held (`inside_relations.identities_held`, lane STATS-B): a
-    record-number column written as the other one's twin cell, a made-up number, on the rows the rule names.
+    record-number column written as the other one's twin cell, a made-up number, on the rows the rule names, its other
+    rows sharing the numbers those leave of its count, none the other column's (lane SAME). A number the column may not
+    take (`_identity_refused`) is not written, and its rows keep their own; a column with rows that break its rule in the
+    end says on how many (`generation.RULE_UNHELD_NOTE`).
 
     A record without identities, a twin held as a workbook or a rule that
     cannot be read leaves the twin as it stands; each changed column's counts
     are taken again from its cells. Deterministic: a fixed function of the
     twin and the record. Raises nothing of its own.
     """
-    from synthtwin import generation, inside_relations, twinstore
+    from synthtwin import generation, inside_relations, inside_text, twinstore
 
-    zones = record["zones"] if "zones" in record else None
-    found = zones[inside_relations.IDENTITIES] if isinstance(zones, dict) and inside_relations.IDENTITIES in zones else None
-    if twin.held_columns is None or not isinstance(found, dict) or "rules" not in found:
-        return twin
-    names = list(twin.names)
     place_of: "dict[str, int]" = {}
-    for at in range(len(names)):
-        place_of[names[at]] = at
-    wanted: "list[str]" = []
-    for rule in found["rules"] if isinstance(found["rules"], list) else []:
-        if isinstance(rule, dict):
-            for key in ("column", "equals", "by"):
-                if key in rule and isinstance(rule[key], str) and rule[key] in place_of and rule[key] not in wanted:
-                    wanted += [rule[key]]
+    for at, name in enumerate(twin.names):
+        place_of[f"{name}"] = at
     cells: "dict[str, list[str]]" = {}
-    for name in wanted:
-        cells[name] = twinstore.column_cells(twin.held_columns[place_of[name]])
+    never: "dict[str, set[str]]" = {}
     try:
-        changed = inside_relations.identities_held(found["rules"], cells)
-    except (inside_relations.RelationsError, ArithmeticError, IndexError, KeyError, TypeError, ValueError):
+        rules = _identity_rules(twin, record)
+        for rule in rules:
+            for key in ("column", "equals", "by"):
+                if key in rule and rule[key] in place_of and rule[key] not in cells:
+                    cells[rule[key]] = twinstore.column_cells(twin.held_columns[place_of[rule[key]]])
+        lent = {cell for rule in rules for cell in cells[rule["equals"]]}
+        for rule in rules:
+            never[rule["column"]] = _identity_refused(record, rule["column"], lent)
+        changed = inside_relations.identities_held(rules, cells, never)
+        for rule in rules:
+            if rule["column"] in changed:
+                _count_made_up(record, rule["column"], cells[rule["column"]], changed[rule["column"]],
+                               changed[rule["equals"]] if rule["equals"] in changed else cells[rule["equals"]])
+        for name in changed:
+            cells[name] = changed[name]
+        broken = [(f"{rule['column']}", f"{rule['equals']}", inside_relations.identity_broken(rule, cells))
+                  for rule in rules]
+    except (inside_relations.RelationsError, inside_text.TextError, ArithmeticError, IndexError, KeyError, TypeError,
+            ValueError):
         return twin
     cells = {}
+    said = [generation.Remark(column=name, subject=generation.RULE_UNHELD_SUBJECT, note=generation.RULE_UNHELD_NOTE,
+                              held=f"{rows:,} of {twin.n_rows:,} rows, read beside the column '{other}'")
+            for name, other, rows in broken if rows > 0]
+    twin = dataclasses.replace(twin, remarks=_rules_said(twin.remarks, said), outcomes=tuple(
+        dataclasses.replace(outcome, remarks=_rules_said(outcome.remarks, [
+            each for each in said if place_of[each.column] == at])) for at, outcome in enumerate(twin.outcomes)))
     if not changed:
         return twin
     every_hole = generation.every_hole_spelling(loaded)
@@ -22980,7 +24715,7 @@ def _groups_held(twin: "typing.Any", loaded: "typing.Any", record: "dict[str, ob
     the twin as it stands. Deterministic: a fixed function of the twin,
     the record and the seed. Raises nothing of its own.
     """
-    from synthtwin import contract, generation, inside_groups, inside_order, twinstore
+    from synthtwin import contract, generation, inside_groups, inside_order, inside_relations, twinstore
 
     zones = record["zones"] if "zones" in record else None
     names = [f"{each}" for each in twin.names]
@@ -23009,9 +24744,14 @@ def _groups_held(twin: "typing.Any", loaded: "typing.Any", record: "dict[str, ob
     for at in range(len(names)):
         place_of[names[at]] = at
     held = list(twin.held_columns)
+    # ...and the columns whose whole sequences the relations hold (plan P4-D703), but those this zone numbers itself: a
+    # content moved to make a mother's ages differ had taken the number of the birth with it.
+    numbered = {f"{rule['column']}" for rule in inside_groups.typing_list(zone["sequences"])}
+    coursed = sorted(name for name in inside_relations.sequenced_names(record) if name in place_of and name not in numbered)
     try:
         read: "dict[str, list[str]]" = {}
-        for name in inside_groups.columns_read(zone):
+        for name in inside_groups.columns_read(zone) + [name for name in coursed
+                                                        if name not in inside_groups.columns_read(zone)]:
             read[name] = twinstore.column_cells(held[place_of[name]])
         # ...the group's census of how many values hold each number of rows kept where the description publishes it.
         published = False
@@ -23043,13 +24783,18 @@ def _groups_held(twin: "typing.Any", loaded: "typing.Any", record: "dict[str, ob
             levels = []
         dated = {f"{column.name}" for column in loaded.columns
                  if column.role in (contract.ROLE_DATETIME, contract.ROLE_CLOCK)}
+        # ...and each column the record writes as dates, whatever the description says of it (one it holds back whole has
+        # no role there): a delivery's date that moved with its row to another mother had left her births out of order.
+        written = zones["dates"] if isinstance(zones, dict) and "dates" in zones else None
+        if isinstance(written, dict) and "columns" in written and isinstance(written["columns"], dict):
+            dated |= {f"{name}" for name in written["columns"] if f"{name}" in place_of}
         # ...and the group's and its parent's spellings the description counts absent (a `.` for no key): no value.
         every_hole = generation.every_hole_spelling(loaded)
         holes: "dict[str, frozenset[str]]" = {}
         for column in loaded.columns:
             if f"{column.name}" in (f"{zone['group']}", f"{zone['parent']}"):
                 holes[f"{column.name}"] = frozenset(generation.holes_reserved(column, every_hole))
-        plan = inside_groups.plan_of(zone, read, seed, published, nearness, dated, parent_published, holes)
+        plan = inside_groups.plan_of(zone, read, seed, published, nearness, dated, parent_published, holes, coursed)
         read = {}
         group = f"{zone['group']}"
         kept_order = inside_order.read_zone(
@@ -23058,7 +24803,7 @@ def _groups_held(twin: "typing.Any", loaded: "typing.Any", record: "dict[str, ob
         for key in kept_order["keys"] if kept_order is not None and isinstance(kept_order["keys"], list) else []:
             if isinstance(key, dict) and "column" in key:
                 sorted_by += [f"{key['column']}"]
-        staying = inside_groups.staying_columns(zone, dated, sorted_by)
+        staying = inside_groups.staying_columns(zone, dated, sorted_by, coursed)
         changed: "set[str]" = set()
         # ...the columns whose cells, not only their rows, change: their counts are taken again (a moved column keeps
         # its cells, so its counts).
@@ -23146,10 +24891,10 @@ def _gaps_tied_again(twin: "typing.Any", loaded: "typing.Any", record: "dict[str
     twin as it stands. Deterministic: a fixed function of the twin, the record
     and the seed. Raises nothing of its own.
     """
-    from synthtwin import generation, inside_dates, twinstore
+    from synthtwin import generation, inside_dates, inside_levels, twinstore
 
     zones = record["zones"] if "zones" in record else None
-    dates_zone = zones["dates"] if isinstance(zones, dict) and "dates" in zones else None
+    dates_zone = inside_levels.rows_zone(record)
     if twin.held_columns is None or not inside_dates.tied(dates_zone):
         return twin
     zone = typing.cast("dict[str, object]", dates_zone)
@@ -23244,13 +24989,11 @@ def _clocks_linked(twin: "typing.Any", loaded: "typing.Any", record: "dict[str, 
     the rows are sorted again. Deterministic: a fixed function of the twin,
     the record and the seed. Raises nothing of its own.
     """
-    from synthtwin import generation, inside_dates, twinstore
+    from synthtwin import generation, inside_dates, inside_levels, twinstore
 
-    zones = record["zones"] if "zones" in record else None
-    dates_zone = zones["dates"] if isinstance(zones, dict) and "dates" in zones else None
-    if twin.held_columns is None or not isinstance(dates_zone, dict):
+    zone = inside_levels.rows_zone(record)
+    if twin.held_columns is None or zone is None:
         return twin
-    zone = typing.cast("dict[str, object]", dates_zone)
     try:
         wanted = inside_dates.clock_link_columns(zone)
     except (inside_dates.DatesError, ArithmeticError, IndexError, KeyError, TypeError, ValueError):
@@ -23307,6 +25050,193 @@ def _clocks_linked(twin: "typing.Any", loaded: "typing.Any", record: "dict[str, 
     return dataclasses.replace(twin, held_columns=tuple(held), outcomes=tuple(outcomes))
 
 
+def _stays_dated(twin: "typing.Any", loaded: "typing.Any", record: "dict[str, object]", seed: int) -> "typing.Any":
+    """The twin with the dates of its stays drawn on the stays its rows now form (`generation.dates_of_stays_drawn`, lane
+    DATES, plan P4-D640): where the record found the stay and nobody named it, the draw had written every date a row at
+    a time, for its stays were not yet dealt; and where a step since gave a patient's rows to another, a stay holds two
+    of one of its dates.
+
+    Every date column is written again, with its counts taken again from
+    its cells, each row keeping its place in its patient's time
+    (`inside_levels.rows_to_date`). A record without the zone, a twin
+    whose stays are not the record's, one held as a workbook or a zone
+    that cannot be read keeps the dates it has. Deterministic: a fixed
+    function of the twin, the record and the seed. Raises nothing of its
+    own.
+    """
+    from synthtwin import generation, inside_dates, inside_levels, twinstore
+
+    names = [f"{each}" for each in twin.names]
+    if twin.held_columns is None:
+        return twin
+    try:
+        drawn = generation.dates_of_stays_drawn(loaded, record, twin.held_columns, names, seed)
+    except (inside_dates.DatesError, inside_levels.LevelsError, ArithmeticError, IndexError, KeyError, TypeError,
+            ValueError):
+        return twin
+    return _columns_written(twin, loaded, {name: twinstore.column_cells(drawn[name]) for name in drawn}) if drawn else twin
+
+
+def _columns_written(twin: "typing.Any", loaded: "typing.Any", moved: "dict[str, list[str]]") -> "typing.Any":
+    """The twin with the columns `moved` written so, each with its counts taken again from its cells, and its rows
+    sorted again where the column they are sorted by is one of them."""
+    from synthtwin import generation, twinstore
+
+    names = [f"{each}" for each in twin.names]
+    every_hole = generation.every_hole_spelling(loaded)
+    held = list(twin.held_columns)
+    outcomes = list(twin.outcomes)
+    for column in loaded.columns:
+        name = f"{column.name}"
+        if name not in moved:
+            continue
+        for at in range(len(names)):
+            if names[at] != name:
+                continue
+            held[at] = twinstore.held_column(moved[name])
+            if at < len(outcomes):
+                counted = generation.recounted(moved[name], tuple(generation.holes_reserved(column, every_hole)),
+                                               generation.declared_a_decimal_comma(column, loaded))
+                outcomes[at] = dataclasses.replace(outcomes[at], n_present=counted[0], n_missing=counted[1],
+                                                   n_distinct=counted[2], n_distinct_folded=counted[3])
+    order = loaded.source.dialect.row_order
+    if order.column and order.column <= len(held) and names[order.column - 1] in moved:
+        held = generation.sorted_again(held, order, generation.all_empty_rows(tuple(held), int(twin.n_rows)), loaded)
+    return dataclasses.replace(twin, held_columns=tuple(held), outcomes=tuple(outcomes))
+
+
+def _levels_held(twin: "typing.Any", loaded: "typing.Any", record: "dict[str, object]", seed: int) -> "typing.Any":
+    """The twin with one birth, one death, one of each date the real table holds once a patient, on all the patient's
+    rows (`inside_levels.last_written`, lane DATES, plan P4-D640), each drawn from the patient's first or last date as
+    the steps before left it, and the columns of the row such a date places held to it.
+
+    Only the columns that change are written again, each with its counts
+    taken again from its cells, as the ties do (`_gaps_tied_again`), the
+    bounds between numbers held and the values a description joins into
+    bands written so once more where a number moved, and the rows sorted
+    again where the column they are sorted by did. A record without the zone (a table of one date column,
+    or of none that is a patient's or a stay's; any record of 0.1.0), a
+    twin held as a workbook, or a zone that cannot be read leaves the twin
+    as it stands. Deterministic: a fixed function of the twin, the record
+    and the seed. Raises nothing of its own.
+    """
+    from synthtwin import generation, inside_bounds, inside_dates, inside_levels
+
+    zone = inside_levels.zone_of_record(record)
+    if twin.held_columns is None or zone is None:
+        return twin
+    zones = typing.cast("dict[str, dict[str, object]]", record["zones"])
+    names = [f"{each}" for each in twin.names]
+    place_of: "dict[str, int]" = {}
+    for at in range(len(names)):
+        place_of[names[at]] = at
+    every_hole = generation.every_hole_spelling(loaded)
+    holes_of: "dict[str, tuple[str, ...]]" = {}
+    for column in loaded.columns:
+        holes_of[f"{column.name}"] = tuple(generation.holes_reserved(column, every_hole))
+    elsewhere = _written_by_other_zones(record, set(place_of))
+    # ...a number that stores the days between two dates, and a yes or no the days decide, follow them whatever course
+    # they were given (the days to a death, a flag of the rows after an operation, are a trajectory's columns too).
+    decided = _written_by_other_zones(record, set(place_of), False)
+    bounded: "set[str]" = set()
+    try:
+        if inside_bounds.ZONE in zones:
+            bounded = set(inside_bounds.columns_of(zones[inside_bounds.ZONE]))
+            summed = set(inside_bounds.sum_columns(zones[inside_bounds.ZONE]))
+            elsewhere |= set(inside_bounds.cut_columns(zones[inside_bounds.ZONE])) | summed
+            decided |= summed
+        # ...and a number that keeps pace with a patient's dates (`_paces_held`, just before) is dealt by no gap.
+        elsewhere |= set(inside_dates.pace_columns(zones["dates"], inside_levels.names_at(zone, "patient")))
+        moved = inside_levels.last_written(zone, zones["dates"], {name: twin.held_columns[place_of[name]] for name in names},
+                                           int(twin.n_rows), seed, generation.published_windows(loaded), holes_of,
+                                           elsewhere, _top_coded_columns(loaded), decided)
+    except (inside_bounds.BoundsError, inside_dates.DatesError, inside_levels.LevelsError, ArithmeticError, IndexError,
+            KeyError, TypeError, ValueError):
+        return twin
+    if moved:
+        twin = _columns_written(twin, loaded, moved)
+        # ...and the bounds between numbers once more where one of theirs moved (days in intensive care never past the
+        # days of a stay), by the other columns' cells.
+        if bounded & set(moved):
+            twin = _bounds_held(twin, loaded, record, frozenset(moved))
+        twin = _banded_values_replaced(twin, loaded, record) if BANDED_VALUES_GUARDED else twin
+    # ...and the births the description keeps hidden, once more from the ages and the dates of the patients' own rows.
+    try:
+        born = generation.births_drawn_again(record, twin.held_columns, names, int(twin.n_rows), seed)
+    except (inside_dates.DatesError, ArithmeticError, IndexError, KeyError, TypeError, ValueError):
+        return twin
+    return _columns_written(twin, loaded, born) if born else twin
+
+
+def _paces_held(twin: "typing.Any", loaded: "typing.Any", record: "dict[str, object]", seed: int,
+                since: "typing.Any" = None) -> "typing.Any":
+    """The twin with each number that rises with a patient's dates dealt again between the rows so that it does, each
+    counted from a date of the patient written from that date, and the columns read off such a number dealt after it
+    (`inside_dates.paces_written`, lane PACE, plan P4-D721).
+
+    Only the columns that change are written again, each with its counts taken again from its cells, the bounds between
+    numbers held once more by the other columns where a number of theirs changed, the values a description joins into bands
+    written so, and the births the description keeps hidden drawn once more from the ages. A column the keyed zone writes
+    is left. ``since`` is the twin this step made before: a number that rises with a date which has not moved since is
+    left too. A record without such a number (any of version 0.1.0), a twin held as a workbook, or a zone that cannot be
+    read leaves the twin as it stands. Deterministic: a fixed function of the twin, the record and the seed. Raises
+    nothing of its own."""
+    from synthtwin import generation, inside_bounds, inside_dates, inside_levels, inside_relations, twinstore
+
+    zones = record["zones"] if "zones" in record else None
+    dates = zones["dates"] if isinstance(zones, dict) and "dates" in zones else None
+    if twin.held_columns is None or not isinstance(zones, dict) or not isinstance(dates, dict):
+        return twin
+    names = [f"{each}" for each in twin.names]
+    place_of: "dict[str, int]" = {}
+    for at in range(len(names)):
+        place_of[names[at]] = at
+    try:
+        levels = inside_levels.zone_of_record(record)
+        own = inside_levels.names_at(levels, "patient") if levels is not None else []
+        elsewhere = _written_by_other_zones(record, set(place_of), False)
+        person = f"{levels['patient']}" if levels is not None else f"{dates['paces'][0]['person']}" if "paces" in dates else ""
+        if since is not None:
+            moved_since = [name for name in names if twin.held_columns[place_of[name]] is not since.held_columns[place_of[name]]]
+            dates = {**dates, "paces": [rule for rule in dates["paces"] if f"{rule['date']}" in moved_since] if "paces" in dates else []}
+            if not inside_dates.pace_columns({**dates, "followers": []}, own):
+                return twin
+        wanted = [name for name in inside_dates.pace_columns(dates, own) if name in place_of and name not in elsewhere]
+        if not wanted or (person and person not in place_of):
+            return twin
+        cells: "dict[str, list[str]]" = {}
+        for name in wanted + [f"{each}" for each in dates["order"]]:
+            if name in place_of:
+                cells[name] = twinstore.column_cells(twin.held_columns[place_of[name]])
+        every_hole = generation.every_hole_spelling(loaded)
+        holes_of: "dict[str, tuple[str, ...]]" = {}
+        for column in loaded.columns:
+            if f"{column.name}" in cells:
+                holes_of[f"{column.name}"] = tuple(generation.holes_reserved(column, every_hole))
+        # ...each row alone in a table of one row a patient, where only the columns read off a number are dealt.
+        people, count = list(range(int(twin.n_rows))), int(twin.n_rows)
+        if person:
+            of_person = inside_relations.persons_of(twinstore.column_cells(twin.held_columns[place_of[person]]))
+            people, count = of_person.person, len(of_person.rows_of)
+        moved = inside_dates.paces_written(dates, own, cells, people, count, seed, _top_coded_columns(loaded),
+                                           generation.published_windows(loaded), holes_of)
+        bounded = set(inside_bounds.columns_of(zones[inside_bounds.ZONE])) if inside_bounds.ZONE in zones else set()
+    except (inside_bounds.BoundsError, inside_dates.DatesError, inside_levels.LevelsError, ArithmeticError, IndexError,
+            KeyError, TypeError, ValueError):
+        return twin
+    if not moved:
+        return twin
+    twin = _columns_written(twin, loaded, moved)
+    if bounded & set(moved):
+        twin = _bounds_held(twin, loaded, record, frozenset(moved))
+    twin = _banded_values_replaced(twin, loaded, record) if BANDED_VALUES_GUARDED else twin
+    try:
+        born = generation.births_drawn_again(record, twin.held_columns, names, int(twin.n_rows), seed)
+    except (inside_dates.DatesError, ArithmeticError, IndexError, KeyError, TypeError, ValueError):
+        return twin
+    return _columns_written(twin, loaded, born) if born else twin
+
+
 def _durations_placed(twin: "typing.Any", loaded: "typing.Any", record: "dict[str, object]", seed: int) -> "typing.Any":
     """The twin with each stored duration of the dates zone held (`inside_dates.durations_held`, lane CLOCK-1): the later
     of its two dates placed so the gap between them is the twin's own number on the row.
@@ -23319,15 +25249,14 @@ def _durations_placed(twin: "typing.Any", loaded: "typing.Any", record: "dict[st
     ties sort them. Deterministic: a fixed function of the twin, the record
     and the seed. Raises nothing of its own.
     """
-    from synthtwin import generation, inside_dates, twinstore
+    from synthtwin import generation, inside_dates, inside_levels, twinstore
 
-    zones = record["zones"] if "zones" in record else None
-    dates_zone = zones["dates"] if isinstance(zones, dict) and "dates" in zones else None
-    if twin.held_columns is None or not isinstance(dates_zone, dict):
+    zone = inside_levels.rows_zone(record)
+    if twin.held_columns is None or zone is None:
         return twin
-    zone = typing.cast("dict[str, object]", dates_zone)
     try:
         wanted = inside_dates.duration_columns(zone)
+        wanted += [name for name in inside_dates.duration_words(zone) if name not in wanted]
     except (inside_dates.DatesError, ArithmeticError, IndexError, KeyError, TypeError, ValueError):
         return twin
     if not wanted:
@@ -23350,7 +25279,8 @@ def _durations_placed(twin: "typing.Any", loaded: "typing.Any", record: "dict[st
     exclude = _written_by_other_zones(record, set(place_of)) | _top_coded_columns(loaded)
     try:
         moved = inside_dates.durations_held(zone, cells, int(twin.n_rows), seed,
-                                            generation.published_windows(loaded), holes_of, exclude)
+                                            generation.published_windows(loaded), holes_of, exclude,
+                                            inside_levels.zone_of_record(record) is None and zone["timeline"] is None)
     except (inside_dates.DatesError, ArithmeticError, IndexError, KeyError, TypeError, ValueError):
         return twin
     cells = {}
@@ -23378,10 +25308,10 @@ def _durations_placed(twin: "typing.Any", loaded: "typing.Any", record: "dict[st
     return dataclasses.replace(twin, held_columns=tuple(held), outcomes=tuple(outcomes))
 
 
-def _written_by_other_zones(record: "dict[str, object]", every: "set[str]") -> "set[str]":
+def _written_by_other_zones(record: "dict[str, object]", every: "set[str]", courses: bool = True) -> "set[str]":
     """The columns the record's keyed zone or trajectories zone writes by its own rule (each keyed column and its key, a
-    trajectory's numbers, binaries and fixed fields), as `_gaps_tied_again` reads them; `every` where a zone cannot be
-    read. Raises nothing of its own."""
+    trajectory's numbers, binaries and fixed fields; ``courses`` False: the keyed zone's alone), as `_gaps_tied_again`
+    reads them; `every` where a zone cannot be read. Raises nothing of its own."""
     from synthtwin import inside_keyed, inside_trajectories
 
     zones = record["zones"] if "zones" in record else None
@@ -23394,7 +25324,7 @@ def _written_by_other_zones(record: "dict[str, object]", every: "set[str]") -> "
             if keyed_zone is not None:
                 out |= set(inside_keyed.written_columns(keyed_zone)) | {str(keyed_zone["key"])}
         trajectories = (inside_trajectories.checked_zone(zones[inside_trajectories.ZONE])
-                        if inside_trajectories.ZONE in zones else None)
+                        if courses and inside_trajectories.ZONE in zones else None)
         if trajectories is not None:
             for entry in (list(typing.cast("list[object]", trajectories["numbers"]))
                           + list(typing.cast("list[object]", trajectories["binaries"]))):
@@ -23412,9 +25342,10 @@ def _written_by_other_zones(record: "dict[str, object]", every: "set[str]") -> "
 _ROW_LEVEL = "row"
 
 
-def _bounds_held(twin: "typing.Any", loaded: "typing.Any", record: "dict[str, object]") -> "typing.Any":
+def _bounds_held(twin: "typing.Any", loaded: "typing.Any", record: "dict[str, object]",
+                 kept: "typing.Collection[str]" = ()) -> "typing.Any":
     """The twin with the record's bounds between numbers held (`inside_bounds.held`, lane CLOCK-1): each order and cut
-    by cells exchanged between rows, so every column keeps every cell it had.
+    by cells exchanged between rows, so every column keeps every cell it had; a column of ``kept`` is never moved.
 
     Each changed column's counts are taken again from its cells (they are
     the same cells on other rows); a record without the zone, a twin held as
@@ -23442,7 +25373,7 @@ def _bounds_held(twin: "typing.Any", loaded: "typing.Any", record: "dict[str, ob
         # ...never moving a column each person holds one value of (the relations zone's level other than a row's,
         # `inside_relations.level_of`), nor one another zone writes by its own rule: exchanged between two persons'
         # rows, its cells would break that rule.
-        exclude = _written_by_other_zones(record, set(place_of)) | _top_coded_columns(loaded)
+        exclude = _written_by_other_zones(record, set(place_of)) | _top_coded_columns(loaded) | set(kept)
         relations = zones[inside_relations.ZONE] if isinstance(zones, dict) and inside_relations.ZONE in zones else None
         for entry in relations["columns"] if isinstance(relations, dict) and isinstance(relations["columns"], list) else []:
             if isinstance(entry, dict) and entry["level"] != _ROW_LEVEL and isinstance(entry["name"], str):
@@ -25477,6 +27408,7 @@ def _twin_words(
     if command == _PROFILE:
         for option, values in (
             ("--person", options.persons),
+            ("--stay", options.stays),
             ("--identifier", options.identifiers),
             ("--code", options.codes),
             ("--measurement", options.measurements),
@@ -25816,6 +27748,7 @@ def _twin_again(table: str, options: _Options) -> "list[str]":
         words += _option_words("--seed", options.seed)
     for option, values in (
         ("--person", options.persons),
+        ("--stay", options.stays),
         ("--identifier", options.identifiers),
         ("--code", options.codes),
         ("--measurement", options.measurements),
@@ -26001,7 +27934,10 @@ def _ends_said(session: _Session, table: str, options: _Options, made: bool = Tr
     if typed:
         persons = [instead if one == typed and instead else one for one in options.persons]
         line = _typed_words(
-            _twin_again(table, dataclasses.replace(options, persons=persons, answers=None, replace=False))
+            _twin_again(table, dataclasses.replace(
+                options, persons=persons, stays=[one for one in options.stays if one not in persons], answers=None,
+                replace=False,
+            ))
             + ["--replace-description"]
         )
         # ...WHERE MORE THAN ONE COLUMN REPEATS AND NO NAME SAYS WHICH IS THE PATIENT, THE LINE TO WRITE IT IN.
@@ -26098,7 +28034,14 @@ def _twin_ended(
         and profile.questions_output_path(pathlib.Path(table), f"{folder}").is_file()
         and (
             [one for one in first.files if one.kind == results.FILE_QUESTIONS]
-            or _BLANK_REFUSED_HEADING in first.refusal.words
+            # ...a blank left in a file the person handed: the lines below would name the folder's own, which holds none
+            # of the answers written in that one (plan P4-D638).
+            or (
+                _BLANK_REFUSED_HEADING in first.refusal.words
+                and not _a_file_of_their_own(
+                    options.answers or "", profile.questions_output_path(pathlib.Path(table), f"{folder}")
+                )
+            )
         )
     ):
         # ...THE QUESTIONS ABOUT A COLUMN NEEDING A PERSON (lane FIXD1; the owner's ruling of 2026-12-14, final): two
@@ -26191,7 +28134,7 @@ def _twin_ended(
             # answer, and `--decimal-comma` typed over a record number
             # answered `identifier` at the first prompt published its values.
             typed_now = _typed_said(
-                list(options.identifiers) + [one for one in options.persons if one not in options.identifiers],
+                _named_once(list(options.identifiers) + list(options.persons) + list(options.stays)),
                 options.codes, options.measurements, options.decimal_commas, options.twelve_hours,
                 options.date_counts, options.centuries, options.date_columns, options.day_first,
                 options.delimiter, options.first_row, options.first_row_typed,
@@ -26736,6 +28679,7 @@ def _dispatch(
             small_tables_refused=small_tables_refused,
             replace=options.replace,
             persons_given=options.persons,
+            stays_given=options.stays,
         )
     except PathValidationError as error:
         # The message is treated as a VALUE, not as something synthtwin
@@ -26842,9 +28786,9 @@ def _name_refusal(name: str) -> str:
 _CHECKS_SAID = (
     ("C1", "no twin row is a copy of a real row"),
     ("C2", "no twin row is closer to a real row than chance allows"),
-    ("C3", "no twin patient's readings or dates are a real patient's"),
+    ("C3", "no twin patient's readings, dates or whole list of codes are a real patient's"),
     ("C4", "no real identifier, age past 90 or rare real date is in the twin"),
-    ("C5", "no twin row holds a combination only one real row holds"),
+    ("C5", "no twin row holds a combination only one real person holds, more often than chance"),
 )
 # A failed C2's words name at most this many of the columns written with the age top code while their question is
 # open, then how many more (lane C2W).
@@ -26936,6 +28880,7 @@ def _run_check(options: _Options, small_tables_refused: bool = True) -> str:
             first_row=first_row,
             small_tables_refused=small_tables_refused,
             questions=f"{questions}",
+            description=f"{description}",
             # THE SHEET THE DESCRIPTION READ (lane FORMATS-1): a workbook
             # whose notes sheet stands beside the table is checked on the
             # table's sheet, in the real file and in the twin alike.
@@ -26970,6 +28915,10 @@ def _run_check(options: _Options, small_tables_refused: bool = True) -> str:
     if any(not check.measured for check in outcome.checks):
         _say("  (n/a: nothing on this table for that check to measure; the report says why. It counts as passed.)")
     _say(f"The report is in {_shown(report)}.")
+    # THE COLUMNS WHOSE NAMES THE PERSON'S ANSWER RELEASED, NAMED ONCE MORE (lane CHECK, plan P4-D681).
+    look = twin_checks.things_said(outcome, _CAPPED_NAMED)
+    if look:
+        _say(f"\n{look}")
     if not failed:
         _say(
             "\nRESULT: PASS. The twin passed all five checks. It may leave this "
@@ -27020,6 +28969,40 @@ def _run_check(options: _Options, small_tables_refused: bool = True) -> str:
             f"If they do hold ages, leave their answers as they are: keep every twin of this table on this "
             f"computer and ask the project, naming the check that failed."
         )
+        return results.MISSED
+    # C4 ALONE FAILED, ON AN ANSWER GIVEN WRONG OR NOT GIVEN (lane CHECK, plan P4-D680): every seed writes the same
+    # names, so another seed is never the advice here.
+    if failed == ["C4"] and (outcome.persons or outcome.unanswered):
+        remake = ["synthtwin", _TWIN, table if table[:1] != "-" else os.path.join(".", table)]
+        if options.out_dir is not None:
+            remake += _option_words("--out-dir", options.out_dir)
+        told = f"\nRESULT: FAIL ({listed}). Do not let this twin leave this computer.\nAnother seed will not help here.\n"
+        for columns, option in ((outcome.unanswered, "--code"), (outcome.persons, "--identifier")):
+            if not columns:
+                continue
+            named = ""
+            answered = remake
+            for column_name in columns:
+                named = f"{named}, {column_name}" if named else f"{column_name}"
+                answered = answered + _option_words(option, column_name)
+            answered += ["--replace"]
+            _next(results.PURPOSE_ANSWER_QUESTIONS, *answered)
+            if option == "--code":
+                told = told + (
+                    f"Values of {named} look like persons' names, and nobody has said yet whether they are. If they "
+                    f"name medicines, tests or other things and never a person, say so and make the twin again:\n"
+                    f"  {_typed_words(answered)}\n"
+                    f"If they may name a person, do not type that line: keep every twin of this table on this computer "
+                    f"and ask the project, naming the check that failed.\n"
+                )
+            else:
+                told = told + (
+                    f"You answered that {named} name(s) no person, but the values read as persons' names or numbers, or "
+                    f"each belongs to one patient alone, as a record number does, and the twin holds real ones. Say that "
+                    f"they identify people and make the twin again:\n"
+                    f"  {_typed_words(answered)}\n"
+                )
+        _say(told + f"Then check it again:\n  {_typed_words(check_again)}")
         return results.MISSED
     _next(results.PURPOSE_TWIN, *again)
     _say(

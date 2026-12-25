@@ -5923,6 +5923,21 @@ def _key_names_an_identifier(name: str) -> bool:
     return False
 
 
+def _named_for_a_person(name: str) -> bool:
+    """Whether a key's name says an identifier element or a number given to a person, so its block, held, is asked nothing and freed by no answer (plan P4-D672).
+
+    The product's readers of column names (`_key_names_an_identifier`), the
+    phones, records, accounts, ZIP codes and dates of
+    `asking.names_a_persons_number`, each read both ways, and the name as the
+    twin checks read it. A fixed function of the name. Raises TypeError for a
+    name that is not text. No I/O.
+    """
+    for written in _both_readings(name):
+        if asking.names_a_persons_number(written):
+            return True
+    return _key_names_an_identifier(name) or twin_checks.reads_as_an_identifier(name, [])
+
+
 def _a_persons_detail(text: str) -> bool:
     """Whether a text, read both ways (`_both_readings`), is read by lane CZ-F's persons' names or lane CZ-E's identifier words."""
     for written in _both_readings(text):
@@ -6061,6 +6076,24 @@ def _answers_alone(block: "dict[str, object]") -> bool:
     return True
 
 
+def _levels_are_numbers(block: "dict[str, object]") -> bool:
+    """Whether a block of labels publishes levels that are all plain numbers, every way each is written: a dose given in one or two sizes (plan P4-D672). A fixed function of the block; raises nothing."""
+    levels = block["levels"] if "levels" in block else []
+    if block["role"] not in _LABEL_ROLES or not isinstance(levels, list) or not levels:
+        return False
+    for entry in levels:
+        if not isinstance(entry, dict) or "label" not in entry:
+            return False
+        spellings = [f"{entry['label']}"]
+        variants = entry["variants"] if "variants" in entry else None
+        if isinstance(variants, dict):
+            spellings += [f"{spelling}" for spelling in variants]
+        for spelling in spellings:
+            if parsing.parse_number(spelling) is None:
+                return False
+    return True
+
+
 def _listed_by_the_answer(block: "dict[str, object]", name: str) -> bool:
     """Whether the value column's Safe Harbor `yes`, and that question while it is open, holds this key block (plan P4-D487, K8 and its condition, as ruled).
 
@@ -6141,6 +6174,12 @@ def _years_named(name: str) -> bool:
 KEY_BLOCK_AGES_BY_VALUES = True
 
 
+# What a key block held for the width of its numbers alone shows, in its own question's words (plan P4-D672).
+_AS_WIDE_AS_A_ZIP = "whole numbers of four or five figures, as ZIP codes are also written"
+# ...and one described but for numbers of five figures, left blank.
+_SOME_COUNTS_OF_DAYS = "some numbers of five figures, as dates counted in days are also written"
+
+
 def _key_block(
     table: Table,
     settings: taxonomy.Settings,
@@ -6152,7 +6191,7 @@ def _key_block(
     owner: str = "",
     pools: "list[str] | None" = None,
     own: str = "",
-    seen: "list[str] | None" = None,
+    seen: "list[tuple[str, bool]] | None" = None,
 ) -> "dict[str, object]":
     """One key block: a key's cells described AS A COLUMN NAMED BY THE KEY (plan P4-D487, rule 0d; K2, K7, K8).
 
@@ -6160,12 +6199,22 @@ def _key_block(
     answer the person gave this block's own question (`measurements_asked`
     of the questions file), or empty: `measurement` or `code` declares the
     block so, as the value column's declaration would (no question
-    offering `identifier` holds it then; the age reach, the ZIP reach and
-    every Safe Harbor hold stand); `identifier` holds it whatever else is
-    answered. The caller hands it an answer only where the twin checks do
-    not read the block's cells as an identifier column. ``seen``: where
-    the block is held by a question offering `identifier` it would be put
-    (and by no age reach), that question's words are added to it.
+    offering `identifier` holds it then; the age reach and
+    every other Safe Harbor hold stand); `identifier` holds it whatever else is
+    answered. ...AND `measurement` FREES A BLOCK HELD FOR THE WIDTH OF ITS
+    NUMBERS ALONE (plan P4-D672), whole numbers of four or five figures as a
+    ZIP code is, as `no` frees a whole column so held: its rare values
+    pooled, banded or held in people as that `no` leaves them; and frees its
+    numbers that would read as dates counted in days, which its question
+    says too, as `no` to the question about them does (never where one of
+    its dates is written as text: `_only_counts_of_days`). The caller
+    hands it an answer only where its name says no number given to a person
+    and the twin checks do not read its cells as an identifier column.
+    ``seen``: where the block is held by a question offering `identifier` it
+    would be put (and by no age reach), that question's words are added to
+    it; where by the width of its numbers, those words, marked True;
+    where not held but for its numbers that would read as counts of days,
+    those words, marked so too (`_only_counts_of_days`).
 
     The cells and each person column's cells on the key's rows make a
     table of their own, described by `build_document` under the command's
@@ -6185,6 +6234,15 @@ def _key_block(
     Guarantees: a fixed function of its arguments; the block as the
     describe wrote it. Raises what `build_document` raises. No I/O.
     """
+    # A KEY NAMED FOR A NUMBER GIVEN TO A PERSON takes no answer about measurements or codes, neither its own (the
+    # caller's) nor the whole column's: held where nothing is said of the column, its block stays held (plan P4-D672).
+    if (asked.code or asked.measurement) and not pooled and _named_for_a_person(name):
+        unsaid = _key_block(
+            table, settings, name, cells, subjects,
+            dataclasses.replace(asked, code=False, measurement=False), False, owner, None, own,
+        )
+        if _held_block(unsaid):
+            return unsaid
     sub, people = _sub_table(table, name, cells, subjects)
     # ...AT THE WHOLE TABLE'S CEILING OF CATEGORIES (`keyed_settings`).
     under = keyed_settings(settings, table.n_rows, tuple(people), owner, name)
@@ -6195,7 +6253,9 @@ def _key_block(
     kept = [name] if asked.kept_identity else []
     # The block's values that read as dates are freed by `no` to the question
     # about them, never beside a `yes` (ANY YES HOLDS, `_KeyedAsked`).
-    dates_freed = asked.dates_no and not asked.safe_yes
+    # ...AND BY THE BLOCK'S OWN `measurement`, whose question says so (plan P4-D672), where all of them are bare numbers.
+    dates_freed = (asked.dates_no and not asked.safe_yes) or (
+        own == asking.ANSWER_MEASUREMENT and _only_counts_of_days(cells))
     # A block of numbers too large or too small to hold, of a value column
     # `made_up_spellings_named` named (batch 4t's fix round, item 1): spelled
     # one letter or figure wider, NF139, as its own block would be.
@@ -6271,10 +6331,17 @@ def _key_block(
     if seen is not None and holding:
         question = _identifier_question(sub, first, under, people, name, declared)
         if question is not None:
-            seen += [question.shape]
+            seen += [(question.shape, False)]
     pool_only = False
+    freed = False
     if name in five:
         reason = reasons[name] if name in reasons else ""
+        # ...held for the width of its numbers alone: freed by its own answer (plan P4-D672), unless they read as ZIP
+        # codes by their own signs too, which no answer about a measurement frees.
+        wide = not reason and not pooled and not _zip_codes_to_band(name, cells)
+        freed = wide and own == asking.ANSWER_MEASUREMENT
+        if seen is not None and name not in ages:
+            seen += [(_AS_WIDE_AS_A_ZIP, wide)]
         pool_only = (
             reason == taxonomy.HELD_LEVELS_OF_FEW_PEOPLE
             and "top_coded" not in block
@@ -6285,7 +6352,7 @@ def _key_block(
         # values that read as dates, whose words are the Safe Harbor rule's),
         # and never while a question offering `identifier` is open on the
         # table (rule U (c)).
-        hold = hold or not _pool_released(asked, pool_only)
+        hold = hold or not (freed or _pool_released(asked, pool_only))
     # A BLOCK THE READERS READ AS A PERSON'S DETAILS is held whatever is
     # answered (`_read_as_identifiers`); THE OTHER BLOCKS THE VALUE COLUMN'S
     # SAFE HARBOR QUESTION LISTS are held until the question put to the
@@ -6302,7 +6369,14 @@ def _key_block(
     # other was given.
     if not hold and _read_as_identifiers(block, name):
         hold = True
-    if not hold and _listed_by_the_answer(block, name):
+    # ...BUT A BLOCK THE PERSON SAID IS A MEASUREMENT, whose every level is a
+    # plain number, waits for no other answer (plan P4-D672): a dose given in
+    # one or two sizes reads as labels, and names no town, surname or date.
+    if (
+        not hold
+        and _listed_by_the_answer(block, name)
+        and not (own == asking.ANSWER_MEASUREMENT and _levels_are_numbers(block))
+    ):
         if block["role"] == taxonomy.ROLE_DATETIME or "time_grain" in block:
             hold = asked.safe_yes or (not asked.dates_no and (asked.dates_held or not asked.safe_no))
         else:
@@ -6310,6 +6384,15 @@ def _key_block(
     if hold:
         held_as = [] if own == asking.ANSWER_IDENTIFIER else [name]
         return _first_block(described(held_as, [], (), None, None, None, None))
+    if freed:
+        block = _first_block(described(
+            [], [name], (name,) if name in dated and not dates_freed else (), None, None, None, None))
+        if "pool_in_people" in block and not asked.released:
+            # ...rule U (c), as for a pool below: none in people while a question offering `identifier` is open.
+            return _first_block(described([name], [], (), None, None, None, None))
+        if "pool_in_people" in block and pools is not None:
+            pools += [name]
+        return block
     if _pool_released(asked, pool_only):
         pooled_block = _first_block(described([], [name], (), None, None, None, None))
         if pools is not None:
@@ -6318,6 +6401,8 @@ def _key_block(
     # ...a described block's values that read as dates are read as blank
     # cells while the question about them holds them, and after any `yes`.
     if name in dated and not dates_freed:
+        if seen is not None and _only_counts_of_days(cells):
+            seen += [(_SOME_COUNTS_OF_DAYS, True)]
         return _first_block(described([], [], (name,), None, None, None, None))
     return block
 
@@ -6674,6 +6759,105 @@ def _block_answer(answered: "tuple[tuple[str, str, str], ...]", value: str, labe
     return ""
 
 
+def _given_out(cells: "list[str]", persons: "list[str] | None", different: bool) -> str:
+    """Why a held key block's numbers look like numbers given out, as record numbers, badges and ZIP codes are, in words, or '' (plan P4-D672).
+
+    ONE NUMBER A PERSON, WHENEVER IT IS WRITTEN AGAIN: of the persons with
+    two rows of it or more (ten at least), at most one in ten has two
+    different numbers -- what a result measured again does not do, and a
+    dose, a round number, may (`_mostly_tens`, which rules it out). OR
+    NEARLY EVERY NUMBER A DIFFERENT ONE (``different``, the twin checks'
+    reading), but where they run over three widths, a tenth of them in each:
+    a viral load does, and numbers given out in order never do. Such a block
+    is freed by its own answer, never by the `yes` about all of them.
+    ``persons`` None: no column says who each row is about. Linear in the
+    rows. A fixed function of the three; raises nothing.
+    """
+    first: "dict[str, str]" = {}
+    again: "dict[str, bool]" = {}
+    several: "dict[str, bool]" = {}
+    widths: "dict[int, int]" = {}
+    present = 0
+    for place in range(len(cells)):
+        number = parsing.trimmed(cells[place])
+        if parsing.is_missing_text(number):
+            continue
+        present += 1
+        widths[len(number)] = (widths[len(number)] if len(number) in widths else 0) + 1
+        person = persons[place] if persons is not None else ""
+        if not person:
+            continue
+        if person not in first:
+            first[person] = number
+            continue
+        again[person] = True
+        if first[person] != number:
+            several[person] = True
+    if len(again) >= 10 and 10 * len(several) <= len(again) and not _mostly_tens(cells):
+        return asking.ALONE_EACH_PERSONS
+    if different and len([width for width in widths if 10 * widths[width] >= present]) < 3:
+        return asking.ALONE_ALL_DIFFERENT
+    return ""
+
+
+def _mostly_tens(cells: "list[str]") -> bool:
+    """Whether half of a key block's numbers or more are multiples of ten, as the amounts given are and dates counted in days are not (plan P4-D672). Linear in the rows. A fixed function of the cells; raises nothing."""
+    rows: "dict[str, int]" = {}
+    for cell in cells:
+        if not parsing.is_missing_text(cell):
+            rows[cell] = (rows[cell] if cell in rows else 0) + 1
+    tens = 0
+    numbers = 0
+    for cell in rows:
+        value = parsing.parse_number(cell)
+        if value is not None:
+            numbers += rows[cell]
+            tens += rows[cell] if value % 10 == 0 else 0
+    return numbers > 0 and 2 * tens >= numbers
+
+
+def _only_counts_of_days(cells: "list[str]") -> bool:
+    """Whether every value of a key block that reads as a date is a bare number of five figures (plan P4-D672): a date as text, a stamp or a count of seconds is no number of a measurement, and no question about one frees it. A fixed function of the cells; raises nothing."""
+    for cell in sorted(set(cells)):
+        if date_counts.date_in_disguise(cell) and (
+            parsing.parse_number(cell) is None or date_counts.counted_figures(cell) != date_counts.DAY_FIGURES
+        ):
+            return False
+    return True
+
+
+# The numbers either side of the five-figure counts of days (10,000 to 76,700, `date_counts`), as far out again.
+_BELOW_THE_DAYS = 5_000
+_ABOVE_THE_DAYS = 153_400
+
+
+def _days_stand_apart(cells: "list[str]") -> bool:
+    """Whether a key block's numbers that would read as counts of days stand apart from its others (plan P4-D672).
+
+    A result that passes ten thousand has numbers on both sides of it, and a
+    dose is a round number: days counted beside a few codes or small numbers
+    are neither. True where fewer than half of the numbers that would read as
+    days are multiples of ten, and the numbers next to them -- from half of
+    ten thousand, or up to twice the last such day -- are fewer than a tenth
+    as many. Linear in the rows. A fixed function of the cells; raises nothing.
+    """
+    rows: "dict[str, int]" = {}
+    for cell in cells:
+        if not parsing.is_missing_text(cell):
+            rows[cell] = (rows[cell] if cell in rows else 0) + 1
+    days = 0
+    tens = 0
+    beside = 0
+    for cell in rows:
+        value = parsing.parse_number(cell)
+        if date_counts.counted_figures(cell) == date_counts.DAY_FIGURES:
+            days += rows[cell]
+            tens += rows[cell] if value is not None and value % 10 == 0 else 0
+        elif value is not None and _BELOW_THE_DAYS <= value < _ABOVE_THE_DAYS:
+            beside += rows[cell]
+    return days > 0 and 2 * tens < days and 10 * beside < days
+
+
 def _reads_as_identifiers_to_the_checks(name: str, cells: "list[str]") -> bool:
     """Whether a key block's cells look like identifiers to the twin checks (lane IN-4c, plan P4-D514): C4's own reading of a column of that name and those cells (`twin_checks.reads_as_an_identifier`), or -- whatever they are read as, numbers included -- different values covering the checks' `KEY_LIKE_SHARE` of the present cells (a run of record numbers is read as numbers there and would pass that reading)."""
     if twin_checks.reads_as_an_identifier(name, cells):
@@ -6688,6 +6872,27 @@ def _held_block(block: "dict[str, object]") -> bool:
         ("role" in block and block["role"] == taxonomy.ROLE_IDENTIFIER)
         or ("structural_role" in block and block["structural_role"] == taxonomy.ROLE_IDENTIFIER)
     )
+
+
+def measurements_held_for_their_name(document: "dict[str, object]") -> "tuple[str, ...]":
+    """The key blocks of a description held as record numbers whose name says a number given to a person (`_named_for_a_person`), which no answer frees: named beside the question about the others (plan P4-D672).
+
+    Each name once, in the description's order. A fixed function of the
+    description; raises nothing; no value of the table is read.
+    """
+    found: "list[str]" = []
+    columns = document["columns"] if "columns" in document else None
+    for column in columns if isinstance(columns, list) else []:
+        typed = column["by_key"] if isinstance(column, dict) and "by_key" in column else None
+        listed = typed["key_blocks"] if isinstance(typed, dict) and "key_blocks" in typed else None
+        for entry in listed if isinstance(listed, list) else []:
+            block = entry["block"] if isinstance(entry, dict) and "block" in entry else None
+            if not isinstance(block, dict) or "name" not in block or not _held_block(block):
+                continue
+            name = f"{block['name']}"
+            if name not in found and _named_for_a_person(name):
+                found += [name]
+    return tuple(found)
 
 
 def _key_cells_as_described(
@@ -6768,11 +6973,13 @@ def _values_typed_by_key(
     measurement matched folded) -- `identifier` always, `measurement` and
     `code` only where the twin checks do not read the block's cells as an
     identifier column (`twin_checks.reads_as_an_identifier`); and a block
-    held by a question offering `identifier` that `measurement` or `code`
+    held by a question offering `identifier`, or for the width of its
+    numbers (plan P4-D672), that `measurement` or `code`
     would describe, unanswered and not so read, is added to
     ``blocks_asked`` with the answers that would describe it, for the
-    questions file (`asking.measurement_section`). A pooled block puts no
-    question (K6).
+    questions file (`asking.measurement_section`); never one whose name says
+    a number given to a person (`measurements_held_for_their_name`). A pooled
+    block puts no question (K6).
 
     A VALUE COLUMN `made_up_spellings_named` NAMED (``made_up_held``; batch
     4t's fix round, item 1, plan P4-D489): its key blocks of numbers too
@@ -6945,27 +7152,52 @@ def _values_typed_by_key(
             block_cells = [value_cells[place] for place in rows]
             block_subjects = [(subject, [cells[place] for place in rows]) for subject, cells in subjects_raw]
             answer = _block_answer(answered_blocks, value, label)
-            # ...ITS OWN ANSWER, never where the twin checks read its cells
-            # as an identifier column: there the block stays held and is
-            # asked nothing (lane IN-4c, HIPAA first).
+            # ...ITS OWN ANSWER, never where its name says a number given to
+            # a person (`_named_for_a_person`), nor where the twin checks
+            # read its cells as an identifier column: there the block stays
+            # held and is asked nothing (lane IN-4c, HIPAA first).
+            named_so = _named_for_a_person(written[label])
             looks = _reads_as_identifiers_to_the_checks(written[label], block_cells)
-            own = answer if answer == asking.ANSWER_IDENTIFIER or not looks else ""
-            seen: "list[str]" = []
+            own = answer if answer == asking.ANSWER_IDENTIFIER or not (named_so or looks) else ""
+            seen: "list[tuple[str, bool]]" = []
             block = _key_block(
                 table, settings, written[label], block_cells, block_subjects,
                 asked, False, value, pooled_blocks, own, seen,
             )
-            if blocks_asked is not None and not answer and not looks and seen and _held_block(block):
+            # ...BUT A BLOCK HELD FOR THE WIDTH OF ITS NUMBERS, or for those
+            # that would read as days, is asked about, and freed by
+            # `measurement`, though nearly every number differs, as a viral
+            # load's do (plan P4-D672) -- by its own answer alone where that
+            # is what the question of record numbers saw too.
+            wide = [shape for shape, by_width in seen if by_width] != []
+            if wide and looks and not named_so and answer == asking.ANSWER_MEASUREMENT:
+                block = _key_block(
+                    table, settings, written[label], block_cells, block_subjects,
+                    asked, False, value, pooled_blocks, answer,
+                )
+            if blocks_asked is not None and not answer and not named_so and seen and (wide or _held_block(block)):
                 releases: "list[tuple[str, str]]" = []
+                apart = ""
                 for word in (asking.ANSWER_MEASUREMENT, asking.ANSWER_CODE):
+                    if looks and not (wide and word == asking.ANSWER_MEASUREMENT):
+                        continue
                     tried = _key_block(
                         table, settings, written[label], block_cells, block_subjects,
                         asked, False, value, None, word,
                     )
                     if not _held_block(tried):
                         releases += [(word, f"{tried['role']}")]
+                        if word == asking.ANSWER_MEASUREMENT and not _mostly_tens(block_cells):
+                            apart = asking.may_be_dates(tried)
                 if releases:
-                    blocks_asked += [asking.MeasurementAsked(value, key, written[label], seen[0], tuple(releases))]
+                    held_whole = _held_block(block)
+                    if held_whole:
+                        own_rows = [people[place] for place in rows] if people is not None else None
+                        apart = _given_out(block_cells, own_rows, looks and not apart) or apart
+                    if not apart and _days_stand_apart(block_cells):
+                        apart = asking.ALONE_SOME_DATES
+                    blocks_asked += [asking.MeasurementAsked(
+                        value, key, written[label], seen[0][0], tuple(releases), apart, held_whole)]
             blocks += [{"key": label, "block": block}]
         by_key: "dict[str, object]" = {"key": key, "key_blocks": blocks}
         if rare_rows:
@@ -10106,6 +10338,7 @@ class _GroupStep:
     dates_seen: asking.DateColumnsSeen
     month: bool
     with_dates: bool
+    harbor_no: "tuple[str, ...]" = ()
 
 
 def _group_asked(
@@ -10189,6 +10422,7 @@ def _questions_group(
     units, reached = asking.unit_questions(
         part, cells, step.settings, step.already,
         kept + coded_or_answered + person + lists, split, step.decimal_commas,
+        step.harbor_no,
     )
     # ...and question Q-COMMA and its mirror (plan P4-D443), to a column no
     # question above reaches.
@@ -10593,6 +10827,7 @@ def questions_of(
     month: bool,
     day_or_month: "tuple[asking.DayOrMonth, ...]",
     with_dates: bool,
+    harbor_no: "tuple[str, ...]" = (),
 ) -> Asked:
     """The questions `synthtwin profile` puts, worked out in one walk of the table.
 
@@ -10615,7 +10850,9 @@ def questions_of(
 
     The columns whose comma is read as the decimal point are those
     ``decimal_commas`` names and those the description inferred
-    (`commas_read`, plan P4-D443).
+    (`commas_read`, plan P4-D443). ``harbor_no``: the columns answered `no`
+    to their Safe Harbor question, put question Q-UNIT from then on
+    (`asking.unit_questions`, plan P4-D634).
     """
     decimal_commas = commas_read(document, decimal_commas)
     if table.source is None:
@@ -10656,7 +10893,7 @@ def questions_of(
         # answers (`asking.with_unit_answers`).
         units, reached = asking.unit_questions(
             document, columns, settings, already, asked + coded_or_answered,
-            split, decimal_commas,
+            split, decimal_commas, harbor_no,
         )
         # ...and question Q-COMMA and its mirror (plan P4-D443), to a
         # column no question above reaches.
@@ -10683,7 +10920,7 @@ def questions_of(
     # (`_by_groups`).
     step = _GroupStep(
         False, settings, already, decimal_commas, stored_as, codes_seen,
-        dates_already, dates_seen, month, with_dates,
+        dates_already, dates_seen, month, with_dates, harbor_no,
     )
     kept_all: "list[asking.Question]" = []
     person_all: "list[asking.Question]" = []
@@ -14958,7 +15195,9 @@ def _grain_walk(
     THIN where a bucket strictly inside its span holds one to `floor` - 1
     people under some subject column (the description there would name a
     bucket whose count one to ten people hold, by subtraction where it is
-    not printed: the skeptic's item 1), and the cells that read as no
+    not printed: the skeptic's item 1) -- a year among dates only where no
+    unbroken run of years holds nearly every date (`_unbroken_run`, plan
+    P4-D653), whose ends are the span then -- and the cells that read as no
     moment (present, not an absent spelling) are counted as one value,
     each written shape apart, beside every written shape and offset of
     the cells that read (the skeptic's items 1 and 2: `n_unparsed`,
@@ -15070,10 +15309,20 @@ def _grain_walk(
     walk.rows = {}
     ends: "dict[str, tuple[int, int] | None]" = {}
     thin: "dict[str, bool]" = {}
-    for rung in grains.ladder(kind_reading.kind, finest):
+    rungs = grains.ladder(kind_reading.kind, finest)
+    for rung in rungs:
         ends[rung], thin[rung] = _rung_counted(
             ordered, shift, rung, counted, rows, floor, walk
         )
+        if rung == rungs[0] and thin[rung] and ends[rung] is not None and kind_reading.kind != grains.CLOCK:
+            # A THIN YEAR AMONG THE EARLY ONES COSTS THOSE YEARS, NOT THE COLUMN
+            # (plan P4-D653): the unbroken years that hold nearly every date are
+            # its span, the dates outside them its tails, as where every thin
+            # year stands before the first one the floor's people hold.
+            run = _unbroken_run(ordered, shift, rung, counted, rows, floor, walk)
+            if run is not None:
+                ends[rung], thin[rung] = (run[0], run[1]), False
+                ordered = ordered[run[2]: run[3]]
     ordered = []
     rung, spans = grains.ladder_walk(
         grains.estimate(present, people), floor, finest, kind_reading.kind, ends
@@ -15231,11 +15480,35 @@ def _rung_counted(
     """
     if not counted and not rows:
         return None, True
-    mask = (1 << shift) - 1
     first: "int | None" = None
     last = 0
     pending = False
     inside = False
+    for start, _at, _stop, held, missed in _buckets_counted(
+        ordered, shift, rung, counted, rows, floor, walk
+    ):
+        if held:
+            if pending:
+                inside = True
+            if first is None:
+                first = start
+            last = start
+        if missed and first is not None and start > first:
+            pending = True
+    return (None if first is None else (first, last)), first is None or inside
+
+
+def _buckets_counted(
+    ordered: "list[int]",
+    shift: int,
+    rung: str,
+    counted: "list[list[str]]",
+    rows: bool,
+    floor: int,
+    walk: _WalkPass,
+) -> "typing.Iterator[tuple[int, int, int, bool, bool]]":
+    """Each bucket of a rung in order: its start, where its moments begin and end in ``ordered``, whether some key of it is held and whether some key is not (`_rung_counted`)."""
+    mask = (1 << shift) - 1
     at = 0
     total = len(ordered)
     while at < total:
@@ -15248,16 +15521,56 @@ def _rung_counted(
         missed = True
         if stop - at >= floor:
             held, missed = _bucket_counted(ordered, at, stop, mask, counted, rows, floor, walk)
-        if held:
-            if pending:
-                inside = True
-            if first is None:
-                first = start
-            last = start
-        if missed and first is not None and start > first:
-            pending = True
+        yield start, at, stop, held, missed
         at = stop
-    return (None if first is None else (first, last)), first is None or inside
+
+
+# THE SHARE OF ITS DATES AN UNBROKEN RUN OF YEARS HOLDS (plan P4-D653): nine
+# in ten. The dates outside the run are written in the year at its nearer end,
+# so a run holding less would make a year of the twin hold what the table's
+# never did, and the column stays held.
+_RUN_HOLDS_TENTHS = 9
+
+
+def _unbroken_run(
+    ordered: "list[int]",
+    shift: int,
+    rung: str,
+    counted: "list[list[str]]",
+    rows: bool,
+    floor: int,
+    walk: _WalkPass,
+) -> "tuple[int, int, int, int] | None":
+    """The run of buckets with no thin one among them that holds the most dates, or None where it holds too few (plan P4-D653).
+
+    ONE YEAR OF FEW PEOPLE MADE UP A WHOLE COLUMN. A span reaches from the
+    first bucket the floor's people hold to the last, and a thin one between
+    them holds the column: a year of 9 people after one of 12, with twelve
+    full years behind them, made up all 8,012 dates of a public table. A run
+    starts and ends at a held bucket and holds no thin one; the run with the
+    most rows is the span (the later of two alike) where it holds
+    `_RUN_HOLDS_TENTHS` tenths of the dates, and the dates before and after
+    it are its tails, pooled into its ends as every tail is. Returns its
+    first and last bucket's starts and where its moments begin and end in
+    ``ordered``. What the description so publishes is counted again as every
+    candidate is (`_counted_in_subjects`). One pass; raises nothing; no I/O.
+    """
+    best: "tuple[int, int, int, int] | None" = None
+    run: "tuple[int, int, int, int] | None" = None
+    pending = False
+    for start, at, stop, held, missed in _buckets_counted(
+        ordered, shift, rung, counted, rows, floor, walk
+    ):
+        if held:
+            run = (start, start, at, stop) if run is None or pending else (run[0], start, run[2], stop)
+            pending = False
+            if best is None or run[3] - run[2] >= best[3] - best[2]:
+                best = run
+        if missed and run is not None and start > run[0]:
+            pending = True
+    if best is None or (best[3] - best[2]) * 10 < len(ordered) * _RUN_HOLDS_TENTHS:
+        return None
+    return best
 
 
 def _bucket_counted(

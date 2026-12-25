@@ -44,6 +44,8 @@ import pytest
 
 from synthtwin import asking, chain, chain_rules, cli, reading
 
+import version_free
+
 TEST_KEY = bytes(range(32))
 ROWS = 3000
 # The self-test's sample lowered so that it cuts this table (the sample's
@@ -195,7 +197,8 @@ def _switched(folder: pathlib.Path, table: pathlib.Path, monkeypatch: pytest.Mon
         sort_keys=True,
     ).encode("utf-8")
     families = len(found.statistical["chain"]) if isinstance(found.statistical, dict) else 0
-    return hashlib.sha256(written[0].read_bytes()).hexdigest(), hashlib.sha256(private).hexdigest(), families
+    described = version_free.as_recorded(written[0].read_bytes())
+    return hashlib.sha256(described).hexdigest(), hashlib.sha256(private).hexdigest(), families
 
 
 @pytest.mark.parametrize("way", ["whole", "one column a group"])

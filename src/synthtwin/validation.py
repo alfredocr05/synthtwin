@@ -1808,7 +1808,7 @@ class Outcome:
     chain: "ChainLines | None" = None
 
 
-# -- V12: the chain's lines, layer L1 (lane CHv, plan P4-D430; NOT IN FORCE) --
+# -- V12: the chain's lines, layer L1 (lane CHv, plan P4-D430) --
 
 
 @dataclasses.dataclass(frozen=True)
@@ -24419,7 +24419,7 @@ def _identifier_checks(
         )
         if (
             check.verdict == MISSED
-            and wider
+            and (wider or facts.spare_width)
             and found is not None
             and field in ("min_length", "max_length")
             and _lengths_kept_by_the_rest(facts, present, bound)
@@ -24600,10 +24600,15 @@ def moved_off_the_real(
     Raises nothing. No I/O.
     """
     exclusions = facts.layout_exclusions
-    if not exclusions or grained:
+    if not exclusions or grained or facts.spare_width:
         # A column of dates or times at a published grain (plan P4-D417)
         # gives up nothing: its twin moves a value only inside its own
-        # excluded templates, and the G1 floor writes the rest.
+        # excluded templates, and the G1 floor writes the rest. NOR DOES A
+        # PERSON COLUMN WHOSE SPARE WIDTH WAS READ BACK (plan P4-D650): its
+        # twin takes that width only where it is drawn with no record beside
+        # it or runs out of spellings, so its census and lengths are held to
+        # their counts, and what it did move is authorized
+        # (`_identifier_checks`).
         return (), False
     given_up: "list[str]" = []
     total = 0
@@ -24785,16 +24790,8 @@ def _prefix_checks(
                 _NOT_SHOWN_IT_IS_A_COUNT_OF_THE_FILE,
             )
         ]
+    missing = taxonomy.opened_otherwise(present, prefixes, convention)
     for scope in sorted(prefixes):
-        prefix = prefixes[scope]
-        opens_otherwise = 0
-        for cell in present:
-            if scope != parsing.PREFIX_OF_THE_COLUMN and (
-                parsing.layout_form(cell, convention) != scope
-            ):
-                continue
-            if cell[: len(prefix)] != prefix:
-                opens_otherwise = opens_otherwise + 1
         governed = "every present cell"
         if scope != parsing.PREFIX_OF_THE_COLUMN:
             governed = f"every cell written in the layout {scope}"
@@ -24805,7 +24802,7 @@ def _prefix_checks(
                 f"prefix.{scope}",
                 f"{governed} opens with the prefix the description "
                 "publishes for it",
-                opens_otherwise == 0,
+                missing[scope] == 0,
                 _NOT_SHOWN_IT_IS_A_COUNT_OF_THE_FILE,
             )
         ]

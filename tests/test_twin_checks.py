@@ -369,7 +369,7 @@ def test_c5_catches_copied_rare_combinations(tmp_path: pathlib.Path) -> None:
     twin_path = _write(tmp_path / "twin.csv", twin, RARE_HEADER)
     failing = twin_checks.run_checks(real_path, twin_path, small_tables_refused=False)
     assert failing.checks[4].passed is False
-    assert failing.checks[4].lines[0].startswith("12 combinations of 4 columns are held by one real row; 36 twin rows")
+    assert failing.checks[4].lines[0].startswith("12 combinations of 4 columns are held by one real person; 36 twin rows")
 
 
 def test_no_report_prints_a_real_cell(tmp_path: pathlib.Path, real, clean) -> None:
@@ -452,7 +452,7 @@ def test_the_command_writes_the_report_and_says_the_verdict_by_its_code(tmp_path
 
 
 def test_a_plan_given_is_read_as_the_checks_read_one(tmp_path: pathlib.Path, real, clean) -> None:
-    """THE SEAM: a plan made from roles a caller holds gives the read plan's outcome, and an answer that a column is no identifier is kept. Red on: a given plan's kinds set aside."""
+    """THE SEAM: a plan made from roles a caller holds gives the read plan's outcome, and an answer that a column is no identifier is kept where its values bear it out: a number many patients share is freed, one each patient holds alone is not (the review of 0.1.1, item 6; plan P4-D682). Red on: a given plan's kinds set aside; the answer kept whatever the values say."""
     leaked = _copy(clean)
     leaked[10][7] = real[25][7]
     roles = {
@@ -471,7 +471,10 @@ def test_a_plan_given_is_read_as_the_checks_read_one(tmp_path: pathlib.Path, rea
     assert twin_checks.report_lines(given) == twin_checks.report_lines(read)
     roles["record_no"] = "not identifier"
     answered = _checked(tmp_path, real, leaked, plan=twin_checks.plan_from_roles(HEADER, roles, "patient_id"))
-    assert not any(line.startswith("Identifier column record_no") for line in answered.checks[3].lines)
+    assert twin_checks.report_lines(answered) == twin_checks.report_lines(read)
+    shared = [[[*row[:7], f"R{at % 40:03d}", *row[8:]] for at, row in enumerate(rows)] for rows in (real, clean)]
+    kept = _checked(tmp_path, *shared, plan=twin_checks.plan_from_roles(HEADER, roles, "patient_id"))
+    assert not any(line.startswith("Identifier column record_no") for line in kept.checks[3].lines)
     with pytest.raises(ValueError):
         twin_checks.plan_from_roles(HEADER, {"ward": "colour"})
 

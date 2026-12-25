@@ -40,6 +40,7 @@ import sys
 import pytest
 
 import fixtures
+import version_free
 from synthtwin import asking, chain, cli, contract, installation, profile, results
 
 FLOOR = 11
@@ -1417,7 +1418,8 @@ def golden_record(folder: pathlib.Path) -> "tuple[str, str, int, int]":
     loaded = contract.load_profile(str(described))
     drawn = generation.generate(loaded, 0).words_drawn
     planned = generation.plan_generation(loaded).words_planned
-    return hashlib.sha256(described.read_bytes()).hexdigest(), hashlib.sha256(twin.read_bytes()).hexdigest(), drawn, planned
+    written = version_free.as_recorded(described.read_bytes())
+    return hashlib.sha256(written).hexdigest(), hashlib.sha256(twin.read_bytes()).hexdigest(), drawn, planned
 
 
 def test_k_s6_16_the_chained_fixture_s_golden_twin(tmp_path: pathlib.Path) -> None:

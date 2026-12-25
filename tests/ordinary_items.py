@@ -364,12 +364,15 @@ def notes(seed: int, rows: int = ROWS, patients: int = PATIENTS) -> str:
     return _text(NOTES_HEADER, [cells for _number, _when, cells in found])
 
 
-def kept_as_they_stand(real: str, twin: str, seed: int = 0) -> str:
-    """THE MUTANT: the twin of `notes` with 1 in 50 of its notes a real typed one, as a version that keeps rare texts as they stand writes it."""
+def kept_as_they_stand(real: str, twin: str, seed: int = 0, before: str = "", after: str = "") -> str:
+    """THE MUTANT: the twin of `notes` with 1 in 50 of its notes a real typed one, as a version that keeps rare texts as they stand writes it.
+
+    ``before`` and ``after`` stand around each: a point at its end, or other words, which make another text of the same day, number and telephone.
+    """
     draw = random.Random(f"kept-{seed}")
     header, *theirs = csv.reader(io.StringIO(twin))
     place = header.index("NOTE")
     typed = [row[place] for row in list(csv.reader(io.StringIO(real)))[1:] if row[place] and row[place] not in _STOCK]
     for row in draw.sample(theirs, len(theirs) // 50):
-        row[place] = draw.choice(typed)
+        row[place] = f"{before}{draw.choice(typed)}{after}"
     return _text(header, theirs)

@@ -182,8 +182,14 @@ Stated here so that no reader has to discover them independently:
   eleven is refused writing nothing, and `generate` and `validate`
   refuse a description an earlier version wrote under eleven, so every
   twin keeps decision D7's promise that it may be shared freely). At
-  the default no VALUE named
-  in a description is held by fewer than eleven rows. **The floor counts
+  the default no group of fewer than eleven rows is named with its
+  count, and a label that rare is pooled. Three things may still write
+  down a value fewer rows hold, none with a count: the rare labels of a
+  category or code column whose Safe Harbor question was answered `no`
+  (plan P4-D471); the values at the ends of a bounded scale of few
+  values; and single points of a column of numbers or dates -- a pair on
+  either side of an empty stretch (`empty_edges`, below) and a
+  percentile that falls on a value. **The floor counts
   ROWS, and the population floor above it counts people** (owner,
   2026-09-23, plan P4-D348): where a table holds several rows per
   subject, twelve visits of one patient are twelve rows, so a value only
@@ -263,7 +269,23 @@ Stated here so that no reader has to discover them independently:
   17 to 250 drawn values, between three and nine of the nine interior
   rungs were held by no cell. So a numeric ladder put TWO exact
   values into a description, not eleven, and a sentence resting on
-  eleven was resting on the wrong number. A DATE ladder and a CLOCK
+  eleven was resting on the wrong number. **Where one patient fills many
+  rows the interior rungs are numbers of the table far more often, and
+  often that patient's own** (corrected again, 2026-12-24): between two
+  neighbouring order statistics of one value there is nothing to
+  interpolate. Counted on six descriptions of five public health tables
+  written by version 0.1.0: 7,361 of 8,510 published percentiles are a
+  number some cell holds, and 226 a number of one patient alone, 208 of
+  them in the two descriptions of one table of intensive-care treatments.
+  The description stays with the table for this reason among others; a
+  twin's cells are held to a rule of their own: since version 0.1.1 no
+  number with a decimal part and seven figures or more that fewer than
+  eleven people hold is written in a twin from a stored mark (plan
+  P4-D654); a whole number is left as it is, since it cannot be told from
+  a code or a date in figures; and no text that fewer than eleven people
+  typed among a column's numbers, dates or times is written in a twin (plan
+  P4-D743; version 0.1.0 could write a remark of one patient as it stood).
+  A DATE ladder and a CLOCK
   ladder were different and were measured the same way: every rung of
   either lands on a real value, so those roles published eleven of them.
   **Both counts are the ladder as it stood before stage 3, and the
@@ -435,9 +457,11 @@ Stated here so that no reader has to discover them independently:
   reasons. The security-relevant half: what a reader of the twin can
   reconstruct is no longer bounded by the per-column facts the profile
   published, because the twin carries relations fitted on the real
-  rows; what bounds the twin instead is that every Safe Harbor rule is
-  applied to it, its identifiers are made up, and the five
-  twin-versus-real checks (`synthtwin check TABLE`, or `python -m
+  rows; what bounds the twin instead is that the identifiers the Safe
+  Harbor rule lists are made up in it, ages over 89 are written as 90,
+  dates keep their real month and not their day (Safe Harbor-informed,
+  not the Safe Harbor method: that rule keeps the year alone), and the
+  five twin-versus-real checks (`synthtwin check TABLE`, or `python -m
   synthtwin.twin_checks REAL TWIN`: exact row copies, nearest-record
   distance, patient copies, identifiers and rare dates, rare
   combinations) read the twin against the real table on that computer.
@@ -1339,15 +1363,13 @@ vocabulary, no identifiers. The mechanism:
 
 ## Governance and the narrowed tamper claim
 
-The repository **goes public at Phase 3's visibility flip** - the owner
-decision recorded in the Phase 3 plan, superseding the 2026-08-07
-private-mode decision and executed the moment that plan landed on the
-default branch (the open-source commitment itself is unchanged).
-Private mode decided which governance controls could exist at all, so
-this section separates what has been running all along from what the
-flip applies. Nothing in the flip-applied list is in force until the
-activation record below carries its API confirmation. Do not rely on
-any of it before that.
+The repository **has been public since Phase 3's visibility flip on
+2026-08-12** - the owner decision recorded in the Phase 3 plan, which
+superseded the private-mode decision of 2026-08-07. Private mode decided
+which governance controls could exist at all, so this section separates
+what has been running all along from what the flip applied. What the flip
+applied is in force as the activation record below says, each item with
+its confirmation from GitHub's own interface.
 
 ### Controls active now
 

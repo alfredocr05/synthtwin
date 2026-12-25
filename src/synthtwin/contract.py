@@ -1474,6 +1474,12 @@ INVARIANTS = {
         "a declaration record names only synthtwin's own published "
         "words for 'no value', never a value out of the table"
     ),
+    # ...named by a refusal and missing here in 0.1.0, so that a
+    # description breaking it ended in an internal error (plan P4-D690).
+    "C5-K2": (
+        "the days a declaration record names stand in order, each of "
+        "them once"
+    ),
     "C5-K3": (
         "a declaration record never names more of synthtwin's own words "
         "than the number of values it says were declared"
@@ -1527,6 +1533,11 @@ INVARIANTS = {
     "U3": (
         "the repetition pattern accounts for every different value and "
         "every row that holds one"
+    ),
+    # ...missing here in 0.1.0, as C5-K2 was (plan P4-D690).
+    "U5": (
+        "the shortest value of a column of numbers too large to hold is "
+        "no longer than its longest"
     ),
     "B1": (
         "a published label is written trimmed and with its case folded"
@@ -2845,19 +2856,18 @@ class RelationshipManifest:
     """
 
     slots: "tuple[str, ...]"
-    # LAYER L0, READ BEHIND THE CHAIN'S SWITCH ALONE (lane BT, plan
-    # P4-D429; contract 4.6b.2, NOT IN FORCE). `ladder` holds one entry
-    # per eligible column of a description loaded with `chain=True` whose
-    # `statistical` slot is filled, and `families` the families its chain
-    # places; every description a shipped command loads holds neither, so
-    # the generator reads `()` and `0` and makes every column as before
-    # (method G4.2a, G5.7).
+    # LAYER L0, READ WITH THE CHAIN'S SWITCH (lane BT, plan P4-D429;
+    # contract 4.6b.2, in force since plan P4-D464: every load a shipped
+    # command makes has the switch). `ladder` holds one entry per eligible
+    # column of a description whose `statistical` slot is filled and whose
+    # `grain` is null, and `families` the families its chain places; for
+    # any other the generator reads `()` and `0` (method G4.2a, G5.7).
     ladder: "tuple[LadderEntry, ...]" = ()
     families: int = 0
     # THE CHAIN ITSELF, READ BEHIND THE SAME SWITCH (lane CHb, plan
     # P4-D435; method G16): each family of `chain` in chain order, which
-    # the generator's walk deals. Empty on every description a shipped
-    # command loads, so G16 never runs there.
+    # the generator's walk deals. Empty where the description publishes
+    # no chain, so G16 never runs there.
     chain: "tuple[ChainFamily, ...]" = ()
     # RULE B'S MOMENTS, READ BEHIND THE SAME SWITCH (lane MPg, plan
     # P4-D456; contract 4.6d.0), which G16.3's polish moves the twin
@@ -4521,6 +4531,12 @@ class IdentifierFacts:
     # before; empty where no year was found, and the twin writes the
     # walk's values.
     made_up_years: "tuple[tuple[int, int], ...] | None" = None
+    # THE SPARE WIDTH READ BACK (7.12b; plan P4-D650). The person column of
+    # a table of several rows a person publishes no `(spill)` where some
+    # form is held by too few persons to name; the loader makes it of the
+    # published `max_length`, keeps it here and writes it among the
+    # exclusions above. "" on every other column.
+    spare_width: str = ""
 
 
 @dataclasses.dataclass(frozen=True)
@@ -6477,7 +6493,12 @@ def _native_block(value: object) -> "native.NativeForm | None":
 
 
 def _native_rules(source: SourceBlock, columns: "tuple[ColumnBlock, ...]") -> None:
-    """A native block describes every column once, and stands beside no workbook block (lane FORMATS)."""
+    """A native block describes every column once, and stands beside no workbook block (lane FORMATS).
+
+    The names its index carries are names of the table's columns, as the
+    producer writes them (`native.index_problem`): the twin's file holds
+    those names, so no other text may stand there (plan P4-D691).
+    """
     form = source.native
     if form is None:
         return
@@ -6486,6 +6507,9 @@ def _native_rules(source: SourceBlock, columns: "tuple[ColumnBlock, ...]") -> No
             "columns", _NATIVE_WHERE, f"{len(form.columns)} columns",
             f"the {len(columns)} columns the description has",
         )
+    named = native.index_problem(form, tuple([column.name for column in columns]))
+    if named:
+        raise _out_of_range("index -> columns", _NATIVE_WHERE, named, "names of the table's own columns, each once")
     if source.workbook is not None:
         raise _out_of_range(
             NATIVE_KEY, _NATIVE_WHERE, "a native block beside a workbook block",
@@ -10614,6 +10638,7 @@ def _facts(
         return _identifier_facts(
             mapping, where, n_present, n_distinct, frame.floor,
             frame.maps_withheld, made_up=made_up,
+            persons=bool(frame.person) and "name" in mapping and mapping["name"] == frame.person,
         )
     return _text_facts(
         mapping, where, n_present, n_distinct, frame.floor, frame.maps_withheld
@@ -20296,6 +20321,25 @@ def _pool_holds_both(
         )
 
 
+def _marks_listed() -> str:
+    """The marks a written form may hold, as a refusal lists them: each once, a space between two."""
+    listed = ""
+    for mark in parsing.SHAPE_MARKS:
+        listed += (" " if listed else "") + mark
+    return listed
+
+
+# What a written form is, as the refusal of one that is none says it. The
+# marks are read from the program's own list: 0.1.0's sentence named five
+# that no form may hold (plan P4-D690).
+SHAPE_FORM_SAID = (
+    "a written form: a figure written '%', a letter written '@' -- or '&' "
+    "throughout, where every letter was lower case -- and between them only "
+    f"the marks {_marks_listed()} -- carrying at least two of those three "
+    "kinds"
+)
+
+
 def _shape_forms(
     mapping: "dict[str, object]",
     where: str,
@@ -20353,11 +20397,7 @@ def _shape_forms(
                 f"shape_forms -> {name}",
                 where,
                 "a key of that shape",
-                "a written form: a figure written '%', a letter "
-                "written '@' -- or '&' throughout, where every letter "
-                "was lower case -- and between them only the marks "
-                "- . / _ : # * ( ) [ ] + , = | ; ^ ~ -- carrying at least two "
-                "of those three kinds",
+                SHAPE_FORM_SAID,
             )
         if forms[name] < parsing.census_floor(floor):
             raise _broken(
@@ -22078,6 +22118,7 @@ def _identifier_facts(
     floor: int,
     withheld: bool = False,
     made_up: object = None,
+    persons: bool = False,
 ) -> IdentifierFacts:
     """A column the person declared to hold record numbers (6.8).
 
@@ -22103,6 +22144,30 @@ def _identifier_facts(
         _pattern_closes(pairs, where, "I2", n_distinct, n_present)
     layouts = _layout_forms(mapping, where, floor)
     prefixes = _layout_prefixes(mapping, where, layouts, n_distinct, floor)
+    exclusions = _layout_exclusions(
+        mapping,
+        where,
+        layouts,
+        prefixes,
+        largest,
+        _truth(mapping["all_whole_numbers"], "all_whole_numbers", where),
+    )
+    spare = ""
+    if persons and WITHHELD in layouts and parsing.EXCLUSION_SPILL not in exclusions:
+        # THE PERSON COLUMN'S SPARE WIDTH IS READ BACK (plan P4-D650). A
+        # table of several rows a person withholds the forms too few persons
+        # hold together with the next rarest, and the column's `(spill)`
+        # with them: with no number past every real one the twin stopped
+        # after all the computing, or counted up through the real ones. It
+        # says nothing the block does not: the opening every value shares
+        # and figures, one character more than the longest.
+        opening = ""
+        if parsing.PREFIX_OF_THE_COLUMN in prefixes:
+            opening = parsing.prefix_layout(
+                prefixes[parsing.PREFIX_OF_THE_COLUMN], _layout_census_convention(layouts)
+            )
+        spare = opening + parsing.LAYOUT_DIGIT * max(largest + 1 - len(opening), 1)
+        exclusions[parsing.EXCLUSION_SPILL] = (spare,)
     return IdentifierFacts(
         min_length=smallest,
         max_length=largest,
@@ -22120,17 +22185,11 @@ def _identifier_facts(
         n_distinct_by_occurrences=pattern,
         layout_forms=layouts,
         layout_prefixes=prefixes,
-        layout_exclusions=_layout_exclusions(
-            mapping,
-            where,
-            layouts,
-            prefixes,
-            largest,
-            _truth(mapping["all_whole_numbers"], "all_whole_numbers", where),
-        ),
+        layout_exclusions=exclusions,
         # ...and the years its made-up dates take, read apart where the
         # block carries them (7.12c, lane ID-ROOM2, plan P4-D457).
         made_up_years=None if made_up is None else _made_up_years(made_up, where),
+        spare_width=spare,
     )
 
 
@@ -25329,7 +25388,7 @@ def _patient_layer_frame(
 ) -> "tuple[tuple[str, ...], str, int, tuple[str, ...]]":
     """What the column reading needs of the patient layer: its patient-counted blocks, the person, the patients, the emptied blocks.
 
-    Lane GRa, plan P4-D449 (contract 4.6c, NOT IN FORCE). Empty unless
+    Lane GRa, plan P4-D449 (contract 4.6c, in force since plan P4-D464). Empty unless
     the chain's switch is on and `grain` stands; read before S29 to S33
     are, so every value is read defensively (a malformed `grain` is
     refused by `chain_check` before any column is read).
@@ -25767,6 +25826,19 @@ _BETWEEN_COLUMNS = "between_columns"
 _ROWS_PER_PERSON = "rows_per_person"
 _NOT_SURE = "not sure"
 _ROWS_PER_PERSON_WORDS = ("one row each", "several rows, no column names the person", _NOT_SURE)
+# ...and the stays of the patient a file keeps (plan P4-D636; `asking.COLUMNS_SAID`, `asking.ANSWER_RECORD` and
+# `asking.ANSWER_IDENTIFIER`, mirrored and compared too).
+_COLUMNS_SAID = "columns_said"
+_RECORD = "record"
+_IDENTIFIER = "identifier"
+
+
+def _stays_kept(document: "dict[str, object]") -> "list[str]":
+    """The columns a questions file keeps as stays of the patient (plan P4-D636): each stands under `answered_before` as an ID number, whose answers name no stay. None where the file holds none. Raises nothing."""
+    chained = document[_BETWEEN_COLUMNS] if _BETWEEN_COLUMNS in document else None
+    said = chained[_COLUMNS_SAID] if isinstance(chained, dict) and _COLUMNS_SAID in chained else None
+    kept = said[_RECORD] if isinstance(said, dict) and _RECORD in said else None
+    return [one for one in kept if isinstance(one, str)] if isinstance(kept, list) else []
 
 
 def _subject_question(document: "dict[str, object]") -> "dict[object, object] | None":
@@ -25797,6 +25869,68 @@ def _kept_answer(entry: "dict[object, object]") -> str:
     return _answer_offered(written, _offered_words(entry))
 
 
+def _kept_entries(document: "dict[str, object]") -> "list[dict[object, object]]":
+    """The answers a questions file keeps, as a text line answers them again: each beside its question, then those under `answered_before`.
+
+    EVERY QUESTION ANSWERED IN PLACE (lane FIXD1; the owner's ruling of
+    2026-12-14) is one: `not sure`, or an answer written again beside a
+    question put again, is an answer the file keeps where it was given, so a
+    line answers it again as it answers a kept one: changed where the line
+    gives another answer, kept where it says the same. Raises nothing.
+    """
+    in_place: "list[dict[object, object]]" = []
+    before: "list[dict[object, object]]" = []
+    for section, entry in answer_entries(document):
+        written = entry["your_answer"] if "your_answer" in entry else ""
+        if section == "answered_before":
+            before += [entry]
+        elif section in ("asked", "checklist") and isinstance(written, str) and parsing.trimmed(written):
+            in_place += [entry]
+    return in_place + before
+
+
+def answers_alike(document: "dict[str, object]") -> "list[tuple[str, str, int]]":
+    """Each open question about a column that takes a word the file keeps as another answer about it: the column, the word and how many lines of a text file say it there too (plan P4-D630).
+
+    One line for each question (`_line_targets`): a line that says the word
+    says the kept answer again, so the open question is answered by one line
+    more. In the file's order; none for a question about the file. Names a
+    column and a word a question offers, never a value. Raises nothing.
+    """
+    found: "list[tuple[str, str, int]]" = []
+    kept = _kept_entries(document)
+    for section, entry in open_questions(document):
+        name = _named_by(entry)
+        if section == "about_your_file" or not name:
+            continue
+        beside: "dict[str, list[dict[object, object]]]" = {}
+        for one in kept:
+            word = _kept_answer(one) if _named_by(one) == name else ""
+            word = _answer_offered(word, _offered_words(entry)) if word else ""
+            if word and _question_key(one) != _question_key(entry):
+                beside[word] = (beside[word] if word in beside else []) + [one]
+        found += [(name, word, _questions_among(beside[word]) + 1) for word in beside]
+    return found
+
+
+def _questions_among(entries: "list[dict[object, object]]") -> int:
+    """How many questions the entries of one column are of (`_question_key`), one beside its question and one kept of the same question counted once. Raises nothing."""
+    keys: "list[tuple[tuple[str, ...], bool]]" = []
+    for entry in entries:
+        if _question_key(entry) not in keys:
+            keys += [_question_key(entry)]
+    return len(keys)
+
+
+def answers_are_lines(raw_path: str) -> bool:
+    """Whether an answers file is written as lines `column = answer`, not as a questions file (plan P4-D638); False where it cannot be read. Raises nothing."""
+    try:
+        place = pathlib.Path(validate_local_path(raw_path, purpose="questions file"))
+        return not _a_json_document(_answers_text(place, f"{place}"))
+    except errors.ProfileError:
+        return False
+
+
 def _line_targets(
     pool: "list[dict[object, object]]",
     opened: int,
@@ -25806,8 +25940,10 @@ def _line_targets(
     word: str,
     shown: str,
     line_number: int,
+    bound: "dict[int, int]",
+    alike: int,
 ) -> "tuple[list[int], bool]":
-    """The entries one text line answers, by their place in ``pool``, and whether it changes the answer of the first; or a refusal.
+    """The entries one text line answers, by their place in ``pool`` (none where it says one more kept answer again), and whether it changes the answer of the first; or a refusal.
 
     ``pool`` holds the questions the file holds open, numbered as
     `open_questions` numbers them (its first ``opened`` places), then the
@@ -25823,6 +25959,14 @@ def _line_targets(
       answers that kept answer and no other question: a question opened
       since about the same column (the age or ZIP question answered `no`,
       then the question about values that read as dates) stays open.
+    - ONE LINE FOR ONE QUESTION (plan P4-D630): the same line once more
+      (``alike``: how many lines before it say the same of this column)
+      stands for the next question that takes the answer: each kept one
+      first, then the one question still open and answered by no line
+      (``bound``). `steps = no`, said to a question answered before, could
+      answer the next one of the column under no spelling, and a run with
+      nobody at the keyboard ended in the same words for good. A line with
+      another answer than the lines before it is never taken so.
     - Otherwise the one question about the column that takes the answer;
       where two take it, the line is refused as ambiguous, and never
       settled by which comes first. An open question and the kept answer
@@ -25863,6 +26007,14 @@ def _line_targets(
         if named[at] >= opened and offered_as[at] and offered_as[at] == held_as[named[at] - opened]
     ]
     if replayed:
+        questions = _questions_among([pool[place] for place in replayed])
+        if 0 < alike < questions:
+            return [], False
+        next_ones = [
+            named[at] for at in range(len(named)) if named[at] < opened and offered_as[at] and named[at] not in bound
+        ]
+        if alike == questions and len(next_ones) == 1:
+            return next_ones, True
         return replayed, False
     taking = [named[at] for at in range(len(named)) if offered_as[at]]
     if not taking:
@@ -25909,6 +26061,9 @@ def _answers_written_as_lines(text: str, shown: str, questions_beside: str) -> "
     lines that answer one question are refused, naming both lines, whether
     the question is open or an answer the file keeps: `id = identifier`
     then `id = code` about a kept `identifier` took the last before this.
+    TWO QUESTIONS, TWO LINES (plan P4-D630): the same line once more
+    answers the column's question still open (`_line_targets`,
+    `answers_alike`).
 
     THE SUBJECT QUESTION (Codex's review of batch 4u, item 6): where the file
     holds it under `between_columns` and no column of the file is named
@@ -25923,6 +26078,14 @@ def _answers_written_as_lines(text: str, shown: str, questions_beside: str) -> "
     exactly as the file writes it answers that measurement's question, with
     an answer it offers, whatever its capitals; a name two value columns
     share as a measurement is refused, as two lines for one measurement are.
+    ...AND ALL OF THEM AT ONCE (plan P4-D672): `measurements_asked = yes`
+    answers the section's one question. One line. HANDED BACK AGAIN, that
+    line answers the ones it answered before, as a line about a column
+    answers the answer the file keeps: where the file keeps what the answer
+    about all of them gave (`_answered_together`), those are the ones it is
+    about, and the ones the file holds open (found since, or asked each by
+    its own name) are not: each takes a line. An entry answered by its line, or
+    otherwise than the answer to all gave it, keeps its answer.
     """
     if not isinstance(text, str):
         raise TypeError("internal check: an answers file's text was not text")
@@ -25932,26 +26095,23 @@ def _answers_written_as_lines(text: str, shown: str, questions_beside: str) -> "
         raise errors.ProfileError(errors.answers_text_without_questions(shown, beside_shown))
     document = _answers_document(_answers_text(beside, beside_shown), beside_shown)
     asked = open_questions(document)
-    kept = [entry for section, entry in answer_entries(document) if section == "answered_before"]
-    # ...AND EVERY QUESTION ANSWERED IN PLACE (lane FIXD1; the owner's ruling of 2026-12-14): `not sure`, or an answer
-    # written again beside a question put again, is an answer the file keeps where it was given, so a line answers it
-    # again as it answers a kept one: changed where the line gives another answer, kept where it says the same.
-    in_place = [
-        entry for section, entry in answer_entries(document)
-        if section in ("asked", "checklist")
-        and isinstance(entry["your_answer"] if "your_answer" in entry else "", str)
-        and parsing.trimmed(f"{entry['your_answer'] if 'your_answer' in entry else ''}")
-    ]
-    kept = in_place + kept
+    kept = _kept_entries(document)
     pool: "list[dict[object, object]]" = [entry for _section, entry in asked] + kept
     held_as = [_kept_answer(entry) for entry in kept]
     bound: "dict[int, int]" = {}
+    said: "dict[tuple[str, str], int]" = {}
+    stays = _stays_kept(document)
     subject = _subject_question(document)
     if [entry for entry in pool if _named_by(entry) == _ROWS_PER_PERSON]:
         subject = None
     subject_line = 0
     measured = _measurement_entries(document)
     measured_bound: "dict[int, int]" = {}
+    together = _measurements_together(document)
+    again = _answered_together(measured)
+    if [entry for entry in pool if _named_by(entry) == _MEASUREMENTS_ASKED]:
+        together, again = None, []
+    together_line = 0
     line_number = 0
     for raw in text.split("\n"):
         line_number = line_number + 1
@@ -25972,11 +26132,37 @@ def _answers_written_as_lines(text: str, shown: str, questions_beside: str) -> "
             found = _answer_offered(word, [one for one in _offered_words(subject) if one in _ROWS_PER_PERSON_WORDS])
             subject["your_answer"] = found if found else word
             continue
+        if (together is not None or again) and name == _MEASUREMENTS_ASKED:
+            if together_line:
+                raise errors.ProfileError(errors.answers_line_answers_again(shown, line_number, name, together_line))
+            together_line = line_number
+            found = _answer_offered(word, list(_GIVEN_TO_ALL))
+            if again and not found:
+                raise errors.ProfileError(errors.answers_line_not_offered(shown, line_number, name, list(_GIVEN_TO_ALL)))
+            for place in again:
+                entry = measured[place]
+                if place not in measured_bound and entry["your_answer"] == entry[_MEASUREMENTS_GIVEN_TO_ALL]:
+                    entry["your_answer"] = entry[_MEASUREMENTS_GIVEN_TO_ALL] = _GIVEN_TO_ALL[found]
+            if together is not None and not again:
+                together["your_answer"] = found if found else word
+            continue
         if not [entry for entry in pool if _named_by(entry) == name] and _measurement_line(
             measured, measured_bound, name, word, shown, line_number
         ):
             continue
-        targets, changes = _line_targets(pool, len(asked), held_as, asked, name, word, shown, line_number)
+        # ...A STAY SAID IN AN EARLIER ROUND, SAID AGAIN BY THE SAME LINE (plan P4-D636): the file keeps it as an ID
+        # number, whose answers hold no `record`, so `visit = record` was refused from the second round on.
+        if parsing.folded(word) == _RECORD and name in stays and not [
+            entry for entry in pool if _named_by(entry) == name and _answer_offered(word, _offered_words(entry))
+        ]:
+            word = _IDENTIFIER
+        same = (name, parsing.folded(word))
+        said[same] = (said[same] if same in said else 0) + 1
+        targets, changes = _line_targets(
+            pool, len(asked), held_as, asked, name, word, shown, line_number, bound, said[same] - 1
+        )
+        if not targets:
+            continue
         # ...and an open question and the kept answer of the same question
         # (one column, the same answers offered) are one question here too:
         # a line saying a kept answer again, then a line answering its open
@@ -25999,6 +26185,18 @@ def _answers_written_as_lines(text: str, shown: str, questions_beside: str) -> "
 # their own (lane IN-4c, plan P4-D514; `asking.MEASUREMENTS_ASKED`).
 _MEASUREMENTS_ASKED = "measurements_asked"
 _MEASUREMENTS_ENTRIES = "measurements"
+# ...and its one question about all of them (plan P4-D672; `asking.MEASUREMENTS_TOGETHER`), what its answer gave an entry
+# the file keeps (`asking.MEASUREMENTS_GIVEN_TO_ALL`), and what each of its answers gives.
+_MEASUREMENTS_TOGETHER = "all_at_once"
+_MEASUREMENTS_GIVEN_TO_ALL = "answer_to_all_at_once"
+_GIVEN_TO_ALL = {"yes": "measurement", _NOT_SURE: _NOT_SURE}
+
+
+def _measurements_together(document: "dict[str, object]") -> "dict[object, object] | None":
+    """The one question about every measurement of a questions file's `measurements_asked` section; None where it holds none."""
+    section = document[_MEASUREMENTS_ASKED] if _MEASUREMENTS_ASKED in document else None
+    found = section[_MEASUREMENTS_TOGETHER] if isinstance(section, dict) and _MEASUREMENTS_TOGETHER in section else None
+    return found if isinstance(found, dict) and "answers_you_can_give" in found else None
 
 
 def _measurement_entries(document: "dict[str, object]") -> "list[dict[object, object]]":
@@ -26008,6 +26206,25 @@ def _measurement_entries(document: "dict[str, object]") -> "list[dict[object, ob
     if not isinstance(listed, list):
         return []
     return [entry for entry in listed if isinstance(entry, dict) and "answers_you_can_give" in entry]
+
+
+def _answered_together(measured: "list[dict[object, object]]") -> "list[int]":
+    """Which entries of `measurements_asked`, by their place, the answer about all of them was given about, in this file or one before (plan P4-D672)."""
+    return [
+        place for place in range(len(measured))
+        if _MEASUREMENTS_GIVEN_TO_ALL in measured[place] and "your_answer" in measured[place]
+    ]
+
+
+def items_left_open(document: "dict[str, object]") -> "list[str]":
+    """The medicines or tests a questions file holds open beside others the answer about all of them was given about, found since or asked each by its own name: a text file's line about all of them answers those others alone (plan P4-D672). None where the file keeps no such answer. Raises nothing."""
+    measured = _measurement_entries(document)
+    if not _answered_together(measured):
+        return []
+    return [
+        _measured_by(entry) for entry in measured
+        if "your_answer" not in entry or not isinstance(entry["your_answer"], str) or not parsing.trimmed(entry["your_answer"])
+    ]
 
 
 def _measured_by(entry: "dict[object, object]") -> str:

@@ -1031,15 +1031,30 @@ def test_a_label_at_t_and_t_plus_one_keeps_its_class_only_on_the_threshold(tmp_p
             assert _class_of(chained, "x") == wanted
 
 
-def test_a_position_like_column_of_two_schedules_in_equal_halves_lists_nulls(tmp_path):
-    # Item 6: a tie at every position: the list is all `null` and the column keeps its class.
+def test_a_column_of_two_schedules_in_equal_halves_is_held_never_a_list_of_nulls(tmp_path):
+    # Item 6, as amended by plan P4-D701: a tie at every position lists nothing, a list that writes no row as the
+    # column holds it, so the column is held (its counts and relations kept in the inside record). Until release
+    # 0.1.0 it kept its class with a list of `null`. Mutant: `patient_layer.LIST_OFF_MOST` at one.
     first = ["a" if patient % 2 else "b" for patient in range(400)]
     second = ["b" if patient % 2 else "a" for patient in range(400)]
     header, rows = _patients_of_two_rows(400, [first, second])
     _document, chained = _described(tmp_path, header, rows)
-    assert _class_of(chained, "x") == patient_rules.CLASS_POSITION
-    listed = [entry["values"] for entry in chained.grain["positions"] if entry["column"] == "x"][0]
-    assert listed and all(one is None for one in listed)
+    assert _class_of(chained, "x") == patient_rules.CLASS_HELD
+    assert not [entry for entry in chained.grain["positions"] if entry["column"] == "x"]
+
+
+@pytest.mark.parametrize(("other", "wanted"), [(100, patient_rules.CLASS_POSITION), (140, patient_rules.CLASS_HELD)])
+def test_a_list_stands_only_where_it_writes_seven_rows_in_ten_as_the_column_does(tmp_path, other, wanted):
+    # Plan P4-D701: 400 patients of two rows, the schedule `a`, `b` but for `other` patients on `c`, `d`: the list
+    # writes `a` and `b` for them, `other` rows in 400 with a value the column does not hold there, .25 and .35. (Two
+    # orders of the same two values would write none: a crossover's arms.) Mutants: `LIST_OFF_MOST` at .2 and at .4.
+    first = ["c" if patient < other else "a" for patient in range(400)]
+    second = ["d" if patient < other else "b" for patient in range(400)]
+    header, rows = _patients_of_two_rows(400, [first, second])
+    _document, chained = _described(tmp_path, header, rows)
+    assert _class_of(chained, "x") == wanted
+    listed = [entry["values"] for entry in chained.grain["positions"] if entry["column"] == "x"]
+    assert listed == ([["a", "b"]] if wanted == patient_rules.CLASS_POSITION else [])
 
 
 def test_a_position_list_writes_null_by_count_by_tie_and_by_a_repeated_level():
@@ -1057,8 +1072,13 @@ def test_a_position_list_writes_null_by_count_by_tie_and_by_a_repeated_level():
     assert listed([["a", "b"]] * 11 + [["a"]] * 20, 2) == ["a", "b"]
     # By tie: twenty `a` and twenty `b` at the first position.
     assert listed([["a"]] * 20 + [["b"]] * 20, 1) == [None]
-    # By a repeated level: the second position's mode is the level the first already lists.
+    # By a repeated level: every value at the second position is one the first already lists...
     assert listed([["a", "a"]] * 30, 2) == ["a", None]
+    # ...and the commonest value not listed yet stands where the commonest of all is (plan P4-D701: a crossover's
+    # second and third treatments). Mutant: the first build's `null`.
+    crossover = [["a", "b", "c"]] * 30 + [["b", "c", "a"]] * 20 + [["c", "a", "b"]] * 25
+    assert listed(crossover, 3) == ["a", "b", "c"]
+    assert listed([["a", "a"]] * 30 + [["a", "b"]] * 15, 2) == ["a", "b"]
     # A position no patient holds.
     assert listed([["a"]] * 30, 2) == ["a", None]
 

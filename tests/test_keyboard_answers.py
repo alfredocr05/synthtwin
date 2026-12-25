@@ -416,6 +416,63 @@ def test_a_text_answer_never_answers_a_question_opened_since(tmp_path: pathlib.P
     assert checked > 100
 
 
+def test_a_line_written_once_more_answers_the_question_still_open(tmp_path: pathlib.Path) -> None:
+    """One line for one question (plan P4-D630), over every pair of question families whose second takes the answer the first keeps.
+
+    A column's kept answer is said again by its line; the same line once
+    more answers the question opened since, as many lines as
+    `contract.answers_alike` counts, and one line fewer leaves it open. One
+    line more, or a second line with another answer both questions take, is
+    refused. Once both are kept, the two lines say them again and change
+    nothing, and a third question of the column stays open until a third
+    line. DELIBERATE BREAKS in `contract._line_targets`: `next_ones` empty;
+    the kept answers not said again first (`0 < alike < questions` False).
+    """
+    questions = tmp_path / "t-questions.json"
+    answers = tmp_path / "a.txt"
+    checked = 0
+    for first in _FAMILIES:
+        for word in asking._FAMILY_WORDS[first]:
+            for later in _FAMILIES:
+                if later == first or word not in asking._FAMILY_WORDS[later]:
+                    continue
+                kept = [_kept("w", first, word), _kept("v", first, word)]
+                document = {
+                    "asked": [_opened("w", later), _opened("v", later)], "checklist": {"columns": []},
+                    asking.ANSWERED_BEFORE: kept,
+                }
+                if contract._question_key(_kept("v", later, word)) == contract._question_key(kept[0]):
+                    continue
+                questions.write_text(json.dumps(document), encoding="utf-8", newline="\n")
+                assert contract.answers_alike(document) == [("w", word, 2), ("v", word, 2)], (first, word, later)
+                line = f"v = {word}"
+                once = _line_said(questions, answers, line)
+                twice = _line_said(questions, answers, f"{line}\n# the second question\n{line}")
+                assert isinstance(once, dict) and [answer for _section, answer in _answers_of(once)][:2] == ["", ""]
+                assert isinstance(twice, dict) and [answer for _section, answer in _answers_of(twice)] == ["", word, word, word]
+                assert "answers already" in f"{_line_said(questions, answers, chr(10).join([line] * 3))}"
+                for other in asking._FAMILY_WORDS[later]:
+                    if other != word and other in asking._FAMILY_WORDS[first]:
+                        assert isinstance(_line_said(questions, answers, f"{line}\nv = {other}"), str), (first, word, later)
+                        assert isinstance(_line_said(questions, answers, f"v = {other}\n{line}"), str), (first, word, later)
+                # ...both kept: the same two lines, handed back, change nothing; a third question waits for a third line.
+                third = {**_opened("v", later), "answers_you_can_give": [
+                    {"answer": one, "means": one, "then_the_description_publishes": "p"} for one in (word, "neither of them")
+                ]}
+                document = {
+                    "asked": [third], "checklist": {"columns": []},
+                    asking.ANSWERED_BEFORE: [_kept("v", first, word), _kept("v", later, word)],
+                }
+                questions.write_text(json.dumps(document), encoding="utf-8", newline="\n")
+                assert contract.answers_alike(document) == [("v", word, 3)]
+                for lines, answer in ((1, ""), (2, ""), (3, word)):
+                    said = _line_said(questions, answers, "\n".join([line] * lines))
+                    assert isinstance(said, dict), (first, word, later, lines, said)
+                    assert [one for _section, one in _answers_of(said)] == [answer, word, word], (first, word, later, lines)
+                checked += 1
+    assert checked >= 6
+
+
 _CASED = (
     ("ID", "id"), ("Id", "iD"), ("straße", "STRASSE"), ("İd", "id"), ("ΟΔΟΣ", "οδος"), ("οδοσ", "οδος"),
     ("Visit Code", "visit code"), ("dx", "DX"),

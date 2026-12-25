@@ -28499,6 +28499,11 @@ def _written_alike(
     each wrapper's cores must do is share a written form with the
     commonest wrapper's, not match its whole census.
 
+    A LIMIT IS THE MEASUREMENT IT BOUNDS (plan P4-D709): `<5` beside
+    `5.3` is one result written two ways, so where the values a limit
+    bounds stand in the column too, how the limit is written is not
+    asked (`_bounded`).
+
     Guarantees: accepts the present cells, the publishable wrappers,
     the commonest one and the tally; returns whether every wrapper's
     cores are written with a point where the commonest wrapper's are,
@@ -28542,7 +28547,6 @@ def _written_alike(
             widths[chosen] = found
     if pair not in widths:
         return False
-    common = widths[pair]
     # UNITS THAT EACH STAND APART AND EACH WRITE ONE WAY (lane UN-1b, plan
     # P4-D443; the zoo-fix plan's 2.1b (b)): `78.4 kg` beside `172 lb` --
     # a scale that weighs in kilograms to one figure and one that weighs
@@ -28553,6 +28557,37 @@ def _written_alike(
     for key in speaking:
         if not _a_unit_standing_apart(key):
             apart = False
+    if _forms_shared(widths, pair, apart):
+        return True
+    # A LIMIT WRITTEN SHORTER THAN ITS VALUES (plan P4-D709). A laboratory
+    # reports `<5` and `5.3`: the limit is written whole, every value to one
+    # figure, and the set was refused -- the column stayed labels, whatever
+    # the person answered, and its rare high results were pooled (an invented
+    # C-reactive protein: the highest 192.5 in the table, 25.2 in the twin).
+    # So the limits whose own values stand in the column are left out, and the
+    # wrappers that remain are asked as before: `note 3` beside them is still
+    # refused.
+    values: "dict[tuple[str, str], dict[bool, int]]" = {}
+    for key in widths:
+        if _bounded(key) == key or _bounded(key) not in widths:
+            values[key] = widths[key]
+    if len(values) == len(widths):
+        return False
+    return _forms_shared(values, pair if pair in values else _bounded(pair), apart)
+
+
+def _forms_shared(
+    widths: "dict[tuple[str, str], dict[bool, int]]",
+    pair: "tuple[str, str]",
+    apart: bool,
+) -> bool:
+    """Whether every wrapper shares a written form (with a point, or without) with one of them, or all are units ``apart``.
+
+    `_written_alike`'s test, asked of all the wrappers and then of those
+    that are no limit. Determinism: a function of its arguments. Raises
+    nothing. No I/O of any kind.
+    """
+    common = widths[pair]
     for key in widths:
         shared = False
         for width in widths[key]:
@@ -28564,6 +28599,25 @@ def _written_alike(
         if not shared and not apart:
             return False
     return True
+
+
+# The marks a limit is reported with: `<5`, `> 60`, `<=0.5`.
+_LIMIT_MARKS = "<>=\u2264\u2265"
+
+
+def _bounded(key: "tuple[str, str]") -> "tuple[str, str]":
+    """The wrapper of the values a limit bounds: `<5 mg/L` bounds what `5.3 mg/L` is; any other wrapper is its own.
+
+    Determinism: a function of the wrapper alone. Raises nothing. No I/O
+    of any kind.
+    """
+    marked = False
+    for mark in key[0]:
+        if mark in _LIMIT_MARKS:
+            marked = True
+        elif parsing.trimmed(mark) != "":
+            return key
+    return ("", key[1]) if marked else key
 
 
 def _a_unit_standing_apart(key: "tuple[str, str]") -> bool:
@@ -33738,6 +33792,36 @@ def written_wider(
     return wider
 
 
+def opened_otherwise(
+    present: "list[str]", prefixes: "dict[str, str]", convention: str
+) -> "dict[str, int]":
+    """How many present cells each published prefix governs do not open with it.
+
+    `(column)` governs every present cell and a layout's entry the cells
+    wearing that layout, read by the census's own reader (contract
+    7.12a). Asked by the generator of the column it wrote and by the
+    validator of the file it measures (methods G9.6a and V4).
+
+    EACH DIFFERENT CELL IS READ ONCE, however many layouts publish a
+    prefix (plan P4-D651): read once a layout, a column of 250 different
+    texts written in as many layouts took longer to recount than to
+    write, and one of thousands had no end. Raises nothing. No I/O.
+    """
+    found = {scope: 0 for scope in prefixes}
+    by_layout = any(scope != parsing.PREFIX_OF_THE_COLUMN for scope in prefixes)
+    counts: "dict[str, int]" = {}
+    for cell in present:
+        counts[cell] = counts[cell] + 1 if cell in counts else 1
+    for cell in counts:
+        scopes = [parsing.PREFIX_OF_THE_COLUMN]
+        if by_layout:
+            scopes += [parsing.layout_form(cell, convention)]
+        for scope in scopes:
+            if scope in prefixes and cell[: len(prefixes[scope])] != prefixes[scope]:
+                found[scope] = found[scope] + counts[cell]
+    return found
+
+
 def widened_layouts_of(
     layouts: "dict[str, int]",
     prefixes: "dict[str, str]",
@@ -35135,6 +35219,15 @@ def _date_form(spelling: str) -> "str | None":
     return None if found is None else found[0]
 
 
+def _spellings_of_class(written: "list[str]", reads_as: str, decimal_comma: bool) -> "list[str]":
+    """The published spellings that read as one class in the column's declared grammar. No I/O."""
+    own: "list[str]" = []
+    for spelling in written:
+        if parsing.number_as_declared(spelling, decimal_comma)[0] == reads_as:
+            own += [spelling]
+    return own
+
+
 def _class_starts(
     written: "list[str]", wanted: int, reads_as: str, decimal_comma: bool = False,
     openings: "dict[int, str] | None" = None, figures_at_least: int = 0,
@@ -35152,10 +35245,7 @@ def _class_starts(
     (`parsing.number_as_declared`; lane PL's repair 2), so `8,0` under a
     declared decimal comma is a number and its countdown starts at `88,8`.
     """
-    own: "list[str]" = []
-    for spelling in written:
-        if parsing.number_as_declared(spelling, decimal_comma)[0] == reads_as:
-            own += [spelling]
+    own = _spellings_of_class(written, reads_as, decimal_comma)
     found: "list[str]" = []
     if wanted == 1 and len(written) == 1:
         member = parsing.pair_member(written[0])
@@ -35213,6 +35303,82 @@ def _class_starts(
     return found
 
 
+def _starts_tried_last(
+    written: "list[str]", wanted: int, reads_as: str, decimal_comma: bool,
+    openings: "dict[int, str]", figures_at_least: int, fractions: bool,
+) -> "list[str]":
+    """The starts a class of a pool takes where none of `_class_starts` fits (plan P4-D652).
+
+    A COLUMN IS NOT MADE UP WHOLE FOR WANT OF A SPELLING. The countdown keeps
+    the widest published label's own form, so beside `TABLET 500 MG` its
+    figures alone walk, and it widens them into a run the published
+    `figure_openings` keep back: a column of medicines whose shared names
+    many people hold was made up from its first name to its last.
+
+    A WORD takes the same label written in letters alone, each of its
+    figures a letter in the label's case, one place wider, and as many more
+    as leave the first three letters of the walk as they are (`ZZZ`), so no
+    label the walk writes opens as a word of a language or a code does. A
+    NUMBER takes, at the narrowest width the openings name, each opening no
+    held-back run of that width has (`9998`): the width a real code has,
+    where the countdown one place wider than the widest number could hold
+    one; then its figures without the mark that groups them (`9,999` gives
+    `88888`); then, only where ``fractions`` says the column holds more than
+    whole numbers already, the first ones with one to three figures after
+    the point (`9998.888`), whose room is a thousand times the openings'.
+    The settings' checks are `_start_fits`', the same as for every start.
+
+    Guarantees: a fixed function of the seven, all of them published facts.
+    Raises nothing. No I/O.
+    """
+    widest = _widest(_spellings_of_class(written, reads_as, decimal_comma))
+    if reads_as != parsing.NUMBER:
+        return [_in_letters_alone(widest, wanted)] if widest else []
+    found: "list[str]" = []
+    widths = sorted(width for width in openings if width >= FIGURE_RUN_KEY_WIDTH)
+    opened: "list[str]" = []
+    for opening in parsing.figure_opening_choices(openings[widths[0]]) if widths else []:
+        if parsing.is_whole_figures(opening) and len(opening) < min(widths[0], FIGURE_OPENING_DEPTH):
+            opened += [opening + parsing.STAND_IN_FIGURE * (widths[0] - len(opening))]
+    found += opened
+    figures = parsing.figures_in(widest)
+    if figures and figures < len(widest):
+        found += [parsing.STAND_IN_FIGURE * max(figures + 1, figures_at_least)]
+    if fractions:
+        for places in range(1, FIGURE_RUN_KEY_WIDTH):
+            for start in opened:
+                found += [start + ("," if decimal_comma else ".") + parsing.STAND_IN_FIGURE * places]
+    return found
+
+
+def _in_letters_alone(label: str, wanted: int) -> str:
+    """One label's form with a letter where it wrote a figure, wide enough that ``wanted`` steps leave its first three letters as they are (P4-D652). No I/O."""
+    small = False
+    for character in label:
+        if "A" <= character <= "Z":
+            small = False
+            break
+        small = small or "a" <= character <= "z"
+    spelled = ""
+    for character in label:
+        if _a_figure(character):
+            spelled += parsing.STAND_IN_LOWER if small else parsing.STAND_IN_LETTER
+        else:
+            spelled += character
+    start = parsing.stand_in_wider(parsing.stand_in_start(spelled))
+    walking = 0
+    for walks in parsing.stand_in_places(start):
+        walking += 1 if walks else 0
+    room = 1
+    needed = 3
+    while room < wanted:
+        room = room * 26
+        needed = needed + 1
+    for _more in range(needed - walking):
+        start = parsing.stand_in_wider(start)
+    return start
+
+
 def _a_plain_countdown(text: str) -> bool:
     """Whether a number class's countdown is figures alone, a sign before them and one point or comma among them allowed (`8888`, `+88`, `-88`, `88.8`; plan P4-D477). No I/O."""
     body = text[1:] if text[:1] in ("+", "-") else text
@@ -35260,8 +35426,9 @@ def pool_stand_in_starts(
     the countdown is widened a place at a time until they do. `number_from`
     for cells that read as numbers, `word_from` for words, so the twin
     keeps the column's `n_numeric` and its dtype; nothing for a class the
-    pool does not hold. None where no start fits, which the column's hold
-    answers instead. Every spelling, published or walked, is read in the
+    pool does not hold. Where none of them fits, a class tries the starts of
+    `_starts_tried_last` (plan P4-D652); None where none of those does either,
+    which the column's hold answers instead. Every spelling, published or walked, is read in the
     column's declared grammar (``decimal_comma``, `parsing.number_as_declared`;
     lane PL's repair 2, Codex's item 1), so no stand-in reads as a published
     number under the reading the column was described in. THE PUBLISHED
@@ -35280,10 +35447,13 @@ def pool_stand_in_starts(
     """
     frozen = frozenset(published)
     numbers: "dict[float, bool]" = {}
+    # Whether the column holds more than whole numbers whatever its stand-ins are.
+    fractions = classes[1] > 0
     for label in published:
-        found_class, value, _whole = parsing.number_as_declared(label, decimal_comma)
+        found_class, value, whole = parsing.number_as_declared(label, decimal_comma)
         if found_class == parsing.NUMBER and value is not None:
             numbers[value] = True
+        fractions = fractions or not whole
     found = {"number_from": "", "word_from": ""}
     for key, wanted, reads_as in (
         ("number_from", classes[0], parsing.NUMBER),
@@ -35308,6 +35478,18 @@ def pool_stand_in_starts(
                 start = parsing.stand_in_wider(start)
             if chosen:
                 break
+        if not chosen:
+            # ...AND WHERE NONE OF THEM FITS, ONE MORE KIND OF START, tried last so
+            # that every column which had one keeps it (plan P4-D652).
+            for start in _starts_tried_last(
+                written, wanted, reads_as, decimal_comma, openings or {}, figures_at_least, fractions
+            ):
+                if _start_fits(
+                    start, wanted, reads_as, frozen, numbers, settings, absent,
+                    decimal_comma, openings,
+                ):
+                    chosen = start
+                    break
         if not chosen:
             return None
         found[key] = chosen
@@ -46936,6 +47118,10 @@ _CLINICIAN_QUALIFIERS = frozenset({
     # thing's operator, P4-D478).
     "first", "second", "third", "er", "ed", "rad",
 })
+# ...and the words of these lists that may say the patient as well: a
+# nursing home's resident, the employee an occupational clinic sees
+# (`named_for_the_staff`).
+_MAY_SAY_THE_PATIENT = frozenset({"resident", "residents", "employee", "employees", "patient", "pt"})
 # ...of which a laboratory and a pharmacy name a place of work, not a
 # clinician's part: they qualify only its technicians (`lab_tech`,
 # `pharmacy_tech`), never a provider, an operator or a reader, which there
@@ -47077,6 +47263,29 @@ def _a_role_before(words: "list[str]", place: int) -> bool:
     if before in _CLINICIAN_ROLE_WORDS or before in _PARTICIPLE_ROLE_WORDS or _a_staff_run_before(words, place):
         return True
     return before in _QUALIFIED_ROLE_WORDS and (place == 1 or _after_a_qualifier(words[:place]))
+
+
+def named_for_the_staff(name: str) -> bool:
+    """Whether a column's name says a member of the staff and nobody else: `THERAPIST`, `SURGEON_ID`, `ordering_provider_no` (plan P4-D738).
+
+    Every word of it is a role (`_CLINICIAN_ROLE_WORDS`,
+    `_QUALIFIED_ROLE_WORDS`), a word that goes before one
+    (`_CLINICIAN_QUALIFIERS`) or a key's (`CODE_LIST_KEY_SUFFIXES`), and one
+    at least a role. NOT the words that may say the patient too: `resident`,
+    `employee`, `patient`, `pt`. Guarantees: a fixed function of the name.
+    Raises TypeError for a name that is not text. No I/O.
+    """
+    if not isinstance(name, str):
+        raise TypeError(_NOT_TEXT_HERE)
+    roles = False
+    for word in _heading_words(name):
+        if word in _MAY_SAY_THE_PATIENT:
+            return False
+        if word in _CLINICIAN_ROLE_WORDS or word in _QUALIFIED_ROLE_WORDS:
+            roles = True
+        elif word not in _CLINICIAN_QUALIFIERS and word not in CODE_LIST_KEY_SUFFIXES:
+            return False
+    return roles
 
 
 def named_as_persons_names(name: str) -> bool:
@@ -47492,6 +47701,51 @@ def _held_by_the_walk(cells: "list[str]", absent: "frozenset[str]", named: bool,
     return _a_hold_of_the_counts(_kinds_settled(tally, named), named, _BULK_PARTS, _BULK_TAKEN)
 
 
+def _a_said_day_count_stands(name: str, cells: "list[str]", absent: "frozenset[str]", counted: str, mark: str,
+                             reference_year: int) -> bool:
+    """Whether a column a person called dates kept as a count is believed over the shape of its numbers, ZIP codes' (plan P4-D637).
+
+    Five figures are written alike in a ZIP code and in a day counted from
+    1900, so a column called a day count was put the ZIP question all the
+    same, whose `no` ("none of them is a date") denied what the person had
+    just said, and whose `yes` hid the dates: a date written in words is
+    asked neither. HIPAA FIRST, IT IS HELD AS BEFORE where anything says ZIP
+    codes: its name says a place (`named_as_a_place`), its values read as ZIP
+    codes by their own signs (`zip_codes_by_their_values`), or a number of
+    five figures names a day after ``reference_year`` (`60601`, a ZIP code,
+    is a day of 2065), a placeholder's day aside
+    (`parsing.calendar_placeholders`). ``counted`` is the member the person
+    named, by an option, at the keyboard or in the questions file, '' where
+    nobody did, and then nothing is believed. Linear in the cells. A fixed
+    function of its arguments. Raises TypeError for a cell that is not text.
+    No I/O.
+    """
+    if not counted or not reference_year or named_as_a_place(name):
+        return False
+    placeholders = parsing.calendar_placeholders()
+    # ...each present cell without its point and noughts (`60601.0`, as a data program writes it), one text a number.
+    bare: "list[str]" = []
+    kept: "dict[str, str]" = {}
+    for cell in cells:
+        if cell in absent:
+            continue
+        if not isinstance(cell, str):
+            raise TypeError(_NOT_TEXT_HERE)
+        body = parsing.trimmed(cell)
+        at = body.find(mark)
+        whole = body if at < 0 else body[:at]
+        if whole in kept:
+            bare += [kept[whole]]
+            continue
+        day = _counted_day(whole, counted, mark) if _zip_five_of(whole) else ""
+        if day and day not in placeholders and int(day[:4]) > reference_year:
+            return False
+        if len(kept) < _YEARS_MEMO:
+            kept[whole] = whole
+        bare += [whole]
+    return not zip_codes_by_their_values(bare)
+
+
 def safe_harbor_hold(
     name: str,
     column: ColumnProfile,
@@ -47510,7 +47764,8 @@ def safe_harbor_hold(
     no year rule) is `HELD_DATES`, and one read as dates counted from a
     day whose cells, judged as lane SH judges them, are ZIP-shaped
     numbers is `HELD_ZIP_DATES` (``counted``, the member its counts are
-    read in, or none); a column of a role that publishes its values is
+    read in, or none), unless the person called them so and nothing says
+    ZIP codes (`_a_said_day_count_stands`, plan P4-D637); a column of a role that publishes its values is
     `HELD_DEVICES` where one of its cells is a unique device identifier,
     `HELD_ZIP3` where one is a ZIP code cut to three figures,
     `HELD_PLACES` where its name says it holds a place
@@ -47551,9 +47806,11 @@ def safe_harbor_hold(
             return HELD_DEVICE_NAMES
     if column.role == ROLE_DATETIME:
         count_form = column.details["count_form"] if "count_form" in column.details else None
+        mark = f"{count_form['mark']}" if isinstance(count_form, dict) and "mark" in count_form else date_counts.POINT
+        # ...unless the person called them dates kept as a count and nothing says ZIP codes (plan P4-D637).
         if count_form is not None and safe_harbor_reach(
             cells, comma, absent, floor
-        ) == SAFE_HARBOR_ZIPS:
+        ) == SAFE_HARBOR_ZIPS and not _a_said_day_count_stands(name, cells, absent, counted, mark, reference_year):
             return HELD_ZIP_DATES
         if reference_year and dates_showing_an_age_over_89(
             column, cells, absent, year_cutoff(reference_year), floor, counted

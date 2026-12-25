@@ -567,7 +567,9 @@ def generate(described: Described, seed: int) -> "tuple[str, str]":
     unswitched) and read the twin and its report from the files the
     command writes; routes C and P load the description with its chain and
     generate it with `generation.generate_held`, as the pilot and lane
-    GRb's driver do.
+    GRb's driver do. No command draws those two, and no private record is
+    read: a stamp shows them beside route S's twin, and the count of a run's
+    twins holds them apart (`kpi_rules.set_apart`, plan P4-D620).
     """
     if described.route in ("S", "U"):
         with installed(described.folder, described.key):
@@ -579,9 +581,10 @@ def generate(described: Described, seed: int) -> "tuple[str, str]":
         twin = described.out / f"{described.stem}-twin.csv"
         report = described.out / f"{described.stem}-twin-report.txt"
         return twin.read_text(encoding="utf-8"), report.read_text(encoding="utf-8")
+    import kpi_rules
     from synthtwin import contract, generation, rendering
 
-    with installed(described.folder, described.key):
+    with installed(described.folder, described.key), kpi_rules.set_apart(ROUTE_NAMES[described.route]):
         loaded = contract.load_profile(str(described.description), chain=True)
         made = generation.generate_held(loaded, seed)
         text = "".join(rendering.twin_csv_pieces(made))

@@ -1183,6 +1183,25 @@ def _date_count_shape(
     return f"{opening}; {readings}{aside}"
 
 
+# The words between a counting system and the years its dates run over, in question Q3's answers.
+_THE_COLUMN_RUNS_FROM = " -- the column then runs from "
+
+
+def _after(text: str, mark: str) -> str:
+    """A sentence from the end of a mark in it on, '' where the mark is not in it. Raises TypeError for words that are not text (the offline audit's type gate)."""
+    if not isinstance(text, str):
+        raise TypeError("a sentence must be text")
+    if not isinstance(mark, str):
+        raise TypeError("a mark must be text")
+    at = text.find(mark)
+    return text[at + len(mark):] if at >= 0 else ""
+
+
+def date_count_years(choice: Choice) -> str:
+    """The years a counting system's answer says its column runs over, `2018 to 2024` (`_date_count_choices`), for a list with a line a word (plan P4-D637); '' for any other answer. Raises nothing."""
+    return _after(choice.means, _THE_COLUMN_RUNS_FROM) if choice.answer in date_counts.MEMBERS else ""
+
+
 def _date_count_choices(
     role: str, floor: int, said: DateCountsSaid
 ) -> "list[Choice]":
@@ -1206,9 +1225,8 @@ def _date_count_choices(
         dated += [
             Choice(
                 member,
-                f"dates, kept as {date_counts.TABLE[member].means} -- the "
-                f"column then runs from {taxonomy.edge_year_said(first)} to "
-                f"{taxonomy.edge_year_said(last)}",
+                f"dates, kept as {date_counts.TABLE[member].means}{_THE_COLUMN_RUNS_FROM}"
+                f"{taxonomy.edge_year_said(first)} to {taxonomy.edge_year_said(last)}",
                 f"{_clock_publishes(floor, taxonomy.ROLE_DATETIME)}; how its "
                 f"dates spread over the days of the week where it holds whole "
                 f"dates; and the twin writes each date back as the same count, "
@@ -2210,6 +2228,7 @@ def unit_questions(
     asked: "list[Question]",
     split: "SplitColumns | None" = None,
     decimal_commas: "tuple[str, ...]" = (),
+    harbor_no: "tuple[str, ...]" = (),
 ) -> "tuple[list[Question], tuple[str, ...]]":
     """Question Q-UNIT, and every column it reaches (lane UN-1a, plan P4-D438).
 
@@ -2229,6 +2248,14 @@ def unit_questions(
     (plan P4-D401) -- is not put this one: its name is returned among
     the columns reached, and `with_unit_answers` adds `measurement` and
     `code` to the question it is put, so the person answers once.
+
+    THE SAFE HARBOR QUESTION FIRST, THEN THIS ONE (plan P4-D634). A column
+    that question reaches is put it alone, as an age or a ZIP code may
+    stand among its amounts; once it is answered `no` (``harbor_no``) the
+    column is asked this one like any other. Until then it never was: a
+    laboratory value written `<5` or as a number, some of them past 89,
+    answered `no`, stayed a list of labels, and its high values, each on a
+    few rows, were pooled with nobody told.
 
     Guarantees: accepts the description, the table's columns in order,
     the settings, the names declared already, the questions already put
@@ -2271,10 +2298,11 @@ def unit_questions(
                 table_columns[position], settings
             )
         # ...and never where the Safe Harbor question reaches the column
-        # (plan P4-D427): that question is the one put, one a column.
+        # (plan P4-D427): that question is the one put, one a column,
+        # until it is answered `no` (plan P4-D634).
         if taxonomy.reads_as_a_unit(
             present, settings, name in decimal_commas
-        ) and not taxonomy.safe_harbor_reach(
+        ) and (name in harbor_no or not taxonomy.safe_harbor_reach(
             present, name in decimal_commas, frozenset(),
             settings.small_cell_floor, True,
             # ...its name read as the description reads it (lane HB3-a2,
@@ -2285,7 +2313,12 @@ def unit_questions(
             # reach, as the description reads it (lane RX-1, R3; a name
             # opening with a count word read with its values, lanes ZIPAGE-1, FIX-A1).
             measured=taxonomy.named_as_a_measurement_of(name, present, name in decimal_commas, frozenset()),
-        ):
+            # ...and one naming an amount, a time or a code system leaves it
+            # out of the ZIP reach, as the description reads it (lane
+            # PUBFIX-1; the name of a year waits on its years, there): a cost
+            # written `<1000` or as a number was put neither question.
+            zip_free=taxonomy.named_as_no_zip(name) and not taxonomy.named_as_years(name),
+        )):
             reached += [name]
             if name not in spoken:
                 found += [
@@ -4107,18 +4140,133 @@ MEASUREMENTS_QUESTION = (
 MEASUREMENTS_WHY = (
     "In a long table one column holds every measurement, and the column "
     "beside it says which measurement each row is. The values of these "
-    "measurements are written the way record numbers are also written -- "
-    "figures of one width, or numbers joined by a slash -- so synthtwin "
-    "holds them back until you say which they are. Answer `measurement` "
+    "measurements are written the way record numbers and ZIP codes are "
+    "also written -- figures of one width, whole numbers of four or five "
+    "figures, or numbers joined by a slash -- so synthtwin holds them back "
+    "until you say which they are. Answer `measurement` "
     "for a reading such as a blood pressure or a sodium result, `code` for "
     "a code, and `identifier` for record numbers, which keeps them held "
     "back. A blank answers nothing: synthtwin answers no question about a "
     "column for you, so a run with nobody at the keyboard writes nothing "
-    "but this file while one is blank. Answer them here, or in a plain-text answers file by "
-    "a line naming the measurement exactly as this file writes it, then "
-    "`= measurement`; the keyboard does not put these questions."
+    "but this file while one is blank. Answer them together with `yes` "
+    "beside `all_at_once`, the exceptions one by one below it; or in a "
+    "plain-text answers file by the line `measurements_asked = yes`, and "
+    "for an exception a line naming the measurement exactly as this file "
+    "writes it, then `= identifier`; or at the keyboard, which puts them "
+    "all in one question."
 )
-MEASUREMENT_ANSWERS = (ANSWER_IDENTIFIER, ANSWER_MEASUREMENT, ANSWER_CODE)
+MEASUREMENT_ANSWERS = (ANSWER_IDENTIFIER, ANSWER_MEASUREMENT, ANSWER_CODE, ANSWER_NOT_SURE)
+
+# ONE QUESTION FOR ALL OF THEM (plan P4-D672). A medicines table read row by
+# row holds each dose in one column, and one of 1,000 units or more is a
+# whole number of four or five figures, as a ZIP code is: of 25 ordinary
+# medicines nine were made up in the twin -- cefazolin 2,000 mg near 9,800,
+# every heparin dose in the tens of millions -- with no question that could
+# free them, and a sodium result was asked about in this section alone, never
+# at the keyboard. The section now opens with one question about all of them,
+# answered `yes` once, an exception by its own entry below; the keyboard puts
+# the same one. Its `yes` answers each entry left blank that says so
+# (`MEASUREMENTS_BY_THE_YES`), and is kept as that entry's own answer. NOT an
+# entry whose numbers each stand for one person, nor one whose numbers may be
+# dates kept as counts (``alone``, `MeasurementAsked`): a record number, or the
+# day of a last visit, under a name no reader knows looks so, and the person
+# sees the names alone. Such a one is freed by its own answer or by none.
+# ...AND ITS NUMBERS THAT WOULD READ AS DATES COME BACK WITH IT. A number of
+# five figures reads as a count of days (`date_counts.date_in_disguise`) and is
+# left blank until a person says it is none: a third of the white cell counts
+# of an ordinary laboratory table, and the highest results of a heart test that
+# no question ever named. So the question says dates are written so too, its
+# `yes` says that none of the numbers is one, and a measurement held for such
+# numbers alone (``held`` False) is among those it names; `not sure` leaves
+# that one as it stands, its other numbers described.
+MEASUREMENTS_TOGETHER = "all_at_once"
+MEASUREMENTS_NAMED = "medicines_or_tests"
+MEASUREMENTS_HIDDEN = "hidden_whatever_you_answer"
+MEASUREMENTS_BY_THE_YES = "answered_by_yes_to_all"
+# ...AND WHAT THE ANSWER ABOUT ALL OF THEM GAVE EACH ONE IT IS ABOUT, kept beside that one's own answer in every file
+# written after: the same text file handed back says the same line, and it answers these again (`contract`), none found
+# since. Where the two differ, the entry's own answer was given to it alone, and stands.
+MEASUREMENTS_GIVEN_TO_ALL = "answer_to_all_at_once"
+ANSWER_ALL_MEASUREMENTS = "yes"
+MEASUREMENTS_TOGETHER_QUESTION = (
+    "These medicines or tests hold whole numbers of four or five figures, or "
+    "numbers all of one length. Are they all measurements, such as the dose "
+    "given or the result?"
+)
+MEASUREMENTS_TOGETHER_WHY = (
+    "ZIP codes, ID numbers and dates counted in days are written so too, so "
+    "these numbers stay hidden, made up or left blank in the twin, until a "
+    "person says."
+)
+ALL_MEASUREMENTS_MEANS = (
+    "yes: every one named here is a measurement, and none of its numbers is a "
+    "ZIP code, an ID number or a date, but for those answered otherwise below"
+)
+ALL_HIDDEN_MEANS = (
+    "you are not sure: every one left blank below stays as it is now, its "
+    "numbers made up, or left blank, in the twin"
+)
+HIDDEN_PUBLISHES = "what it publishes now: none of the numbers held back"
+
+# THE NAMES NO ANSWER FREES (plan P4-D672): a row label that says a phone, a
+# medical record, an account, a policy, a licence, a ZIP code or a date. Such a
+# block, held, is asked nothing, stays held whatever is answered, and is named
+# on the screen. Whole words, in the languages the tables come in; words that
+# say a measurement as often (`cell`, `birth`, `ph`, `ext`) are not among
+# them, and a block so named that nothing holds is described as before.
+_PERSONS_NUMBER_WORDS = frozenset((
+    "phone", "phones", "telephone", "telephones", "tel", "cellphone", "fax", "pager", "beeper", "email", "telefono",
+    "tel\u00e9fono", "telefone", "telefon", "telefoon", "t\u00e9l\u00e9phone", "medrec", "ssn", "account", "accounts",
+    "acct", "accts", "policy", "passport", "license", "licence", "subscriber", "beneficiary", "zip", "zips",
+    "zipcode", "postal", "postcode", "plz", "postleitzahl", "cep", "prontuario", "prontu\u00e1rio", "expediente",
+    "cedula", "c\u00e9dula", "dni", "cpf", "bsn", "pesel", "matricula", "matr\u00edcula", "matricule", "matricola",
+    "dossier", "date", "dates", "dob", "fecha", "datum",
+))
+# ...two words that say so side by side.
+_PERSONS_NUMBER_PAIRS = frozenset((
+    ("social", "security"), ("seguro", "social"), ("medical", "record"), ("health", "record"), ("patient", "record"),
+    ("historia", "clinica"), ("historia", "cl\u00ednica"), ("pin", "code"), ("data", "de"), ("data", "di"),
+    ("date", "de"),
+))
+# ...and words that do only where a number's word follows (`CHART NO`, `NHS number`, `Hospital #`).
+_NUMBERED_THINGS = frozenset((
+    "mobile", "contact", "home", "work", "emergency", "chart", "hospital", "insurance", "medicare", "medicaid", "nhs",
+    "health", "national", "identity", "certificate", "registration", "employee", "badge", "file", "donor", "donation",
+    "unit", "bag", "lot", "room", "bed",
+))
+_NUMBER_SAID = frozenset(("num", "number", "no", "nbr", "nr", "nro", "numero", "n\u00famero", "num\u00e9ro"))
+
+
+def names_a_persons_number(name: str) -> bool:
+    """Whether a measurement's name says a number given to a person, a ZIP code or a date (plan P4-D672).
+
+    Read whole, word by word, whatever its capitals and marks, one figure at
+    a word's end set aside (`PHONE2`); a word ending in `nummer` says a
+    number given, and three letters ending in RN a record's or a
+    registration's number whatever letter opens them (`HRN`, `URN`) -- but
+    for PRN, a medicine given as needed. NOT a name that also says a count, a length of time, a
+    year or a cost (`taxonomy.named_as_no_zip`: `PHONE CALL MINUTES`).
+    Guarantees: a fixed function of the name; reads no cell. Raises
+    TypeError for a name that is not text. No I/O.
+    """
+    if not isinstance(name, str):
+        raise TypeError("a measurement's name must be text")
+    if taxonomy.named_as_no_zip(name):
+        return False
+    words: "list[str]" = []
+    for word in _name_words(name.replace("#", " number ")):
+        words += [word[:-1] if len(word) > 1 and _all_figures(word[-1:]) else word]
+    for place in range(len(words)):
+        following = words[place + 1] if place + 1 < len(words) else ""
+        if (
+            words[place] in _PERSONS_NUMBER_WORDS
+            or words[place][-6:] == "nummer"
+            or (len(words[place]) == 3 and words[place][-2:] == "rn" and words[place] != "prn")
+            or (words[place], following) in _PERSONS_NUMBER_PAIRS
+            or (words[place] in _NUMBERED_THINGS and following in _NUMBER_SAID)
+        ):
+            return True
+    return False
 
 
 @dataclasses.dataclass(frozen=True)
@@ -4130,7 +4278,12 @@ class MeasurementAsked:
     the description writes it (a level it publishes); ``shape`` what the
     question holding the block saw, in its own words (a shape, never a
     value); ``releases`` each answer that would describe the block, with
-    the role it would take.
+    the role it would take. ``alone``: why no answer about all of them
+    reaches it, in words, or '' (plan P4-D672): `ALONE_EACH_PERSONS`,
+    `ALONE_ALL_DIFFERENT`, `ALONE_SOME_DATES`, or those of `may_be_dates`.
+    ``held``: whether the
+    whole block is held; False where only its numbers that would read as
+    dates are left blank.
     """
 
     column: str
@@ -4138,6 +4291,39 @@ class MeasurementAsked:
     measurement: str
     shape: str
     releases: "tuple[tuple[str, str], ...]"
+    alone: str = ""
+    held: bool = True
+
+
+ALONE_EACH_PERSONS = "almost every patient has one number of their own, as with an ID number"
+ALONE_ALL_DIFFERENT = "nearly every number is a different one, as with an ID number"
+ALONE_SOME_DATES = "some of the numbers may be dates counted in days"
+
+
+def may_be_dates(block: "dict[str, object]") -> str:
+    """That a described block's numbers may be dates kept as counts, with the years they would run over, or '' (plan P4-D672).
+
+    Read off the remarks the description carries (`_date_counts_said`), as
+    the question put to a whole column is; the years are those of its
+    published edges, in the counting system that puts them latest and none
+    to come. Raises nothing. No I/O.
+    """
+    said = _date_counts_said(block)
+    if said is None:
+        return ""
+    _member, first, last = said.readings[0]
+    for _other, start, end in said.readings:
+        if last < end <= taxonomy.SAFE_HARBOR_REFERENCE_YEAR:
+            first, last = start, end
+    return (
+        "the numbers may be dates counted in days or seconds, "
+        f"from {taxonomy.edge_year_said(first)} to {taxonomy.edge_year_said(last)}"
+    )
+
+
+def freed_by_the_yes(one: MeasurementAsked) -> bool:
+    """Whether the `yes` to the one question about all of them answers this block's (plan P4-D672): `measurement` would describe it, and nothing says it be asked by itself (``alone``)."""
+    return not one.alone and ANSWER_MEASUREMENT in [answer for answer, _role in one.releases]
 
 
 def _measurement_choices(
@@ -4175,6 +4361,10 @@ def _measurement_choices(
                     _publishes_under(ANSWER_CODE, role, floor),
                 )
             ]
+        elif answer == ANSWER_NOT_SURE:
+            found += [
+                Choice(ANSWER_NOT_SURE, "you are not sure: it stays as it is now", HIDDEN_PUBLISHES)
+            ]
     return found
 
 
@@ -4185,8 +4375,11 @@ def _measurement_entry(
     saw: str,
     choices: "list[Choice]",
     answer: str,
+    by_the_yes: "bool | None" = None,
+    held: bool = True,
+    to_all: str = "",
 ) -> "dict[str, object]":
-    """One entry of the `MEASUREMENTS_ASKED` section: open (``answer`` empty, read as `identifier`) or answered."""
+    """One entry of the `MEASUREMENTS_ASKED` section: open (``answer`` empty, ``by_the_yes`` whether the `yes` to all of them answers it, ``held`` whether it is held whole or described but for some of its numbers) or answered (``to_all`` what the answer about all of them gave it, where it was about it)."""
     offered: "list[dict[str, str]]" = []
     for choice in choices:
         offered += [
@@ -4196,21 +4389,47 @@ def _measurement_entry(
                 "then_the_description_publishes": choice.publishes,
             }
         ]
-    return {
+    entry: "dict[str, object]" = {
         "column": column,
         "measurement": measurement,
         "measurement_named_by": key,
         "what_synthtwin_saw": saw,
-        "read_as_now": answer if answer else ANSWER_IDENTIFIER,
+        "read_as_now": answer if answer else ANSWER_IDENTIFIER if held else ANSWER_MEASUREMENT,
         "answers_you_can_give": offered,
         "your_answer": answer,
     }
+    if by_the_yes is not None:
+        entry[MEASUREMENTS_BY_THE_YES] = by_the_yes
+    if to_all:
+        entry[MEASUREMENTS_GIVEN_TO_ALL] = to_all
+    return entry
+
+
+def _measurements_together(asked: "list[MeasurementAsked]", floor: int, hidden: "tuple[str, ...]") -> "dict[str, object]":
+    """The one question about every open block its `yes` answers (plan P4-D672), with the names it is about and those no answer frees (``hidden``)."""
+    entry: "dict[str, object]" = {
+        "question": MEASUREMENTS_TOGETHER_QUESTION,
+        "why": MEASUREMENTS_TOGETHER_WHY,
+        MEASUREMENTS_NAMED: [one.measurement for one in asked if freed_by_the_yes(one)],
+        "answers_you_can_give": [
+            {"answer": ANSWER_ALL_MEASUREMENTS, "means": ALL_MEASUREMENTS_MEANS,
+             "then_the_description_publishes": _publishes_under(ANSWER_MEASUREMENT, "", floor)},
+            {"answer": ANSWER_NOT_SURE, "means": ALL_HIDDEN_MEANS,
+             "then_the_description_publishes": HIDDEN_PUBLISHES},
+        ],
+        "your_answer": "",
+    }
+    if hidden:
+        entry[MEASUREMENTS_HIDDEN] = list(hidden)
+    return entry
 
 
 def measurement_section(
     asked: "list[MeasurementAsked]",
     answered: "tuple[tuple[str, str, str], ...]",
     floor: int,
+    hidden: "tuple[str, ...]" = (),
+    together: "dict[tuple[str, str], str] | None" = None,
 ) -> "dict[str, object] | None":
     """The questions file's `MEASUREMENTS_ASKED` section, or None where it holds no entry (lane IN-4c, plan P4-D514).
 
@@ -4220,10 +4439,16 @@ def measurement_section(
     each block this run's describe put its own question (``asked``) that no
     answer names, open. The words name the value column, the key column
     and the measurement -- a level the description publishes -- and the
-    shape the holding question saw; no value of the table. Guarantees: a
+    shape the holding question saw; no value of the table. Before them,
+    where any open entry takes it, the one question about all of them
+    (`_measurements_together`, plan P4-D672), naming too the measurements
+    held for their name (``hidden``). ``together``: what the answer about
+    all of them gave each one it was about (`measurement_answers`), written
+    beside that one's answer. Guarantees: a
     fixed function of its arguments. Raises nothing. No I/O.
     """
     entries: "list[dict[str, object]]" = []
+    still: "list[MeasurementAsked]" = []
     named: "dict[tuple[str, str], bool]" = {}
     for column, measurement, answer in answered:
         folded = (column, parsing.folded(measurement))
@@ -4234,6 +4459,7 @@ def measurement_section(
         for one in asked:
             if one.column == column and parsing.folded(one.measurement) == folded[1]:
                 key = one.key
+        to_all = together[folded] if together and folded in together else ""
         entries += [
             _measurement_entry(
                 column,
@@ -4242,20 +4468,28 @@ def measurement_section(
                 f"{ANSWERED_BEFORE_SAW} It is about the rows of the "
                 f"measurement {measurement} in the column {column}.",
                 _measurement_choices(
-                    ((ANSWER_MEASUREMENT, ""), (ANSWER_CODE, "")), floor
+                    ((ANSWER_MEASUREMENT, ""), (ANSWER_CODE, ""))
+                    + (((ANSWER_NOT_SURE, ""),) if to_all or answer == ANSWER_NOT_SURE else ()), floor
                 ),
                 answer,
+                to_all=to_all,
             )
         ]
     for one in asked:
         if (one.column, parsing.folded(one.measurement)) in named:
             continue
+        still += [one]
         saw = (
             f"in the rows where {one.key} is {one.measurement}, "
-            f"{one.shape}; until this question is answered those values "
-            f"are held back: described as record numbers, none of them "
-            f"published, and the twin writes made-up values there. "
-            f"The answer identifier keeps them so"
+            f"{one.shape}{'; ' + one.alone if one.alone else ''}; until this question is answered those values "
+            f"are held back: "
+        ) + (
+            "described as record numbers, none of them "
+            "published, and the twin writes made-up values there. "
+            "The answer identifier keeps them so"
+            if one.held else
+            "none of them published, and the twin leaves them "
+            "blank; the measurement's other numbers are described"
         )
         entries += [
             _measurement_entry(
@@ -4263,21 +4497,41 @@ def measurement_section(
                 one.key,
                 one.measurement,
                 saw,
-                _measurement_choices(one.releases, floor),
+                _measurement_choices(one.releases + (() if one.held else ((ANSWER_NOT_SURE, ""),)), floor),
                 "",
+                freed_by_the_yes(one),
+                one.held,
             )
         ]
     if not entries:
         return None
-    return {
-        "question": MEASUREMENTS_QUESTION,
-        "why": MEASUREMENTS_WHY,
-        MEASUREMENTS_ENTRIES: entries,
-    }
+    section: "dict[str, object]" = {"question": MEASUREMENTS_QUESTION, "why": MEASUREMENTS_WHY}
+    if [one for one in still if freed_by_the_yes(one)]:
+        section[MEASUREMENTS_TOGETHER] = _measurements_together(still, floor, hidden)
+    section[MEASUREMENTS_ENTRIES] = entries
+    return section
+
+
+def _answer_about_all(section: "dict[object, object]", shown: str) -> str:
+    """The answer given to the one question about all of them (plan P4-D672): empty, `yes` or `not sure`. Raises ValueError, in words for a person, for anything else written there."""
+    together = section[MEASUREMENTS_TOGETHER] if MEASUREMENTS_TOGETHER in section else None
+    written = together["your_answer"] if isinstance(together, dict) and "your_answer" in together else ""
+    if not isinstance(written, str):
+        raise ValueError(errors.answers_file_is_not_one(shown))
+    if not parsing.trimmed(written):
+        return ""
+    for word in (ANSWER_ALL_MEASUREMENTS, ANSWER_NOT_SURE):
+        if parsing.folded(word) == parsing.folded(parsing.trimmed(written)):
+            return word
+    raise ValueError(
+        errors.answers_answer_is_not_offered(
+            shown, f"{MEASUREMENTS_ASKED}, {MEASUREMENTS_TOGETHER}", written, [ANSWER_ALL_MEASUREMENTS, ANSWER_NOT_SURE]
+        )
+    )
 
 
 def measurement_answers(
-    document: object, shown: str
+    document: object, shown: str, together: "dict[tuple[str, str], str] | None" = None
 ) -> "tuple[tuple[str, str, str], ...]":
     """Each key block's own question answered in a handed-back questions file: (value column, measurement, answer), in the file's order (lane IN-4c, plan P4-D514).
 
@@ -4286,8 +4540,15 @@ def measurement_answers(
     answer is taken whatever its capitals and outer spaces; one the entry
     does not offer, or that is not `identifier`, `measurement` or `code`,
     is refused, as is an entry naming no column or no measurement, and
-    two different answers for one measurement. Raises ValueError with a
-    message written for a person. No I/O.
+    two different answers for one measurement. THE ONE ANSWER ABOUT ALL OF
+    THEM (plan P4-D672): `yes` answers `measurement` in each entry left
+    blank that says it takes it, `not sure` leaves every one left blank as
+    it stands (`identifier` where it is held whole, else its own `not
+    sure`); an entry's own answer always stands. ``together``: what that
+    answer gave each one it is about, here or in a file before (its value
+    column and its name folded), is added to it, for the next file
+    (`measurement_section`). Raises ValueError
+    with a message written for a person. No I/O.
     """
     if not isinstance(document, dict) or MEASUREMENTS_ASKED not in document:
         return ()
@@ -4301,10 +4562,23 @@ def measurement_answers(
         raise ValueError(errors.answers_file_is_not_one(shown))
     found: "list[tuple[str, str, str]]" = []
     said: "dict[tuple[str, str], str]" = {}
+    about_all = _answer_about_all(section, shown) if isinstance(section, dict) else ""
     place = 0
     for entry in listed:
         place += 1
         where = f"{MEASUREMENTS_ASKED}[{place}]"
+        to_all = ""
+        if isinstance(entry, dict) and about_all:
+            by_the_yes = MEASUREMENTS_BY_THE_YES in entry and entry[MEASUREMENTS_BY_THE_YES] is True
+            given = (
+                ANSWER_MEASUREMENT if about_all != ANSWER_NOT_SURE
+                else ANSWER_IDENTIFIER if "read_as_now" in entry and entry["read_as_now"] == ANSWER_IDENTIFIER
+                else ANSWER_NOT_SURE)
+            to_all = given if by_the_yes else ""
+            if _entry_answer(entry, where) is None and (by_the_yes or about_all == ANSWER_NOT_SURE):
+                entry = {**entry, "your_answer": given}
+        if isinstance(entry, dict) and MEASUREMENTS_GIVEN_TO_ALL in entry:
+            to_all = f"{entry[MEASUREMENTS_GIVEN_TO_ALL]}"
         read = _entry_answer(entry, where)
         if read is None:
             continue
@@ -4335,6 +4609,8 @@ def measurement_answers(
             continue
         said[folded] = chosen
         found += [(name, measurement, chosen)]
+        if together is not None and to_all in MEASUREMENT_ANSWERS:
+            together[folded] = to_all
     return tuple(found)
 
 
@@ -7674,6 +7950,17 @@ def identifier_says_the_person(entry: object) -> bool:
     return False
 
 
+def _says_the_patient(entry: object, offered: "tuple[str, ...]") -> bool:
+    """Whether `identifier` written at a questions file's entry, which offers ``offered``, says the column is the patient (plan P4-D636).
+
+    A question that also offers `record` is the person question as a
+    switched run writes it: `identifier` says the person -- unless it names
+    an ID number beside the stay a column's own question offers (lane
+    FIXH1, `RECORD_STAY_MEANS`). Raises nothing.
+    """
+    return ANSWER_RECORD in offered and (identifier_says_the_person(entry) or not _offers_the_stay(entry))
+
+
 def unanswered_identities(
     asked: "list[Question]",
     document: "dict[str, object]",
@@ -9331,7 +9618,8 @@ def safe_harbor_questions(
     ``dated`` (lane CZ-H, plan P4-D446), on the same terms: its dates in
     disguise are read as blank cells unanswered or after `yes`, and `no`
     describes it as before; THAT QUESTION'S OWN ANSWER is in
-    ``dates_answered``, not in ``answered``: a column answered `no` to its
+    ``dates_answered``, not in ``answered``, and closes that question and no
+    other (plan P4-D630): a column answered `no` to its
     age or ZIP question in an earlier round is put it now, one question at
     a time, as SH ADDENDUM 7 orders them (the orchestrator's LANE CZ-H
     RULINGS 6 (1), item 3); and it waits while another question is put to
@@ -9355,8 +9643,14 @@ def safe_harbor_questions(
     for name in answered:
         other_answer[name] = True
     waiting: "dict[str, bool]" = {}
+    # ...THE ANSWER ABOUT VALUES THAT READ AS DATES CLOSES THAT QUESTION
+    # ALONE (plan P4-D630): it closed every later one of the column until
+    # then, so a column of tablet amounts answered `no` there was held as record
+    # numbers for a question nobody was ever put, or its rare values were
+    # written made up for good.
+    dates_closed: "dict[str, bool]" = {}
     for name in dates_answered:
-        named[name] = True
+        dates_closed[name] = True
     for name in beside:
         waiting[name] = True
     blocks = document["columns"]
@@ -9371,7 +9665,7 @@ def safe_harbor_questions(
             continue
         role = f"{block['role']}"
         if name in other_answer:
-            if name in dated and name not in waiting:
+            if name in dated and name not in waiting and name not in dates_closed:
                 found += [_safe_harbor_question(name, role, BECAUSE_SAFE_HARBOR_DATED_VALUES)]
                 named[name] = True
             continue
@@ -9424,7 +9718,7 @@ def safe_harbor_questions(
                 _safe_harbor_question(name, role, BECAUSE_SAFE_HARBOR_FEW_VALUES)
             ]
             named[name] = True
-        elif name in dated and name not in waiting:
+        elif name in dated and name not in waiting and name not in dates_closed:
             found += [_safe_harbor_question(name, role, BECAUSE_SAFE_HARBOR_DATED_VALUES)]
             named[name] = True
         elif name in rare_named and name not in waiting:
@@ -11056,10 +11350,11 @@ HOW_TO_ANSWER = (
     "writes it, capitals included; the numbers the screen prints beside "
     "the questions are not read there, but a number alone answers a "
     "question about the file. Where two questions about one column take "
-    "the same answer, answer them here or at the keyboard. At a keyboard "
-    "synthtwin also puts these questions on the screen. A question about "
-    "the file itself (under 'about_your_file') left blank keeps the reading "
-    "named in 'read_as_now'."
+    "the same answer, answer them here or at the keyboard, or, once the "
+    "first is answered, write its line twice, one line for each question. At "
+    "a keyboard synthtwin also puts these questions on the screen. A question "
+    "about the file itself (under 'about_your_file') left blank keeps the "
+    "reading named in 'read_as_now'."
 )
 
 
@@ -11210,8 +11505,10 @@ def names_a_person(name: str) -> bool:
 
 
 # The answers a question of ID numbers may offer beside the stay of the patient (lane FIXH1): a question offering any
-# other -- a count of days, an Excel serial, a unit -- reads a column that may be dates or amounts, never a stay's
-# number, and is left as it stands.
+# other -- a unit, a decimal comma -- reads a column that may be amounts, never a stay's number, and is left as it
+# stands. ...BUT THE NUMBERS THAT COULD BE DAYS OR SECONDS (plan P4-D636): visits numbered in five figures, or in the
+# ten a hospital's encounter numbers often have, lie where such dates are counted, so their one question asks about
+# dates; it offers the stay too, unless the column's name says a date or a time (`_may_number_stays`).
 _BESIDE_THE_STAY = frozenset(("keep", "joined", "measurement", "code", "identifier", "not sure"))
 # ...and only where the question reads ONE key a cell, by its shape (a padded, fixed-width or grouped number, two
 # numbers joined, numbers joined by points): a cell holding several record numbers (`BECAUSE_LISTED_RECORD_NUMBERS`)
@@ -11220,27 +11517,103 @@ _STAY_SHAPES = frozenset(("padded", "fixed-width", "two-numbers", "grouped-fixed
                           "whole-numbers-joined-by-points", "whole-numbers-each-on-one-row-or-in-sequence"))
 
 
+def with_the_stay(question: Question) -> Question:
+    """One question with the stay of the patient offered after `identifier` (lane FIXH1): `record`, in
+    `RECORD_STAY_MEANS`'s words, publishing what `identifier` publishes; as it stands where it offers `record` already
+    or no `identifier`. A fixed function of the question; no value of the table; raises nothing."""
+    if offers_record(question):
+        return question
+    choices: "list[Choice]" = []
+    for choice in question.choices:
+        choices += [choice]
+        if choice.answer == ANSWER_IDENTIFIER:
+            choices += [dataclasses.replace(choice, answer=ANSWER_RECORD, means=RECORD_STAY_MEANS)]
+    return dataclasses.replace(question, choices=choices)
+
+
+def _may_number_stays(question: Question) -> bool:
+    """Whether a question's column, one key a cell, may hold the numbers of a stay: by its shape and its other answers
+    (`_STAY_SHAPES`, `_BESIDE_THE_STAY`), or numbers that could be dates kept as a count (`BECAUSE_DATE_COUNTS`) in a
+    column whose name says no date and no time (`taxonomy.DATE_NAME_WORDS`; plan P4-D636). Raises nothing."""
+    offered = [choice.answer for choice in question.choices]
+    if question.reason == BECAUSE_DATE_COUNTS:
+        return not any(word in taxonomy.DATE_NAME_WORDS for word in taxonomy.name_words(question.name)) and all(
+            answer in _BESIDE_THE_STAY or answer in date_counts.MEMBERS for answer in offered)
+    return question.reason in _STAY_SHAPES and all(answer in _BESIDE_THE_STAY for answer in offered)
+
+
 def with_the_stay_answer(asked: "list[Question]", repeating: "frozenset[str] | set[str]") -> "list[Question]":
     """THE STAY OF THE PATIENT (lane FIXH1): a question of ID numbers that offers `identifier` about a column whose
     values repeat (``repeating``: the description's columns holding more cells than different values), read as one
-    key a cell by its shape (`_STAY_SHAPES`), offers `record` after it, in `RECORD_STAY_MEANS`'s words, publishing
-    what `identifier` publishes; every other question as it stands (the person question among them). Put at the
-    keyboard's list of ID numbers as the word `stay`, and in the questions file. Guarantees: a fixed function of its
-    arguments; the same questions in the same order; no value of the table."""
-    out: "list[Question]" = []
-    for question in asked:
-        if (question.reason != BECAUSE_REPEATS_AND_MANY and offers_identifier(question)
-                and question.name in repeating and not offers_record(question) and question.reason in _STAY_SHAPES
-                and all(choice.answer in _BESIDE_THE_STAY for choice in question.choices)):
-            stay_choices: "list[Choice]" = []
-            for choice in question.choices:
-                stay_choices += [choice]
-                if choice.answer == ANSWER_IDENTIFIER:
-                    stay_choices += [dataclasses.replace(choice, answer=ANSWER_RECORD, means=RECORD_STAY_MEANS)]
-            out += [dataclasses.replace(question, choices=stay_choices)]
-            continue
-        out += [question]
-    return out
+    key a cell that may number stays (`_may_number_stays`), offers `record` after it (`with_the_stay`); every other
+    question as it stands (the person question among them). Put at the keyboard's list of ID numbers as the word
+    `stay`, and in the questions file. Guarantees: a fixed function of its arguments; the same questions in the same
+    order; no value of the table."""
+    return [
+        with_the_stay(question)
+        if question.reason != BECAUSE_REPEATS_AND_MANY and question.name in repeating and _may_number_stays(question)
+        else question
+        for question in asked
+    ]
+
+
+# THE ID NUMBER THAT LIES INSIDE THE NAMED PATIENT, ASKED (plan P4-D636). A repeating column written with letters and
+# figures was read as an ID number and asked nothing once the patient was named -- on the command, or by a column
+# standing before it -- so nobody could say it numbers the patient's stays, and the twin kept no stay's rows together;
+# the same column in plain figures, or standing before the patient's, was asked and offered the stay. With the patient
+# named, each such column whose values stand each on one patient's rows, many patients holding several
+# (`cli._ids_inside_the_patient`), is asked this one question, whatever its place in the table and however it is
+# written. A column of numbers written so (`Visit 101`, `2019/10001`) is asked what it holds, and is described as
+# record numbers until answered, as every question offering `identifier` holds it (`unanswered_identities`).
+BECAUSE_INSIDE_THE_PATIENT = "each-value-inside-one-patient-and-several-a-patient"
+
+
+@dataclasses.dataclass(frozen=True)
+class InsideThePatient:
+    """A column whose values each stand on one patient's rows (plan P4-D636).
+
+    ``name`` and ``role`` as the description reads it; ``different`` its
+    different values; ``several`` the patients holding two or more of them;
+    ``every`` whether no value stands under two patients (else a few do).
+    Counts only.
+    """
+
+    name: str
+    role: str
+    different: int
+    several: int
+    every: bool
+
+
+def inside_the_patient_questions(found: "list[InsideThePatient]", floor: int) -> "list[Question]":
+    """One question to each column of ``found`` (plan P4-D636): an ID number, or the number of a stay of the patient; a
+    column read as numbers also measurements or codes. Guarantees: a fixed function of its arguments, in their order;
+    counts of values and of patients in the words, no value of the table; raises nothing."""
+    asked: "list[Question]" = []
+    for one in found:
+        numbered = one.role not in (taxonomy.ROLE_IDENTIFIER, taxonomy.ROLE_TEXT)
+        choices = _numeric_choices(ANSWER_MEASUREMENT, one.role, floor) if numbered else [
+            Choice(
+                ANSWER_IDENTIFIER,
+                "ID numbers -- a number given to one order, sample or test, never shown",
+                _publishes_under(ANSWER_IDENTIFIER, one.role, floor),
+            )
+        ]
+        asked += [
+            with_the_stay(
+                Question(
+                    one.name,
+                    one.role,
+                    BECAUSE_INSIDE_THE_PATIENT,
+                    f"{'each' if one.every else 'nearly each'} of its {one.different:,} different values stands on "
+                    f"the rows of one patient only, and {one.several:,} patients hold two or more of them, as the "
+                    f"numbers of a patient's stays, visits, operations or orders do",
+                    choices,
+                    ANSWER_MEASUREMENT if numbered else ANSWER_IDENTIFIER,
+                )
+            )
+        ]
+    return asked
 
 
 def with_the_record_answer(asked: "list[Question]", repeating: "frozenset[str] | set[str]" = frozenset()) -> "list[Question]":
@@ -11377,6 +11750,38 @@ def columns_said(document: object) -> "tuple[tuple[str, ...], tuple[str, ...]]":
         listed = said[key] if key in said else ()
         found += [tuple(one for one in listed if isinstance(one, str)) if isinstance(listed, list) else ()]
     return found[0], found[1]
+
+
+def patients_and_stays_said(document: object) -> "tuple[tuple[str, ...], tuple[str, ...]]":
+    """The columns a handed-back questions file says are the patient, and those it says number a stay of the patient, each answer read by its meaning (plan P4-D636).
+
+    What an earlier run kept (`columns_said`), and over it the answer now
+    written at the column's own question: `identifier` says the patient
+    where the question asks who the person is, and an ID number, neither of
+    the two, where it asks about ID numbers (`_says_the_patient`); `record`
+    says a stay; any other answer takes back what was kept. Read from
+    `columns_said` alone, the answer just written was missed: `--stay
+    visit` stood beside "visit is the patient", both were taken for the
+    patient, and the twin kept the rows of a visit together and no
+    patient's. The subject question's own answer is
+    `rows_per_person_answer`'s. Raises nothing.
+    """
+    said: "dict[str, str]" = {}
+    for names, meaning in zip(columns_said(document), (ANSWER_IDENTIFIER, ANSWER_RECORD), strict=True):
+        for name in names:
+            said[name] = meaning
+    for entry in _entries_in_place(document):
+        for name, given, offered, _family in _answer_set_against(entry, False):
+            if ANSWER_IDENTIFIER not in offered:
+                continue
+            if given == ANSWER_RECORD or (given == ANSWER_IDENTIFIER and _says_the_patient(entry, offered)):
+                said[name] = given
+            elif name in said:
+                del said[name]
+    return (
+        tuple(name for name in said if said[name] == ANSWER_IDENTIFIER),
+        tuple(name for name in said if said[name] == ANSWER_RECORD),
+    )
 
 
 def between_columns_requests(
@@ -11549,9 +11954,18 @@ def not_sure_offered(section: str, read_as_now: str, reason: str) -> bool:
     return reason in SAFE_HARBOR_REASONS + SH2_SAFE_HARBOR_REASONS
 
 
-def offered_key(column: str, offered: "tuple[str, ...] | list[str]") -> "tuple[str, tuple[str, ...]]":
-    """What tells one question about a column from another across two files (lane FIXD1): its column, and the answers it offers but `not sure`, sorted."""
-    return (column, tuple(sorted(word for word in offered if word != ANSWER_NOT_SURE)))
+def offered_key(
+    column: str, offered: "tuple[str, ...] | list[str]", saw: object = ""
+) -> "tuple[str, tuple[str, ...]]":
+    """What tells one question about a column from another across two files (lane FIXD1): its column, and the answers it offers but `not sure`, sorted -- and, of the question about values that read as dates, that it is that one (plan P4-D630).
+
+    ``saw`` is the entry's `what_synthtwin_saw`. That question's `no` and
+    `yes` are the words of the column's other Safe Harbor questions too, so
+    a `no` given to one was shown beside the next one put, of another kind,
+    and answered it: nobody had been asked. Raises nothing.
+    """
+    dates = (_SAFE_HARBOR_DATES_MARK,) if isinstance(saw, str) and SAFE_HARBOR_DATES_SEEN in saw else ()
+    return (column, tuple(sorted(word for word in offered if word != ANSWER_NOT_SURE)) + dates)
 
 
 def _record_entry(
@@ -11600,7 +12014,7 @@ def _record_entry(
         ]
     answer = ANSWER_NOT_SURE if unsure and record.subject in not_sure else ""
     words = [offer.answer for offer in record.offers] + ([ANSWER_NOT_SURE] if unsure else [])
-    key = offered_key(record.subject, words)
+    key = offered_key(record.subject, words, record.saw)
     for column, offers, given in echoed:
         if (column, offers) == key and given in words and not answer:
             answer = given
@@ -12375,12 +12789,7 @@ def answers_in(document: object, shown: str) -> Answers:
             codes += [name]
         elif written == ANSWER_IDENTIFIER:
             identifiers += [name]
-            # A question that also offers `record` is the person question
-            # as a switched run writes it: `identifier` says the person --
-            # unless its `identifier` names an ID number beside the stay a
-            # column's own question offers (lane FIXH1, `RECORD_STAY_MEANS`).
-            if ANSWER_RECORD in offered and (identifier_says_the_person(entry)
-                                             or not _offers_the_stay(entry)):
+            if _says_the_patient(entry, offered):
                 persons_said += [name]
         elif written == ANSWER_RECORD:
             identifiers += [name]
@@ -13080,10 +13489,31 @@ def _answer_held(entry: object, kept: bool) -> "list[tuple[str, str, tuple[str, 
 # answer or the person question's kept reading (Codex's review of landing 40l, item 3): no answer of any question,
 # only the option's own name, for the refusal's words.
 TYPED_PERSON = "--person"
+# ...and a column typed `--stay`, set against an answer that it is the patient (plan P4-D636).
+TYPED_STAY = "--stay"
+
+
+def patient_and_a_stay(one: "tuple[str, str, str]") -> bool:
+    """Whether a disagreement of `typed_against_answered` is over a column said to be the patient and a stay of the patient, two answers no column takes together (plan P4-D636). Raises nothing."""
+    name, said, given = one
+    if said == TYPED_STAY:
+        return given in (ANSWER_IDENTIFIER, name)
+    return said in (TYPED_PERSON, ROWS_PER_PERSON) and given == ANSWER_RECORD
+
+
+def _entries_in_place(document: object) -> "list[object]":
+    """Every entry of a questions file that takes an answer in place: `asked`'s and the checklist's. Read by index, never by `.get` (plan D6.2). Raises nothing."""
+    if not isinstance(document, dict):
+        return []
+    asked = document["asked"] if "asked" in document else None
+    checklist = document["checklist"] if "checklist" in document else None
+    listed = checklist["columns"] if isinstance(checklist, dict) and "columns" in checklist else None
+    return (list(asked) if isinstance(asked, list) else []) + (list(listed) if isinstance(listed, list) else [])
 
 
 def typed_against_answered(
-    document: object, typed: "tuple[tuple[str, str], ...]", persons: "tuple[str, ...]" = ()
+    document: object, typed: "tuple[tuple[str, str], ...]", persons: "tuple[str, ...]" = (),
+    stays: "tuple[str, ...]" = ()
 ) -> "tuple[tuple[str, str, str], ...]":
     """Each typed declaration that says otherwise than an answer the questions file handed back holds, as `(column, typed answer, the file's answer)`.
 
@@ -13133,26 +13563,43 @@ def typed_against_answered(
     column is a record number (`columns_said`), each given as
     `(column, TYPED_PERSON, the file's answer)`. `--person pid` beside `one
     row each` was taken over the answer (`cli._persons_settled` reads the
-    typed person first).
+    typed person first). ``stays``: the columns typed `--stay`.
 
-    Guarantees: each `(column, typed answer)` once, in the order `typed`
-    gives them, with the first answer of the file that disagrees, then each
-    person in the order ``persons`` gives them. Read by index and never by
-    `.get` (plan D6.2). A fixed function of the three. Raises nothing. No
-    I/O.
+    THE PATIENT, OR A STAY OF THE PATIENT, NEVER BOTH (plan P4-D636): every
+    answer that says either is read by its meaning, the ones just written
+    too (`patients_and_stays_said`), and a column said to be both is a
+    disagreement (`patient_and_a_stay`) wherever the two were said:
+    `--stay` against the patient, `--person` against a stay, and the
+    subject question's answer against a stay the file itself holds, given
+    as `(column, ROWS_PER_PERSON, ANSWER_RECORD)`. `--stay` beside the
+    answer `record` says one thing twice and disagrees with nothing; and
+    two different columns said to be patients stand (plan P4-D479).
+
+    Guarantees: each column said to be both first, then each `(column,
+    typed answer)` once, in the order `typed` gives them, with the first
+    answer of the file that disagrees -- a column typed `--person` or
+    `--stay` with that word --, then each person beside another subject.
+    Read by index and never by `.get` (plan D6.2). A fixed function of its
+    arguments. Raises nothing. No I/O.
     """
     if not isinstance(document, dict):
         return ()
+    both: "list[tuple[str, str, str]]" = []
     found: "list[tuple[str, str, str]]" = []
     subject_answer, subject_named = rows_per_person_answer(document)
-    _persons_said, records_said = columns_said(document)
+    persons_said, records_said = patients_and_stays_said(document)
+    for stay in stays:
+        if stay in persons_said or subject_named == stay:
+            both += [(stay, TYPED_STAY, ANSWER_IDENTIFIER if stay in persons_said else subject_answer)]
+    if subject_named in records_said and subject_named not in stays:
+        both += [(subject_named, ROWS_PER_PERSON, ANSWER_RECORD)]
     for person in persons:
-        if subject_answer and subject_named != person:
+        if person in records_said:
+            both += [(person, TYPED_PERSON, ANSWER_RECORD)]
+        elif subject_answer and subject_named != person:
             found += [(person, TYPED_PERSON, subject_answer)]
-        elif person in records_said:
-            found += [(person, TYPED_PERSON, ANSWER_RECORD)]
     if not typed:
-        return tuple(found)
+        return tuple(both + found)
     held: "list[tuple[str, str, tuple[str, ...], str]]" = []
     for section in ("about_your_file", "asked", ANSWERED_BEFORE):
         entries = document[section] if section in document else []
@@ -13164,8 +13611,13 @@ def typed_against_answered(
         held += _answer_set_against(entry, False)
     against: "list[tuple[str, str, str]]" = []
     for name, answer in typed:
+        # ...typed as the patient or as a stay: held as an ID number is, and named by its own option.
+        option = TYPED_STAY if name in stays else TYPED_PERSON if name in persons else ""
         for column, given, offered, family in held:
             if column != name or given == answer:
+                continue
+            if option and answer == ANSWER_IDENTIFIER and given == ANSWER_RECORD:
+                # ...a stay: what `--stay` says, or set against `--person` above.
                 continue
             # ...another answer the same question offers (item 2), checked before the families.
             offered_here = answer in offered
@@ -13176,9 +13628,9 @@ def typed_against_answered(
                 name, answer, _kept_family(answer, ()), [(column, given, _decided_by(given, offered))]
             )
             if offered_here or typed_wins or file_wins:
-                against += [(name, answer, given)]
+                against += [(name, option if option and answer == ANSWER_IDENTIFIER else answer, given)]
                 break
-    return tuple(against) + tuple(found)
+    return tuple(both + against + found)
 
 
 def _answer_set_against(entry: object, kept: bool) -> "list[tuple[str, str, tuple[str, ...], str]]":

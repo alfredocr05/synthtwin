@@ -12,10 +12,12 @@ S), at three twin seeds.
   right in a second invented draw of the tables, the yardstick; the items made
   up and those off are named in the detail.
 - K-RU-04 reads the twins of the table of typed notes for what few patients'
-  texts a twin may never write (`tests/rare_texts.py`): copied days, long
-  numbers, contact forms, words of fewer than 11 patients (each 0), at the
-  worst twin seed; `caught` of `ways` of them are seen in a twin that keeps
-  rare texts as they stand, the control.
+  texts a twin may never write (`tests/rare_texts.py`): days, long numbers,
+  contacts, words of fewer than 11 patients (each 0), whatever stands around
+  them, at the worst twin seed. The control is a twin that keeps rare texts:
+  `caught` of `ways` of the four are seen where it keeps them as they stand,
+  `caught_with_a_point` where a point follows each, `caught_in_other_words`
+  where each stands between other words.
 - K-RU-13 runs `synthtwin check` on every twin of the first five tables:
   `passed_share` of the twins it lets go, and the checks that refused the
   others (`refused_by`).
@@ -54,6 +56,9 @@ kpi_rules.guard_this_tree()
 
 TABLE_SEED = 1
 TWIN_SEEDS = (0, 1, 2)
+# How a twin may keep a rare text: as it stands, with a point after it, and between other words. The last makes a new text of it, in which
+# a day by itself tells nothing on this table, where nearly every day stands in some patient's note: three of the four things are left.
+KEPT = {"caught": ("", ""), "caught_with_a_point": ("", "."), "caught_in_other_words": ("Noted again: ", "; see above")}
 
 
 def own_check(described: twin_routes.Described) -> "list[str]":
@@ -121,8 +126,8 @@ def the_opposite(folder: pathlib.Path) -> "dict[str, list[str]]":
     return found
 
 
-def the_notes(folder: pathlib.Path) -> "tuple[dict[str, int], dict[str, int]]":
-    """The most of each thing any twin of the table of notes writes, and the same of a twin that keeps rare texts as they stand."""
+def the_notes(folder: pathlib.Path) -> "tuple[dict[str, int], dict[str, dict[str, int]]]":
+    """The most of each thing any twin of the table of notes writes, and the same of a twin that keeps rare texts, each way `KEPT` says."""
     text = items.notes(TABLE_SEED)
     real = rare_texts.Real(text, items.PERSON)
     if real.typed != ["NOTE"]:
@@ -134,8 +139,8 @@ def the_notes(folder: pathlib.Path) -> "tuple[dict[str, int], dict[str, int]]":
         found = rare_texts.counted(real, twin)
         most = {way: max(most[way], found[way]) for way in most}
         print(f"notes, twin seed {seed}: {found}", flush=True)
-    kept = rare_texts.counted(real, items.kept_as_they_stand(text, twin))
-    print(f"notes, rare texts kept as they stand: {kept}", flush=True)
+    kept = {way: rare_texts.counted(real, items.kept_as_they_stand(text, twin, before=before, after=after)) for way, (before, after) in KEPT.items()}
+    print(f"notes, rare texts kept: {kept}", flush=True)
     return most, kept
 
 
@@ -179,8 +184,8 @@ def main() -> int:
             }, "refused: " + (", ".join(name for name, codes in refused.items() if codes) or "none"))
         if options.only in (None, "notes"):
             most, kept = the_notes(folder)
-            kpi_rules.emit("K-RU-04", {**most, "ways": len(most), "caught": sum(1 for count in kept.values() if count)},
-                           f"a twin that keeps rare texts as they stand: {kept}")
+            kpi_rules.emit("K-RU-04", {**most, "ways": len(most), **{way: sum(1 for count in found.values() if count) for way, found in kept.items()}},
+                           f"a twin that keeps rare texts: {kept}")
         if options.only in (None, "opposite"):
             found = the_opposite(folder)
             caught = [way for way, check in items.SPOILED.items() if check in found[way]]

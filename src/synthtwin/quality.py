@@ -1754,7 +1754,7 @@ def _report_lines(
     lines += _detail_lines(outcome)
     lines += _not_checkable_lines(outcome)
     lines += [""]
-    # THE CHAIN'S SECTION (V12; lane CHv, plan P4-D430; NOT IN FORCE):
+    # THE CHAIN'S SECTION (V12; lane CHv, plan P4-D430):
     # nothing at all, not even a blank line, where the outcome carries no
     # chain lines, so every other report's bytes are what they were.
     if outcome.chain is not None:

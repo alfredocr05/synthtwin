@@ -136,11 +136,22 @@ def test_a_census_of_stays_is_read_only_where_the_stays_nest_inside_the_patients
     assert R.nested_census([0, 0, 1], [0, 1, 1]) is None
 
 
+def _over(units: "list[str]", counts: "list[list[int]]", given: "list[str]",
+          labels: "dict[str, list[str]] | None" = None) -> "R.Laid | None":
+    """`nested_over` on a stay column's cells, the numbers of stays a patient (`[[stays, patients], ...]`) and labels one
+    value a patient (each a cell a row), as a record of release 0.1.0 keeps them."""
+    rows = R.stay_rows(units)
+    held = labels if labels is not None else {}
+    outer = R.Outer("pid", [[stays, 0, patients] for stays, patients in counts], False, [1],
+                    [R.StayFact(name, False, same=1.0, alike=1.0) for name in held])
+    return R.nested_over(rows, outer, {name: [held[name][row] for row in rows.first] for name in held}, given)
+
+
 def test_the_twin_s_patients_hold_whole_stays_of_one_patient_s_own_facts() -> None:
     """`nested_over`: each patient holds whole stays, as many as the census deals, the stays of one patient sharing
     the cells of a column one value a patient; each patient takes one of the twin's own patient numbers.
 
-    MUTANT: the fixed columns not read (`fixed` emptied) -- a patient's stays disagree on its gender."""
+    MUTANT: the facts not read (`facts` emptied) -- a patient's stays disagree on its gender."""
     r = random.Random("fixh1-nested")
     units: "list[str]" = []
     gender: "list[str]" = []
@@ -150,27 +161,29 @@ def test_the_twin_s_patients_hold_whole_stays_of_one_patient_s_own_facts() -> No
             units += [f"S{stay}"]
             gender += [value]
     given = [f"P{number}" for number in range(400)]
-    laid = R.nested_over(units, [[1, 200], [2, 40], [3, 4], [4, 2]], [gender], given)
+    counts = [[1, 200], [2, 40], [3, 4], [4, 2]]
+    laid = _over(units, counts, given, {"gender": gender})
     assert laid is not None
+    source = R.rows_again(gender, laid.sources["gender"], R.stay_rows(units))
     stays_of: "dict[str, set[str]]" = {}
     patient_of: "dict[str, set[str]]" = {}
     genders: "dict[str, set[str]]" = {}
-    for row, cell in enumerate(laid):
+    for row, cell in enumerate(laid.patients):
         stays_of.setdefault(cell, set()).add(units[row])
         patient_of.setdefault(units[row], set()).add(cell)
-        genders.setdefault(cell, set()).add(gender[row])
+        genders.setdefault(cell, set()).add(gender[source[row]])
     assert all(len(found) == 1 for found in patient_of.values())
     sizes = sorted(len(found) for found in stays_of.values())
     assert sizes.count(1) == 200 and sizes.count(2) == 40 and sizes.count(3) == 4 and sizes.count(4) == 2
     assert all(len(found) == 1 for found in genders.values())
-    assert set(laid) <= set(given)
+    assert set(laid.patients) <= set(given)
     # ...too few patient numbers to give: the column is left as drawn.
-    assert R.nested_over(units, [[1, 300]], [], given[:10]) is None
+    assert _over(units, [[1, 300]], given[:10]) is None
     # ...a blank stay is a stay of its own row; the same arguments give the same column.
     blank = units[:6] + ["", ""] + units[6:]
-    once = R.nested_over(blank, [[1, 200], [2, 40], [3, 4], [4, 2]], [], given)
-    assert once is not None and once == R.nested_over(blank, [[1, 200], [2, 40], [3, 4], [4, 2]], [], given)
-    assert len(once) == len(blank) and set(once) <= set(given)
+    once = _over(blank, counts, given)
+    assert once is not None and once == _over(blank, counts, given)
+    assert len(once.patients) == len(blank) and set(once.patients) <= set(given)
 
 
 def test_a_person_s_rows_repeat_their_levels_as_often_as_the_real_persons_rows() -> None:
@@ -481,6 +494,31 @@ def test_a_stay_answered_an_id_number_keeps_the_patient_as_the_unit(tmp_path: pa
     records = sorted(_places(tmp_path).private.glob(f"*{inside.SUFFIX}"))
     relations = inside.load_record(records[0])["zones"]["relations"]
     assert relations["person"] == "pid" and R.OUTER_KEY not in relations
+
+
+def test_a_stay_the_answers_name_is_no_patient_too(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A questions file that names the stay (`columns_said`) and answers its column in the words of the patient's own
+    question, as one put together by hand from the patient's entry does: described again from it, the stay is still a
+    stay of the patient, as version 0.1.0 read it. MUTANT: the stays not left out in `cli._answers_loaded` -- the file
+    written again says both, and the record holds no patient over the stays."""
+    _twin_of_stays(tmp_path, monkeypatch, _stays(1100, 5))
+    questions, out = tmp_path / "out" / "stays-questions.json", tmp_path / "again"
+    document = json.loads(questions.read_text(encoding="utf-8"))
+    kept = [entry for entry in document["answered_before"] if entry["column"] == "stay" and entry["your_answer"] == "identifier"]
+    for choice in (choice for entry in kept for choice in entry["answers_you_can_give"] if choice["answer"] == "identifier"):
+        choice["means"] = cli._PERSON_KEPT_MEANS
+    assert kept and document["between_columns"]["columns_said"] == {"person": ["pid"], "record": ["stay"]}
+    by_hand = tmp_path / "by-hand-questions.json"
+    by_hand.write_text(json.dumps(document), encoding="utf-8", newline="\n")
+    out.mkdir()
+    code = cli.main(["profile", f"{tmp_path / 'stays.csv'}", "--out-dir", f"{out}", "--answers", f"{by_hand}",
+                     "--replace-description"], small_tables_refused=True)
+    assert code in (0, 3), code
+    written = json.loads((out / "stays-questions.json").read_text(encoding="utf-8"))
+    assert written["between_columns"]["columns_said"] == {"person": ["pid"], "record": ["stay"]}
+    records = [inside.load_record(path) for path in _places(tmp_path).private.glob(f"*{inside.SUFFIX}")]
+    assert records and all(record["zones"]["relations"]["person"] == "stay"
+                           and record["zones"]["relations"][R.OUTER_KEY]["column"] == "pid" for record in records)
 
 
 @pytest.mark.parametrize("where", ["list", "person question"])

@@ -489,6 +489,8 @@ CASES: "dict[str, tuple[object, ...]]" = {
     # ...and `--date-column` (landing R2c, question Q6): a column fewer than
     # half of whose values read as dates, said and not refused.
     "the_dates_declaration_did_not_reach": ("visit_date", "free_text"),
+    # ...and one that reads as dates and is hidden: the reason it is, never that it does not read so (plan P4-D653).
+    "the_dates_declared_are_hidden": ("visit_date", "too few people share some of them"),
     # Also not a refusal: an ANSWER to a question can create the pair
     # the flags refuse, and the answer is the newer statement, so the
     # comma declaration is dropped rather than the run stopped. It

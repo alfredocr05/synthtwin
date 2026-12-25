@@ -937,7 +937,15 @@ def _fixed_rows(ctx: _Ctx, name: str, placed: "list[rules.Family]", parents_of: 
 
 
 def _position_list(texts: "list[str]", patients: _Patients, length: int, floor: int) -> "list[object]":
-    """A position-like column's modal values at positions 1 to `L` (4.6c.6 (c)), `null` by count, tie or repeated level."""
+    """A position-like column's commonest values at positions 1 to `L` (4.6c.6 (c)), each the commonest at its position
+    that no earlier position lists; `null` by count, tie or where every value there is listed already.
+
+    THE NEXT COMMONEST, NOT A BLANK (lane FEW, plan P4-D701): where a
+    position's commonest value was listed already the entry was `null`, so
+    a crossover of three arms in any order lost its third arm: a third of
+    the twin's rows written empty. The next commonest unlisted value is
+    held to the same tests, and the tie world of 4.6c.6 (d) gives it back.
+    """
     out: "list[object]" = []
     used: "set[str]" = set()
     for position in range(length):
@@ -946,19 +954,55 @@ def _position_list(texts: "list[str]", patients: _Patients, length: int, floor: 
             if position < len(rows):
                 text = _cell(texts[rows[position]])
                 held[text] = held[text] + 1 if text in held else 1
-        if not held:
+        ranked = sorted((-held[text], text) for text in held if text not in used)
+        if not ranked:
             out += [None]
             continue
-        ranked = sorted((-held[text], text) for text in held)
         top_count = -ranked[0][0]
         tied = len(ranked) > 1 and -ranked[1][0] == top_count
         value = ranked[0][1]
-        if top_count < floor or tied or value in used or value == "":
+        if top_count < floor or tied or value == "":
             out += [None]
             continue
         used |= {value}
         out += [value]
     return out
+
+
+# A LIST THAT IS NOT THE COLUMN (lane FEW, plan P4-D701). The KEY test asks only that hardly any patient holds a value
+# twice, which a visit number passes by its meaning and any label of many values by chance, where patients hold one or
+# two rows each: on 22,000 invented admissions of 16,965 patients a procedure of 400 names was called a visit number, its
+# block replaced by the commonest name at the first admission, and the twin wrote that one name on 16,965 rows and
+# nothing on the others. The list stands for the column where the values it writes at its positions come near the
+# column's own counts there: at most three rows in ten written with another value than those counts hold. Simulated on
+# 6,000 patients: schedules of 3 to 12 visits with 5 to 30 per cent of the visits missed .03 to .24, one row an eye .00
+# to .06, a crossover's arms .00, one row a tooth .10; a mother's parity .38 to .44, the site of a second tumour .36, a
+# problem list .53, a diagnosis .73, a procedure .95.
+LIST_OFF_MOST = fractions.Fraction(3, 10)
+
+
+def _list_off(listed: "list[object]", texts: "list[str]", patients: _Patients) -> fractions.Fraction:
+    """The share of the rows at the listed positions that a list writes with another value than the column's own counts
+    there hold: half the summed distance of the two counts, over those rows (nought where no patient holds one)."""
+    real: "dict[object, int]" = {}
+    written: "dict[object, int]" = {}
+    there = 0
+    for rows in patients.rows:
+        for position in range(min(len(listed), len(rows))):
+            there += 1
+            text = _cell(texts[rows[position]])
+            real[text] = real[text] + 1 if text in real else 1
+            value = listed[position]
+            written[value] = written[value] + 1 if value in written else 1
+    if not there:
+        return fractions.Fraction(0)
+    apart = 0
+    for value in real:
+        apart += abs(real[value] - (written[value] if value in written else 0))
+    for value in written:
+        if value not in real:
+            apart += written[value]
+    return fractions.Fraction(apart, 2 * there)
 
 
 def _one_each(found: object, present: object) -> bool:
@@ -1044,6 +1088,13 @@ def _person_counts_floored(block: "dict[str, object]", floor: int) -> "dict[str,
     until it reaches the floor, a form and its prefix and exclusions going
     unnamed together. Publishes no more than the block; a fixed function
     of it.
+
+    THE OPENING EVERY NUMBER SHARES STAYS while a form stays named (plan
+    P4-D650): it names no form, and until version 0.1.1 it went with them,
+    so code testing how a record number opens met others in the twin. The
+    column's spare width, `(spill)`, still goes: the loader reads it back
+    from `max_length` (`contract.IdentifierFacts.spare_width`), in the
+    descriptions made before as in this one.
     """
     forms = _get(block, "layout_forms")
     if not isinstance(forms, dict) or taxonomy.SUPPRESSED_LABEL not in forms:
@@ -1057,12 +1108,13 @@ def _person_counts_floored(block: "dict[str, object]", floor: int) -> "dict[str,
         pooled += named[smallest]
         del named[smallest]
     out = dict(block)
+    kept = [key for key in named] + ([parsing.PREFIX_OF_THE_COLUMN] if named else [])
     named[taxonomy.SUPPRESSED_LABEL] = pooled
     out["layout_forms"] = {key: named[key] for key in sorted(named)}
     for key in ("layout_prefixes", "layout_exclusions"):
         found = _get(block, key)
         if isinstance(found, dict):
-            out[key] = {scope: found[scope] for scope in found if scope in named}
+            out[key] = {scope: found[scope] for scope in found if scope in kept}
     return out
 
 
@@ -1628,6 +1680,12 @@ def describe(
                 classes[name] = pr.CLASS_REPEATED
                 position_like = [one for one in position_like if one != name]
                 continue
+        # A COLUMN ITS LIST DOES NOT DESCRIBE IS HELD, NEVER REPLACED BY IT (lane FEW, plan P4-D701): its block is
+        # emptied as a run's without a whole list is, and the inside record keeps its counts and its relations.
+        if _list_off(listed, position_texts[name], patients) > LIST_OFF_MOST:
+            classes[name] = pr.CLASS_HELD
+            position_like = [one for one in position_like if one != name]
+            continue
         lists[name] = listed
     # -- (e) the patient table: patient-fixed columns, r, derived columns --
     pt_names = [person] + fixed_names

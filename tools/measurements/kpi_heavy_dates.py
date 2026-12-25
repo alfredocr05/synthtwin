@@ -14,7 +14,8 @@ sizes (the skeptic's M3 and m1):
   admissions -- at 40,000 rows, a floor of eleven and seed 0:
   `missed_40k`, every obligation MISSED on the twin, and `listed_off`,
   the listed dates the twin does not hold exactly, summed with the
-  family's below;
+  family's below, each counted in the unit its column is published in
+  (a column with days that few people hold lists months or quarters);
 * the 26-week family of sessions on two weekdays (Monday and Thursday,
   Tuesday and Friday, Wednesday and Saturday), with no stray rows and
   with three in a hundred on any day, at 300, 2,000 and 5,000 rows, a
@@ -64,11 +65,12 @@ import kpi_shapes  # noqa: E402
 import test_stage3b_day_of_month as dom  # noqa: E402
 import test_stage3b_gate as gate  # noqa: E402
 
-from synthtwin import calendar_rules, generation, parsing, rendering  # noqa: E402
+from synthtwin import calendar_rules, generation, grains, parsing, rendering  # noqa: E402
 
 kpi_rules.guard_this_tree()
 
 FLOOR = 11
+NANOSECONDS_A_DAY = 86_400_000_000_000
 FIRST = datetime.date(2023, 1, 2)
 
 
@@ -104,12 +106,26 @@ def _column(text: str, name: str) -> "list[str]":
     return [line.split(",")[at] for line in lines[1:] if line]
 
 
+def _listed_day(cell: str, block: dict) -> int:
+    """The day a cell is counted on: its own, or the first of the month, quarter or year its column is published in.
+
+    A column with days that few people hold publishes no day (`time_grain`,
+    plans P4-D417 and P4-D433): each date it lists is the first of a month, a
+    quarter or a year, and its count is that whole span's. Counted by the day,
+    the real column itself holds none of them.
+    """
+    day = _day(cell)
+    grain = block.get("time_grain")
+    return day if not grain else grains.start_of(day * NANOSECONDS_A_DAY, grain["rung"]) // NANOSECONDS_A_DAY
+
+
 def _off(block: dict, cells: "list[str]") -> int:
-    """The listed dates the cells do not hold exactly."""
+    """The listed dates the cells do not hold exactly, each in the unit its column is published in."""
     counts: "dict[int, int]" = {}
     for cell in cells:
         if cell:
-            counts[_day(cell)] = counts.get(_day(cell), 0) + 1
+            day = _listed_day(cell, block)
+            counts[day] = counts.get(day, 0) + 1
     return sum(1 for entry in block["heavy_dates"] if counts.get(_day(entry["date"]), 0) != entry["count"])
 
 

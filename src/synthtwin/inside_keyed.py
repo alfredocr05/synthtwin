@@ -502,8 +502,10 @@ def _places_by_level(key_cells: "list[str]") -> "list[tuple[str, list[int]]]":
     return [(level, by[level]) for level in sorted(by)]
 
 
-def _typed_by_read(places: "list[tuple[str, list[int]]]", read: _Read, written_least: int = 0) -> bool:
-    """`_typed_by` of a key whose levels' rows are `places` (`_places_by_level`) and a column `_read` once: the same answer."""
+def _typing_share(places: "list[tuple[str, list[int]]]", read: _Read, written_least: int = 0) -> float:
+    """How far a key's levels type a column: 1 where they set its reading (a number for some levels, words for others),
+    else the share of its spread they hold where at least half of its written cells are numbers, else 0. A fixed
+    function of its arguments; raises nothing."""
     shares: "list[float]" = []
     groups: "dict[str, list[float]]" = {}
     numbered = 0
@@ -528,8 +530,8 @@ def _typed_by_read(places: "list[tuple[str, list[int]]]", read: _Read, written_l
         numbered += len(values)
         groups[level] = values
     if shares and max(shares) >= NUMERIC_SHARE and min(shares) <= 1.0 - NUMERIC_SHARE:
-        return True
-    return present > 0 and numbered >= 0.5 * present and _between_share(groups) >= KEYED_SHARE
+        return 1.0
+    return _between_share(groups) if present > 0 and numbered >= 0.5 * present else 0.0
 
 
 def _moved_by(key_cells: "list[str]", cells: "list[str]") -> bool:
@@ -586,6 +588,28 @@ def _constant_within(cells: "list[str]", owners: "list[int]") -> bool:
     return bool(several) and len(several) - len(broken) >= CONSTANT_SHARE * len(several)
 
 
+def _held_together(columns: "dict[str, list[str]]", record_numbers: "tuple[str, ...]", rows: "list[int]") -> "list[list[int]]":
+    """The rows that share a stay's or a visit's number, for each column held back as a record number that numbers
+    `GROUP_ROWS_LEAST` rows or more at a time: each row's group, -1 where it is blank. Raises nothing."""
+    out: "list[list[int]]" = []
+    for name in record_numbers:
+        if name in columns:
+            owners, groups = _persons([columns[name][row] for row in rows])
+            if groups and len([owner for owner in owners if owner >= 0]) >= GROUP_ROWS_LEAST * groups:
+                out += [owners]
+    return out
+
+
+def _a_fact(cells: "list[str]", owners: "list[int]", groups: "list[list[int]]") -> bool:
+    """Whether a column holds one value a person, or one value a stay or visit (`_held_together`'s ``groups``)."""
+    if _constant_within(cells, owners):
+        return True
+    for each in groups:
+        if _constant_within(cells, each):
+            return True
+    return False
+
+
 def _fixed_by_levels(places: "list[tuple[str, list[int]]]", cells: "list[str]") -> bool:
     """Whether a column holds one written spelling a level of a key (`_places_by_level`'s ``places``) on
     `FIXED_SHARE` of its written cells, the levels pooled (lane FIXH1): the key's own code or name written beside it.
@@ -626,10 +650,117 @@ ALIASES_TYPE_NOTHING = True
 # mortality (written for some hospitals' stays alone), and the route was taken for a long table's key -- whose
 # zone would deal the orders' medicines again by route, apart from the stay's outcome. Such a column types nothing.
 # With `FACTS_TYPE_NOTHING` off, as before.
+# A STAY'S FACT TYPES NOTHING EITHER (plan P4-D734). Where that same table names the patient and a patient holds several
+# stays, the predicted mortality moves inside the patient and the route, or the frequency, was the key again. The
+# columns held back as record numbers say which rows are one stay: a column of one value a stay is no value of a test.
 FACTS_TYPE_NOTHING = True
+GROUP_ROWS_LEAST = 2
 
 
-def key_of(columns: "dict[str, list[str]]", content: "list[str]", owners: "list[int]") -> str:
+# A KEY NAMES WHAT ITS VALUE IS, NOT ONE THING THE VALUE DEPENDS ON (lane FEW, plan P4-D702). A label typed a value by
+# its size where its levels held half of the value's spread (`KEYED_SHARE`, on the logarithm), which any strong effect
+# reaches: on an invented table of emergency visits the complaint (a fever) held 0.59 of the temperature's spread, so
+# the table was read as a long table keyed by the complaint and every column the complaint moves was dealt again
+# complaint by complaint, apart from the row: the triage level's effect on being admitted fell from 2.54 to 0.75 (log
+# odds, level 2 against 4) and on the wait from -1.09 to -0.17. Measured on 28 tables: the true keys -- a test's code,
+# a medicine's name -- hold 0.78 to 0.84 of their value's spread; the labels wrongly read as one held 0.53 to 0.64 (a
+# questionnaire's impairment and its total, a muscle's grade and the session's number, a tumour's site and its size).
+# With `KEY_NAMES_THE_VALUE` off, as before.
+#
+# ...UNLESS IT NAMES THE TABLE'S NUMBERS (plan P4-D702 too). Tests of like size share a scale: four tests of a stay, three
+# of them near 20, hold 0.64 to 0.67 of the result's spread, and such a table is a long table all the same -- its tests
+# move together inside a stay, which only the keyed zone writes. What tells it from a visit's complaint is the rest of
+# the table: a test's name types the result, the one number beside the clock, and comes back in the same stay again and
+# again (0.80 of a stay's later rows). A label between the two lines is a key where it types at least half of the
+# numbers that move inside a person (`KEY_NAMES_NUMBERS`; a column of one value a level, the test's own code or limit,
+# goes with it) and two rows of a person hold one level at least half as often as two rows of the table do
+# (`KEY_COMES_AGAIN`: half is each test done twice). The labels wrongly read as keys type one number of four or of
+# twelve, or never come back (a tumour's site: 0.00).
+#
+# ...OR IT LISTS THINGS DONE ONCE (plan P4-D734, the outside review of version 0.1.1). An admission's ten tests, once
+# each, a questionnaire's twenty questions, never come back either, and lost their key and with it how the tests of
+# one patient go together. What tells them from a tumour's site or a crossover's treatment: the typical row's person
+# holds `KEY_ROWS_LEAST` rows or more and at least `KEY_LIST_SHARE` of as many as the label has levels (counted by
+# their weight), and no date stands apart on nearly every pair of its rows (`KEY_TOLD_APART`), as a visit's does.
+#
+# COUNTED BY PAIRS OF ROWS. A patient of very many rows is read on some of them (`KEY_PERSON_ROWS`): the share of a
+# patient's later rows whose test an earlier one holds falls with it, and how often two rows of a person agree does not.
+KEY_NAMES_THE_VALUE = True
+KEY_SHARE = 0.7
+KEY_NAMES_NUMBERS = 0.5
+KEY_COMES_AGAIN = 0.5
+KEY_ROWS_LEAST = 5
+KEY_LIST_SHARE = 0.5
+KEY_TOLD_APART = 0.9
+
+
+def _alike_within(cells: "list[str]", owners: "list[int]") -> "tuple[int, int]":
+    """The pairs of written cells one person holds, and those of them that are alike. A fixed function of its arguments."""
+    of_owner: "dict[int, int]" = {}
+    of_both: "dict[tuple[int, str], int]" = {}
+    for row in range(len(cells)):
+        owner, cell = owners[row], cells[row]
+        if owner < 0 or not cell:
+            continue
+        of_owner[owner] = (of_owner[owner] if owner in of_owner else 0) + 1
+        of_both[(owner, cell)] = (of_both[(owner, cell)] if (owner, cell) in of_both else 0) + 1
+    return (sum(of_owner[owner] * (of_owner[owner] - 1) // 2 for owner in of_owner),
+            sum(of_both[both] * (of_both[both] - 1) // 2 for both in of_both))
+
+
+def _alike_at_all(cells: "list[str]") -> float:
+    """The chance that two written cells of the column are alike."""
+    counts = _counts([cell for cell in cells if cell])
+    written = sum(counts[cell] for cell in counts)
+    return sum(counts[cell] * (counts[cell] - 1) for cell in counts) / (written * (written - 1)) if written > 1 else 0.0
+
+
+def _comes_again(cells: "list[str]", owners: "list[int]") -> float:
+    """How often two rows of a person hold one level, against two rows of the table: 0 where no level comes back, 1
+    where a person's rows hold the levels as all rows do. A fixed function of its arguments; raises nothing."""
+    pairs, alike = _alike_within(cells, owners)
+    at_all = _alike_at_all(cells)
+    return alike / pairs / at_all if pairs and at_all > 0.0 else 0.0
+
+
+def _lists_things_once(cells: "list[str]", owners: "list[int]", sizes: "list[int]", clocks: "list[list[str]]") -> bool:
+    """Whether a label that hardly comes again in a person lists things done once each, one beside another, as the
+    account above says. ``sizes`` is each row's person's number of rows in the whole table, ``clocks`` the cells of
+    each date column on the same rows. A fixed function of its arguments; raises nothing."""
+    held = sorted(sizes[row] for row in range(len(cells)) if cells[row] and owners[row] >= 0)
+    at_all = _alike_at_all(cells)
+    if not held or at_all <= 0.0 or held[len(held) // 2] < max(float(KEY_ROWS_LEAST), KEY_LIST_SHARE / at_all):
+        return False
+    for clock in clocks:
+        pairs, alike = _alike_within(clock, owners)
+        if pairs and pairs - alike >= KEY_TOLD_APART * pairs:
+            return False
+    return True
+
+
+def _names_the_numbers(cells: "list[str]", places: "list[tuple[str, list[int]]]", typed: "dict[str, bool]",
+                       key: str, cut: "dict[str, list[str]]", owners: "list[int]", sizes: "list[int]",
+                       clocks: "list[list[str]]", groups: "list[list[int]]") -> bool:
+    """Whether a label that types a value between the two lines is a long table's key all the same: it comes again in
+    its persons (`KEY_COMES_AGAIN`) or lists things done once each (`_lists_things_once`), and at least half of the
+    numbers that move inside a person, and inside a stay (``groups``), are the ones it types (``typed``) or hold one
+    value a level (`KEY_NAMES_NUMBERS`). A fixed function of its arguments; raises nothing."""
+    if _comes_again(cells, owners) < KEY_COMES_AGAIN and not _lists_things_once(cells, owners, sizes, clocks):
+        return False
+    moving = 0
+    named = 0
+    for other in cut:
+        if other == key or _numeric_share(cut[other]) < 0.5 or _a_fact(cut[other], owners, groups):
+            continue
+        moving += 1
+        if other in typed or _fixed_by_levels(places, cut[other]):
+            named += 1
+    return moving > 0 and named >= KEY_NAMES_NUMBERS * moving
+
+
+def key_of(columns: "dict[str, list[str]]", content: "list[str]", owners: "list[int]",
+           sizes: "list[int] | None" = None, clocks: "tuple[str, ...]" = (),
+           record_numbers: "tuple[str, ...]" = ()) -> str:
     """The key of a long table: the content label of `KEY_LEVELS_LEAST` to `KEY_LEVELS_MOST` levels, moving within persons, that types a value (`_typed_by`) and moves the most other content columns (`_moved_by`); '' where none does.
 
     A label types a value only where its levels are written
@@ -642,19 +773,27 @@ def key_of(columns: "dict[str, list[str]]", content: "list[str]", owners: "list[
     only between labels that type one), so a wide table spends one pass
     a label instead of two. A column holding one value a level of the
     label (`_fixed_by_levels`: its code, its group) types nothing, nor
-    one holding one value a person (`_constant_within`) (lane FIXH1,
-    `ALIASES_TYPE_NOTHING`, `FACTS_TYPE_NOTHING`). Guarantees: a fixed function of the
+    one holding one value a person, or a stay of ``record_numbers``
+    (`_a_fact`) (lane FIXH1,
+    `ALIASES_TYPE_NOTHING`, `FACTS_TYPE_NOTHING`). ``sizes`` is each
+    row's person's number of rows in the whole table where the rows
+    given are not all of it, ``clocks`` the table's date columns,
+    ``record_numbers`` its columns held back as record numbers.
+    Guarantees: a fixed function of the
     columns' cells on `key_sample_rows` and their persons; reads nothing
     else; raises nothing but what its helpers raise on a cell that is not
     text.
     """
-    rows = len(owners)
-    sample = _spread_rows(rows, KEY_SAMPLE)
+    of_owner = _rows_a_person(owners) if sizes is None else {}
+    sample = key_sample_rows(owners)
     cut: "dict[str, list[str]]" = {}
     for name in content:
         whole = columns[name]
         cut[name] = [_bare(whole[row]) for row in sample]
     cut_owners = [owners[row] for row in sample]
+    cut_sizes = [sizes[row] if sizes is not None else of_owner[owners[row]] for row in sample]
+    cut_clocks = [[_bare(columns[name][row]) for row in sample] for name in clocks if name in columns]
+    groups = _held_together(columns, record_numbers, sample)
     # Each column's cells read once (`_Read`), not once a label (lane W5-302): the typing of a column by every label
     # is then a pass over row places.
     readings: "dict[str, _Read]" = {}
@@ -669,24 +808,30 @@ def key_of(columns: "dict[str, list[str]]", content: "list[str]", owners: "list[
             continue
         places = _places_by_level(cells)
         typed = False
+        weakly: "dict[str, bool]" = {}
         for other in content:
             if other == key:
                 continue
             if other not in readings:
                 readings[other] = _read(cut[other])
-            if not _typed_by_read(places, readings[other], TYPED_WRITTEN_LEAST):
+            share = _typing_share(places, readings[other], TYPED_WRITTEN_LEAST)
+            if share < KEYED_SHARE:
                 continue
             # ...read only once a column reads as typed, so a column the label types nothing of costs what it did.
             if ALIASES_TYPE_NOTHING and _fixed_by_levels(places, cut[other]):
                 continue
             if FACTS_TYPE_NOTHING:
                 if other not in facts_of:
-                    facts_of[other] = _constant_within(cut[other], cut_owners)
+                    facts_of[other] = _a_fact(cut[other], cut_owners, groups)
                 if facts_of[other]:
                     continue
+            if KEY_NAMES_THE_VALUE and share < KEY_SHARE:
+                weakly[other] = True
+                continue
             typed = True
             break
-        if not typed:
+        if not typed and not (weakly and _names_the_numbers(cells, places, weakly, key, cut, cut_owners, cut_sizes,
+                                                            cut_clocks, groups)):
             continue
         score = 0
         for other in content:
@@ -697,9 +842,56 @@ def key_of(columns: "dict[str, list[str]]", content: "list[str]", owners: "list[
     return best
 
 
-def key_sample_rows(rows: int) -> "list[int]":
-    """The rows of a table of ``rows`` rows that `key_of` reads: every row up to `KEY_SAMPLE`, else that many spread evenly."""
-    return _spread_rows(rows, KEY_SAMPLE)
+# THE KEY IS READ ON WHOLE PATIENTS (plan P4-D734). Twenty thousand rows spread evenly over 250,000 hold no two rows of a
+# patient of twelve rows or fewer, and the rules read two: what varies inside a person, what is one value a person, which
+# level comes back. No label then varied inside a person, so a large table of ten tests a visit had no key, in version
+# 0.1.0 as well, where one of 100,000 rows had.
+KEY_PERSON_ROWS = 200
+# The persons are taken by the golden section, not every second or every tenth: a table whose persons alternate (a trial's
+# two arms by turns) had one arm read and no other (the outside review of version 0.1.1).
+KEY_TURN = 2654435769
+KEY_ROUND = 4294967296
+
+
+def _rows_a_person(owners: "list[int]") -> "dict[int, int]":
+    """How many rows each person holds."""
+    counts: "dict[int, int]" = {}
+    for owner in owners:
+        counts[owner] = (counts[owner] if owner in counts else 0) + 1
+    return counts
+
+
+def key_sample_rows(owners: "list[int]") -> "list[int]":
+    """The rows of a table that `key_of` reads, ``owners`` each row's person (`_persons`): every row up to `KEY_SAMPLE`,
+    else at most that many, those of whole persons spread over the table (`KEY_TURN`), a person of very many rows read
+    on some of them spread evenly (`KEY_PERSON_ROWS`, more where the persons are few). In the table's order; one pass;
+    a fixed function of its argument; raises nothing."""
+    if len(owners) <= KEY_SAMPLE:
+        return list(range(len(owners)))
+    counts = _rows_a_person(owners)
+    persons = len([owner for owner in counts if owner >= 0])
+    if not persons:
+        return _spread_rows(len(owners), KEY_SAMPLE)
+    most = max(KEY_PERSON_ROWS, KEY_SAMPLE // persons)
+    step = max(1, -(-sum(min(counts[owner], most) for owner in counts if owner >= 0) // KEY_SAMPLE))
+    passed: "dict[int, int]" = {}
+    out: "list[int]" = []
+    for row in range(len(owners)):
+        owner = owners[row]
+        if owner < 0 or owner * KEY_TURN % KEY_ROUND * step >= KEY_ROUND:
+            continue
+        at = passed[owner] if owner in passed else 0
+        passed[owner] = at + 1
+        if counts[owner] <= most or (at + 1) * most // counts[owner] > at * most // counts[owner]:
+            out += [row]
+            if len(out) == KEY_SAMPLE:
+                break
+    return out
+
+
+def key_sample_rows_of(person_cells: "list[str]") -> "list[int]":
+    """`key_sample_rows` of the person column's cells."""
+    return key_sample_rows(_persons(person_cells)[0])
 
 
 def sampled_key(person_cells: "list[str]", sampled: "dict[str, list[str]]", person: str,
@@ -711,7 +903,7 @@ def sampled_key(person_cells: "list[str]", sampled: "dict[str, list[str]]", pers
     tables -- a wide export of 302 columns among them, 3.6 GB of text at
     200,000 rows -- hold no key, which `key_of` decides from at most
     `KEY_SAMPLE` rows. ``sampled`` holds each column of the table, in its
-    order, at the rows `key_sample_rows(len(person_cells))` names;
+    order, at the rows `key_sample_rows(_persons(person_cells)[0])` names;
     ``skipped`` and ``dated`` are `build_zone`'s. Returns the key
     `build_zone` reads at the same arguments with every column whole, or
     '' where it would return None for want of a person that repeats or of
@@ -721,12 +913,14 @@ def sampled_key(person_cells: "list[str]", sampled: "dict[str, list[str]]", pers
     if not person or person not in sampled or not _repeats(person_cells):
         return ""
     owners, _persons_counted = _persons(person_cells)
-    sample = _spread_rows(len(person_cells), KEY_SAMPLE)
+    sample = key_sample_rows(owners)
     content = [name for name in sampled if name != person and name not in skipped and name not in dated]
     for name in content:
         if len(sampled[name]) != len(sample):
             raise TypeError("internal check: a sampled column holds another number of rows")
-    return key_of(sampled, content, [owners[row] for row in sample])
+    held = _rows_a_person(owners)
+    return key_of(sampled, content, [owners[row] for row in sample], [held[owners[row]] for row in sample], dated,
+                  skipped)
 
 
 def _copies(columns: "dict[str, list[str]]", content: "list[str]", rows: int) -> "list[dict[str, object]]":
@@ -2262,14 +2456,14 @@ def build_zone(columns: "dict[str, list[str]]", person: str, skipped: "tuple[str
     for name in content:
         if len(columns[name]) != rows:
             raise TypeError("internal check: the columns of one table hold different numbers of rows")
-    key = key_of(columns, content, owners)
+    key = key_of(columns, content, owners, clocks=dated, record_numbers=skipped)
     if not key:
         return None
     # A column published key by key under ANOTHER key whose blocks the description holds anywhere: its held cells
     # cannot be told apart by this key's levels, so the zone leaves the whole column to the description's twin.
     content = [name for name in content
                if not (name in typed and typed[name] != key and name in held and _held_somewhere(held[name]))]
-    sample = _spread_rows(rows, KEY_SAMPLE)
+    sample = key_sample_rows(owners)
     key_sample = [_bare(columns[key][row]) for row in sample]
     owner_sample = [owners[row] for row in sample]
     constant: "list[str]" = []
@@ -3318,6 +3512,8 @@ class _Want:
     cap: int
     share: float
     filler: "str | None" = None
+    # ...a row of a key the zone does not model, which takes the cells left (`_wants_beside_numbers`, plan P4-D670).
+    free: bool = False
 
 
 def _number_wants(body: "dict[str, typing.Any]", model: "dict[str, typing.Any]", rows_k: "list[int]",
@@ -3383,6 +3579,17 @@ def _cell_place(cell: str) -> "float | None":
     return plain_number(found[0]) if found is not None else None
 
 
+def _same_number(cell: str) -> str:
+    """A cell's text, one for every way a plain number is written (`30`, `30.0`)."""
+    value = plain_number(cell)
+    return _bare(cell) if value is None else f"{value}"
+
+
+def _asks_for_a_word(want: _Want) -> bool:
+    """Whether a row of a number's deal asks for a word or an empty cell, never a number."""
+    return want.state is not None and _cell_place(want.state) is None
+
+
 def _numbers_dealt(wants: "list[_Want]", have: "list[str]", rank: "dict[int, int]") -> "dict[int, str]":
     """One number column's cells on the wanted rows (the description's twin's), dealt anew among them.
 
@@ -3395,18 +3602,28 @@ def _numbers_dealt(wants: "list[_Want]", have: "list[str]", rank: "dict[int, int
     its decimals, its sign, a point with no figure before it; never past a
     top code), so the level's written forms are the description's twin's and
     its values follow the record; an atom, a word, a pair or a cell whose form
-    cannot carry the value stays the twin's. Raises KeyedError on an
-    internal mismatch.
+    cannot carry the value stays the twin's. A row whose key always holds one
+    number (its state is that number, `_wants_beside_numbers`) takes a cell
+    of that number while one is left, else a cell by rank at the number's
+    place; a row left free takes a word or an empty cell left over before
+    any row of a number does. Raises KeyedError on an internal mismatch.
     """
     numbers: "list[tuple[float, str]]" = []
     states: "dict[str, int]" = {}
     by_row: "dict[int, _Want]" = {}
+    # ...the cells of each number a row asks for by itself (none where no row does).
+    asked: "dict[str, list[tuple[float, str]]]" = {}
+    for want in wants:
+        if want.state is not None and _cell_place(want.state) is not None:
+            asked[_same_number(want.state)] = []
     for want in wants:
         by_row[want.row] = want
         cell = have[want.row]
         place = _cell_place(cell)
         if place is None:
             states[cell] = (states[cell] if cell in states else 0) + 1
+        elif asked and _same_number(cell) in asked:
+            asked[_same_number(cell)] += [(place, cell)]
         else:
             numbers += [(place, cell)]
     out: "dict[int, str]" = {}
@@ -3416,14 +3633,19 @@ def _numbers_dealt(wants: "list[_Want]", have: "list[str]", rank: "dict[int, int
         if stated is not None and stated in states and states[stated] > 0:
             out[row] = stated
             states[stated] -= 1
+        elif stated is not None and _same_number(stated) in asked and asked[_same_number(stated)]:
+            out[row] = asked[_same_number(stated)][-1][1]
+            del asked[_same_number(stated)][-1]
         else:
             need += [row]
+    for number in asked:
+        numbers += asked[number]
     extra: "list[str]" = []
     for _count, cell in sorted((-states[cell], cell) for cell in states):
         for _copy in range(states[cell]):
             extra += [cell]
-    first = [row for row in need if by_row[row].state is not None]
-    first += [row for row in need if by_row[row].state is None]
+    first = [row for row in need if _asks_for_a_word(by_row[row])] + [row for row in need if by_row[row].free]
+    first += [row for row in need if not by_row[row].free and not _asks_for_a_word(by_row[row])]
     for at in range(len(extra)):
         out[first[at]] = extra[at]
     ranked = [row for _place, _latent, row in sorted(
@@ -3721,6 +3943,58 @@ def _events_twin(zone: "dict[str, object]", cells: "dict[str, list[str]]", owner
     return raw, marks
 
 
+# A SECOND NUMBER BLANK FOR SOME KEYS (plan P4-D670). A medicines table keyed by the medicine holds its dose, published
+# key by key, and beside it the minutes of an infusion, blank on every row of a tablet. The tablet's level holds the
+# minutes as a label (one empty cell) and the infusion's as a number, so step one dealt the label levels' rows among
+# themselves and step two the number levels' among themselves: a tablet kept the numbers the description's twin had
+# put on its rows, an infusion its empty cells. Measured on an invented table with known answers: the medicine decides
+# blank or filled on every row of the table and on none of the twin's. Such a column is now one deal: every row of a
+# level that holds it as a label asks for the cell its joint table deals it, in the same order as step one.
+def _wants_beside_numbers(zone: "dict[str, object]", by_level: "dict[str, list[int]]",
+                          levels: "dict[str, dict[str, typing.Any]]", wants_of: "dict[str, dict[str, list[_Want]]]",
+                          have: "dict[str, list[str]]", rank: "dict[int, int]", seed: int) -> None:
+    """Add to the deal of each number column published under no key (scope '') the rows of the keys that hold it as a
+    label: always blank, a word, or one or two numbers alone (plan P4-D670).
+
+    A row dealt a blank or a word asks for it as a state; one dealt a number
+    asks for that number, written so where the twin's own column holds it
+    somewhere (`have`), so no number the twin does not already write is
+    written here. The rows of the keys the zone does not model join the deal
+    and take the cells left, as they do in step one. A column some level
+    rules by a number's intervals is left to `_flags_dealt`. A table no key
+    of which holds such a column is dealt as before. Changes ``wants_of`` in
+    place. Linear in the rows. Raises nothing.
+    """
+    flagged = _flagged(zone)
+    mixed = [name for name in sorted(have) if name not in flagged and any(
+        name in [_text(each) for each in _list(levels[level]["labels"])] for level in by_level)]
+    if not mixed:
+        return
+    dealt = _tuple_wants(zone, by_level, levels, seed)
+    leftover = _unmodelled(rank, by_level)
+    for name in mixed:
+        seen: "dict[float, bool]" = {}
+        for cell in have[name]:
+            place = _cell_place(cell)
+            if place is not None:
+                seen[place] = True
+        cap = TOP_CODE if capped_anywhere(zone, name) else 0
+        some = wants_of[name][""][0].drawn
+        for row in sorted(dealt[name]):
+            label = dealt[name][row]
+            number = plain_number(label)
+            if number is None:
+                place = _cell_place(label)
+                wants_of[name][""] += [_Want(row, label, place if place is not None else 0.0, 0.0, some, False, 0, 0.5)]
+                continue
+            alone = _Drawn([], [], 1, [(number, [(label, 1)])], [], [(decimals_of(label), 1)], 0, 1)
+            wants_of[name][""] += [_Want(row, label, number, 0.0, alone, number in seen, cap, 0.5)]
+        for row in leftover:
+            place = _cell_place(have[name][row])
+            wants_of[name][""] += [_Want(row, None, place if place is not None else 0.0, 0.0, some, False, 0, 0.5,
+                                         free=True)]
+
+
 def numbers_and_rules(zone: "dict[str, object]", cells: "dict[str, list[str]]", seed: int) -> "dict[str, list[str]]":
     """Step two: each modelled row's numbers and pairs, dealt from the description's twin's own cells by the latent
     order; then each flag dealt toward its intervals, each later clock moved to its level's gap, each copy written.
@@ -3773,6 +4047,8 @@ def numbers_and_rules(zone: "dict[str, object]", cells: "dict[str, list[str]]", 
                 if scope not in wants_of[name]:
                     wants_of[name][scope] = []
                 wants_of[name][scope] += wants
+    _wants_beside_numbers(zone, by_level, levels, wants_of, {name: _current(out, cells, name) for name in wants_of
+                                                             if "" in wants_of[name]}, rank, seed)
     for name in sorted(wants_of):
         have = _current(out, cells, name)
         written = [cell for cell in have]

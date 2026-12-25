@@ -843,6 +843,15 @@ def finished(found: Finder) -> "dict[str, object] | None":
     return zone
 
 
+def nested_keys(zone: object, found: Finder) -> "list[tuple[str, list[str]]]":
+    """The record-number columns `finished` found nested inside the person, each with its cells on the finder's rows: the
+    one that holds the other's groups first (a visit), then the groups' own (an order inside it). None without a group."""
+    if not isinstance(zone, dict):
+        return []
+    names = [f"{zone[key]}" for key in ("parent", "group") if key in zone and zone[key]]
+    return [(name, found.keys[name]) for name in names if name in found.keys]
+
+
 # -- the zone read back ----------------------------------------------------------------------------------------------
 
 
@@ -1436,16 +1445,22 @@ def _flag_first(plan: Plan, groups: "list[list[int]]", cells: "list[str]", spell
                 break
 
 
+# Marks, in what a trade must keep (`_content_key`), a column kept as it is written.
+_AS_WRITTEN = "\x00as written"
+
+
 def _content_key(plan: Plan, held: "list[tuple[str, list[str], bool, str]]", slot: int
                  ) -> "tuple[object, ...] | None":
-    """What a trade must keep at a row: each sequence column's number and each flag dealt before's flagged state, of
+    """What a trade must keep at a row: each sequence column's number, each flag dealt before's flagged state and the
+    cell of each column a person's rows hold in an order of their own (`plan_of`'s ``coursed``), of
     the content the row holds; None for a row whose sequence number the plan writes anew (it is not traded)."""
     out: "list[object]" = []
     for name, column, is_flag, spelling in held:
         if name in plan.written and slot in plan.written[name]:
             return None
         cell = column[plan.source[slot]]
-        out += [_bare(cell) == spelling if is_flag else _number_at(column, plan.source[slot])]
+        out += [_bare(cell) if spelling == _AS_WRITTEN else _bare(cell) == spelling if is_flag
+                else _number_at(column, plan.source[slot])]
     return tuple(out)
 
 
@@ -1809,7 +1824,8 @@ def _constant_dealt(plan: Plan, groups: "list[list[int]]", cells: "list[str]", n
 
 def plan_of(zone: "dict[str, object]", cells: "dict[str, list[str]]", seed: int, published: bool = True,
             nearness: "list[float] | None" = None, dated: "frozenset[str] | set[str]" = frozenset(),
-            parent_published: bool = True, holes: "dict[str, frozenset[str]] | None" = None) -> Plan:
+            parent_published: bool = True, holes: "dict[str, frozenset[str]] | None" = None,
+            coursed: "list[str] | tuple[str, ...]" = ()) -> Plan:
     """The groups made and the rows' contents dealt (see the module's account), read off the twin's own cells.
 
     ``cells`` holds the twin's cells of `columns_read`'s columns, every
@@ -1820,7 +1836,11 @@ def plan_of(zone: "dict[str, object]", cells: "dict[str, list[str]]", seed: int,
     nearest; ``dated`` names the date and clock columns, which stay on their
     rows (a column of them held once a group takes its group's first day);
     ``holes`` gives the group's and its parent's spellings the description
-    counts absent (no value, staying where they stand).
+    counts absent (no value, staying where they stand); ``coursed`` names the
+    columns each person's rows hold in an order of their own (the number of a
+    birth, the treatments of a crossover): contents change persons only where
+    they hold the same cells of these, and the caller leaves these columns on
+    their rows (`staying_columns`), so that order stands (plan P4-D703).
     Returns the plan; moves nothing itself. A fixed
     function of the zone, the cells and the seed. Raises ValueError on a
     zone that does not fit the cells.
@@ -1848,7 +1868,8 @@ def plan_of(zone: "dict[str, object]", cells: "dict[str, list[str]]", seed: int,
                                                   _line_fits(zone, units, cells),
                                                   _pointer_aim(zone, cells) if units is rows_of else None,
                                                   holes[group] if holes and group in holes else frozenset())
-    held: "list[tuple[str, list[str], bool, str]]" = []
+    held: "list[tuple[str, list[str], bool, str]]" = [
+        (name, cells[name], False, _AS_WRITTEN) for name in sorted(coursed) if name in cells]
     sequenced: "list[tuple[str, str, int]]" = []
     # A rule on a date or clock column is none here: those stay on their rows (a person's timeline), so no content
     # moved could keep it (a column of them held once a group takes its group's first day, below).
@@ -1866,7 +1887,8 @@ def plan_of(zone: "dict[str, object]", cells: "dict[str, list[str]]", seed: int,
             continue
         _flag_dealt(plan, levels[level], owner_of, cells[name], f"{rule['spelling']}", rule["first"] is True, held,
                     _int(rule["least"]), seed)
-        if rule["first"] is True:
+        # ...one a person's own order holds stands where that order put it.
+        if rule["first"] is True and name not in coursed:
             _flag_first(plan, levels[level], cells[name], f"{rule['spelling']}")
         held += [(name, cells[name], True, f"{rule['spelling']}")]
     for rule in typing_list(zone["distinct"]):
@@ -2050,13 +2072,16 @@ def rule_columns(zone: "dict[str, object]") -> "set[str]":
             + typing_list(zone["distinct"]) + typing_list(zone["constant"])}
 
 
-def staying_columns(zone: "dict[str, object]", dated: "set[str]", sorted_by: "list[str]") -> "set[str]":
+def staying_columns(zone: "dict[str, object]", dated: "set[str]", sorted_by: "list[str]",
+                    coursed: "list[str] | tuple[str, ...]" = ()) -> "set[str]":
     """The columns whose cells stay on their rows when contents move: the person, the nested group and each pointer
     (written again from the rows as they then stand), every date or clock column ``dated`` names (a person's
-    timeline stays in its order), and, where a group is nested, the columns the rows are sorted by
-    (``sorted_by``). Every other column -- a record-number column too: an order's number, a column the description
-    holds as record numbers -- is part of its row's content and moves with it."""
-    out = {f"{zone['person']}"} | set(dated)
+    timeline stays in its order), every column a person's rows hold in an order of their own (``coursed``, plan
+    P4-D703: a flag brought to a stay's first row had turned the treatments A, B, C into B, A, C), and, where a
+    group is nested, the columns the rows are sorted by (``sorted_by``). Every other column -- a record-number
+    column too: an order's number, a column the description holds as record numbers -- is part of its row's content
+    and moves with it."""
+    out = {f"{zone['person']}"} | set(dated) | set(coursed)
     if zone["group"]:
         out |= {f"{zone['group']}"} | set(sorted_by)
     if "parent" in zone and zone["parent"]:

@@ -65,6 +65,8 @@ import re
 import shlex
 import shutil
 import time
+from collections.abc import Iterable, Iterator
+from typing import TypeVar
 
 import keyboard
 import kpi_rules
@@ -458,7 +460,18 @@ ON_SCREEN = re.compile(
     r"(?:'(?P<column>[^\n]*)'|(?P<about>[^\n]*))\n"
 )
 # The one round's own prompts (lane Q-FLOW, step 2: the twin at a keyboard):
-# its grouped lists and its last screen, which this stand-in answers with Enter.
+# its grouped lists and its last screen. A list is answered by its [1] but for
+# the columns named on the line: at four of them a column's name is its `no`,
+# at the number columns' its name and `code` or `hide` change its reading. This
+# stand-in typed [1] at every one of them until version 0.1.1, so an answer
+# that a list takes never reached the program (K-HZ-32's grades, answered `no`,
+# stayed hidden and were counted as levels lost).
+_NO_BY_NAME = (
+    "COLUMNS THAT MAY NAME A PERSON, A PLACE OR A DATE", "AGES OVER 89", "NUMBERS THAT MAY BE DATES OF PEOPLE",
+    "COLUMNS WITH RARE VALUES",
+)
+_READING_BY_NAME = "NUMBER COLUMNS: MEASUREMENTS OR CODES?"
+_READING_WORDS = {"code": "code", "identifier": "hide"}
 # ...each column of the ID numbers' list on a line of its own, what synthtwin saw under it (the owner's first trial
 # of 12-10).
 _LISTED_NAME = re.compile(r"\n  ([^ \n]+)\n      what synthtwin saw: ")
@@ -499,11 +512,11 @@ class Typist:
     Columns answered `measurement` at the first prompt where `keep` is not
     offered keep their reading undeclared (``kept_undeclared``), where the
     file's `measurement` declares it: the one difference of the routes
-    K-HZ-31's rule states. The twin's one round (lane Q-FLOW, step 2) --
-    its grouped lists and its last screen (`ROUND_HEADS`) -- is answered
-    as Enter answered it, typed (`keyboard.as_enter_did`): each list's [1],
-    the last screen's `go`; the list of ID numbers with [1] for every
-    column it does not name.
+    K-HZ-31's rule states. The one round's grouped lists (lane Q-FLOW, step
+    2; `ROUND_HEADS`) are answered by naming the columns whose answer here
+    is not the list's [1] (`_named`), else with that [1]; a list asked again
+    takes its [1], and its last screen `go`; the list of ID numbers takes
+    [1] for every column it does not name.
     """
 
     def __init__(
@@ -519,6 +532,8 @@ class Typist:
         self.subject_put = 0
         self.typed = 0
         self._last = -1
+        # Where the list last answered by names begins on the screen: asked again, it takes its [1].
+        self._list_named = -1
         # The questions file the first round wrote, read when the later
         # round puts its first question (``questions`` names the file).
         self.questions: "pathlib.Path | None" = None
@@ -538,7 +553,10 @@ class Typist:
         if heads and who < heads[len(heads) - 1].start() and (last is None or heads[len(heads) - 1].start() > last.start()):
             head = heads[len(heads) - 1]
             if "LOOK LIKE ID NUMBERS" not in head.group(0):
-                return keyboard.as_enter_did()
+                named = self._named(text[head.end():]) if head.start() != self._list_named else []
+                self._list_named = head.start()
+                self.typed += len(named)
+                return ", ".join(named) or keyboard.as_enter_did()
             # The one round's list of record numbers: each column listed
             # whose answer here is `measurement` or `code`, typed by its
             # name and that word (a column of them offers no `keep`).
@@ -582,6 +600,18 @@ class Typist:
             self.kept_undeclared += [about]
         self.typed += 1
         return keys[0]
+
+    def _named(self, shown: str) -> "list[str]":
+        """What is typed at one of the round's lists: each column on it whose answer here is not the list's [1], by its name, with its reading at the number columns'."""
+        title, _line, listed = shown.partition("\n")
+        typed: "list[str]" = []
+        for name, wanted in self.answers.items():
+            words = [one[2] for one in wanted] if isinstance(wanted, list) else [wanted] if isinstance(wanted, str) else list(wanted)  # type: ignore[call-overload]
+            if title in _NO_BY_NAME and "no" in words and re.search(rf"\n  {re.escape(name)} {{3,}}", listed):
+                typed += [name]
+            elif title == _READING_BY_NAME and re.search(rf"(?<![^\s,]){re.escape(name)}(?![^\s,])", listed.partition("[1]")[0]):
+                typed += [f"{name} {_READING_WORDS[word]}" for word in words if word in _READING_WORDS][:1]
+        return typed
 
     def _offers(self, first: bool, about: str, lines: "list[tuple[str, str]]") -> "list[tuple[str, str]]":
         """The answers the question on screen offers, each with its words."""
@@ -895,9 +925,13 @@ def _numbers_leg(root: pathlib.Path) -> "dict[str, object]":
     text file reads no number back for a column's question (lane EZ-a's
     second repair, Codex's items 2 and 3); and `column = answer` must fill
     that question alone (read by `contract.load_answers`, nothing described).
-    Then the diagnosis answered by its name is described, and no real
+    Then the table is described with the diagnosis answered, and no real
     patient number may reach the description, its summary, its questions
-    file, the screen or the twin.
+    file, the screen or the twin. The one round of questions a person gets
+    now (`cli._PROFILE_ONE_ROUND`) prints no such number and leaves no such
+    question open -- its lists' [1] answer the diagnosis -- so the search
+    follows the keyboard run itself there: tied to a number printed, it was
+    left out, and the entry read nought without it.
     """
     source, real = labs_table(root / "numbers" / "table", ROWS, PEOPLE)
     result, screen, _typist = typed_run(["profile", f"{source}"], {}, person="")
@@ -925,10 +959,13 @@ def _numbers_leg(root: pathlib.Path) -> "dict[str, object]":
             pass
         missed += int(not _binds_alone(text, questions, f"{about} = {offered[0]}", number - 1))
     value: "dict[str, object]" = {"verdict": result.verdict, "printed": len(printed), "not_landing": missed, "leaks": 0}
-    if [about for _number, about in printed if about == "dx"]:
+    again, again_screen = result, screen
+    if [entry for _section, entry in contract.open_questions(json.loads(kept)) if entry.get("column") == "dx"]:
         text.write_text("dx = code\n", encoding="utf-8", newline="\n")
         again, again_screen = _quiet(["profile", f"{source}", *kpi_rules.answers_back(text)])
-        described = source.parent / f"{source.stem}-profile.json"
+    value["dx_answered"] = again.verdict
+    described = source.parent / f"{source.stem}-profile.json"
+    if described.is_file():
         written = again_screen + "".join(
             (source.parent / f"{source.stem}{suffix}").read_text(encoding="utf-8")
             for suffix in ("-profile.json", "-profile.txt", "-questions.json")
@@ -942,7 +979,6 @@ def _numbers_leg(root: pathlib.Path) -> "dict[str, object]":
                 with open(twin, encoding="utf-8", newline="") as handle:
                     cells = {row[0] for row in list(csv.reader(handle))[1:] if row}
         tokens = set(re.findall(r"[0-9]+", written + screen))
-        value["dx_answered"] = again.verdict
         value["dx_codes"] = _settings(source).get("forced_codes")
         value["leaks"] = len(real & (tokens | cells))
     shutil.rmtree(root / "numbers", ignore_errors=True)
@@ -992,19 +1028,28 @@ def k_hz_31(root: pathlib.Path, kinds: "tuple[str, ...]" = ZOO_KINDS) -> "dict[s
             routes[route] = source.parent.parent / route / source.name
             routes[route].parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source, routes[route])
-        answers, file_screen, file_described, file_seen, unanswered = _file_route(table, routes["file"], extra)
-        # A repeat line is owed where the answers moved the description.
-        file_repeats, repeated = _repeated(
-            routes["file"], file_screen, file_described != unanswered,
-            (*extra, "--answers", f"{routes['file'].parent / (routes['file'].stem + '-questions.json')}"),
-        )
+        # Each route is another person's, in a data folder of its own (`_each_in_its_own_record`): in one folder the
+        # record refused the text route's first round, whose description holds none of the answers of the route before.
+        # A repeat line is run by the person whose route printed it.
+        with kpi_rules.own_data_folder():
+            answers, file_screen, file_described, file_seen, unanswered = _file_route(table, routes["file"], extra)
+            # A repeat line is owed where the answers moved the description.
+            file_repeats, repeated = _repeated(
+                routes["file"], file_screen, file_described != unanswered,
+                (*extra, "--answers", f"{routes['file'].parent / (routes['file'].stem + '-questions.json')}"),
+            )
         typed: "dict[str, object]" = dict(answers)
         if person:
             typed[person] = ("identifier",)
-        keyed, keyed_screen, keyed_described, typist = _keyboard_route(routes["keyboard"], typed, person)
-        texted = _text_route(table, routes["text"], extra)
-        questions = routes["keyboard"].parent / f"{routes['keyboard'].stem}-questions.json"
-        kept_questions = questions.read_text(encoding="utf-8") if questions.is_file() else ""
+        with kpi_rules.own_data_folder():
+            keyed, keyed_screen, keyed_described, typist = _keyboard_route(routes["keyboard"], typed, person)
+            questions = routes["keyboard"].parent / f"{routes['keyboard'].stem}-questions.json"
+            kept_questions = questions.read_text(encoding="utf-8") if questions.is_file() else ""
+            # The keyboard run's repeat line, run as typed (the walkthrough's item 15 was a keyboard run's line); it
+            # writes the questions file again, so what the keyboard left there is read first.
+            keyed_repeats, keyed_repeated = _repeated(routes["keyboard"], keyed_screen, keyed_described != unanswered)
+        with kpi_rules.own_data_folder():
+            texted = _text_route(table, routes["text"], extra)
         left = _left_open(kept_questions, answers)
         unput = 0
         for record in keyed.questions:
@@ -1015,10 +1060,6 @@ def k_hz_31(root: pathlib.Path, kinds: "tuple[str, ...]" = ZOO_KINDS) -> "dict[s
             or not _same_but_kept(keyed_described, file_described, typist.kept_undeclared)
             or texted != file_described
         )
-        # The repeat line each answered run printed, run as typed: the file
-        # route's last run's and the keyboard run's (the walkthrough's item
-        # 15 was a keyboard run's line).
-        keyed_repeats, keyed_repeated = _repeated(routes["keyboard"], keyed_screen, keyed_described != unanswered)
         repeat_differs = int(not file_repeats or bool(repeated) and repeated != file_described) + int(
             not keyed_repeats or bool(keyed_repeated) and keyed_repeated != keyed_described
         )
@@ -1040,7 +1081,8 @@ def k_hz_31(root: pathlib.Path, kinds: "tuple[str, ...]" = ZOO_KINDS) -> "dict[s
             "subject_put": typist.subject_put, "refused": typist.refused + typist.mismatched,
         }
         shutil.rmtree(source.parent.parent, ignore_errors=True)
-    numbers = _numbers_leg(root)
+    with kpi_rules.own_data_folder():
+        numbers = _numbers_leg(root)
     value["printed_numbers_not_landing_on_their_question"] = int(f"{numbers['not_landing']}")
     value["real_values_on_the_screen_or_in_the_questions_file"] = (
         int(f"{value['real_values_on_the_screen_or_in_the_questions_file']}") + int(f"{numbers['leaks']}")
@@ -1127,6 +1169,22 @@ def _settings(source: pathlib.Path) -> "dict[str, object]":
     return json.loads(described.read_text(encoding="utf-8"))["settings"]
 
 
+Way = TypeVar("Way")
+
+
+def _each_in_its_own_record(ways: "Iterable[Way]") -> "Iterator[Way]":
+    """Each way of saying who the rows are about, in a data folder of its own.
+
+    The ways say different things of one table under one name, and since the
+    record of earlier descriptions is kept on every run, `synthtwin profile`
+    refuses the second of them: a person holding both could compare them. Each
+    way here is another person's first run.
+    """
+    for way in ways:
+        with kpi_rules.own_data_folder():
+            yield way
+
+
 def k_hz_32(root: pathlib.Path) -> "dict[str, object]":
     """K-HZ-32's value: people counted by the column said to name them, over six local shapes and three ways of saying.
 
@@ -1162,7 +1220,7 @@ def k_hz_32(root: pathlib.Path) -> "dict[str, object]":
     for shape in ("crossing", "nested", "twice", "mother", "single"):
         source, keys = people_table(root / shape, shape)
         first, second = list(keys)
-        for way in ("person", "keyboard", "scripted", "alone", "identifier"):
+        for way in _each_in_its_own_record(("person", "keyboard", "scripted", "alone", "identifier")):
             run_source = root / shape / way / source.name
             run_source.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source, run_source)
@@ -1266,7 +1324,7 @@ def _visit_shape(root: pathlib.Path, value: "dict[str, object]") -> "dict[str, o
     others: no level 11 or more patients hold is withheld.
     """
     source, keys = people_table(root / "visit", "visit")
-    for way, said, other in (("wrong", "visit_id", "subject_id"), ("right", "subject_id", "visit_id")):
+    for way, said, other in _each_in_its_own_record((("wrong", "visit_id", "subject_id"), ("right", "subject_id", "visit_id"))):
         run_source = root / "visit" / way / source.name
         run_source.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, run_source)

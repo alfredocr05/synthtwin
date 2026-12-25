@@ -78,11 +78,10 @@ from, not a promise that no twin row can equal a real one.
 1. **Open source by commitment; open by default in the code.** There is
    no private core: every line of the product lives in this repository,
    and nothing here depends on anything a contributor cannot see. The
-   repository goes public at Phase 3's visibility flip - the owner
-   decision recorded in the Phase 3 plan, executed the moment that plan
-   landed - so every line IS read by strangers; write it that way. The
-   controls that required a public repository are applied at the flip
-   and recorded in SECURITY.md's activation record.
+   repository has been public since Phase 3's visibility flip on
+   2026-08-12, so every line IS read by strangers; write it that way. The
+   controls that required a public repository were applied at the flip
+   and are recorded in SECURITY.md's activation record.
 2. **Zero-code UX.** A researcher who has never programmed can run the
    whole workflow. No configuration files to hand-write, no flags that
    require reading source, and every message written for a human.

@@ -19,7 +19,7 @@ the folder and its backup are made from (the embeddable Python and its
 installer), the download's name ends in `-unpinned`
 (`synthtwin-windows-ready-unpinned`): its Python was checked by its
 publisher's signatures alone, and such a folder is not meant for a real
-table, so it is not among the files of version 0.1.0, the first
+table, so it is not among the files of version 0.1.1, the latest
 release; on Windows that version installs from the offline bundle with
 a Python from python.org (the README's "Installing").
 Its first green run was on 2026-11-22 (run 45084859899); STATE names it.
@@ -29,7 +29,7 @@ checks the zip against that value before anything in it runs.
 
 ## 1. What you need
 
-- **The zip file**, named like `synthtwin-0.1.0-windows-ready.zip`,
+- **The zip file**, named like `synthtwin-0.1.1-windows-ready.zip`,
   copied to a USB key or handed over as your institution allows. Keep it
   as one file: do not unzip it on the way.
 - **Windows 10 or 11, 64-bit, on an Intel or AMD processor.** To check:
@@ -87,7 +87,7 @@ folder carries its own.
    copied from a USB key needs nothing.)
 3. Right-click the zip and choose **Extract All**. Type a short place:
    `C:\` (or `C:\Users\YOU\`, with your own user name), and choose
-   Extract. A folder named like `synthtwin-0.1.0-win` appears there.
+   Extract. A folder named like `synthtwin-0.1.1-win` appears there.
    Extract All writes about 8,400 files and can take several minutes
    when the computer's virus scanner is on: wait for it to finish
    before you open the folder.
@@ -279,7 +279,7 @@ so it is safe to correct and run again.
   window; if that is blocked too, ask IT:
 
   ```
-  & 'C:\synthtwin-0.1.0-win\python\python.exe' -I -B 'C:\synthtwin-0.1.0-win\scripts\check_folder.py' --start 'C:\synthtwin-0.1.0-win'
+  & 'C:\synthtwin-0.1.1-win\python\python.exe' -I -B 'C:\synthtwin-0.1.1-win\scripts\check_folder.py' --start 'C:\synthtwin-0.1.1-win'
   ```
 - **"was not accepted ... is a link" or "... a network location".** The
   table is in a synced or linked folder, or its path was typed as a

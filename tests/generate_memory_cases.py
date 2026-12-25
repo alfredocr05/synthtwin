@@ -360,9 +360,19 @@ def recorded_columns(described: contract.Profile, seed: int) -> "list[tuple[str,
 
 
 def before_text(described: contract.Profile, seed: int) -> str:
-    """The twin's whole text as 8a02faa3 assembled it from the same columns."""
+    """The twin's whole text as 8a02faa3 assembled it from the same columns.
+
+    The command writes a long number of one person beside itself on the
+    finished columns (release 0.1.1, plan P4-D654), so the same is done here
+    before the text is assembled; no other cell moves.
+    """
     columns = recorded_columns(described, seed)
     placed = AS_BUILT["arranged"](columns, described.source.dialect, described.n_rows)
+    names = [column.name for column in described.columns]
+    moved = generation.long_numbers_moved(
+        described, None, tuple(twinstore.held_column(list(cells)) for cells in placed), names, seed
+    )
+    placed = [moved[names[place]] if names[place] in moved else placed[place] for place in range(len(placed))]
     rows = tuple(
         tuple([placed[place][row] for place in range(len(placed))])
         for row in range(described.n_rows)

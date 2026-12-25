@@ -2293,6 +2293,22 @@ def the_dates_declaration_did_not_reach(name: str, role: str) -> str:
     )
 
 
+def the_dates_declared_are_hidden(name: str, reason: str) -> str:
+    """Message when `--date-column` names a column that reads as dates and is held all the same (plan P4-D653).
+
+    ``reason`` is the description's own evidence for the column. It was told
+    that "fewer than half of its values read as dates", which was untrue: 73
+    in 100 did, and one year of few people was the reason.
+    """
+    return (
+        f"The column '{_shown(name)}' was named with --date-column, and its "
+        f"values do read as dates, but synthtwin shows none of them and the "
+        f"twin writes made-up dates in it. The reason: {reason}. The answer "
+        f"was not wrong, and nothing needs to be run again for it. Please "
+        f"check any result that uses these dates on your real table."
+    )
+
+
 def the_century_declaration_did_not_reach(name: str, role: str) -> str:
     """Message when `--century` names a column it cannot change (landing R2a).
 
@@ -2743,7 +2759,13 @@ def profile_version_is_older(found: int, reads: int) -> str:
     value" the person named -- and what to do, which is to describe the
     table again UNDER THE SAME OPTIONS.
 
-    IT NAMES EIGHTEEN OPTIONS. `--person` joined with lane EZ-a (plan
+    IT NAMES NINETEEN OPTIONS. `--stay` joined with plan P4-D636: it
+    holds its column as `--identifier` does and says it numbers the
+    patient's stays, so a re-run without it describes that column like any
+    other where `--identifier` does not name it, and its twin keeps no
+    stay's rows together; the answer `record` says the same, so the
+    `--answers` clause names it too. Before it named eighteen.
+    `--person` joined with lane EZ-a (plan
     P4-D479): it holds its column as `--identifier` does and counts the
     people by it, so a re-run without it describes that column like any
     other where `--identifier` does not name it, and counts the people
@@ -2868,7 +2890,7 @@ def profile_version_is_older(found: int, reads: int) -> str:
         f"exactly. Please make the "
         f"description again by running 'synthtwin profile' on your "
         f"table, giving it every option you gave the first time: "
-        f"--keep-value, --missing-value, --identifier, --person, --code, --date-count, "
+        f"--keep-value, --missing-value, --identifier, --person, --stay, --code, --date-count, "
         f"--measurement, --decimal-comma, --smallest-group, --first-row, "
         f"--day-first, --twelve-hour, --century, --date-column, "
         f"--metadata-rows, --sheet, "
@@ -2885,7 +2907,10 @@ def profile_version_is_older(found: int, reads: int) -> str:
         f"like any other column unless --identifier names it, and where "
         f"another column of record numbers repeats beside it, rows sharing "
         f"a value of either are counted as one person, so the table can "
-        f"read as fewer people and be refused; without the --code you gave, a column of codes is described as measurements, so its values are described by a ladder and by the two groups beyond it, and an end a group of rows shares \u2014 which is a real code \u2014 is published; its twin loses any leading zeros; without the --measurement you gave, a column of readings written as two numbers in one cell, such as a blood pressure, is described as text and its twin holds no readings at all; without the --decimal-comma you gave, a column whose numbers are written with a comma where the decimal point goes is read by the ordinary rules, so a column of quantities is described as text and every number in it is lost, or a value such as 1,234 is published as one thousand two hundred and thirty-four; without the --date-count you gave, a column whose dates are written as counts -- days, seconds or milliseconds from a fixed day -- is described as numbers, so the twin keeps how the numbers spread but loses the day of the week and the time of day each date falls on; without the --missing-value "
+        f"read as fewer people and be refused; without the --stay you gave, "
+        f"the column numbering a patient's stays, visits or operations is "
+        f"described like any other column unless --identifier names it, and "
+        f"the twin keeps no stay's rows together; without the --code you gave, a column of codes is described as measurements, so its values are described by a ladder and by the two groups beyond it, and an end a group of rows shares \u2014 which is a real code \u2014 is published; its twin loses any leading zeros; without the --measurement you gave, a column of readings written as two numbers in one cell, such as a blood pressure, is described as text and its twin holds no readings at all; without the --decimal-comma you gave, a column whose numbers are written with a comma where the decimal point goes is read by the ordinary rules, so a column of quantities is described as text and every number in it is lost, or a value such as 1,234 is published as one thousand two hundred and thirty-four; without the --date-count you gave, a column whose dates are written as counts -- days, seconds or milliseconds from a fixed day -- is described as numbers, so the twin keeps how the numbers spread but loses the day of the week and the time of day each date falls on; without the --missing-value "
         f"you gave, a stand-in is read as a real reading, and the "
         f"stand-in itself can be published as the column's smallest "
         f"value; without the --keep-value you gave, a word you had "
@@ -2923,7 +2948,7 @@ def profile_version_is_older(found: int, reads: int) -> str:
         f"column name the description publishes and every value it "
         f"describes; and without the --answers you "
         f"gave, every answer you wrote in the questions file is gone \u2014 "
-        f"each of them was a --code, an --identifier, a --person, a "
+        f"each of them was a --code, an --identifier, a --person, a --stay, a "
         f"--date-count, a "
         f"--measurement, "
         f"a --decimal-comma, a --metadata-rows, a --delimiter, a "
@@ -3045,14 +3070,13 @@ def profile_invariant_broken(
 
 
 def profile_relationships_carried(key: str) -> str:
-    """R18: the reserved cross-column block carries something."""
+    """R18: an entry of the cross-column block this version leaves empty carries something."""
     return (
         f"The description says something under '{_shown(key)}' about how "
         f"the columns move together, and this version of synthtwin does "
-        f"not carry that: it reads a description in which all eight of "
-        f"those entries are empty. A file that fills one of them was "
-        f"written by a newer synthtwin. Please update synthtwin, then "
-        f"run the command again."
+        f"not carry that: it writes and reads that entry empty. A file "
+        f"that fills it was written by a newer synthtwin. Please update "
+        f"synthtwin, then run the command again."
     )
 
 
@@ -4529,9 +4553,8 @@ def workbook_column_mixes_storage(
 def profile_chain_broken(invariant: str, where: str, detail: str) -> str:
     """S23 to S28 (contract 4.6b.11, lane CHa): the chain between columns breaks one of its invariants.
 
-    Reached only where a loader was asked to read the chain, which no
-    shipped command does (invariant S12 stands until the landing that
-    ships stage 6).
+    Reached where a loader reads the chain, as every shipped command's
+    does (plan P4-D464).
     """
     return (
         f"The description's chain between columns breaks its rule "

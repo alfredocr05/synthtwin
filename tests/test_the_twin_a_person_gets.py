@@ -16,7 +16,11 @@ What holds it now, and what each test below holds:
 - the records written and the twins drawn from one are counted where they
   happen, through the programs a run starts, and travel with each value;
 - the ledger says of every entry whose program makes a twin which twin it
-  judges, and the runner fails the entry whose run judged the other.
+  judges, and the runner fails the entry whose run judged the other, in ONE
+  of its twins as in all: a value is read off every twin of a run;
+- the two kinds of twin that have no record and are no fault are named, and
+  told from the rest: that of a table of too few people, and a comparison the
+  driver set apart.
 
 The suite's own process draws its twins from the description alone, by design
 (tests/conftest.py), so the first tests start the measuring program as a
@@ -187,11 +191,16 @@ def test_the_run_s_folder_is_its_own_private_and_gone_afterwards(tmp_path: pathl
 
 # -- which twin an entry judges ------------------------------------------------------------
 
-NONE = {f"{name}{size}": 0 for name in ("twins", "records", "drawn") for size in ("", "_20k")}
-A_PERSON_S = {name: 1 for name in NONE}
+NONE = {f"{name}{size}": 0 for name in kpi_rules.COUNTED for size in ("", "_20k")}
+A_PERSON_S = dict(NONE, **{f"{name}{size}": 1 for name in ("twins", "records", "drawn") for size in ("", "_20k")})
 SMALL = dict(NONE, twins=1, records=1, drawn=1)
 POORER = dict(NONE, twins=1, twins_20k=1)
 LOST_ON_THE_WAY = dict(A_PERSON_S, drawn=0, drawn_20k=0)
+# The outside review's own example of version 0.1.1: five records, fifteen twins, and one of them drawn from a record.
+ONE_OF_FIFTEEN = dict(A_PERSON_S, twins=15, twins_20k=15, records=5, records_20k=5)
+TWO_OF_TOO_FEW_PEOPLE = dict(A_PERSON_S, twins=3, twins_20k=3, unkept=2, unkept_20k=2)
+NONE_BUT_OF_TOO_FEW_PEOPLE = dict(NONE, twins=2, twins_20k=2, unkept=2, unkept_20k=2)
+BESIDE_COMPARISONS = dict(A_PERSON_S, apart=4, apart_20k=4)
 PRIVATE, ALONE = kpi_rules.WITH_THE_PRIVATE_MODEL, kpi_rules.DESCRIPTION_ALONE
 
 
@@ -202,23 +211,34 @@ PRIVATE, ALONE = kpi_rules.WITH_THE_PRIVATE_MODEL, kpi_rules.DESCRIPTION_ALONE
     (PRIVATE, [LOST_ON_THE_WAY], "drew no twin from a private record"),
     (PRIVATE, [None], "counted no private record"),
     (PRIVATE, [], "counted no private record"),
-    (PRIVATE, [POORER, A_PERSON_S], ""),
+    (PRIVATE, [A_PERSON_S, None], "counted no private record"),
+    (PRIVATE, [POORER, A_PERSON_S], "1 of the 1 twins"),
+    (PRIVATE, [ONE_OF_FIFTEEN], "14 of the 15 twins"),
+    (PRIVATE, [A_PERSON_S, ONE_OF_FIFTEEN], "14 of the 15 twins"),
+    (PRIVATE, [TWO_OF_TOO_FEW_PEOPLE], ""),
+    (PRIVATE, [NONE_BUT_OF_TOO_FEW_PEOPLE], "wrote no private record"),
+    (PRIVATE, [BESIDE_COMPARISONS], ""),
     (ALONE, [POORER], ""),
     (ALONE, [SMALL], ""),
     (ALONE, [LOST_ON_THE_WAY], ""),
     (ALONE, [A_PERSON_S], "is marked 'description alone'"),
+    (ALONE, [ONE_OF_FIFTEEN], "is marked 'description alone'"),
     (None, [NONE], ""),
     (None, [None], ""),
     (None, [SMALL], "has no `twin` key"),
     (None, [A_PERSON_S], "has no `twin` key"),
+    (None, [dict(NONE, apart=1)], "has no `twin` key"),
 ])
 def test_a_value_of_the_other_twin_is_named(marked: "str | None", counted: "list[dict[str, int] | None]", said: str) -> None:
     """Every pairing of what an entry says and what its run did.
 
     A record written and never read (`LOST_ON_THE_WAY`: the describe step and
     the generate step each given a data folder of its own) is no twin a person
-    gets either. Red on: `drawn_20k` not asked; the counts without `_20k`
-    read (a table under the floor).
+    gets either, and one twin drawn from its record does not speak for the
+    others (`ONE_OF_FIFTEEN`, which passed until the outside review of version
+    0.1.1). Red on: `drawn_20k` not asked; the counts without `_20k` read (a
+    table under the floor); the twins of a line not set against those drawn;
+    `unkept_20k` left out of that sum, or `apart` counted among the twins.
     """
     entry = {} if marked is None else {"twin": marked}
     problem = kpi_rules.twin_problem(entry, counted)
@@ -238,10 +258,77 @@ def test_the_runner_fails_an_entry_whose_run_judged_the_poorer_twin() -> None:
                                               {entry["driver"]: 0})
         return rows[0]
 
-    assert judged(A_PERSON_S)["pass"], judged(A_PERSON_S)
-    poorer = judged(POORER)
-    assert poorer["verdict"] == kpi_rules.FAIL and not poorer["pass"], poorer
-    assert "not the twin a person gets" in poorer["message"], poorer
+    beside = judged(dict(TWO_OF_TOO_FEW_PEOPLE, apart=4, apart_20k=4))
+    assert beside["pass"], beside
+    assert ("twins of tables of 20,000 rows or more: 3, drawn from a private record: 1, of fewer than 1,000 people, of which "
+            "synthtwin keeps no record: 2; made beside them for comparison: 4") in beside["detail"], beside["detail"]
+    for counted in (POORER, ONE_OF_FIFTEEN):
+        poorer = judged(counted)
+        assert poorer["verdict"] == kpi_rules.FAIL and not poorer["pass"], poorer
+        assert "not the twin a person gets" in poorer["message"], poorer
+
+
+BY_EACH_ROAD = """
+import pathlib, random, tempfile, kpi_rules
+kpi_rules.guard_this_tree()
+kpi_rules.A_PERSON_S_TABLE = 300
+from synthtwin import cli, contract, generation, inside, parsing
+
+def table(name):
+    folder = pathlib.Path(tempfile.gettempdir()) / name
+    folder.mkdir()
+    draw = random.Random(name)
+    rows = [f"{name[0]}{1000 + who},{draw.gauss(60, 9):.1f},{draw.choice(('north', 'south'))}" for who in range(120) for _row in range(4)]
+    (folder / f"{name}.csv").write_text("patient_id,score,site\\n" + "\\n".join(rows) + "\\n", encoding="utf-8")
+    return folder
+
+def typed(folder):
+    assert cli.main(["profile", str(folder / f"{folder.name}.csv"), "--identifier", "patient_id"]) == 0
+    assert cli.main(["generate", str(folder / f"{folder.name}-profile.json"), "--seed", "0"]) == 0
+    said("typed")
+
+def said(what):
+    print("AFTER", what, kpi_rules.private_records(), flush=True)
+
+parsing.TABLE_ROW_FLOOR = 300
+few = table("few")
+typed(few)                          # 120 people, under synthtwin's floor of 1,000
+parsing.TABLE_PEOPLE_FLOOR = 100
+typed(table("enough"))              # as many people, synthtwin's floor of them lowered
+def refused(*_given, **_named):
+    raise inside.InsideError("no room")
+kept, inside.write_record = inside.write_record, refused
+typed(table("unwritten"))           # a record that is kept, and could not be written
+inside.write_record = kept
+loaded = contract.load_profile(str(few / "few-profile.json"))
+with kpi_rules.set_apart("the suite's comparison"):
+    generation.generate(loaded, 1)
+    said("set apart")
+generation.generate(loaded, 1)
+said("no word")
+"""
+
+
+def test_a_twin_without_a_record_is_told_by_its_road() -> None:
+    """The commands themselves, on one small table (the floor of rows lowered): each road to a twin with no record, by its count.
+
+    Under the floor of people it is `unkept`; with a record that failed to be
+    written, or made by the library with no word said, it is one of the twins
+    and nothing else, which `twin_problem` names; set apart, it is no twin of
+    the run. Red on: `_names_too_few_people` answering True or False for all;
+    the digest never asked, or asked whatever the record; the variable of
+    `set_apart` not read, or left set after the block.
+    """
+    done = _started(BY_EACH_ROAD)
+    assert done.returncode == 0, done.stdout[-1500:] + done.stderr[-1500:]
+    found = [ast.literal_eval(line[line.index("{"):]) for line in done.stdout.splitlines() if line.startswith("AFTER ")]
+    counts = [tuple(one[f"{name}_20k"] for name in ("twins", "drawn", "unkept", "apart")) for one in found]
+    assert counts == [(1, 0, 1, 0), (2, 1, 1, 0), (3, 1, 1, 0), (3, 1, 1, 1), (4, 1, 1, 1)], counts
+    assert [one["records_20k"] > 0 for one in found] == [False, True, True, True, True], found
+    marked = {"twin": PRIVATE}
+    problems = [kpi_rules.twin_problem(marked, [one]) for one in found]
+    assert "wrote no private record" in problems[0] and problems[1] == "", problems
+    assert "1 of the 3 twins" in problems[2] and problems[3] == problems[2] and "2 of the 4 twins" in problems[4], problems
 
 
 def test_an_entry_whose_program_makes_a_twin_says_which() -> None:
@@ -307,6 +394,55 @@ def test_the_programs_that_make_a_twin_are_found_and_the_others_are_not(tmp_path
         (drivers / f"{name}.py").write_text(body, encoding="utf-8", newline="\n")
     found = twin_makers.twin_makers(tmp_path)
     assert sorted(pathlib.Path(script).stem for script in found) == sorted(name for name in MADE if not name.startswith("no_twin")), found
+
+
+APART = {
+    "by_no_word": "from helper import through\nfrom synthtwin import generation\ngeneration.generate(None, 1)\nprint(through())\n",
+    "by_a_word": ("import kpi_rules\nfrom synthtwin import cli, generation\nimport helper\ncli.main(['generate', 'x'])\n"
+                  "with open('y') as _y, kpi_rules.set_apart('a comparison'):\n    generation.generate(None, 0)\n    helper.through()\n"),
+    "after_the_word": ("import kpi_rules\nfrom synthtwin import generation\nwith kpi_rules.set_apart('a comparison'):\n    pass\n"
+                       "generation.generate_held(None, 0)\n"),
+    "by_a_command_alone": "from synthtwin import cli\ncli.main(['generate', 'x'])\n",
+}
+
+
+def test_a_twin_of_the_library_is_found_unless_it_is_set_apart(tmp_path: pathlib.Path) -> None:
+    """A made-up tree again: a library twin is named by its function and its driver, one in a block set apart is not, nor is what the block calls.
+
+    Red on: `_not_set_apart` yielding the block; the search stopping at the
+    first twin of a driver.
+    """
+    drivers = tmp_path / "tools" / "measurements"
+    drivers.mkdir(parents=True)
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "helper.py").write_text(HELPER, encoding="utf-8", newline="\n")
+    for name, body in APART.items():
+        (drivers / f"{name}.py").write_text(body, encoding="utf-8", newline="\n")
+    found = twin_makers.library_twins(tmp_path, [f"tools/measurements/{name}.py" for name in APART])
+    assert found == {"by_no_word.py": {"tools/measurements/by_no_word.py"},
+                     "helper.py::draws": {"tools/measurements/by_no_word.py"},
+                     "after_the_word.py": {"tools/measurements/after_the_word.py"}}, found
+
+
+# The library's twins that drivers of a person's entries reach and that stand in no block set apart, with why the count
+# of a run never meets one among the twins of a person's tables.
+NEVER_AMONG_THEM = {
+    "analyst_battery.py::generate": "K-BC-11's self-test alone, a command of its own whose entry is marked 'description alone'",
+    "test_held_writer_time.py::_twin_column": "columns of 4,000 rows at most, under the table floor",
+}
+
+
+def test_every_twin_the_library_makes_beside_a_person_s_is_set_apart() -> None:
+    """Each driver whose entry is marked `with the private model`: the twins it judges are the command's, and any other says it is a comparison.
+
+    The library reads no private record, so such a twin would fail the entry
+    at its next measurement, hours into a run. Red on: `kpi_rules.set_apart`
+    taken out of `twin_routes.generate`, `kpi_few_valued_gap.py` or
+    `kpi_age_words.py`.
+    """
+    drivers = {kpi_rules.driver_script(e["driver"]) for e in LEDGER["entries"] if e.get("twin") == PRIVATE}
+    found = twin_makers.library_twins(kpi_rules.REPO_ROOT, drivers)
+    assert len(drivers) >= 40 and sorted(found) == sorted(NEVER_AMONG_THEM), found
 
 
 def test_every_measuring_program_of_the_list_is_guarded_and_prints_its_value_with_the_count() -> None:

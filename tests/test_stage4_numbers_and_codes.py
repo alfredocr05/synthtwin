@@ -40,7 +40,9 @@ from __future__ import annotations
 
 import copy
 import dataclasses
+import fractions
 import inspect
+import math
 import pathlib
 import sys
 import tracemalloc
@@ -1190,29 +1192,36 @@ def numbers_and_codes_measures(folder: pathlib.Path) -> "dict[str, float]":
 
 
 def test_k_s4_15_judges_its_counts_unrounded() -> None:
-    """At each bound's last count, 3,199 width questions for 400 groups and 123,903 census forms for 1,936, `K-S4-15` passes.
+    """At the last count under each ratio's limit, width questions for 400 groups and census forms for 1,936, `K-S4-15` passes.
 
     Codex's review of batch 4b's integration fixes, item 2: rounded to
-    two places those ratios read 8.0 and 64.0 and fail the strict bounds
-    the lane's own checks meet (3,199 < 8 x 400; 123,903 < 64 x 1,936).
-    The value is built by the function the KPI's measure uses, so a
-    rounding put back into it turns this test red; one count more on
-    either side still fails.
+    two places first, such a ratio reads the limit itself and fails the
+    strict bound its count meets (then 3,199 for 400 groups under 8 and
+    123,903 for 1,936 under 64). The value is built by the function the
+    KPI's measure uses, so a rounding put back into it turns this test
+    red; one count more on either side still fails. The two counts are
+    worked out from the list's own limits, and not written here a second
+    time: version 0.1.1 brought both down to what 0.1.0 measures (plan
+    P4-D624), and the old figures turned this test red for that alone.
     """
     entry = kpi_rules.entries_by_id(kpi_rules.load_ledger())["K-S4-15"]
-    assert entry["expected"]["width_questions_per_group_400_groups"] == 8.0
-    assert entry["expected"]["decimal_code_census_forms_per_group_10000_rows"] == 64.0
-    at_the_bounds = work_count_values(1001, 123_903, 1_936, 3_199, 400, 1670, 800)
+
+    def last_under(key: str, groups: int) -> int:
+        return math.ceil(fractions.Fraction(f"{entry['expected'][key]}") * groups) - 1
+
+    forms = last_under("decimal_code_census_forms_per_group_10000_rows", 1_936)
+    width = last_under("width_questions_per_group_400_groups", 400)
+    at_the_bounds = work_count_values(1001, forms, 1_936, width, 400, 1670, 800)
     verdict = kpi_rules.judge(entry, at_the_bounds)
     assert verdict.word == kpi_rules.PASS, verdict
     rounded = dict(
         at_the_bounds,
-        decimal_code_census_forms_per_group_10000_rows=round(123_903 / 1_936, 2),
-        width_questions_per_group_400_groups=round(3_199 / 400, 2),
+        decimal_code_census_forms_per_group_10000_rows=round(forms / 1_936, 2),
+        width_questions_per_group_400_groups=round(width / 400, 2),
     )
     assert kpi_rules.judge(entry, rounded).word == kpi_rules.FAIL, "premise: rounding first fails the counts"
-    for over in (work_count_values(1001, 123_904, 1_936, 3_199, 400, 1670, 800),
-                 work_count_values(1001, 123_903, 1_936, 3_200, 400, 1670, 800)):
+    for over in (work_count_values(1001, forms + 1, 1_936, width, 400, 1670, 800),
+                 work_count_values(1001, forms, 1_936, width + 1, 400, 1670, 800)):
         assert kpi_rules.judge(entry, over).word == kpi_rules.FAIL, over
 
 

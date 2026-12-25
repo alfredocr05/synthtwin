@@ -1842,6 +1842,27 @@ def test_a_driver_that_died_after_printing_its_value_is_a_drop() -> None:
     assert row({})["verdict"] == kpi_rules.PASS
 
 
+def test_a_driver_that_died_without_a_value_is_a_drop_and_not_an_entry_nobody_measured() -> None:
+    """A program that ends with an error before its KPI line FAILS its entry (exit 1); one that ends well and names no value is the list's own fault (exit 2).
+
+    Four entries of the largest tables could not be measured from version
+    0.1.0 on, their programs' tables getting no description, and read
+    INTEGRITY, which a person takes for "nobody measured it". Red on: the
+    exit asked about only where the program had printed a value.
+    """
+    entry = ENTRIES["K-S4-11"]
+    assert entry["driver"] and not entry["test"] and not entry["nodes"]
+
+    def row(code: int) -> "dict":
+        return RUNNER.judge_rows([entry], LEDGER, True, {}, {}, True, {entry["driver"]: code})[0]  # type: ignore[attr-defined]
+
+    died = row(1)
+    assert died["verdict"] == kpi_rules.FAIL and died["verdict"] in kpi_rules.DROPS and not died["pass"], died
+    assert "exited 1" in died["message"] and "there is no value" in died["message"] and died["value_now"] is None, died
+    silent = row(0)
+    assert silent["verdict"] == "INTEGRITY" and not silent["pass"] and "printed no value" in silent["message"], silent
+
+
 def test_an_unread_column_that_was_not_described_turns_k_s3_55_red() -> None:
     """The Codex review of 3b-R0, item 3: a failed 10,000-row run is red with seconds judged or not.
 

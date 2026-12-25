@@ -149,7 +149,7 @@ def carried_spec(spec: inside_relations.ColumnSpec, block: object, cells: "list[
     if "top_coded" in block and block["top_coded"]:
         return spec
     named = twin_checks.named_as_an_identifier(spec.name)
-    if named and not _named_as_a_key_alone(spec.name):
+    if named and not _named_as_a_key_alone(spec.name) and not spec.layer_held:
         return spec
     in_people = "pool_in_people" in block and bool(block["pool_in_people"])
     if floor <= 0:
@@ -172,6 +172,14 @@ def carried_spec(spec: inside_relations.ColumnSpec, block: object, cells: "list[
         known = people[cell] if cell in people else []
         if len(known) < floor and person not in known:
             people[cell] = known + [person]
+    if named and not _named_as_a_key_alone(spec.name):
+        # A PERSON-NAMED LABEL THE PATIENT LAYER HOLDS (lane FEW, plan P4-D701): a surgeon's column the person said to
+        # keep. The rows' description publishes its names, the description written none (its block is emptied), so
+        # past the thirty names the relations zone models nothing filled a row: of ninety surgeons the twin wrote
+        # thirty, and 46 per cent of its rows were blank. The published names alone are carried, each held by at
+        # least ``floor`` different people; no other name is.
+        kept = tuple(cell for cell in spec.spellings if cell in people and len(people[cell]) >= floor)
+        return dataclasses.replace(spec, spellings=kept, carried=True) if kept else spec
     ranked = sorted((-counts[cell], cell) for cell in counts)
     published = set(spec.spellings)
     added: "list[str]" = []

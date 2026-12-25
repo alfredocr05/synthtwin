@@ -24,7 +24,8 @@ EXIT CODES. 0 when every GREEN entry passes and every OPEN or
 ACCEPTED_LIMIT entry is at or inside its must-not-get-worse bound; 1 on
 any drop, and a KPI test that fails before it records its value is a
 drop (FAIL), as is an entry whose DRIVER exited non-zero, whatever the
-driver printed before it died; 2 when the ledger fails its own
+driver printed before it died and also where it printed nothing (a table
+that got no description, say: red, never "not measured"); 2 when the ledger fails its own
 integrity check (a pinned
 node that no longer exists or is not collected, fewer pinned cases
 collected than the entry's `nodes_min_collected`, a pinned case that was
@@ -54,9 +55,13 @@ work in a folder of the run's own, outside every place synthtwin keeps no
 record in (`kpi_rules.work_folder`: SYNTHTWIN_MEASURE_FOLDER, else
 `.synthtwin-measure` in the account's home folder), and the run stops at once
 where the product would keep none there. Each driver counts the records it
-wrote for tables of 20,000 rows or more and the twins drawn from one, and an
-entry marked `with the private model` whose run has none of either FAILS,
-whatever its value (`kpi_rules.twin_problem`).
+wrote for tables of 20,000 rows or more, the twins it made of such tables and
+the twins drawn from a record, and an entry marked `with the private model`
+FAILS, whatever its value, where its run has none of the first or the last,
+or where ONE of its twins was drawn from no record (`kpi_rules.twin_problem`).
+Two kinds are no fault, and the entry's details count them: the twin of a
+table of so few people that synthtwin keeps no record of it, and a comparison
+the driver set apart in so many words (`kpi_rules.set_apart`).
 
 WHAT IT NEVER DOES. It never rewrites the ledger. `--print-values`
 prints what it measured in the ledger's own `value_at` form -- value,
@@ -281,7 +286,7 @@ def judge_rows(
     ``driver_exits`` maps a driver command to the status it exited with;
     a command absent from it was not run here, and one that exited
     non-zero FAILS every entry it was to measure, whatever it printed
-    before it died. So does a run whose twins are not the ones the entry's
+    before it died, a value or none. So does a run whose twins are not the ones the entry's
     `twin` key names (`kpi_rules.twin_problem`, read off the counts each
     driver line carries under `private`). A PROBLEM is an integrity fault
     (exit 2); a FAILURE is a drop (exit 1).
@@ -336,28 +341,27 @@ def judge_rows(
         if entry.get("driver"):
             if slow:
                 records = drivers.get(entry["id"], [])
+                code = (driver_exits or {}).get(entry["driver"])
                 if records:
                     parts += [record["value"] for record in records]
                     details += [r["detail"] for r in records if r.get("detail")]
                     failure = kpi_rules.twin_problem(entry, [r.get("private") for r in records]) or failure
                     counted = records[-1].get("private")
-                    if counted and counted["twins_20k"]:
-                        details += [f"twins of tables of {kpi_rules.A_PERSON_S_TABLE:,} rows or more: {counted['twins_20k']}, "
-                                    f"drawn from a private record: {counted['drawn_20k']}"]
+                    said = kpi_rules.twins_said(counted) if counted else ""
+                    details += [said] if said else []
                     named = [r.get("tiers") for r in records]
                     if all(isinstance(tiers, list) for tiers in named):
                         # The tiers the run produced: the entry's other tiers are judged on
                         # their own runs (`kpi_rules.tier_bounds`).
                         produced = sorted({t for tiers in named for t in tiers})  # type: ignore[union-attr]
-                else:
+                elif not code:
                     problem = f"its driver {entry['driver']} printed no value for it"
-                code = (driver_exits or {}).get(entry["driver"])
                 if code:
-                    # It printed a value and then died: the measurement
-                    # did not finish, so nothing it printed is a pass.
-                    failure = (
-                        f"its driver {entry['driver']} exited {code}: the measurement "
-                        "did not finish, so the value it printed is not a pass"
+                    # It died: the measurement did not finish, so nothing it
+                    # printed is a pass, and where it printed nothing the
+                    # entry is lost to the list until its program is mended.
+                    failure = f"its driver {entry['driver']} exited {code}: the measurement did not finish, " + (
+                        "so the value it printed is not a pass" if records else "and there is no value"
                     )
             else:
                 partial = True

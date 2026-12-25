@@ -1,6 +1,6 @@
 # synthtwin
 
-> **Status: early (Phase 4 reopened 2026-09-12; Phase 5 waits on it).** **Version 0.1.0, the first release (2026-12-17):** its files are on the release page of the signed tag `v0.1.0`, <https://github.com/alfredocr05/synthtwin/releases/tag/v0.1.0>, each with its SHA-256, and its notes stand first in `CHANGELOG.md`. synthtwin is **not on PyPI**. What
+> **Status: early (Phase 4 reopened 2026-09-12; Phase 5 waits on it).** **Version 0.1.1 (2026-12-27):** its files are on the release page of the tag `v0.1.1`, <https://github.com/alfredocr05/synthtwin/releases/tag/v0.1.1>, each with its SHA-256, and its notes stand first in `CHANGELOG.md`. synthtwin is **not on PyPI**. What
 > exists today is the whole workflow -- the profiler, which reads a CSV
 > table on your computer and describes it; the generator, which builds
 > the synthetic twin from that description and nothing else; and the
@@ -15,15 +15,12 @@
 > approximately -- see "What the twin carries, and what it does not"
 > below, which is the section to read before any other.
 
-> **This repository goes public at Phase 3's visibility flip** - the
-> owner decision recorded in the Phase 3 plan, executed the moment that
-> plan landed on the default branch. The open-source commitment is
-> unchanged: there is no private core, every line of the product lives
-> here, and nothing here depends on anything a contributor cannot see.
-> The governance controls that required a public repository - branch
-> and tag rulesets among them - are applied at the flip, and their
-> evidence lands in `SECURITY.md`'s activation record; no control is
-> claimed before its evidence exists.
+> **This repository has been public since 2026-08-12**, the visibility
+> flip the owner decided in the Phase 3 plan. There is no private core:
+> every line of the product lives here, and nothing here depends on
+> anything a contributor cannot see. The controls that needed a public
+> repository - rules on branches and tags among them - were applied that
+> day, and their evidence stands in `SECURITY.md`'s activation record.
 
 synthtwin creates a **synthetic twin** of a tabular dataset: a table
 with the same shape as yours, with each column behaving like the same
@@ -404,12 +401,14 @@ was never evaluated, without parsing prose.
 
 ### The options
 
-Nine for `profile`, for the things the rules cannot settle on their own:
+Eleven for `profile`, for the things the rules cannot settle on their own:
 
 ```
 synthtwin profile my-table.csv --out-dir reports
 synthtwin profile my-table.csv --identifier participant_number
 synthtwin profile my-table.csv --person patient_number --identifier clinician_number
+synthtwin profile my-table.csv --person patient_number --stay visit_number
+synthtwin profile my-table.csv --date-count seen_on excel-1900
 synthtwin profile my-table.csv --code vaccine_code
 synthtwin profile my-table.csv --measurement blood_pressure
 synthtwin profile my-table.csv --smallest-group 20
@@ -438,8 +437,9 @@ column's name exactly as that file writes it, capitals included: `ID`
 and `id` are two columns. The numbers the screen prints beside the
 questions (`Question 7`) are labels, not read in a text file, except
 that a number alone answers a question about the file; where two
-questions about one column take the same answer, answer them at the
-keyboard or in the questions file itself. At a keyboard you need
+questions about one column take the same answer, write its line twice
+once the first is answered, one line for each question, or answer them
+at the keyboard or in the questions file itself. At a keyboard you need
 neither: `synthtwin twin` and `synthtwin profile` alike ask them all in
 one round, grouped by kind, before anything is written (see above), and
 write the files once with your answers; the line that repeats the run
@@ -459,6 +459,25 @@ with it too. It takes a column name -- any column, whatever
 that column holds -- and it is the only way a column is ever read that
 way. Repeat it to name more than one column. A name that is not in your
 table stops the run before anything is written.
+
+`--stay` names the column that numbers one stay, one visit or one
+operation of the patient, where a patient has several. The column is
+hidden as any ID number is, its twin's numbers made up; and the twin
+keeps each stay's rows together inside its patient, with the facts of
+the stay (its ward, its length, its outcome) the same on all of them.
+Use it beside `--person`, or answer the question that names the patient;
+on its own it only hides the column. Repeat it to name more than one
+column.
+
+`--date-count` takes a column's name and then how its days are counted:
+`excel-1900` for the day numbers a spreadsheet keeps (`43500` is a day
+of February 2019), `excel-1904` for the ones of older Mac workbooks. Ten
+more words take the counts of SAS, Stata, SPSS, R and the like; the
+manual lists them, in its section on the questions. The column is then
+described as dates, and no question asks whether its figures are ZIP
+codes, unless its name says a place or its numbers say ZIP codes
+themselves (`60601` would be a day of 2065, still to come). You need it
+only where the dates arrived as bare numbers.
 
 `--measurement` names a column that holds **measurements written as two
 or more numbers in one cell** -- a blood pressure such as `120/80`, a
@@ -493,7 +512,10 @@ first is always the larger, are things your data says plainly -- so
 synthtwin measures them and builds the twin to match, rather than asking
 you. On a real blood-pressure column that is the difference between a
 twin of believable readings and one holding a diastolic above its
-systolic.
+systolic. The two numbers also follow the rest of their row (since
+version 0.1.1): a systolic pressure rises with age and body mass in the
+twin as in your table, and a column that depends on the diastolic
+follows the diastolic.
 
 `--code` names a column that holds a **coding system** rather than
 measurements -- vaccine codes, procedure codes, revenue codes, provider
@@ -587,10 +609,17 @@ taken in rows.
 
 **`--smallest-group` raises the floor and never lowers it.** It changes
 how many rows a group needs before the profile names it. **The default
-is 11, and 11 is also the least**: no VALUE named anywhere in the
-profile is held by fewer than eleven rows, so a value fewer than eleven
-rows share is pooled into a count that names none of them (on the twin,
-as the paragraph above says). Any whole number of 11 or more is accepted end
+is 11, and 11 is also the least**: no group of fewer than eleven rows is
+named with its count, so a label fewer than eleven rows share is pooled
+into a count that names none of them (on the twin, as the paragraph
+above says). Three things may still write down a value that fewer rows
+hold, and none of them says how many do: the rare labels of a category
+or code column whose Safe Harbor question you answered `no`; the few
+values at the ends of a small fixed scale, such as a pain score; and,
+of a column of numbers or dates, single points of its distribution --
+the values on either side of a stretch the column leaves empty, and a
+percentile that falls on a value, which is one patient's own number
+where that patient fills many rows. Any whole number of 11 or more is accepted end
 to end -- `profile`, `generate` and `validate` all run on the file it
 produces -- and a larger one publishes less. A number under 11, or
 anything that is not a whole number, is refused in plain words and
@@ -807,7 +836,10 @@ drawn from it carries:
 Every date it draws keeps the real month, weekday and time of day, with
 the day of the month made up. Record numbers, names, places and the
 other Safe Harbor identifiers are made up and carry no relation to
-anything. The report beside the twin opens by naming the columns drawn
+anything. This handling is Safe Harbor-informed, not the Safe Harbor
+method: that rule removes every part of a person's date but its year,
+so whether a twin may leave, and to whom, is your institution's
+decision (`docs/MANUAL.md`, section 10). The report beside the twin opens by naming the columns drawn
 from the record. A rule a release adds to the inside record acts only
 on a table described again with that release: where a twin was made by
 releases 40f to 40l from a table with a column of labels, codes or free
@@ -931,7 +963,7 @@ anything else went wrong.
 - **[built]** `synthtwin check` - the five twin-versus-real checks of a
   twin against its table in one word, before the twin leaves the
   protected computer.
-- **[built]** The release: version 0.1.0, the signed tag `v0.1.0` and
+- **[built]** The release: version 0.1.1, its tag `v0.1.1` and
   its page on GitHub, which carries the offline bundles, one per kind of
   computer, which CI builds and tests (plan P4-D416), the small package,
   the wheel and the source archive, with a `SHA256SUMS` file naming the
@@ -950,7 +982,7 @@ anything else went wrong.
 - **[planned]** Relations between rows: each patient's stays and each
   stay's events drawn as one unit, in their order and with their
   intervals and the likeness of one patient's repeated readings -- the
-  first work after version 0.1.0. Until then the tables where one
+  first work after version 0.1.1. Until then the tables where one
   patient has many rows are the weaker kind (`docs/MANUAL.md`, section
   10).
 
@@ -1134,7 +1166,7 @@ newer Python is there too.
 
 **On Windows.** On a protected Windows computer without internet, skip
 this where you have the ready folder: it carries its own Python
-([docs/windows-install.md](docs/windows-install.md)), and version 0.1.0
+([docs/windows-install.md](docs/windows-install.md)), and version 0.1.1
 does not offer it, because its Python is not yet pinned. Otherwise open
 Command Prompt (type `cmd` in the Start menu) and
 type `python --version`. If it prints `Python 3.11`, `3.12`, `3.13` or
@@ -1178,8 +1210,8 @@ and checked by its hash, the install script and a plain-words guide,
 install from that folder. It is never published on PyPI (the owner's
 decision of 2026-10-20, plan P4-D416). The bundles are built and tested
 by CI on every change, with the network denied. **[built]** Version
-0.1.0's are on its release page,
-<https://github.com/alfredocr05/synthtwin/releases/tag/v0.1.0>, beside
+0.1.1's are on its release page,
+<https://github.com/alfredocr05/synthtwin/releases/tag/v0.1.1>, beside
 the small package and a `SHA256SUMS` file naming the SHA-256 of each
 file: check the file you downloaded against it before you unzip it. A
 person with access to the repository's CI can also take a bundle of a
@@ -1216,7 +1248,7 @@ Python 3.14 installer. Until the SHA-256 of that Python's two files is
 written into the project (`tools/bundle/windows_python.py`), both names
 end in `-unpinned`: the Python was checked by its publisher's signatures
 alone, and such a folder is not meant for a real table, so it is not
-among version 0.1.0's files. Its first green run was on 2026-11-22 (run
+among version 0.1.1's files. Its first green run was on 2026-11-22 (run
 45084859899).
 
 Everywhere else the bundle installs with one command, typed in the

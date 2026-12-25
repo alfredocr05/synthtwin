@@ -64136,11 +64136,15 @@ def _laid_identifiers(
     # census is spread over the groups by the smooth weighted rotation,
     # so no layout is bound to how often its record numbers repeat.
     demands = _partner_demands(families, groups, folded)
-    paired = _partners_wear_named_layouts(facts, convention, demands)
+    # ...what each layout's partners will wear read once a lay-out (plan
+    # P4-D651): it is a fixed function of the layout, and read again for
+    # every identity it took 62 named layouts and 100 texts to minutes.
+    ahead = _partners_ahead(facts, convention, demands)
+    paired = len(ahead) > 0
     predicted: dict[int, str] = {}
     preferred = _layout_preferences(
         facts, families, kinds, bands, groups, windows, carriers, folded,
-        convention, demands,
+        convention, demands, ahead,
     )
     if assigned is not None:
         preferred = [assigned[place] for place in order]
@@ -64154,11 +64158,16 @@ def _laid_identifiers(
     stand_in_real = _stand_in_real(facts, convention)
     refused: dict[str, bool] = {}
     made: "dict[tuple[str, int], str]" = {}
-    # THE PREFIXES A PARTNER OWES (method G9.6a); None on every column
-    # publishing none, which leaves the partner walk exactly as it was.
-    owed_prefixes: "tuple[str, dict[str, str]] | None" = None
-    if facts.layout_prefixes:
-        owed_prefixes = (convention, facts.layout_prefixes)
+    # THE PREFIXES A PARTNER OWES (method G9.6a) AND THE NAMED LAYOUTS IT
+    # CAN WEAR are looked up in this lay-out's book of its parents (plan
+    # P4-D651); None on a column with neither, which leaves the partner
+    # walk exactly as it was.
+    templates = _templates_by_layout(quotas, convention)
+    book: "_PartnerBook | None" = None
+    if paired or facts.layout_prefixes:
+        book = _partner_book(
+            convention, quotas if paired else {}, facts.layout_prefixes, holes
+        )
     admitted: dict[str, bool] = {}
     mixed: dict[str, int] = {}
     short = [0 for _cell in range(len(_CLASSES) * width)]
@@ -64180,7 +64189,6 @@ def _laid_identifiers(
         # carrier pinned to a two-character end has, and what every
         # group has on a column no value of which may be longer.
         signed_here = signed and windows[index][0] == windows[index][1] == 2
-        worn: "tuple[str, dict[str, int], int] | None" = None
         if paired and index >= folded:
             # THE CELLS DEBITED FOR THIS PARTNER WHEN ITS PARENT WAS LAID
             # ARE GIVEN BACK, and the member it actually takes is debited
@@ -64189,11 +64197,15 @@ def _laid_identifiers(
                 quotas[predicted[index]] = (
                     quotas[predicted[index]] + groups[index]
                 )
-            worn = (convention, quotas, groups[index])
-        partner = _partner_of(
-            index, folded, spellings, families, used, windows, worn=worn,
-            holes=holes, prefixes=owed_prefixes,
-        )
+        if book is None:
+            partner = _partner_of(
+                index, folded, spellings, families, used, windows, holes=holes
+            )
+        else:
+            partner = _partner_found(
+                index, folded, spellings, families, used, windows[index],
+                groups[index], book,
+            )
         if index >= folded >= 1 and index >= 1:
             if partner is None:
                 short[cells[index]] = short[cells[index]] + 1
@@ -64201,8 +64213,8 @@ def _laid_identifiers(
                 supply[cells[index]] = supply[cells[index]] + 1
         if partner is not None:
             spellings += [_take(partner, used)]
-            if worn is not None:
-                taken_layout = _layout_worn(partner, convention, quotas)
+            if paired:
+                taken_layout = _worn_among(partner, convention, templates)
                 if taken_layout in quotas:
                     quotas[taken_layout] = (
                         quotas[taken_layout] - groups[index]
@@ -64250,7 +64262,7 @@ def _laid_identifiers(
                 # `100005`, `P-12345` beside `P12345`, `1157400e4` beside
                 # `115740e5` are one person to a reader and to the
                 # product's own merged key.
-                worn_here = _layout_worn(laid, convention, quotas)
+                worn_here = _worn_among(laid, convention, templates)
                 if from_a_layout and worn_here in quotas:
                     quotas[worn_here] += groups[index]
                     # ...and its walk JUMPS: two layouts whose fillings
@@ -64272,8 +64284,8 @@ def _laid_identifiers(
                 # identity laid after it spends the cells they will wear.
                 if paired and index < len(demands) and demands[index]:
                     _debit_partner_layouts(
-                        _layout_worn(laid, convention, quotas), convention,
-                        demands[index], groups, facts, quotas, predicted,
+                        _worn_among(laid, convention, templates), convention,
+                        demands[index], groups, facts, quotas, predicted, ahead,
                     )
                 break
             if index == carriers[0]:
@@ -64442,6 +64454,96 @@ def _templated_facts(
 # The subject of the remark `_spelled_off_the_real` writes (a column the inside record's text zone writes again in its
 # real layout drops it, lane CAT-C).
 OFF_THE_REAL = "values spelled off the table's record numbers"
+
+
+def _spelled_with_its_spare_width(
+    column: contract.ColumnBlock,
+    facts: contract.IdentifierFacts,
+    cells: "list[str]",
+    holes: "tuple[str, ...]",
+) -> "tuple[list[str], list[Remark]]":
+    """`_spelled_off_the_real`, and with the column's spare width where that finds no spelling left (plan P4-D650).
+
+    Drawn beside the record of its real numbers a person column is drawn
+    without the spare width read back for it (`_spare_widths_aside`): its
+    numbers are kept off the real ones by the record, and the lengths too
+    few persons hold to name stay in the twin. The numbers of those forms
+    then take free spellings of the forms still named, and where a form is
+    full there is none: 6,000 patients, 4 with a number of 8 figures and 80
+    of 10 beside 9, stopped the twin after all the computing. The pass is
+    then made again with the spare width. Raises ProfileError where no free
+    spelling is left all the same. No I/O.
+    """
+    if facts.spare_width and parsing.EXCLUSION_SPILL not in facts.layout_exclusions:
+        try:
+            return _spelled_off_the_real(column, facts, cells, holes)
+        except errors.ProfileError:
+            facts = _with_its_spare_width(facts)
+    return _spelled_off_the_real(column, facts, cells, holes)
+
+
+def _with_its_spare_width(facts: contract.IdentifierFacts) -> contract.IdentifierFacts:
+    """The facts with the spare width read back for them among the exclusions, as `contract.load_profile` hands them."""
+    return dataclasses.replace(
+        facts, layout_exclusions={**facts.layout_exclusions, parsing.EXCLUSION_SPILL: (facts.spare_width,)}
+    )
+
+
+def _spare_widths_aside(
+    profile: contract.Profile, record: "dict[str, object]"
+) -> "tuple[contract.Profile, dict[str, contract.ColumnBlock]]":
+    """The description without the spare widths read back, where its record writes the column off the real numbers; and
+    those columns as loaded, by name (plan P4-D650).
+
+    ALONE, a description has nothing else to keep a person column's twin
+    off the real numbers where forms are withheld, so every such number is
+    written wider than the longest real one. Beside a record that lays the
+    column out (`inside_text.laid_out`) each number is checked against the
+    real ones, so the twin keeps the lengths it would have had, as version
+    0.1.0 wrote it. A fixed function of the two. Raises nothing. No I/O.
+    """
+    from synthtwin import inside_text
+
+    zones = record["zones"] if "zones" in record else None
+    aside: "dict[str, contract.ColumnBlock]" = {}
+    columns: "list[contract.ColumnBlock]" = []
+    for column in profile.columns:
+        facts = column.facts
+        laid = False
+        if isinstance(facts, contract.IdentifierFacts) and facts.spare_width:
+            try:
+                laid = isinstance(zones, dict) and inside_text.laid_out(zones[inside_text.ZONE], column.name)
+            except (inside_text.TextError, KeyError):
+                laid = False
+        if laid and isinstance(facts, contract.IdentifierFacts):
+            aside[column.name] = column
+            kept = {
+                scope: facts.layout_exclusions[scope]
+                for scope in facts.layout_exclusions
+                if scope != parsing.EXCLUSION_SPILL
+            }
+            column = dataclasses.replace(column, facts=dataclasses.replace(facts, layout_exclusions=kept))
+        columns += [column]
+    if not aside:
+        return profile, aside
+    return dataclasses.replace(profile, columns=tuple(columns)), aside
+
+
+def _may_hold_a_real_number(record: "dict[str, object]", name: str, cells: "list[str]") -> bool:
+    """Whether some cell of a column may be one of its real numbers by the filter its record keeps; True where that
+    filter cannot be read. Raises nothing. No I/O."""
+    from synthtwin import inside_text
+
+    zones = record["zones"] if "zones" in record else None
+    try:
+        held = inside_text.key_filter_of(zones[inside_text.ZONE], name) if isinstance(zones, dict) else None
+        if held is None:
+            return True
+        return any(
+            inside_text.may_be_real(held, cell) for cell in sorted(set(cells)) if parsing.trimmed(cell)
+        )
+    except (inside_text.TextError, KeyError, ValueError, IndexError, TypeError):
+        return True
 
 
 def _spelled_off_the_real(
@@ -66580,7 +66682,8 @@ def _layout_preferences(
     carriers: "tuple[int, int]",
     folded: int,
     convention: str,
-    demands: "list[list[int]] | None" = None,
+    demands: "list[list[int]]",
+    ahead: "dict[str, list[str]]",
 ) -> "list[str]":
     """Which published layout each group is offered FIRST (7.12, G9.6).
 
@@ -66661,8 +66764,8 @@ def _layout_preferences(
     preferred = ["" for _group in range(total)]
     if not named:
         return preferred
-    owed = demands if demands is not None else []
-    paired = _partners_wear_named_layouts(facts, convention, owed)
+    owed = demands
+    paired = len(ahead) > 0
     visits: list[tuple[int, int, int, int]] = []
     for index in range(reach):
         pinned = index == carriers[0] or (
@@ -66703,8 +66806,8 @@ def _layout_preferences(
             needs = {layout: covering}
             if paired and index < len(owed) and owed[index]:
                 needs = _layout_needs(
-                    layout, covering, owed[index], groups, convention,
-                    facts, remaining,
+                    layout, covering, owed[index], groups, ahead[layout],
+                    remaining,
                 )
             short = False
             for wanted in sorted(needs):
@@ -66790,11 +66893,19 @@ def _partner_layouts(
     letter mark to the other case in a plain column and moves nothing in
     a hexadecimal one, which is what the census's own reader says.
     """
-    named = _named_layouts(facts)
+    kind = parsing.folded_layout(parsing.prefix_layout(layout, convention))
+    named: "list[str]" = []
+    for other in _named_layouts(facts):
+        # A cell and its case flips share their folded layout, so a partner
+        # wears a named layout of that one or none (plan P4-D651).
+        if len(other) == len(layout) and kind == parsing.folded_layout(
+            parsing.prefix_layout(other, convention)
+        ):
+            named += [other]
     filled = _filled_layout(layout, 0)
     worn: list[str] = []
     order = 1
-    while len(worn) < count and order <= _PARTNER_LAYOUT_STEPS:
+    while named and len(worn) < count and order <= _PARTNER_LAYOUT_STEPS:
         member = _partner_at(
             filled, order, facts.min_length, facts.max_length
         )
@@ -66809,27 +66920,30 @@ def _partner_layouts(
     return worn
 
 
-def _partners_wear_named_layouts(
+def _partners_ahead(
     facts: contract.IdentifierFacts,
     convention: str,
     demands: "list[list[int]]",
-) -> bool:
-    """Whether any partner of any named layout wears a named layout.
+) -> "dict[str, list[str]]":
+    """What the partners of each named layout will wear, by layout (`_partner_layouts`), as many as any identity owes.
 
-    False on every column publishing no layout or owing no partner, and
-    on a column whose partners are all edge-spaced -- which is what keeps
-    such a column's walk exactly as it was.
+    Empty where no partner of any named layout wears a named layout: on
+    every column publishing no layout or owing no partner, and on a
+    column whose partners are all edge-spaced -- which is what keeps
+    such a column's walk exactly as it was. An identity owing fewer
+    partners reads the first of them, which are the same.
     """
     most = 0
     for owed in demands:
         most = max(most, len(owed))
+    ahead: "dict[str, list[str]]" = {}
     if most < 1:
-        return False
+        return ahead
+    wearing = False
     for layout in _named_layouts(facts):
-        for worn in _partner_layouts(layout, convention, most, facts):
-            if worn:
-                return True
-    return False
+        ahead[layout] = _partner_layouts(layout, convention, most, facts)
+        wearing = wearing or any(ahead[layout])
+    return ahead if wearing else {}
 
 
 def _layout_needs(
@@ -66837,13 +66951,11 @@ def _layout_needs(
     covering: int,
     owed: "list[int]",
     groups: "tuple[int, ...]",
-    convention: str,
-    facts: contract.IdentifierFacts,
+    worn: "list[str]",
     remaining: "dict[str, int]",
 ) -> "dict[str, int]":
-    """The cells an identity and its partners ask of each named layout."""
+    """The cells an identity and its partners, wearing ``worn``, ask of each named layout."""
     needs = {layout: covering}
-    worn = _partner_layouts(layout, convention, len(owed), facts)
     for order in range(len(owed)):
         if worn[order] not in remaining:
             continue
@@ -66860,11 +66972,15 @@ def _debit_partner_layouts(
     facts: contract.IdentifierFacts,
     quotas: "dict[str, int]",
     predicted: "dict[int, str]",
+    ahead: "dict[str, list[str]]",
 ) -> None:
     """Take an identity's partners' cells off the layouts they will wear."""
     if not layout:
         return
-    worn = _partner_layouts(layout, convention, len(owed), facts)
+    if layout in ahead:
+        worn = ahead[layout]
+    else:
+        worn = _partner_layouts(layout, convention, len(owed), facts)
     for order in range(len(owed)):
         predicted[owed[order]] = worn[order]
         if worn[order] in quotas:
@@ -68675,9 +68791,7 @@ def _partner_of(
     sizes: "list[int] | None" = None,
     long_tail_line: int = 0,
     carried: "dict[int, int] | None" = None,
-    worn: "tuple[str, dict[str, int], int] | None" = None,
     holes: "tuple[str, ...]" = (),
-    prefixes: "tuple[str, dict[str, str]] | None" = None,
     parents: "dict[tuple[str, bool, int | None], list[int]] | None" = None,
     spent: "dict[tuple[int, int, int | None], bool] | None" = None,
     words: "int | None" = None,
@@ -68815,85 +68929,58 @@ def _partner_of(
     under_first: "tuple[bool, ...]" = (True, False)
     if sizes is None or long_tail_line < 1:
         under_first = (False,)
-    # A PARENT WHOSE PARTNER WEARS A NAMED LAYOUT IS TAKEN FIRST, AND
-    # ONLY ON A COLUMN PUBLISHING A LITERAL PREFIX (method G9.6a, plan
-    # P4-D230). The member preference of `_partner_from` chooses inside
-    # ONE parent's family; which parent comes first is G9.3 step 4's
-    # cyclic order, and that order was written where every parent of a
-    # family could supply a partner of any layout the census names. A
-    # published prefix narrows that: every cell of a prefixed layout
-    # opens with the same characters, so a parent's family reaches one
-    # layout and no other. MEASURED on 300 record numbers `S1000`, a
-    # tenth written again in lower case, beside `S-12-A`, publishing
-    # `{"%%%%%": 28, "&%%%%": 26, "@%%%%": 214, "@-%%-@": 32}` and a
-    # prefix per layout: the first parent of each partner's own family
-    # was a hyphenated one, whose flip `s-12-A` wears no named layout,
-    # so the twin wrote 20 of those and `&%%%%` came back 7 of 26 --
-    # the shortfall plan P4-D196 closed, reopened by the prefix. With
-    # the ask offered to every parent first, `&%%%%` comes back 26.
-    # A column publishing no prefix asks nothing new and writes the
-    # bytes it wrote.
-    named_passes: "tuple[bool, ...]" = (False,)
-    if prefixes is not None and worn is not None:
-        named_passes = (True, False)
-    if (
-        parents is not None
-        and spent is not None
-        and worn is None
-        and prefixes is None
-    ):
+    if parents is not None and spent is not None:
         return _partner_indexed(
             index, folded, spellings, families, used, (shortest, longest),
             sizes, long_tail_line, carried, holes, under_first,
             (parents, spent), words, held, asked,
         )
     whole = _form_marker_at(asked) >= 0 and _whole_turn_admitted(asked, reaches)
-    for named_first in named_passes:
-        for under in under_first:
-            # A WHOLE TURN OF A MARKER WORD FIRST, from any parent of the
-            # family (`_whole_turn_walked`; Codex's review of lane L3, item 1).
-            if whole:
-                found_whole = _whole_turn_walked(
-                    index, folded, spellings, families, used,
-                    (sizes, long_tail_line, carried, under), holes, asked,
-                )
-                if found_whole is not None:
-                    return found_whole
-            for low, high, worded in reaches:
-                for lettered in (True, False):
-                    for step in range(folded):
-                        parent_place = (place + step) % folded
-                        if families[parent_place] != families[index]:
+    for under in under_first:
+        # A WHOLE TURN OF A MARKER WORD FIRST, from any parent of the
+        # family (`_whole_turn_walked`; Codex's review of lane L3, item 1).
+        if whole:
+            found_whole = _whole_turn_walked(
+                index, folded, spellings, families, used,
+                (sizes, long_tail_line, carried, under), holes, asked,
+            )
+            if found_whole is not None:
+                return found_whole
+        for low, high, worded in reaches:
+            for lettered in (True, False):
+                for step in range(folded):
+                    parent_place = (place + step) % folded
+                    if families[parent_place] != families[index]:
+                        continue
+                    if under and sizes is not None:
+                        already = sizes[parent_place]
+                        if carried is not None and parent_place in carried:
+                            already = carried[parent_place]
+                        if already + sizes[index] >= long_tail_line:
                             continue
-                        if under and sizes is not None:
-                            already = sizes[parent_place]
-                            if carried is not None and parent_place in carried:
-                                already = carried[parent_place]
-                            if already + sizes[index] >= long_tail_line:
-                                continue
-                        has_letter = False
-                        for character in spellings[parent_place]:
-                            if character in _LETTERS:
-                                has_letter = True
-                                break
-                        if has_letter != lettered:
-                            continue
-                        if worded is not None and parsing.token_count(
-                            spellings[parent_place]
-                        ) != worded:
-                            continue
-                        found = _partner_from(
-                            parent_place, index, spellings, used, low, high,
-                            worn, holes, prefixes, named_first, asked,
-                        )
-                        if found is None:
-                            continue
-                        if carried is not None and sizes is not None:
-                            already = sizes[parent_place]
-                            if parent_place in carried:
-                                already = carried[parent_place]
-                            carried[parent_place] = already + sizes[index]
-                        return found
+                    has_letter = False
+                    for character in spellings[parent_place]:
+                        if character in _LETTERS:
+                            has_letter = True
+                            break
+                    if has_letter != lettered:
+                        continue
+                    if worded is not None and parsing.token_count(
+                        spellings[parent_place]
+                    ) != worded:
+                        continue
+                    found = _partner_from(
+                        parent_place, index, spellings, used, low, high,
+                        holes, asked,
+                    )
+                    if found is None:
+                        continue
+                    if carried is not None and sizes is not None:
+                        already = sizes[parent_place]
+                        if parent_place in carried:
+                            already = carried[parent_place]
+                        carried[parent_place] = already + sizes[index]
+                    return found
     return None
 
 
@@ -68946,8 +69033,7 @@ def _partner_indexed(
     `_partner_of`'s, and a worded pass reads a list of the parents of
     that count alone, kept beside the others.
     Guarantees: the value `_partner_of`'s own walk returns for these
-    arguments, with no ``worn`` and no ``prefixes``. Raises nothing of
-    its own. No I/O.
+    arguments. Raises nothing of its own. No I/O.
     """
     parents = kept[0]
     spent = kept[1]
@@ -69058,7 +69144,7 @@ def _partner_indexed(
                                 continue
                         found = _partner_from(
                             parent_place, index, spellings, used, shortest, longest,
-                            None, holes, None, False, asked,
+                            holes, asked,
                         )
                         if found is None:
                             # SPENT ONLY WHERE THE FAMILY ENDED INSIDE THE
@@ -69079,6 +69165,468 @@ def _partner_indexed(
     return None
 
 
+# -- a partner that keeps a prefix or wears a named layout, FOUND and not searched for (plan P4-D651) --
+#
+# `_partner_of`'s walk asks every parent of the family for a partner wearing a named layout with cells left, and reads
+# each parent's family to one member past every spelling of the column before it says there is none. Where a column of
+# texts was answered as a record number no parent has one -- the layouts with cells left are of other lengths, or other
+# words stand between their letters -- so each partner cost the texts squared: 3 seconds with 100 texts, about 2,550 with
+# 2,000, and the twin of 9,942 texts had not ended after two hours. What such a partner must be is known, so it is
+# looked up: a layout says the case of every letter, so one case flip of a parent wears it or none does, and the
+# parents one flip away from a layout are those of its length and marks. The answer is the walk's own, member for
+# member (`tests/test_partner_found.py` holds the two together), whatever the column.
+
+
+@dataclasses.dataclass
+class _MemberWalk:
+    """The members of one kind in one parent's family, in family order: the walk, and the first not found written yet."""
+
+    more: "typing.Iterator[tuple[int, str]]"
+    head: "tuple[int, str] | None"
+
+
+@dataclasses.dataclass
+class _PartnerBook:
+    """What the partner slots of one lay-out have learnt of its parents, so that no slot asks it again (plan P4-D651).
+
+    `quotas` is the walk's own count of the cells each named layout has left, `named` those layouts' keys by the layout
+    they are worn as (`_templates_by_layout`), and `kin` every layout that is named or owes a prefix, by its folded
+    layout, which a cell and its case flips share. The others are filled as they are asked: `parents` holds the places
+    of each family's identities, with a letter and without; `nearest` those one flip from a named layout, by layout and
+    by the flip's order; `after` where a walk over such places goes on past the ones that answer nothing any more;
+    `read` a parent taken apart (`_parent_read`); `walks` its members of one kind; and `reached` the order up to which
+    a parent's family is written.
+    """
+
+    convention: str
+    prefixes: "dict[str, str]"
+    holes: "tuple[str, ...]"
+    quotas: "dict[str, int]"
+    named: "dict[str, list[str]]"
+    kin: "dict[str, list[str]]"
+    parents: "dict[tuple[str, bool], list[int]]" = dataclasses.field(default_factory=dict)
+    nearest: "dict[tuple[str, bool], list[tuple[str, int, list[int], dict[int, int]]]]" = dataclasses.field(
+        default_factory=dict
+    )
+    after: "dict[tuple[str, bool, int, int | None], dict[int, int]]" = dataclasses.field(default_factory=dict)
+    read: "dict[int, tuple[str, int, int, list[int], str]]" = dataclasses.field(default_factory=dict)
+    walks: "dict[tuple[int, str, int, int | None], _MemberWalk]" = dataclasses.field(default_factory=dict)
+    reached: "dict[tuple[int, int, int | None], int]" = dataclasses.field(default_factory=dict)
+
+
+def _templates_by_layout(keys: "dict[str, int] | list[str]", convention: str) -> "dict[str, list[str]]":
+    """The keys of a census, sorted, by the layout a cell counted under each one wears (`_layout_worn`)."""
+    found: "dict[str, list[str]]" = {}
+    for template in sorted(keys):
+        layout = parsing.prefix_layout(template, convention)
+        if layout not in found:
+            found[layout] = []
+        found[layout] += [template]
+    return found
+
+
+def _worn_among(candidate: str, convention: str, templates: "dict[str, list[str]]") -> str:
+    """`_layout_worn`'s answer over the keys `_templates_by_layout` read, at the cost of one key and not of all."""
+    layout = parsing.layout_form(candidate, convention)
+    if layout not in templates:
+        return layout
+    return _layout_worn(candidate, convention, templates[layout])
+
+
+def _partner_book(
+    convention: str, quotas: "dict[str, int]", prefixes: "dict[str, str]", holes: "tuple[str, ...]"
+) -> _PartnerBook:
+    """An empty book for one lay-out: ``quotas`` its named layouts' cells left, {} where no partner can wear one."""
+    named = _templates_by_layout(quotas, convention)
+    kin: "dict[str, list[str]]" = {}
+    for layout in sorted({**named, **{scope: [] for scope in prefixes if scope != parsing.PREFIX_OF_THE_COLUMN}}):
+        folded = parsing.folded_layout(layout)
+        if folded not in kin:
+            kin[folded] = []
+        kin[folded] += [layout]
+    return _PartnerBook(convention, prefixes, holes, quotas, named, kin)
+
+
+def _parent_read(book: _PartnerBook, place: int, spellings: "list[str]") -> "tuple[str, int, int, list[int], str]":
+    """One parent taken apart, once: its trimmed text, its edge spaces, how many of them lead, where its letters with a
+    case stand, and its trimmed text's layout ("" where it has none)."""
+    if place not in book.read:
+        parent = spellings[place]
+        body = parsing.trimmed(parent)
+        lead = 0
+        while lead < len(parent) and not parsing.trimmed(parent[lead]):
+            lead = lead + 1
+        letters = [spot for spot in range(len(body)) if _has_case(body[spot])]
+        book.read[place] = (body, len(parent) - len(body), lead, letters, parsing.layout_form(body, book.convention))
+    return book.read[place]
+
+
+def _opening_turns(body: str, letters: "list[int]", prefix: str) -> "tuple[int, int] | None":
+    """The case flips of ``body`` that open with ``prefix``: how many of its first letters the prefix fixes, and the
+    flip that sets them; None where no flip does. A prefix one character longer than the text ends in its edge space."""
+    fixed = 0
+    turned = 0
+    for spot in range(len(prefix)):
+        if spot >= len(body):
+            if prefix[spot] != _SPACE:
+                return None
+            continue
+        cased = fixed < len(letters) and letters[fixed] == spot
+        if body[spot] != prefix[spot]:
+            if not cased or _flipped_case(body[spot]) != prefix[spot]:
+                return None
+            turned = turned | (1 << fixed)
+        if cased:
+            fixed = fixed + 1
+    return fixed, turned
+
+
+def _flip_to_layout(form: str, layout: str) -> int:
+    """The one case flip that turns a text of the plain layout ``form`` into one of ``layout``, its folded equal."""
+    flip = 0
+    bit = 1
+    for spot in range(len(form)):
+        if form[spot] == parsing.LAYOUT_UPPER or form[spot] == parsing.LAYOUT_LOWER:
+            if layout[spot] != form[spot]:
+                flip = flip | bit
+            bit = bit << 1
+    return flip
+
+
+def _prefix_owed(book: _PartnerBook, layout: str) -> str:
+    """The published prefix a cell of this layout owes, "" for none (`_breaks_a_prefix`'s own reading)."""
+    if parsing.PREFIX_OF_THE_COLUMN in book.prefixes:
+        return book.prefixes[parsing.PREFIX_OF_THE_COLUMN]
+    if layout in book.prefixes:
+        return book.prefixes[layout]
+    return ""
+
+
+def _members_wearing(
+    book: _PartnerBook, read: "tuple[str, int, int, list[int], str]", layout: str
+) -> "typing.Iterator[tuple[int, str]]":
+    """One parent's members wearing one named layout and keeping the prefix they owe, each with its order (G9.3).
+
+    A plain layout says the case of every letter, so one flip at most wears it; a hexadecimal one says no case, so
+    every flip does that keeps the prefix. A member with an edge space wears none.
+    """
+    body, own, _lead, letters, form = read
+    turned = 0
+    step = 1 << len(letters)
+    if book.convention == parsing.LAYOUT_PLAIN:
+        turned = _flip_to_layout(form, layout)
+    else:
+        turns = _opening_turns(body, letters, _prefix_owed(book, layout))
+        if turns is None:
+            return
+        turned = turns[1]
+        step = 1 << turns[0]
+    for flip in range(turned, 1 << len(letters), step):
+        if flip == 0 and own == 0:
+            continue
+        member = _case_variant(body, flip) if flip else body
+        if member is None or _breaks_a_prefix(member, book.convention, book.prefixes):
+            return
+        if _worn_among(member, book.convention, book.named) not in book.quotas:
+            return
+        yield (flip + 1 if own else flip), member
+
+
+def _members_unnamed(
+    book: _PartnerBook, read: "tuple[str, int, int, list[int], str]", shortest: int, longest: "int | None"
+) -> "typing.Iterator[tuple[int, str]]":
+    """One parent's members keeping every prefix they owe and wearing no named layout, each with its order (G9.3).
+
+    `_partner_at`'s own order, in which the flips that open otherwise, and those wearing a layout of the census, are
+    passed over and not read one by one.
+    """
+    body, own, lead_own, letters, form = read
+    flips = 1 << len(letters)
+    opening = _prefix_owed(book, "")
+    reaching = _opening_turns(body, letters, opening)
+    if reaching is None:
+        return
+    before = 0
+    spread = max(0, shortest - len(body))
+    while longest is None or len(body) + spread <= longest:
+        for lead in range(spread + 1):
+            turns: "tuple[int, int] | None" = reaching
+            passed: "dict[int, bool]" = {}
+            if opening and (lead or len(body) + spread < len(opening)):
+                turns = None
+            elif spread == 0 and form and book.convention != parsing.LAYOUT_PLAIN:
+                turns = None if form in book.named else _opening_turns(body, letters, _prefix_owed(book, form))
+            elif spread == 0 and form and parsing.folded_layout(form) in book.kin:
+                for layout in book.kin[parsing.folded_layout(form)]:
+                    flip = _flip_to_layout(form, layout)
+                    member = _case_variant(body, flip) if flip else body
+                    if member is None or _breaks_a_prefix(member, book.convention, book.prefixes) or (
+                        _worn_among(member, book.convention, book.named) in book.quotas
+                    ):
+                        passed[flip] = True
+            if turns is not None:
+                for flip in range(turns[1], flips, 1 << turns[0]):
+                    if flip in passed or (flip == 0 and spread == own and lead == lead_own):
+                        continue
+                    member = _case_variant(body, flip) if flip else body
+                    if member is None:
+                        break
+                    order = before + flip + 1
+                    if spread == own and lead == lead_own:
+                        order = order - 1
+                    yield order, f"{_SPACE * lead}{member}{_SPACE * (spread - lead)}"
+            before = before + flips
+            if spread == own and lead == lead_own:
+                before = before - 1
+        spread = spread + 1
+
+
+def _refused(text: str, used: "dict[str, int]", holes: "tuple[str, ...]") -> bool:
+    """Whether a member of a parent's family may not be written: the column holds it already, or a reader of the
+    description reads it as absent."""
+    return not _unused(text, used) or bool(holes and _is_a_hole_spelling(text, holes))
+
+
+def _first_unwritten(book: _PartnerBook, walk: _MemberWalk, used: "dict[str, int]") -> "tuple[int, str] | None":
+    """The first member of a walk that may still be written, or None for good; one refused is never asked again.
+
+    One further on than the walk of G9.3 reads, one member past every spelling of the column, comes back unread.
+    """
+    while walk.head is not None and walk.head[0] <= len(used) + 1 and _refused(walk.head[1], used, book.holes):
+        walk.head = next(walk.more, None)
+    return walk.head
+
+
+def _member_wearing(
+    book: _PartnerBook, place: int, spellings: "list[str]", used: "dict[str, int]", layout: str
+) -> "tuple[int, str] | None":
+    """A parent's first unwritten member wearing one named layout, with its order, or None for good."""
+    key = (place, layout, 0, 0)
+    if key not in book.walks:
+        more = _members_wearing(book, _parent_read(book, place, spellings), layout)
+        book.walks[key] = _MemberWalk(more, next(more, None))
+    return _first_unwritten(book, book.walks[key], used)
+
+
+def _past(after: "dict[int, int]", spot: int) -> int:
+    """The first spot from ``spot`` on that still answers, each step on the way shortened for the next walk."""
+    end = spot
+    while end in after:
+        end = after[end]
+    while spot in after:
+        after[spot], spot = end, after[spot]
+    return end
+
+
+def _arcs(places: "list[int]", start: int) -> "tuple[tuple[int, int], tuple[int, int]]":
+    """The spots of ``places``, ascending, in the cyclic order that begins at the place ``start``: two runs of them."""
+    low = 0
+    high = len(places)
+    while low < high:
+        middle = (low + high) // 2
+        if places[middle] < start:
+            low = middle + 1
+        else:
+            high = middle
+    return ((low, len(places)), (0, low))
+
+
+def _partner_book_filled(book: _PartnerBook, folded: int, spellings: "list[str]", families: "list[str]") -> None:
+    """The parents of every family, and those one case flip away from each named layout, in the book (plan P4-D651)."""
+    kept: "dict[tuple[str, bool, str, int], list[int]]" = {}
+    flips: "dict[tuple[str, str], int]" = {}
+    for place in range(folded):
+        lettered = False
+        for character in spellings[place]:
+            if character in _LETTERS:
+                lettered = True
+                break
+        whose = (families[place], lettered)
+        if whose not in book.parents:
+            book.parents[whose] = []
+            book.nearest[whose] = []
+        book.parents[whose] += [place]
+        body = parsing.trimmed(spellings[place])
+        own = len(spellings[place]) > len(body)
+        form = parsing.layout_form(body, book.convention)
+        folded_form = parsing.folded_layout(form)
+        if not form or folded_form not in book.kin:
+            continue
+        for layout in book.kin[folded_form]:
+            if layout not in book.named:
+                continue
+            if book.convention == parsing.LAYOUT_PLAIN:
+                if (form, layout) not in flips:
+                    flips[(form, layout)] = _flip_to_layout(form, layout)
+                flip = flips[(form, layout)]
+            else:
+                letters = _parent_read(book, place, spellings)[3]
+                turns = _opening_turns(body, letters, _prefix_owed(book, layout))
+                if turns is None:
+                    continue
+                flip = turns[1]
+                if flip == 0 and not own:
+                    flip = 1 << turns[0]
+                if flip >= 1 << len(letters):
+                    continue
+            if flip == 0 and not own:
+                continue
+            least = flip + 1 if own else flip
+            key = (families[place], lettered, layout, least)
+            if key not in kept:
+                kept[key] = []
+                book.nearest[whose] += [(layout, least, kept[key], {})]
+            kept[key] += [place]
+
+
+def _partner_named(
+    book: _PartnerBook, whose: "tuple[str, bool]", start: int, folded: int, spellings: "list[str]",
+    used: "dict[str, int]", window: "tuple[int, int | None]", covering: int,
+) -> "str | None":
+    """The partner wearing a named layout with ``covering`` cells left, of the parent nearest in the cyclic order.
+
+    Of one parent's, the first in family order. A member further on than the walk of G9.3 reads, one past every
+    spelling of the column, is not reached yet.
+    """
+    reach = len(used) + 1
+    best: "tuple[int, int, str] | None" = None
+    if whose not in book.nearest:
+        return None
+    for layout, least, places, after in book.nearest[whose]:
+        if least > reach or len(layout) < window[0] or (window[1] is not None and len(layout) > window[1]):
+            continue
+        left = 0
+        for template in book.named[layout]:
+            left = max(left, book.quotas[template])
+        if left < covering:
+            continue
+        settled = False
+        for begin, end in _arcs(places, start):
+            spot = _past(after, begin)
+            while spot < end and not settled:
+                far = (places[spot] - start) % folded
+                if best is not None and far > best[0]:
+                    settled = True
+                    break
+                member = _member_wearing(book, places[spot], spellings, used, layout)
+                if member is None:
+                    after[spot] = spot + 1
+                elif member[0] <= reach:
+                    if best is None or (far, member[0]) < (best[0], best[1]):
+                        best = (far, member[0], member[1])
+                    settled = True
+                spot = _past(after, spot + 1)
+    if best is None:
+        return None
+    return best[2]
+
+
+def _partner_kept(
+    book: _PartnerBook, place: int, spellings: "list[str]", used: "dict[str, int]",
+    window: "tuple[int, int | None]", covering: int,
+) -> "tuple[str | None, bool]":
+    """What one parent answers a slot, and whether it can answer a later one: `_partner_of`'s rule of the member taken.
+
+    The first unwritten member wearing a named layout with ``covering`` cells left; failing that, the first wearing no
+    named layout, so that a spent layout is not overpaid; failing both, the first that keeps the prefix it owes, and
+    last the first there is. A parent whose whole family is written answers nothing for good.
+    """
+    read = _parent_read(book, place, spellings)
+    reach = len(used) + 1
+    wearing: "list[tuple[int, str, str]]" = []
+    fits = window[0] <= len(read[0]) and (window[1] is None or len(read[0]) <= window[1])
+    if fits and read[4] and parsing.folded_layout(read[4]) in book.kin:
+        for layout in book.kin[parsing.folded_layout(read[4])]:
+            if layout not in book.named:
+                continue
+            found = _member_wearing(book, place, spellings, used, layout)
+            if found is not None and found[0] <= reach:
+                wearing += [(found[0], found[1], _worn_among(found[1], book.convention, book.named))]
+    for _order, text, template in sorted(wearing):
+        if book.quotas[template] >= covering:
+            return text, False
+    key = (place, "", window[0], window[1])
+    if key not in book.walks:
+        more = _members_unnamed(book, read, window[0], window[1])
+        book.walks[key] = _MemberWalk(more, next(more, None))
+    unnamed = _first_unwritten(book, book.walks[key], used)
+    if unnamed is not None and unnamed[0] <= reach:
+        return unnamed[1], False
+    if wearing:
+        return min(wearing)[1], False
+    # NO MEMBER WITHIN REACH KEEPS ITS PREFIX, so the first unwritten one is one that breaks it.
+    spot = (place, window[0], window[1])
+    order = book.reached[spot] if spot in book.reached else 1
+    text_at = _partner_at(spellings[place], order, window[0], window[1])
+    while text_at is not None and order <= reach and _refused(text_at, used, book.holes):
+        order = order + 1
+        text_at = _partner_at(spellings[place], order, window[0], window[1])
+    book.reached[spot] = order
+    if text_at is not None and order <= reach:
+        return text_at, False
+    return None, text_at is None
+
+
+def _partner_found(
+    index: int,
+    folded: int,
+    spellings: "list[str]",
+    families: "list[str]",
+    used: "dict[str, int]",
+    window: "tuple[int, int | None]",
+    covering: int,
+    book: _PartnerBook,
+) -> "str | None":
+    """The fold-collision partner of a slot of record numbers, on a column publishing a prefix or whose partners can
+    wear a named layout (method G9.3 and G9.6a, plan P4-D157, P4-D230 and P4-D651).
+
+    THE RULE. The parents of the slot's own family are asked in the cyclic order that starts at the slot's ordinal
+    among the partners, those holding a letter first (`_partner_of`), and each answers with the member of its family
+    `_partner_kept` names. On a column publishing a prefix a partner wearing a named layout with cells left is taken
+    first from any parent, because a prefix narrows what one parent's family reaches: on 300 record numbers `S1000`, a
+    tenth written again in lower case, beside `S-12-A`, the first parent of each partner's family was a hyphenated
+    one, whose flip wears no named layout, and `&%%%%` came back 7 of 26.
+
+    THE COST. One walk over the family's parents once a lay-out, then for each slot one look at each named layout and
+    at the parents that answer; a parent that can answer nothing any more is passed over by every later slot. ``used``
+    only grows inside a lay-out, so what is spent stays spent.
+
+    ``covering`` is how many cells the slot covers. None says no parent of the family has a member left inside
+    ``window``. Raises nothing. No I/O.
+    """
+    if index < folded or folded < 1 or index < 1:
+        return None
+    if not book.parents:
+        _partner_book_filled(book, folded, spellings, families)
+    start = (index - folded) % folded
+    if book.prefixes and book.quotas:
+        for lettered in (True, False):
+            found = _partner_named(
+                book, (families[index], lettered), start, folded, spellings, used, window, covering
+            )
+            if found is not None:
+                return found
+    for lettered in (True, False):
+        whose = (families[index], lettered)
+        if whose not in book.parents:
+            continue
+        places = book.parents[whose]
+        key = (families[index], lettered, window[0], window[1])
+        if key not in book.after:
+            book.after[key] = {}
+        after = book.after[key]
+        for begin, end in _arcs(places, start):
+            spot = _past(after, begin)
+            while spot < end:
+                found, over = _partner_kept(book, places[spot], spellings, used, window, covering)
+                if found is not None:
+                    return found
+                if over:
+                    after[spot] = spot + 1
+                spot = _past(after, spot + 1)
+    return None
+
+
 def _partner_from(
     parent_place: int,
     index: int,
@@ -69086,35 +69634,13 @@ def _partner_from(
     used: "dict[str, int]",
     shortest: int,
     longest: "int | None",
-    worn: "tuple[str, dict[str, int], int] | None" = None,
     holes: "tuple[str, ...]" = (),
-    prefixes: "tuple[str, dict[str, str]] | None" = None,
-    named_only: bool = False,
     asked: str = "",
 ) -> "str | None":
-    """One parent's family, walked from its own start (G9.3 step 2).
+    """One parent's family, walked from its own start (G9.3 step 2): its first member unwritten and no hole.
 
-    ``named_only`` asks this parent for a partner wearing a NAMED layout
-    with cells left and for nothing else, so `_partner_of` can offer the
-    ask to every parent of the family before it settles for one whose
-    partner wears no published layout (method G9.6a, plan P4-D230). It
-    is asked only on a column publishing a literal prefix, where it is
-    the prefix that narrows what a parent can supply.
-
-    ``prefixes``, on a column of record numbers publishing a literal
-    prefix (owner ruling of 2026-09-17, item 1; method G9.6a), is the
-    convention and the published prefixes. A member that does not open
-    with a prefix it owes -- a case flip of `REC1234567` is `rEC1234567`
-    -- is taken only where no member of the family keeps it, so the
-    edge-spaced copy comes first there.
-
-    ``worn``, on a column of record numbers whose partners can wear a
-    named layout, is the convention, the layouts' remaining counts and
-    this partner's cells (plan P4-D157). The member taken is then the
-    first unwritten one wearing a named layout with those cells left;
-    failing that, the first wearing no named layout, so a spent layout is
-    not overpaid; and failing both, the first unwritten one, which is the
-    rule every other column keeps.
+    A column of record numbers whose partners can wear a named layout, or
+    owe a published prefix, asks `_partner_found` instead (plan P4-D651).
 
     ``asked``, on a column of free text, is the census form the slot is
     asked (`_form_asks`; Codex's review of lane L2, item 1). Where it is
@@ -69140,9 +69666,6 @@ def _partner_from(
             return keeper
     order = 1
     steps = len(used) + 1
-    unnamed: "str | None" = None
-    first: "str | None" = None
-    unopened: "str | None" = None
     while steps > 0:
         candidate = _partner_at(parent, order, shortest, longest)
         if candidate is None:
@@ -69153,30 +69676,8 @@ def _partner_from(
             continue
         if holes and _is_a_hole_spelling(candidate, holes):
             continue
-        if prefixes is not None and _breaks_a_prefix(
-            candidate, prefixes[0], prefixes[1]
-        ):
-            if unopened is None:
-                unopened = candidate
-            continue
-        if worn is None:
-            return candidate
-        if first is None:
-            first = candidate
-        layout = _layout_worn(candidate, worn[0], worn[1])
-        if layout in worn[1]:
-            if worn[1][layout] >= worn[2]:
-                return candidate
-            continue
-        if unnamed is None:
-            unnamed = candidate
-    if named_only:
-        return None
-    if unnamed is not None:
-        return unnamed
-    if first is not None:
-        return first
-    return unopened
+        return candidate
+    return None
 
 
 # THE MARKER WORD IN THE OTHER CASE, whole (Codex's review of lane L2,
@@ -69882,7 +70383,7 @@ def _parent_freed(
         spellings[place] = new
         flip = _partner_from(
             place, index, spellings, making[1], lengths[index], lengths[index],
-            None, making[2], None, False,
+            making[2],
         )
         if flip is None:
             spellings[place] = old
@@ -75768,7 +76269,7 @@ def _plan_column(
         )
         # NO CELL SPELLED AS A REAL ONE (lane ID-ROOM, plan P4-D432).
         walked = cells
-        cells, spilled = _spelled_off_the_real(
+        cells, spilled = _spelled_with_its_spare_width(
             column, facts, cells, _holes_reserved(column, all_holes)
         )
         # ...AND A COLUMN OF DATES READ SO WRITTEN AS DATES (plan P4-D442).
@@ -77206,6 +77707,13 @@ INSIDE_DATES_NOTE = (
     "spellings, and that twin's months where whole weeks can move it there; its counts by day and by hour follow "
     "the record's shares, not the description's counts."
 )
+# The note a date column the patient layer holds whole carries (lane FEW, plan P4-D700): the description publishes
+# nothing of it, so neither its rows nor its months nor its spellings can be the description's own twin's.
+INSIDE_LAYER_HELD_DATES_NOTE = (
+    "This column's dates were made up from the inside record kept on this computer: the real weekday and clock, the "
+    "day of the month made up. The description publishes nothing of this column but its name, so the rows that hold "
+    "a date, the months and the spellings all follow the record's shares."
+)
 # The note a persons' timeline whose months the record's own calendar held carries (lane MONTHS): the sentence above
 # says the description's own twin's months, which that column does not keep.
 INSIDE_TIMELINE_MONTHS_NOTE = (
@@ -77281,6 +77789,14 @@ INSIDE_BANDED_NOTE = (
     "stood between -- each a value at least that many people hold, so the column keeps its count of rows and, "
     "wherever enough band values are free there, its count of different values."
 )
+# A column whose long numbers of few people were moved off (plan P4-D654).
+LONG_NUMBERS_SUBJECT = "long numbers"
+LONG_NUMBERS_NOTE = (
+    "Some numbers of this column are written with seven figures or more, and fewer people than the description's "
+    "smallest group hold them, so such a number points to a person as a record number does. The twin writes each one a "
+    "little way toward the next number, all its rows together, with its unit and in its own form; every other number "
+    "stands as it is. The averages and percentiles move by less than the step between two of its percentiles."
+)
 # A column of few whole numbers the twin writes only as values the floor's people hold (lane L, plan P4-D612).
 INSIDE_FEW_NOTE = (
     "This column holds few different whole numbers, as a list of codes, a score or a survey's answers with their "
@@ -77299,6 +77815,14 @@ INSIDE_MEMBERS_NOTE = (
     "(of rows, in the column that names the person), so the twin writes it as the real column does, on the rows of "
     "one of its own values, renamed one for one. These placeholders are the only values of this column the twin "
     "writes as the real column does."
+)
+# A rule between two columns of record numbers the twin could not hold on every row (lane SAME, plan P4-D668).
+RULE_UNHELD_SUBJECT = "rows that break a rule between two columns"
+RULE_UNHELD_NOTE = (
+    "In the table this twin was made from, this column holds the same number as the column named here on every row, or "
+    "on the rows a third column tells apart and a different number on the others. The twin's made-up numbers could not "
+    "be written so on the number of rows given here, so check code that reads the two columns together on the real "
+    "table."
 )
 # A keyed value column whose key blocks held as record numbers the text zone writes in their real layout (lane CAT-C).
 INSIDE_KEYED_NOTE = (
@@ -77345,6 +77869,11 @@ INSIDE_CENSUS_YEARS_NOTE = (
     "its place, every year up to the one the description reads as \"that year or earlier\" written as that year, as "
     "in the description, so the column writes the real column's later years at their counts, every year that shows "
     "an age of 90 or more as that one year, and a row that held a larger number than another still does."
+)
+# ...and a column in which few people typed a text (plan P4-D743).
+INSIDE_TYPED_NOTE = (
+    "A text typed among its numbers that fewer people than the description's smallest group share may be a remark "
+    "about one of them, so the twin writes `text-1`, `text-2` and so on in its place, one for one."
 )
 INSIDE_HELD_TEXT_NOTE = (
     "The description reads this column's dates as blank cells until their Safe Harbor question is answered `no`; "
@@ -78093,39 +78622,67 @@ def _persons_recut_first(profile: contract.Profile, record: "dict[str, object]",
     return tuple(out)
 
 
-def _patients_over_stays(zone: "dict[str, object]", finished: "list[twinstore.HeldColumn]",
-                         places: "dict[str, int]") -> str:
-    """The twin's patient column laid over its stays (lane FIXH1, `inside_relations.nested_over`), written in place in
-    ``finished``, where the relations zone read a stay of the patient as its person; the patient column's name where
-    it was written, '' where the zone holds no such entry or the twin cannot be laid so (left as drawn). A fixed
-    function of its inputs; raises nothing."""
+def _patients_over_stays(zone: "dict[str, object]", profile: contract.Profile,
+                         kept: "dict[str, twinstore.HeldColumn]", seed: int, empty_rows: "list[bool] | None",
+                         standing: "frozenset[str]",
+                         ) -> "tuple[dict[str, twinstore.HeldColumn], dict[str, dict[int, int]]]":
+    """The twin's patients laid over its stays (lane FIXH1, `inside_relations.nested_over`), where the relations zone
+    read a stay of the patient as its person: the patient column and each of the patient's own facts written once a
+    patient (lane SAME), as they are to stand in the draw that follows; and, for each other fact of a stay, the rows
+    that read another row's words there (`inside_relations.words_lent`).
+
+    BEFORE ANY COLUMN IS DRAWN ON THEM (the outside review of version 0.1.1, item 3; plan P4-D667). The columns one
+    value a stay are drawn here for the placing alone, and the whole zone after it by the same words, on the patient's
+    facts as every one of its stays then holds them: so a severity score, a dose or a result owes them what the zone
+    fitted, however many numbers the patient has. Written again under columns already drawn, the fourth number of a
+    patient kept 0.30 of its tie to the number it replaced, and a result that follows it (r 0.99) followed it at 0.45.
+    The stays of a patient that held one value of a fact, and of all it follows, read one stay's words the second time,
+    so they part no oftener than the placing left them.
+
+    Both empty where the zone holds no such entry or the twin cannot be laid so (left as drawn). A cell a stay of each
+    fact held, one column's cells read back at a time. A fixed function of its inputs; raises what
+    `inside_relations.draw_columns` raises."""
     from synthtwin import inside_relations
 
     outer = inside_relations.outer_of(zone)
     stay = inside_relations.person_of(zone)
-    if outer is None or not stay or stay not in places:
-        return ""
-    column, census, fixed, close = outer
-    if column not in places or column == stay:
-        return ""
-    fixed_cells = [twinstore.column_cells(finished[places[name]]) for name in fixed if name in places]
-    close_cells = [twinstore.column_cells(finished[places[name]]) for name in close if name in places]
+    if outer is None or not stay or outer.column not in kept or outer.column == stay:
+        return {}, {}
+    facts = [fact.name for fact in outer.facts]
+    names = inside_relations.modelled_names(zone)
+    drawn = inside_relations.draw_columns(zone, profile, kept, seed, kept=empty_rows, standing=standing,
+                                          first=max([0] + [at + 1 for at in range(len(names)) if names[at] in facts]))
+    cells_of: "dict[str, list[str]]" = {}
     try:
-        laid = inside_relations.nested_over(twinstore.column_cells(finished[places[stay]]), census, fixed_cells,
-                                            twinstore.column_cells(finished[places[column]]), close_cells)
+        stays = inside_relations.stay_rows(twinstore.column_cells(kept[stay]))
+        for name in facts:
+            if name in drawn:
+                cells = twinstore.column_cells(drawn[name])
+                cells_of[name] = [cells[row] for row in stays.first]
+                del cells
+        laid = inside_relations.nested_over(stays, outer, cells_of, twinstore.column_cells(kept[outer.column]))
     except (ValueError, ArithmeticError, IndexError, KeyError, TypeError):
         laid = None
-    del fixed_cells, close_cells
     if laid is None:
-        return ""
-    finished[places[column]] = twinstore.held_column(laid)
-    return column
+        return {}, {}
+    written = {outer.column: twinstore.held_column(laid.patients)}
+    for name in laid.sources:
+        cells = twinstore.column_cells(drawn[name])
+        written[name] = twinstore.held_column(
+            [cells[row] for row in inside_relations.rows_again(cells, laid.sources[name], stays)])
+        del cells
+    varying = {name: cells_of[name] for name in cells_of if name not in laid.sources}
+    return written, inside_relations.words_lent(zone, varying, laid.patients, stays)
 
 
 def _persons_of_once(zone: "dict[str, object]", name: str, finished: "list[twinstore.HeldColumn]",
                      places: "dict[str, int]") -> "list[int] | None":
     """Each row's person, where the relations zone draws ``name`` one value a person (its level `patient`) and a person
-    column stands in the twin (lane FIXH1); None otherwise. A fixed function of its inputs; raises nothing."""
+    column stands in the twin (lane FIXH1); None otherwise. Where the person is a stay of the patient, the stays of one
+    patient holding one value of a fact are one here (lane SAME): dealt a spelling each, the weight two stays shared
+    became two weights side by side (one value on 0.28 of the patients of several stays, 0.15 after, on the public table
+    of medicines). A stay is never parted, and one that names no patient is its own. A fixed function of its inputs;
+    raises nothing."""
     from synthtwin import inside_relations
 
     person = inside_relations.person_of(zone)
@@ -78135,7 +78692,15 @@ def _persons_of_once(zone: "dict[str, object]", name: str, finished: "list[twins
     for entry in columns if isinstance(columns, list) else []:
         if isinstance(entry, dict) and "name" in entry and entry["name"] == name:
             if "level" in entry and entry["level"] == inside_relations.PATIENT_LEVEL:
-                return inside_relations.persons_of(twinstore.column_cells(finished[places[person]])).person
+                held = twinstore.column_cells(finished[places[person]])
+                outer = inside_relations.outer_of(zone)
+                if outer is None or outer.column not in places or name not in [fact.name for fact in outer.facts]:
+                    return inside_relations.persons_of(held).person
+                stays = inside_relations.stay_rows(held)
+                patients = inside_relations.persons_of(twinstore.column_cells(finished[places[outer.column]])).person
+                cells = twinstore.column_cells(finished[places[name]])
+                unit = [f"{patients[row]} {cells[row]}" for row in stays.first]
+                return inside_relations.persons_of([unit[stay] for stay in stays.of_row]).person
             return None
     return None
 
@@ -78151,6 +78716,121 @@ def _one_cell_a_person(people: "list[str]", cells: "list[str]") -> bool:
         else:
             first[key] = cells[row]
     return True
+
+
+def _months_and_holes(profile: contract.Profile, zone: "dict[str, object]", dated: "typing.Collection[str]",
+                      places: "dict[str, int]", by_person: bool,
+                      ) -> "tuple[frozenset[str], frozenset[str], dict[str, tuple[str, ...]]]":
+    """What the dates zone's writer is told of the date columns `dated`: those holding the months of the cells handed to
+    it, those holding the zone's own calendar's, and each one's hole spellings."""
+    # ...a column holds the description's twin's months only where its description publishes them, its time grain's
+    # rung the month (lane STATS-E): published by the day (no grain, or a finer rung), at the quarter or at
+    # the year, that twin's months are a ladder's or a bucket's draw, and the zone's own calendar places them.
+    months_held = frozenset(
+        each for each in dated
+        if profile.columns[places[each]].time_grain is not None
+        and typing.cast("grains.Grain", profile.columns[places[each]].time_grain).rung == grains.MONTH
+    )
+    # ...and the persons' timeline whose description does not publish its months at their counts (lane
+    # MONTHS: no month census, or a month rung whose months only its percentiles' ladder carries) holds the
+    # zone's own calendar's months instead, person by person (`inside_dates._held_months`).
+    months_calendar = months_calendar_named(profile, zone, dated) if by_person else frozenset()
+    # ...each column's hole spellings read as no date (lane CAT-B): an open end `9999-12-31` the description
+    # counts absent stands where that twin wrote it, never a made-up date (`inside_dates._holes_unread`).
+    every_hole = _every_hole_spelling(profile)
+    holes_of: "dict[str, tuple[str, ...]]" = {}
+    for block in profile.columns:
+        if block.name in dated:
+            holes_of[block.name] = _holes_reserved(block, every_hole)
+    return months_held - months_calendar, months_calendar, holes_of
+
+
+def dates_of_stays_drawn(profile: contract.Profile, record: "dict[str, object]",
+                         finished: "typing.Sequence[twinstore.HeldColumn]", names: "list[str]",
+                         seed: int) -> "dict[str, twinstore.HeldColumn]":
+    """The date columns of a finished twin drawn once more on the stays its rows now form (lane DATES, plan P4-D640):
+    one of each date a stay, the rows of the stay between, as where the stay is named. {} where the record holds no date
+    of a stay, or the twin keeps the dates it has (`inside_levels.rows_to_date`).
+
+    `finished` holds the twin's columns as they stand, its stays dealt, in the order of `names`; each date takes the
+    spellings and the blanks its column now holds. Same inputs, same cells. Raises what `inside_levels.write_dates_held`
+    raises on a zone that does not fit the twin."""
+    from synthtwin import inside_levels, inside_relations
+
+    zone = inside_levels.zone_of_record(record)
+    if zone is None or zone["stays"] is None:
+        return {}
+    dates = typing.cast("dict[str, dict[str, object]]", record["zones"])["dates"]
+    places = {names[at]: at for at in range(len(names))}
+    modelled = inside_relations.modelled_names(inside_relations.zone_of(record))
+    dated = [each for each in _dates_order(dates) if each in places and each not in modelled]
+    held = {each: finished[places[each]] for each in places}
+    order = inside_levels.rows_to_date(record, held, profile.n_rows)
+    if order is None:
+        return {}
+    person = f"{zone['patient']}"
+    labels = {each: _shared_cells(held[each]) for each in _names_under_by(dates) if each in places}
+    months_held, months_calendar, holes = _months_and_holes(profile, dates, dated, places, True)
+    stay = f"{zone['stay']}"
+    holes[stay] = _holes_reserved(profile.columns[places[stay]], _every_hole_spelling(profile))
+    written = inside_levels.write_dates_held(
+        zone, dates, held, profile.n_rows, _shared_cells(held[person]), labels, seed,
+        {each: twinstore.column_cells(held[each]) for each in dated}, months_held, published_windows(profile), holes,
+        months_calendar, order)
+    return {each: written[each] for each in written if each in dated and _holds_a_cell(held[each])}
+
+
+def _birth_drawn(births: "typing.Any", zone: "dict[str, object]", name: str,
+                 finished: "typing.Sequence[twinstore.HeldColumn]", places: "dict[str, int]",
+                 agreed: bool = False) -> "list[str]":
+    """One hidden birth column's cells drawn from the twin's columns as they stand (`inside_dates.birth_written`, of the
+    births begun, an `inside_dates.Births`): never
+    after a date of its person the real table never puts before it, by the age its row writes, and by the score its tie
+    reads off the other columns. ``agreed``: on a day that is right for the ages of all the person's rows that can be
+    right together (`inside_dates.birth_agreed_by`), not for the first one's alone."""
+    from synthtwin import inside_dates
+
+    for other in inside_dates.birth_before(zone, name):
+        if other in places:
+            inside_dates.birth_bound_by(births, name, other, twinstore.column_cells(finished[places[other]]))
+    # ...and the age its row writes, where the real rows tie the two (`inside_dates.birth_aged_by`).
+    age_name, at_name = inside_dates.birth_age_inputs(zone, name)
+    if age_name in places and (not at_name or at_name in places):
+        ages = twinstore.column_cells(finished[places[age_name]])
+        events = twinstore.column_cells(finished[places[at_name]]) if at_name else None
+        inside_dates.birth_aged_by(births, name, ages, events)
+        if agreed and events is not None:
+            inside_dates.birth_agreed_by(births, name, ages, events)
+        del ages, events
+    # ...and the score its tie reads off the other columns of each row (`inside_dates.birth_scored_by`).
+    for tied in inside_dates.birth_tie_columns(zone, name):
+        if tied in places:
+            inside_dates.birth_scored_by(births, name, tied, twinstore.column_cells(finished[places[tied]]))
+    return inside_dates.birth_written(births, name, twinstore.column_cells(finished[places[name]]))
+
+
+def births_drawn_again(record: "dict[str, object]", finished: "typing.Sequence[twinstore.HeldColumn]",
+                       names: "list[str]", rows: int, seed: int) -> "dict[str, list[str]]":
+    """The hidden births of a finished twin drawn once more from its rows as every step left them (lane DATES, plan
+    P4-D642): the steps after the draw give a patient another's readings, its ages among them, and the birth drawn
+    before them had nothing left to do with the age beside it. {} where the record says no birth is a patient's
+    (`inside_levels.Levels.births`) or writes none. Same inputs, same cells. Raises DatesError on a damaged zone."""
+    from synthtwin import inside_dates, inside_keyed, inside_levels, inside_relations
+
+    zone = inside_levels.zone_of_record(record)
+    if zone is None or zone["births"] is not True:
+        return {}
+    zones = typing.cast("dict[str, dict[str, object]]", record["zones"])
+    dates = zones["dates"]
+    away = set(inside_relations.modelled_names(inside_relations.zone_of(record)))
+    keyed = inside_keyed.zone_of_record(record)
+    if keyed is not None:
+        away |= set(inside_keyed.written_columns(keyed))
+    places = {names[at]: at for at in range(len(names))}
+    person = places[f"{zone['patient']}"]
+    births = inside_dates.births_begun(dates, rows, twinstore.column_cells(finished[person]), seed)
+    return {name: _birth_drawn(births, dates, name, finished, places, True) for name in inside_dates.birth_columns(dates)
+            if name in places and name not in away and name not in _dates_order(dates)}
 
 
 def generate_inside(profile: contract.Profile, record: "dict[str, object]", seed: int) -> Twin:
@@ -78183,8 +78863,9 @@ def generate_inside(profile: contract.Profile, record: "dict[str, object]", seed
       column's presence with them; that twin's all-empty records kept as
       they stand), never a column the keyed zone writes; where the
       relations zone read a stay of the patient as its person (lane
-      FIXH1), the patient column is laid over whole stays right after its
-      draw (`_patients_over_stays`), before every other zone;
+      FIXH1), the patient column is laid over whole stays first, and the
+      patient's own facts with it (`_patients_over_stays`), so the zone's
+      other columns and every other zone read them as they stand;
       where the file is sorted by a column written again or moved, the
       rows are sorted again (`_sorted_again`). A DRAWN
       COLUMN IS WRITTEN WITH ITS OWN CELLS in the description's twin
@@ -78221,6 +78902,8 @@ def generate_inside(profile: contract.Profile, record: "dict[str, object]", seed
     zone = inside_relations.zone_of(record)
     streams = numpy.random.default_rng(seed)
     seeds = [int(word) for word in streams.integers(0, _WORD_CEILING, size=2, dtype="uint64", endpoint=True)]
+    # A SPARE WIDTH READ BACK IS FOR A DESCRIPTION DRAWN ALONE (plan P4-D650).
+    profile, aside = _spare_widths_aside(profile, record)
     strict = generate_held(profile, seeds[0])
     held = strict.held_columns
     if held is None:
@@ -78242,6 +78925,9 @@ def generate_inside(profile: contract.Profile, record: "dict[str, object]", seed
             raise inside_relations.RelationsError(
                 "The inside record's relations zone names a column this description does not hold.")
         kept[name] = held[places[name]]
+    outer_entry = inside_relations.outer_of(zone)
+    if outer_entry is not None and outer_entry.column in places:
+        kept[outer_entry.column] = held[places[outer_entry.column]]
     # THE MISSING-VALUES ZONE (lane IN-7, plan P4-D501): the frames its fits
     # read are kept through the relations draw; a zone that cannot be read
     # leaves every kept column's empty cells where the description's twin puts them.
@@ -78257,7 +78943,18 @@ def generate_inside(profile: contract.Profile, record: "dict[str, object]", seed
     frames: "dict[str, inside_relations.Frame]" = {}
     # The description's twin's all-empty records stay where they stand (lane IN-2b).
     empty_rows = _all_empty_rows(held, profile.n_rows)
-    drawn = inside_relations.draw_columns(zone, profile, kept, seeds[1], needed, frames, empty_rows)
+    # ...a visit number's cells left where the patient walk wrote them (lane FEW, `POSITIONS_STAND`).
+    standing = (frozenset(contract.position_like(profile.relationships.grain)) if inside_relations.POSITIONS_STAND
+                else frozenset())
+    # THE PATIENTS LAID OVER THEIR STAYS FIRST (lane FIXH1): where the relations zone read a stay of the patient as its
+    # person (`inside_relations.OUTER_KEY`), the twin's patient column is written so each patient holds whole stays, by
+    # the census of stays a patient, and the patient's own facts once a patient; every other column is drawn on those
+    # (lane SAME, plan P4-D667), and every zone after this one reads those patients.
+    ahead, lent = _patients_over_stays(zone, profile, kept, seeds[1], empty_rows, standing)
+    for name in ahead:
+        kept[name] = ahead[name]
+    drawn = inside_relations.draw_columns(zone, profile, kept, seeds[1], needed, frames, empty_rows,
+                                          standing | frozenset(ahead), None, lent)
     kept = {}
     finished = [column for column in held]
     outcomes = [outcome for outcome in strict.outcomes]
@@ -78277,21 +78974,14 @@ def generate_inside(profile: contract.Profile, record: "dict[str, object]", seed
             remarks=tuple([each for each in old.remarks] + [remark]),
         )
         del cells
-    # THE PATIENTS LAID OVER THEIR STAYS (lane FIXH1): where the relations zone read a stay of the patient as its
-    # person (`inside_relations.OUTER_KEY`), the twin's patient column is written again so each patient holds whole
-    # stays, by the census of stays a patient, the stays of one patient agreeing on the columns one value a patient;
-    # every zone after this one reads those patients.
-    outer_person = _patients_over_stays(zone, finished, places)
     # ...and the dates zone, its births among them, reads the patients as the description's census did (lane FIXH1).
-    outer_entry = inside_relations.outer_of(zone)
-    dates_person = outer_entry[0] if outer_entry is not None else person
-    if outer_person:
-        place = places[outer_person]
-        cells = twinstore.column_cells(finished[place])
-        present, absent, different, folded = _recounted(cells, ())
+    dates_person = outer_entry.column if outer_entry is not None else person
+    if dates_person in ahead:
+        place = places[dates_person]
+        finished[place] = ahead[dates_person]
+        present, absent, different, folded = _recounted(twinstore.column_cells(finished[place]), ())
         outcomes[place] = dataclasses.replace(outcomes[place], n_present=present, n_missing=absent,
                                               n_distinct=different, n_distinct_folded=folded)
-        del cells
     zones = record["zones"] if "zones" in record else {}
     # THE KEYED ZONE, STEP ONE (lane IN-4, plan P4-D499; lane IN-4b): on a
     # long table typed by a key, each row's key-level label cells (a unit, a
@@ -78353,12 +79043,13 @@ def generate_inside(profile: contract.Profile, record: "dict[str, object]", seed
     # The persons' timeline whose months the zone's own calendar holds (lane MONTHS), named in its column's note.
     months_calendar: "frozenset[str]" = frozenset()
     if isinstance(zones, dict) and "dates" in zones:
-        from synthtwin import inside_dates
+        from synthtwin import inside_dates, inside_levels
 
         # The zone's cells are made first and every column replaced only once
         # all of them are: a zone that cannot be read leaves every date column
         # the description's twin's, its outcome and its remarks with it.
         made: "list[tuple[int, str, twinstore.HeldColumn]]" = []
+        layer_dates: "frozenset[str]" = frozenset()
         try:
             # THE MEMORY (lane IN-8, plan P4-D502): the persons' and the labels'
             # cells are held once a value (a list of pointers), each date column
@@ -78378,7 +79069,28 @@ def generate_inside(profile: contract.Profile, record: "dict[str, object]", seed
             # date column the missing-values zone carries (lane IN-7) gives those cells moved by its latent
             # emptiness onto the rows the fitted model leaves filled: the same cells, so the same counts.
             months_of: "dict[str, list[str]]" = {}
+            # A DATE COLUMN THE PATIENT LAYER HOLDS WHOLE (lane FEW, plan P4-D700) is blank on every row of that twin
+            # because nothing of it is published, never because the table is: it is written on as many rows as the
+            # record says, those its emptiness leaves filled where the missing-values zone carries it, and its months
+            # and spellings are the record's.
+            unpublished = inside_dates.layer_held(dzone)
+            present_of: "dict[str, list[bool]]" = {}
             for each in _dates_order(dzone):
+                if each in places and each not in names and each in unpublished:
+                    if _holds_a_cell(finished[places[each]]):
+                        continue
+                    filled_rows = min(profile.n_rows, unpublished[each])
+                    marks = ["1"] * filled_rows + [""] * (profile.n_rows - filled_rows)
+                    if each in latent:
+                        try:
+                            marks = inside_missing.dealt(marks, latent[each])
+                        except inside_missing.MissingError:
+                            pass
+                    elif filled_rows < profile.n_rows:
+                        marks = inside_dates.spread_rows(marks, seeds[1], each)
+                    present_of[each] = [mark != "" for mark in marks]
+                    del marks
+                    continue
                 if each in places and each not in names:
                     own = twinstore.column_cells(finished[places[each]])
                     if each in latent:
@@ -78389,42 +79101,34 @@ def generate_inside(profile: contract.Profile, record: "dict[str, object]", seed
                             pass
                     months_of[each] = own
                     del own
-            # ...and a column holds that twin's months only where its description publishes them, its time grain's
-            # rung the month (lane STATS-E): published by the day (no grain, or a finer rung), at the quarter or at
-            # the year, that twin's months are a ladder's or a bucket's draw, and the zone's own calendar places them.
-            months_held = frozenset(
-                each for each in months_of
-                if profile.columns[places[each]].time_grain is not None
-                and typing.cast("grains.Grain", profile.columns[places[each]].time_grain).rung == grains.MONTH
-            )
-            # ...and the persons' timeline whose description does not publish its months at their counts (lane
-            # MONTHS: no month census, or a month rung whose months only its percentiles' ladder carries) holds the
-            # zone's own calendar's months instead, person by person (`inside_dates._held_months`).
-            if people_cells is not None:
-                months_calendar = months_calendar_named(profile, dzone, months_of)
-                months_held = months_held - months_calendar
-            # ...each column's hole spellings read as no date (lane CAT-B): an open end `9999-12-31` the description
-            # counts absent stands where that twin wrote it, never a made-up date (`inside_dates._holes_unread`).
-            every_hole = _every_hole_spelling(profile)
-            holes_of: "dict[str, tuple[str, ...]]" = {}
-            for dated_block in profile.columns:
-                if dated_block.name in months_of:
-                    holes_of[dated_block.name] = _holes_reserved(dated_block, every_hole)
+            months_held, months_calendar, holes_of = _months_and_holes(profile, dzone, months_of, places,
+                                                                       people_cells is not None)
             # ...and every date stays inside its description's window (lane STATS-E: a table drawn on the first of a
             # month put a month's dates past it).
-            written = inside_dates.write_dates_held(dzone, profile.n_rows, people_cells, given_cells, None, None,
-                                                    seeds[1], months_of, months_held, published_windows(profile),
-                                                    holes_of, months_calendar)
+            # ...A DATE OF THE PATIENT OR OF THE STAY IS DRAWN ONCE AND WRITTEN ON ALL THEIR ROWS (lane DATES, plan
+            # P4-D640), where the record says which dates those are; a record without that part draws as before.
+            levels = inside_levels.zone_of_record(record)
+            if levels is None:
+                written = inside_dates.write_dates_held(dzone, profile.n_rows, people_cells, given_cells, None,
+                                                        present_of if present_of else None,
+                                                        seeds[1], months_of, months_held, published_windows(profile),
+                                                        holes_of, months_calendar)
+            else:
+                written = inside_levels.write_dates_held(
+                    levels, dzone, {each: finished[places[each]] for each in places}, profile.n_rows, people_cells,
+                    given_cells, seeds[1], months_of, months_held, published_windows(profile), holes_of,
+                    months_calendar, None, present_of if present_of else None)
             del months_of
             people_cells = None
             given_cells = {}
             for name in written:
                 if name not in places or name in names:
                     continue
-                if not _holds_a_cell(finished[places[name]]):
+                if name not in present_of and not _holds_a_cell(finished[places[name]]):
                     continue
                 made += [(places[name], name, written[name])]
-            del written
+            layer_dates = frozenset(present_of)
+            del written, present_of
         except (inside_dates.DatesError, KeyError, ValueError, IndexError, TypeError, ArithmeticError):
             made = []
         for place, name, column in made:
@@ -78433,7 +79137,8 @@ def generate_inside(profile: contract.Profile, record: "dict[str, object]", seed
             present, absent, different, folded = _recounted(cells, ())
             del cells
             remark = Remark(column=name, subject=INSIDE_DRAWN_SUBJECT, held="inside record",
-                            note=INSIDE_TIMELINE_MONTHS_NOTE if name in months_calendar else INSIDE_DATES_NOTE)
+                            note=INSIDE_LAYER_HELD_DATES_NOTE if name in layer_dates
+                            else INSIDE_TIMELINE_MONTHS_NOTE if name in months_calendar else INSIDE_DATES_NOTE)
             added += [remark]
             old = outcomes[place]
             outcomes[place] = dataclasses.replace(
@@ -78498,22 +79203,8 @@ def generate_inside(profile: contract.Profile, record: "dict[str, object]", seed
                 # One column's text at a time: each birth column is held compactly as soon as it is written (the
                 # births' days stand in `births` for a later spelling of the same birth, `same_as`).
                 for name in birth_names:
-                    for other in inside_dates.birth_before(dzone_births, name):
-                        if other in places:
-                            inside_dates.birth_bound_by(births, name, other,
-                                                        twinstore.column_cells(finished[places[other]]))
-                    # ...and the age its row writes, where the real rows tie the two (`inside_dates.birth_aged_by`).
-                    age_name, at_name = inside_dates.birth_age_inputs(dzone_births, name)
-                    if age_name in places and (not at_name or at_name in places):
-                        inside_dates.birth_aged_by(
-                            births, name, twinstore.column_cells(finished[places[age_name]]),
-                            twinstore.column_cells(finished[places[at_name]]) if at_name else None)
-                    # ...and the score its tie reads off the other columns of each row (`inside_dates.birth_scored_by`).
-                    for tied in inside_dates.birth_tie_columns(dzone_births, name):
-                        if tied in places:
-                            inside_dates.birth_scored_by(births, name, tied, twinstore.column_cells(finished[places[tied]]))
                     place = places[name]
-                    cells = inside_dates.birth_written(births, name, twinstore.column_cells(finished[place]))
+                    cells = _birth_drawn(births, dzone_births, name, finished, places)
                     finished[place] = twinstore.held_column(cells)
                     present, absent, different, folded = _recounted(cells, ())
                     del cells
@@ -78703,6 +79394,8 @@ def generate_inside(profile: contract.Profile, record: "dict[str, object]", seed
                 words_here = detail_here and inside_text.held_words(text_zone, name)
                 sized_here = inside_text.mode_of(text_zone, name) == inside_text.MODE_MAGNITUDE
                 census_note = INSIDE_CENSUS_YEARS_NOTE if profile.columns[place].top_coded_year else INSIDE_CENSUS_NOTE
+                if census_here and inside_text.texts_stood_in(text_zone, name):
+                    census_note = f"{census_note} {INSIDE_TYPED_NOTE}"
                 note = (INSIDE_HELD_TEXT_NOTE if held_here else census_note if census_here
                         else INSIDE_HELD_WORDS_NOTE if words_here else INSIDE_DETAIL_NOTE if detail_here
                         else INSIDE_KEYS_KEPT_NOTE if kept_here else INSIDE_KEYS_NOTE if laid_here
@@ -78754,6 +79447,19 @@ def generate_inside(profile: contract.Profile, record: "dict[str, object]", seed
                 texted = texted | {name}
         except (inside_text.TextError, KeyError, ValueError, IndexError, TypeError, ArithmeticError):
             pass
+    # ...AND A PERSON COLUMN THE RECORD DID NOT WRITE AFTER ALL takes its spare width where one of its numbers may be
+    # a real one (plan P4-D650): drawn without it, only the record kept it off them.
+    for name in sorted(aside):
+        whole_facts = aside[name].facts
+        cells = twinstore.column_cells(finished[places[name]])
+        if name not in texted and isinstance(whole_facts, contract.IdentifierFacts) and (
+            _may_hold_a_real_number(record, name, cells)
+        ):
+            spelled, _said = _spelled_off_the_real(
+                aside[name], whole_facts, cells, _holes_reserved(aside[name], _every_hole_spelling(profile))
+            )
+            finished[places[name]] = twinstore.held_column(spelled)
+        del cells
     held_text = held_text & texted
     dated = dated | held_text | censused
     replaced = set(names) | dated | keyed | texted
@@ -85493,23 +86199,16 @@ def _prefix_notes(
     prefixes = facts.layout_prefixes
     if not prefixes:
         return []
-    convention = _layout_convention(facts)
+    missing = taxonomy.opened_otherwise(
+        present, prefixes, _layout_convention(facts)
+    )
     notes: list[Deviation] = []
     for scope in sorted(prefixes):
-        prefix = prefixes[scope]
-        missing = 0
-        for cell in present:
-            if scope != parsing.PREFIX_OF_THE_COLUMN and (
-                parsing.layout_form(cell, convention) != scope
-            ):
-                continue
-            if cell[: len(prefix)] != prefix:
-                missing = missing + 1
         notes += _named_miss(
             column,
             f"layout_prefixes.{scope}",
             0,
-            missing,
+            missing[scope],
             "This many record numbers the published prefix governs do not "
             "open with it, so a pattern or a starts-with test developed "
             "against the twin selects a different number of rows here "
@@ -89149,6 +89848,120 @@ def _the_mark_published(column: contract.ColumnBlock) -> "bool | None":
     if numbers.percentiles.maximum is None:
         return False if column.top_category_pooled > 0 else None
     return numbers.percentiles.maximum >= mark
+
+
+def _held_by_rows(points: "list[float | None]", rows: int, floor: int) -> "set[float]":
+    """The numbers that stand at two evenly spaced points of a column with more than ``floor`` rows between them, which
+    hold them too: 101 percentiles, or the private record's 1,001 points."""
+    held: "set[float]" = set()
+    opened = 0
+    for at in range(1, len(points)):
+        point = points[at]
+        if point is None or point != points[opened]:
+            opened = at
+        elif (at - opened) * (rows - 1) // (len(points) - 1) > floor:
+            held |= {point}
+    return held
+
+
+def _described_numbers(column: contract.ColumnBlock) -> "list[contract.NumericFacts]":
+    """Every set of numbers a column's block describes: its own, those beside a label, those of each unit it writes,
+    those of each key of a long table's value column."""
+    facts = column.facts
+    found: "list[contract.NumericFacts]" = []
+    if isinstance(facts, contract.NumericFacts):
+        found += [facts]
+    elif isinstance(facts, contract.CompoundFacts):
+        found += [facts.numbers]
+    elif isinstance(facts, contract.AffixedFacts):
+        found += [facts.numbers] + [each.numbers for each in facts.affix_variants]
+    for _label, block in column.key_blocks:
+        found += _described_numbers(block)
+    if column.key_pool is not None:
+        found += _described_numbers(column.key_pool)
+    return found
+
+
+def long_numbers_moved(
+    profile: contract.Profile, record: object, held: "tuple[twinstore.HeldColumn, ...]", names: "list[str]", seed: int
+) -> "dict[str, list[str]]":
+    """The finished twin's columns that hold a long number of few people, each with its cells written again (P4-D654).
+
+    THE TWIN IS WORKED OUT FROM THE DESCRIPTION AND THE PRIVATE RECORD, so a
+    long number of the real table (`inside_text.long_number`: seven figures
+    or more, not whole, no short number as a computer stored it) stands in
+    it from one of the two, or by chance. Each such number that few people
+    hold is moved part of the way to the next number the two hold of its
+    column, all its cells together (`inside_text.long_numbers_moved`).
+
+    WHOSE NUMBERS. The record names them, column by column, as the
+    describing step counted them in the real table
+    (`inside_text.LONG_ZONE`): those alone are moved, and every other cell
+    stands as drawn. NEVER A CODE FOR AN EMPTY CELL that the description
+    names (`missing_by_source`): `-9999.000000` measures nobody, and the
+    twin writes it as the table does. Beside no record, or one written
+    before it named them (version 0.1.0), nobody counted: every long number
+    any part of the two holds is moved but those that are known to be
+    shared or made up -- a
+    commonest number, which is published only where the floor's people hold
+    it, a value written for a band, and, where every row is a person of its
+    own, a number that fills the rows between two points. A column a rule
+    computes follows its own columns and is not read.
+
+    Guarantees: a fixed function of the description, the record, the cells
+    and the seed. Raises TypeError for a cell that is not text, and what a
+    record whose zones cannot be read raises. No I/O.
+    """
+    from synthtwin import inside_text
+
+    zones = record["zones"] if isinstance(record, dict) and "zones" in record else None
+    named = inside_text.long_columns(zones)
+    # ...every number the two hold, gathered only where the record does not name the long ones of few people.
+    stored = inside_text.numbers_stored([zones, dataclasses.asdict(profile)]) if named is None else set()
+    marginals = zones["marginals"] if isinstance(zones, dict) and "marginals" in zones else None
+    people = profile.settings.person_columns
+    # ...a person column that repeats is counted in its people, so it is held against the table's rows.
+    own_rows = all(each.n_distinct == each.n_present and each.n_present + each.n_missing == profile.n_rows
+                   for each in profile.columns if each.name in people)
+    places = {names[at]: at for at in range(len(names))}
+    written: "dict[str, list[str]]" = {}
+    # ...what each number was written as, one for the whole table: a number copied into two columns stays one.
+    given: "dict[float, tuple[int, int]]" = {}
+    for column in profile.columns:
+        described = _described_numbers(column)
+        entry = marginals[column.name] if isinstance(marginals, dict) and column.name in marginals else None
+        points = entry["quantiles"] if isinstance(entry, dict) and "quantiles" in entry else []
+        if column.name not in places or column.computed_from or (
+                column.name not in named if named is not None else not described and not points):
+            continue
+        grid = [float(each) for each in points if isinstance(each, (int, float))] if isinstance(points, list) else []
+        cells = twinstore.column_cells(held[places[column.name]])
+        if named is not None:
+            own, comma = named[column.name]
+        else:
+            comma = _declared_a_decimal_comma(column, profile)
+            shared = {facts.mode for facts in described if facts.mode is not None}
+            shared |= inside_text.band_values(zones, column.name)
+            for facts in described if own_rows else []:
+                ladder: "list[float | None]" = [None] * 101
+                for index in range(len(contract.LADDER_PERCENTS)):
+                    ladder[contract.LADDER_PERCENTS[index]] = facts.percentiles.rungs[index]
+                for index in range(len(contract.FINER_LADDER_KEYS)):
+                    ladder[int(contract.FINER_LADDER_KEYS[index][1:])] = facts.percentiles_between[index]
+                for each in (ladder, typing.cast("list[float | None]", grid)):
+                    shared |= _held_by_rows(each, facts.n_used_in_statistics, profile.settings.small_cell_floor)
+            own = {*inside_text.long_numbers_of_few(cells, stored, None, 0, comma)} - shared
+        if not own:
+            continue
+        empty = [(low, high) for facts in described for low, high in facts.empty_edges]
+        marks = inside_text.numbers_stored([dataclasses.asdict(column), grid])
+        # ...a code for an empty cell the description names, written with a fraction (`-9999.000000`), is no number. Its
+        # spelling is read as the cells beside it are, so the two are one number or two in both (no count of rows is).
+        codes = frozenset(inside_text.numbers_stored([f"{code}" for code in column.missing_by_source]))
+        moved = inside_text.long_numbers_moved(cells, marks, own, empty, given, seed, comma, codes)
+        if moved is not None:
+            written[column.name] = moved
+    return written
 
 
 def top_category_held(

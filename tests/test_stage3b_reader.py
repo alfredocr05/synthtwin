@@ -914,7 +914,10 @@ def test_every_answer_a_column_question_offers_has_a_key() -> None:
     the questions file alone, so `no` and `yes` need no key. AND QUESTION
     Q-KEYED OF LANE KV (plan P4-D487): `keyed_questions` is put after the
     terminal's questions, in the questions file alone (the keyboard's tables
-    are lane EZ-a's), so `keyed` needs no key.
+    are lane EZ-a's), so `keyed` needs no key. AND THE MEDICINES OR TESTS OF
+    A LONG TABLE (plan P4-D672): `_measurement_choices` builds the entries of
+    a section of their own, and the keyboard's one question about all of them
+    reads words and no key, so its `not sure` needs none.
     """
     from synthtwin import cli
 
@@ -925,10 +928,11 @@ def test_every_answer_a_column_question_offers_has_a_key() -> None:
     assert callable(asking._date_column_choices)
     assert callable(asking._safe_harbor_question)
     assert callable(asking.keyed_questions)
+    assert callable(asking._measurement_choices)
     offered = _offered_by_each_builder(
         to_the_file
         | {"_date_code_choices", "_century_choices", "_date_column_choices",
-           "_safe_harbor_question", "keyed_questions"}
+           "_safe_harbor_question", "keyed_questions", "_measurement_choices"}
     )
     assert "_clock_question" in offered and "_person_choices" in offered
     column_answers: "set[str]" = set()

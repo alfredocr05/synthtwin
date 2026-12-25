@@ -1,10 +1,11 @@
 """Release 40's landing: the seams between its lanes, each case red on its mutant.
 
 1. The twin's finishing steps run in ONE documented order (`cli._twin_drawn`): the rows within groups (lane ROWS-1)
-   before the dates zone's ties and the identities, every hold of an order between numbers after the ties (lane
+   before the dates zone's ties, every hold of an order between numbers after the ties (lane
    CLOCK-1 found that the ties deal a chained gap's numbers again), the bounds zone's orders and cuts (lane CLOCK-1)
-   before the published top category and the placeholder members, and the relations zone's bounds held once more on
-   the finished twin, last (lane GATE-1).
+   before the published top category and the placeholder members, the identities after every step that writes a number
+   or a label again, the numbers they copy cleared before the first (lane SAME), and the relations zone's bounds held
+   once more on the finished twin, last (lane GATE-1).
 2. The two holds of bounds between numbers are two functions of two names: merged as the lanes wrote them, the later
    definition took the earlier's name, and every twin drawn from a record stopped on a call with too few arguments.
 
@@ -31,8 +32,9 @@ import pytest
 from synthtwin import cli, generation
 
 FINISHING = [
-    "_groups_held", "_banded_values_replaced", "_gaps_tied_again", "_identities_held", "_bounds_held", "_durations_placed", "_clocks_linked",
-    "top_category_held", "_members_written", "_relation_bounds_held",
+    "_identities_cleared", "_groups_held", "_stays_dated", "_banded_values_replaced", "_long_numbers_moved",
+    "_gaps_tied_again", "_bounds_held", "_durations_placed", "_clocks_linked", "_paces_held", "_levels_held", "_paces_held",
+    "top_category_held", "_members_written", "_rare_values_replaced", "_identities_held", "_relation_bounds_held",
 ]
 
 
@@ -71,7 +73,9 @@ def test_the_two_holds_of_bounds_between_numbers_keep_two_names() -> None:
     relation = inspect.signature(cli._relation_bounds_held)
     zone = inspect.signature(cli._bounds_held)
     assert list(relation.parameters) == ["twin", "record"]
-    assert list(zone.parameters) == ["twin", "loaded", "record"]
+    # ...and, since the patients' own dates are written after it, the columns it is asked to leave as they stand (P4-D640).
+    assert list(zone.parameters) == ["twin", "loaded", "record", "kept"]
+    assert zone.parameters["kept"].default == ()
     assert cli._relation_bounds_held is not cli._bounds_held
     # ...and each reads its own zone: the relations zone's `bounds` key, and the record's own `bounds` zone.
     assert "inside_relations.zone_of" in inspect.getsource(cli._relation_bounds_held)

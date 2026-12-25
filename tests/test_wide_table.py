@@ -202,7 +202,7 @@ def test_the_key_of_a_keyed_table_stands() -> None:
 
 def _reference_key(columns: "dict[str, list[str]]", content: "list[str]", owners: "list[int]") -> str:
     """`key_of` before lane W5-302's one pass a label: every column's typing and moving read for every label."""
-    sample = inside_keyed._spread_rows(len(owners), inside_keyed.KEY_SAMPLE)
+    sample = inside_keyed.key_sample_rows(owners)
     cut = {name: [inside_keyed._bare(columns[name][row]) for row in sample] for name in content}
     cut_owners = [owners[row] for row in sample]
     best, best_score = "", 0
@@ -245,7 +245,8 @@ def _written_table(tmp_path: pathlib.Path, table: "dict[str, list[str]]") -> rea
 
 
 def test_the_key_is_read_from_its_sample_rows_alone(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Mutant: each column handed to the key whole; and the sampled key is `build_zone`'s, keyed table or not."""
+    """Mutant: each column handed to the key whole; and the sampled key is `build_zone`'s, keyed table or not. The
+    sample is of whole persons, so it may stop short of the bound (plan P4-D734)."""
     monkeypatch.setattr(inside_keyed, "KEY_SAMPLE", 700)
     seen: "list[int]" = []
     sampled_key = inside_keyed.sampled_key
@@ -258,7 +259,7 @@ def test_the_key_is_read_from_its_sample_rows_alone(tmp_path: pathlib.Path, monk
     keyed = long_table(1500, 2)
     read = _written_table(tmp_path, keyed)
     assert cli._keyed_sample_holds_a_key(read, "subject", (), DATED)
-    assert set(seen) == {700}
+    assert len(set(seen)) == 1 and 350 < seen[0] <= 700
     whole = {name: [str(cell) for cell in reading.column_values(read, place)] for place, name in enumerate(read.column_names)}
     assert inside_keyed.build_zone(whole, "subject", (), DATED) is not None
     plain = _slotted(1500, 2)
@@ -268,7 +269,7 @@ def test_the_key_is_read_from_its_sample_rows_alone(tmp_path: pathlib.Path, monk
 
 @pytest.mark.parametrize("seed", [1, 2])
 def test_a_column_read_once_is_typed_as_its_cells_are(seed: int) -> None:
-    """`_typed_by_read` over a column read once (`_read`) answers as `_typed_by` over its cells, for every label and column.
+    """`_typing_share` over a column read once (`_read`) answers as `_typed_by` over its cells, for every label and column.
 
     Mutant: a level's numeric share read over its rows rather than its written cells.
     """
@@ -288,7 +289,8 @@ def test_a_column_read_once_is_typed_as_its_cells_are(seed: int) -> None:
                 if other == key:
                     continue
                 for least in (0, inside_keyed.TYPED_WRITTEN_LEAST):
-                    assert inside_keyed._typed_by_read(places, reads[other], least) == inside_keyed._typed_by(
+                    share = inside_keyed._typing_share(places, reads[other], least)
+                    assert (share >= inside_keyed.KEYED_SHARE) == inside_keyed._typed_by(
                         key_cells, cells, least), (key, other, least)
                     compared += 1
     assert compared > 1000

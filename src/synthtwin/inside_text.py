@@ -2575,7 +2575,9 @@ def _list_facts(cells: "list[str]", values: "list[int]", persons: "list[int] | N
 
 
 def _census_entry(cells: "list[str]", keep: "list[str]") -> "dict[str, object] | None":
-    """A measurement column's real spellings and how many cells write each (`MODE_CENSUS`); None past `CENSUS_SPELLINGS`."""
+    """A measurement column's real spellings and how many cells write each (`MODE_CENSUS`); None past `CENSUS_SPELLINGS`.
+    The cells are the column's as the record reads them, each text few people share set aside before (`texts_of_few`),
+    and the entry says so (`TEXTS_ASIDE`)."""
     kept_spellings = set(keep) | {""}
     counts: "dict[str, int]" = {}
     for cell in cells:
@@ -2590,8 +2592,29 @@ def _census_entry(cells: "list[str]", keep: "list[str]") -> "dict[str, object] |
     ordered = sorted((_sort_value(each), each) for each in counts)
     return {"mode": MODE_CENSUS, "style": "census", "rows": len(cells), "keep": _joined(sorted(kept_spellings), _SEP),
             "kept": "",
-            "templates": {}, "census": [[each, counts[each]] for _value, each in ordered],
+            "templates": {}, "census": [[each, counts[each]] for _value, each in ordered], TEXTS_ASIDE: True,
             "values": sum(counts[each] for each in counts)}
+
+
+# The census entry's word that the texts few people share were set aside before it was read (plan P4-D743). The entry of
+# a record version 0.1.0 wrote has none, and may hold such a text.
+TEXTS_ASIDE = "texts_aside"
+
+
+def _census_may_hold_a_remark(census: "list[list[object]]") -> bool:
+    """Whether the census of a record written before `TEXTS_ASIDE` holds a text in another form than half its cells
+    wear: whoever holds it, nobody counted the people, so none of it is dealt."""
+    worn: "dict[str, int]" = {}
+    total = 0
+    for spelling, count in census:
+        form = typed_form(f"{spelling}")
+        worn[form] = (worn[form] if form in worn else 0) + int(f"{count}")
+        total = total + int(f"{count}")
+    for spelling, _count in census:
+        cell = f"{spelling}"
+        if worn[typed_form(cell)] * _OWN_FORM_PART < total and _may_be_a_remark(cell):
+            return True
+    return False
 
 
 def _sort_value(text: str) -> float:
@@ -2896,6 +2919,8 @@ def _census_dealt(entry: "dict[str, object]", cells: "list[str]",
     census = typing.cast("list[list[object]]", entry["census"])
     places = [row for row in range(len(cells)) if _text(cells[row]) not in keep and parsing.trimmed(cells[row])]
     if not places or not census:
+        return None
+    if TEXTS_ASIDE not in entry and _census_may_hold_a_remark(census):
         return None
     total = 0
     for _each, count in census:
@@ -5861,6 +5886,14 @@ def _rare_held(filtered: "dict[str, object]", text: str) -> bool:
     return _filter_holds(filtered, text) or _filter_holds(filtered, parsing.folded(text))
 
 
+def rare_may_hold(zone: object, name: str, text: str) -> bool:
+    """Whether the rare zone's filter of a column may hold a value (`_rare_held`), for a number another column is to
+    lend it (lane SAME, `cli._identities_held`); False where the zone guards no such column. Raises `TextError` for a
+    zone of another version or a damaged filter; no I/O."""
+    entries = _rare_entries(zone)
+    return name in entries and _rare_held(entries[name], text)
+
+
 def _number_class(text: str) -> bool:
     """Whether a spelling reads as a number (its kind kept by a replacement: a code of figures stays figures)."""
     return parsing.parse_number(parsing.trimmed(text)) is not None
@@ -6996,3 +7029,804 @@ def few_values_replaced(zone: object, name: str, cells: "list[str]",
                 at_group = at_group + 1
             holds[value] = holds[value] + taken
     return out
+
+
+# -- the texts few people typed among numbers, dates and times (version 0.1.1, plan P4-D743) ---------------------------
+#
+# WHY. Beside its numbers a column of measurements holds what somebody typed where a number was expected: `not detected`,
+# `<0.15`, and also a remark about one patient, with a name in it. A measurement of a thousand different spellings or
+# fewer is dealt back spelling by spelling (`MODE_CENSUS`), whoever holds them, so version 0.1.0 wrote such a remark into
+# the twin word for word: in columns of counts, scores and results, wherever no other cell held a telephone number, a
+# date or a long number, for which alone the column was left out of that dealing (`inside_holds.held_spelling`). The rare
+# zone (`RARE_ZONE`) guards columns of labels and of text, not these.
+#
+# WHAT IS DONE. Before any zone of the record reads a column of numbers, of dates or of times, each text in it that
+# fewer people than the floor share is read as `text-1`, `text-2`, ... (`texts_of_few`), so no zone holds it and no step
+# of the twin can write it. Two texts are one where they differ by their numbers alone (`typed_form`): `5 mg` and
+# `12.5 mg`. Where the floor's people share a form, a cell whose NUMBERS point to one of them -- a day (`Mar 4 2021`,
+# `3/14/2022`), a telephone number, `chart 1234` -- must be shared itself. A text without a letter stays, whoever typed it
+# (`5-10`, `2+`), but one that reads as such a detail. A number stays, an amount with its signs (`<0.15`, `$12,500`) and a
+# spelling of nothing (`N/A`).
+
+# The most different cells of a form many people share that are asked what their numbers tell, while none of them tells.
+_TELLING_LOOKED_AT = 10_000
+# So many figures in the numbers of one text point to one person, however they are set apart: `3/14/2022`, `123 45 6789`,
+# `555-0142`, `52240-1234`. One number is counted by its figures in a row alone: `100.1234 kg` is a weight.
+_TELLING_FIGURES = 7
+# The marks that open or close a text and say nothing of it: `(14.03.2022)`, `ref 90210.`
+_OPENS_A_TEXT = " ([{\"'"
+_CLOSES_A_TEXT = " .,;:!?)]}\"'"
+# The signs an amount takes before its number and after it.
+_BEFORE_AN_AMOUNT = "<>=\u2264\u2265~\u2248\u00b1$\u20ac\u00a3\u00a5 "
+_AFTER_AN_AMOUNT = "%*+ "
+# A word that says whose the number beside it is, as a hash sign does; after any other word, a whole number of so many
+# figures is read as such a number too: hospitals, wards and studies each have an abbreviation of their own for one.
+_RECORD_WORDS = frozenset(("chart", "record", "ssn", "acct", "account", "id", "case", "visit", "encounter", "accession",
+                           "specimen", "sample", "serial", "policy", "member", "subscriber", "license", "licence", "plate",
+                           "patient", "pt", "subject", "participant"))
+_RECORD_FIGURES = 4
+# A form this share of a column's cells wear (one in so many) is how the column writes its values, no text in it.
+_OWN_FORM_PART = 2
+
+
+def typed_form(cell: str) -> str:
+    """A cell with each number in it read as one `0`, folded and its spaces evened: `12.5 mg` and `5  MG` are `0 mg`,
+    and a plain number `0`. A dotted chain is no number (`192.0.2.12` is `0:0:0.0`). A fixed function of the text;
+    raises TypeError for a cell that is not text; no I/O."""
+    form = f"{parsing.folded(cell)}"
+    form = form.replace("1", "0").replace("2", "0").replace("3", "0").replace("4", "0").replace("5", "0")
+    form = form.replace("6", "0").replace("7", "0").replace("8", "0").replace("9", "0")
+    while "00" in form:
+        form = form.replace("00", "0")
+    form = form.replace("0.0.0", "0:0:0")
+    form = form.replace("0.0", "0")
+    while "0,0" in form:
+        form = form.replace("0,0", "0")
+    while "  " in form:
+        form = form.replace("  ", " ")
+    return form
+
+
+def _holds_a_letter(cell: str) -> bool:
+    for character in cell:
+        if _is_letter(character):
+            return True
+    return False
+
+
+def _figures_in(cell: str) -> int:
+    figures = 0
+    for character in cell:
+        figures = figures + (1 if _is_digit(character) else 0)
+    return figures
+
+
+def _reads_as_a_number(cell: str) -> bool:
+    """Whether a cell is a number in either writing, with a point or a comma, one too large to hold or one that says
+    minus twice included (`parsing.classify_number`). A day written with points, a network address and a telephone number
+    with its country's sign (`14.03.2022`, `192.0.2.12`, `+13195550142`) are none, though the readers take each for
+    one."""
+    from synthtwin import taxonomy
+
+    if (parsing.classify_number(cell) == parsing.NOT_A_NUMBER
+            and parsing.classify_number(parsing.written_with_a_decimal_comma(cell)) == parsing.NOT_A_NUMBER):
+        return False
+    if typed_form(cell) in ("0", "-0"):
+        return True
+    return not (date_counts.a_date_alone(cell) or taxonomy.identifier_words_form(cell) in (
+        taxonomy.WORDS_TELEPHONE, taxonomy.WORDS_NETWORK_ADDRESS))
+
+
+def _without_its_marks(cell: str) -> str:
+    """A text without the brackets, the quotes, the stops and the spaces around it: `14.03.2022.` is a day, though a
+    chain of figures with a point behind it reads as a number."""
+    bare = f"{cell}"
+    while bare and bare[0] in _OPENS_A_TEXT:
+        bare = bare[1:]
+    while bare and bare[-1] in _CLOSES_A_TEXT:
+        bare = bare[:-1]
+    return bare
+
+
+def _an_amount(text: str) -> bool:
+    """Whether a cell is a number (`_reads_as_a_number`), or one with the signs an amount takes: `<0.15`, `>= 10`,
+    `$12,500`, `40 %`, `12500*`; the marks around it are none of it (`_without_its_marks`)."""
+    cell = _without_its_marks(text)
+    if _reads_as_a_number(cell):
+        return True
+    bare = f"{parsing.folded(cell)}"
+    while bare and bare[0] in _BEFORE_AN_AMOUNT:
+        bare = bare[1:]
+    while bare and bare[-1] in _AFTER_AN_AMOUNT:
+        bare = bare[:-1]
+    return bool(bare) and len(bare) < len(cell) and _reads_as_a_number(bare)
+
+
+def _names_a_record(cell: str) -> bool:
+    """Whether a text holds a number that says whose it is: beside a hash sign or a word of `_RECORD_WORDS` (`#12`,
+    `chart 12`), or a whole number of `_RECORD_FIGURES` figures or more after any word (`ref: 90210`, `krn1234`).
+    An amount before its unit is none (`1200 ml`)."""
+    if not _figures_in(cell):
+        return False
+    word, after, figures, whole = "", False, 0, True
+    read = f"{parsing.folded(cell)}  "
+    for at in range(len(read) - 1):
+        character = read[at]
+        if character == "#":
+            return True
+        if _is_digit(character):
+            figures = figures + 1
+            continue
+        # ...a point or a comma goes on with a number where a figure follows it, and else ends the text's part.
+        if figures and not (character in ".," and _is_digit(read[at + 1])):
+            if (after or word) and whole and figures >= _RECORD_FIGURES:
+                return True
+            after, figures, whole = False, 0, True
+        elif figures:
+            whole = False
+        if _is_letter(character):
+            word = f"{word}{character}"
+            continue
+        if word in _RECORD_WORDS:
+            return True
+        after = after or bool(word)
+        word = ""
+    return False
+
+
+def _reads_as_a_time(cell: str, hours: bool = False) -> bool:
+    """Whether a cell is a date, a stamp or a time of day in any format the description reads; in a column of ``hours`` a
+    time of day alone: a day typed there is the day of the patient who has it, and no rule of dates reads it."""
+    if parsing.clock_form(cell) is not None:
+        return True
+    if hours:
+        return False
+    for name in parsing.DATE_FORMATS:
+        if parsing.parse_datetime(cell, name) is not None:
+            return True
+    return False
+
+
+def _tells_by_its_numbers(text: str, dated: bool = False) -> bool:
+    """Whether the numbers of a text point to one person, whoever shares its words: `_TELLING_FIGURES` figures in several
+    numbers or in a row, a day (`Mar 4`, `3/2021`), a telephone number, a network address, a pair of coordinates, an age of
+    90 or more, a record's number (`_names_a_record`). Two bare numbers of fewer figures do not (`5/10` is a score, `2-3` a
+    range), nor does an amount, but among dates or times (``dated``) one of `_TELLING_FIGURES` figures or more: a
+    telephone number is written so."""
+    from synthtwin import taxonomy
+
+    cell = _without_its_marks(text)
+    if _an_amount(cell):
+        return dated and _figures_in(cell) >= _TELLING_FIGURES
+    form = f"{typed_form(cell)}"
+    numbers = form.count("0")
+    if (numbers > 1 and _figures_in(cell) >= _TELLING_FIGURES) or date_counts.a_date_alone(cell) or _names_a_record(cell):
+        return True
+    words = taxonomy.identifier_words_form(cell)
+    if words == taxonomy.WORDS_MONTH_AND_DAY:
+        return _holds_a_letter(cell) or numbers > 2
+    return words in (taxonomy.WORDS_TELEPHONE, taxonomy.WORDS_FIGURES, taxonomy.WORDS_NETWORK_ADDRESS,
+                     taxonomy.WORDS_COORDINATE_PAIR, taxonomy.WORDS_AGE_PAST_89)
+
+
+def _may_be_a_remark(cell: str, dated: bool = False) -> bool:
+    """Whether a text typed among numbers may say something of one person: it holds a letter, reads as a person's detail
+    (`_a_detail`), or its numbers tell (`_tells_by_its_numbers`, ``dated`` as it reads it). No amount does otherwise."""
+    return _tells_by_its_numbers(cell, dated) or (not _an_amount(cell) and (_holds_a_letter(cell) or _a_detail(cell)))
+
+
+def texts_of_few(cells: "list[str]", keep: "list[str]", persons: "list[int] | None", floor: int,
+                 dated: bool = False, hours: bool = False) -> "dict[str, str]":
+    """What the record reads in place of each text of a column of numbers, dates or times that fewer than ``floor``
+    different people share (``persons``, each row's person; each row its own where None).
+
+    A cell is such a text where fewer people than the floor write its form (`typed_form`) and it may be a remark
+    (`_may_be_a_remark`), or where the floor's people share the form, the cell's own numbers point to one person
+    (`_tells_by_its_numbers`) and fewer write the cell itself. None of them is: a number or an amount, a missing spelling
+    (``keep`` and `parsing.is_missing_text`), a cell in the form half the column's cells wear, and, in a column of
+    dates or times (``dated``), a date or a time in any format the description reads; in one of times (``hours``), a time
+    of day alone.
+
+    What it is read as: `text-1`, `text-2`, ..., a number a text in the order of their first rows, none the column holds
+    already, its spellings kept apart by their capitals (`worn_apart`), so the column holds as many different values as
+    before. The dictionary is empty where no text is one. A fixed function of its arguments. Raises TypeError for a cell
+    that is not text; no I/O."""
+    kept = set(keep)
+    forms: "dict[str, str]" = {}
+    filled = 0
+    worn: "dict[str, int]" = {}
+    taken: "set[str]" = set()
+    for each in cells:
+        cell = _text(each)
+        if cell in forms:
+            form = forms[cell]
+        else:
+            form = typed_form(cell)
+            if len(forms) < RARE_PARTS_MEMO:
+                forms[cell] = form
+            if form == "text-0":
+                taken |= {parsing.folded(cell)}
+        if form:
+            filled = filled + 1
+            worn[form] = (worn[form] if form in worn else 0) + 1
+    if not [form for form in worn if worn[form] * _OWN_FORM_PART < filled]:
+        return {}
+    # ...the cells that may be such texts, in the order of their first rows: each cell of a form while fewer people than
+    # the floor have written it, and each cell whose numbers tell.
+    offered: "dict[str, str]" = {}
+    people: "dict[str, list[int]]" = {}
+    tells: "dict[str, bool]" = {}
+    looked: "dict[str, int]" = {}
+    telling: "set[str]" = set()
+    level_people: "dict[str, list[int]]" = {}
+    for row in range(len(cells)):
+        cell = cells[row]
+        form = forms[cell] if cell in forms else typed_form(cell)
+        if not form or worn[form] * _OWN_FORM_PART >= filled:
+            continue
+        person = persons[row] if persons is not None and row < len(persons) else row
+        holding = people[form] if form in people else []
+        if len(holding) < floor:
+            offered[cell] = form
+            if person not in holding:
+                people[form] = holding + [person]
+        if "0" not in form:
+            continue
+        if cell not in tells:
+            seen = looked[form] if form in looked else 0
+            if seen >= _TELLING_LOOKED_AT and form not in telling:
+                continue
+            looked[form] = seen + 1
+            tells[cell] = _tells_by_its_numbers(cell, dated) and not (dated and _reads_as_a_time(cell, hours))
+            if tells[cell]:
+                telling |= {form}
+                offered[cell] = form
+        if tells[cell]:
+            level = parsing.folded(cell)
+            known = level_people[level] if level in level_people else []
+            if len(known) < floor and person not in known:
+                level_people[level] = known + [person]
+    levels: "dict[str, list[str]]" = {}
+    for cell in offered:
+        if cell in kept or parsing.is_missing_text(cell) or (dated and _reads_as_a_time(cell, hours)):
+            continue
+        level = parsing.folded(cell)
+        if len(people[offered[cell]]) < floor:
+            aside = _may_be_a_remark(cell, dated)
+        else:
+            aside = cell in tells and tells[cell] and len(level_people[level]) < floor
+        if aside:
+            levels[level] = (levels[level] if level in levels else []) + [cell]
+    out: "dict[str, str]" = {}
+    step = 0
+    for level in levels:
+        step = step + 1
+        while f"text-{step}" in taken or f"text-{step}" in kept:
+            step = step + 1
+        spellings = levels[level]
+        apart = worn_apart(f"text-{step}", spellings) if len(spellings) > 1 else None
+        for at in range(len(spellings)):
+            out[spellings[at]] = apart[at] if apart is not None else f"text-{step}"
+    return out
+
+
+def texts_stood_in(zone: object, name: str) -> bool:
+    """Whether the census a column is dealt from (`MODE_CENSUS`) holds a `text-1` of `texts_of_few`, so the twin's report
+    says what it is. Raises `TextError` for a zone of another version; no I/O."""
+    entries = _entries(zone)
+    entry = entries[name] if name in entries else {}
+    if "census" not in entry or TEXTS_ASIDE not in entry:
+        return False
+    for spelling, _count in typing.cast("list[list[object]]", entry["census"]):
+        if typed_form(f"{spelling}") == "text-0":
+            return True
+    return False
+
+
+def set_aside(cells: "list[str]", texts: "dict[str, str]") -> "list[str]":
+    """A column's cells with each text of few people read as what stands for it (`texts_of_few`); the same list where
+    there is none. Raises nothing; no I/O."""
+    return [texts[cell] if cell in texts else cell for cell in cells] if texts else cells
+
+
+# -- the long numbers of few people, moved off (version 0.1.1, plan P4-D654) -------------------------------------------
+#
+# WHY. The twin is worked out from the description and the private record, and both hold numbers of the real table as
+# they stand. A percentile is read between two rows of a column, and in a table of several rows a person both can be one
+# person's: the percentile, and the record's points, are then that person's own number. A measurement of a thousand
+# different spellings or fewer is dealt back spelling by spelling (`MODE_CENSUS`), whoever holds them. Of an age or a
+# blood count that says nothing; a predicted risk written with 17 figures is one person's as a finger print is. Version
+# 0.1.0 wrote such numbers as they stand: 2 to 4 real scores on 1,850 to 4,074 of 38,290 rows of a public table of
+# intensive care treatments, and all of 896 measurements such as `523.4871` of an invented one.
+#
+# WHAT IS DONE. Once the record is complete, the describing step reads each column of long numbers again and names in
+# the record those of its numbers that the description or the record holds, whatever the place, and one to ten people
+# hold (`long_numbers_of_few`). The finished twin writes each of them a little way toward the next number, all its
+# cells together (`long_numbers_moved`): worked out from the two alone, it can hold no other person's long number but
+# by chance. A number the floor's people share stays, and so does a whole number (a code, a date in figures) and a
+# short number as a computer stored it (12.4 read back as 12.39999962) or a column of six places writes it (12.400000).
+
+LONG_ZONE = "long"
+LONG_VERSION = 1
+# A number of fewer figures is not one person's own: 36.6, 1013.25, 0.00123.
+LONG_FIGURES = 7
+# A number of so few figures is short however it was stored: four bytes keep 24 of its bits, so 12.4 is read back as
+# 12.39999962, and sums in eight bytes leave a trace past the fifteenth figure (12.399999999999999).
+_STORED_SHORT = 5
+_FOUR_BYTES = 536_870_913.0
+_EIGHT_BYTES_TRACE = 1e-14
+# A number moves from one to nine twentieths of the way to the next, and of a twentieth of itself where the next is
+# farther, so a column's outermost number stays near its place and no two change their order. THE NEXT IS ONE OF THE
+# COLUMN'S OWN: a spread or a share the description holds as well lies past its lowest number or its highest, and no way
+# is measured to it.
+_LONG_PARTS = 20
+_LONG_NEAREST, _LONG_FARTHEST = 1, 9
+# How many places are drawn for it on either side, and how many it must find among numbers that follow each other or in
+# a column with fewer places between its ends than so many a row: there most of those near it are another cell's.
+_LONG_OFFERED = 4
+_LONG_OFFERED_CROWDED = 64
+_LONG_ROOM = 64
+# ...and, where cells hold every one of those, how many of the nearest on either side are looked at, and past each end.
+_LONG_BESIDE, _LONG_PAST = 128, 64
+# How often a place is drawn again for a number that is the shortest spelling of itself: from 4 to 8 a computer writes
+# one number in ten with 17 figures, the others with fewer.
+_LONG_REDRAWN = 64
+# How many different cells say whether a column is measured to its last figure.
+_LONG_LOOKED_AT = 10_000
+
+
+def _figures_of(read: str) -> "tuple[int, int] | None":
+    """A number's figures as one signed whole number, the noughts that end them left out, and the power of ten the last
+    of them stands at; None for a text that is no number."""
+    exact = parsing.exact_of_spelling(read)
+    if exact is None:
+        return None
+    figures = 0
+    for figure in exact[1]:
+        figures = figures * 10 + int(figure)
+    return (-figures if exact[0] < 0 else figures), exact[2]
+
+
+def long_number(read: str) -> bool:
+    """Whether a text writes a number of `LONG_FIGURES` figures or more, noughts at either end not counted: not a whole
+    number however written, nor a number of `_STORED_SHORT` figures or fewer as a computer stored it, in four bytes or
+    in eight. Raises TypeError for what is not text. No I/O."""
+    exact = parsing.exact_of_spelling(read)
+    value = parsing.parse_number(read)
+    if exact is None or value is None or exact[2] >= 0 or len(exact[1]) < LONG_FIGURES:
+        return False
+    for kept in range(_STORED_SHORT):
+        short = float(f"{value:.{kept}e}")
+        # ...the short number cut to the 24 bits four bytes keep, read at the places the text writes.
+        spread = short * _FOUR_BYTES
+        stored = f"{spread - (spread - short):.{-exact[2]}f}"
+        if abs(value - short) <= abs(short) * _EIGHT_BYTES_TRACE or parsing.exact_of_spelling(stored) == exact:
+            return False
+    return True
+
+
+def _long_read(written: str, comma: bool) -> str:
+    return parsing.written_with_a_decimal_comma(written) if comma else written
+
+
+def _may_be_long(cell: str) -> bool:
+    """Whether a text holds figures enough for a long number and a mark a fraction is written with -- a point, a comma
+    or an exponent below nought: most texts do not, none of a record's filters does, and none of those is parsed.
+    HOWEVER LONG IT IS: behind the thousand spaces of a field of a fixed width, or after a page all rows share, a
+    number is one patient's all the same."""
+    if len(cell) <= LONG_FIGURES or not any(mark in cell for mark in (".", ",", "e-", "E-")):
+        return False
+    figures = 0
+    for each in cell:
+        if "0" <= each <= "9":
+            figures = figures + 1
+            if figures >= LONG_FIGURES:
+                return True
+    return False
+
+
+def _long_parts(cell: str, comma: bool) -> "tuple[str, str, str]":
+    """A cell as the text before its number, the number as written and the text after it: the whole cell where it is a
+    number, or holds none; where a unit or a mark stands beside the number, as the affixed reading splits it
+    (`taxonomy.affixed_split`), and none where that gives up on it (thousands of figures in a row)."""
+    if parsing.parse_number(_long_read(cell, comma)) is not None:
+        return "", cell, ""
+    from synthtwin import errors, taxonomy
+
+    try:
+        parts = taxonomy.affixed_split(cell, comma)
+    except errors.ProfileError:
+        parts = None
+    if parts is None:
+        return "", cell, ""
+    outer = _leading_space(cell)
+    size = len(parts[0]) + len(parts[1]) + len(parts[2])
+    return cell[:outer] + parts[0], parts[1], parts[2] + cell[outer + size:]
+
+
+def _long_value(cell: str, comma: bool) -> "float | None":
+    """The number of a cell that may hold a long one (`_may_be_long`); None for any other cell."""
+    if not _may_be_long(cell):
+        return None
+    return parsing.parse_number(_long_read(_long_parts(cell, comma)[1], comma))
+
+
+def _writes_a_long_number(cell: str, comma: bool) -> bool:
+    return long_number(_long_read(_long_parts(cell, comma)[1], comma))
+
+
+def holds_a_long_number(cells: "list[str]", comma: bool) -> bool:
+    """Whether some cell of a column writes a long number (`long_number`). One pass at most, each different spelling
+    read once. Raises TypeError for a cell that is not text; no I/O."""
+    seen: "set[str]" = set()
+    for cell in cells:
+        if cell in seen or not _may_be_long(cell):
+            continue
+        if _writes_a_long_number(cell, comma):
+            return True
+        seen |= {cell}
+    return False
+
+
+def _measured_to_the_last(cells: "list[str]", comma: bool) -> bool:
+    """Whether a column's numbers are read to the last figure they write: at least half of its first `_LONG_LOOKED_AT`
+    different cells that write figures enough for a long number hold one (`long_number`). Its numbers that end in
+    noughts are then long ones as well: `523.4870` beside `523.4871`, and not `12.400000` in a column of short numbers
+    written to six places."""
+    seen: "set[str]" = set()
+    found = 0
+    for cell in cells:
+        if len(seen) >= _LONG_LOOKED_AT:
+            break
+        if cell not in seen and _may_be_long(cell) and _writes_long(cell, comma):
+            seen |= {cell}
+            found = found + (1 if _writes_a_long_number(cell, comma) else 0)
+    return bool(seen) and 2 * found >= len(seen)
+
+
+def _writes_long(cell: str, comma: bool) -> bool:
+    """Whether a cell's number is written with `LONG_FIGURES` figures or more and a fraction, those that end it noughts
+    or not."""
+    number = _long_parts(cell, comma)[1]
+    found = _figures_of(_long_read(number, comma))
+    width, opening, ending = _figures_written(number)
+    return found is not None and width - opening >= LONG_FIGURES and found[1] - ending < 0
+
+
+def numbers_stored(held: object) -> "set[float]":
+    """Every number some part of a description or of a private record holds, whatever its place: as a number with a
+    fraction's type, or spelled in a text, its decimal mark a point or a comma, a unit beside it or not. The twin is
+    worked out from the two, so a long number of the real table stands in it from here or by chance. Linear in what is
+    held; raises nothing; no I/O."""
+    found: "set[float]" = set()
+    _numbers_stored(held, found)
+    return found
+
+
+def _numbers_stored(held: object, found: "set[float]") -> None:
+    if isinstance(held, float):
+        found |= {held}
+    elif isinstance(held, (list, tuple)):
+        for each in held:
+            _numbers_stored(each, found)
+    elif isinstance(held, dict):
+        for key in held:
+            _numbers_stored(key, found)
+            _numbers_stored(held[key], found)
+    elif isinstance(held, str):
+        for comma in (False, True) if "," in held else (False,):
+            number = _long_value(held, comma)
+            if number is not None:
+                found |= {number}
+
+
+def long_numbers_of_few(cells: "list[str]", stored: "set[float]", owners: "list[list[object]] | None", floor: int,
+                        comma: bool) -> "list[float]":
+    """The long numbers of a column that ``stored`` holds and that one to ``floor`` - 1 people hold under some person
+    column of ``owners`` -- rows, where it is empty --, lowest first; whoever holds them where ``owners`` is None (a
+    twin's own column). A number is long where a cell writes it so (`long_number`), or, in a column measured to the
+    last figure it writes, with noughts at its end (`_measured_to_the_last`). Two passes, at most ``floor`` people held
+    a number and a person column, no more numbers than ``stored`` holds. Raises TypeError for a cell that is not text;
+    no I/O."""
+    to_the_last = _measured_to_the_last(cells, comma)
+    looked_at: "set[str]" = set()
+    long_ones: "set[float]" = set()
+    holders: "dict[float, list[set[object]]]" = {}
+    for row in range(len(cells)):
+        number = _long_value(cells[row], comma)
+        if number is None or number not in stored:
+            continue
+        if cells[row] not in looked_at:
+            looked_at |= {cells[row]}
+            if _writes_long(cells[row], comma) if to_the_last else _writes_a_long_number(cells[row], comma):
+                long_ones |= {number}
+        if number not in holders:
+            holders[number] = [] if owners is None else [set() for _each in range(max(len(owners), 1))]
+        for at, people in enumerate(holders[number]):
+            if len(people) < floor:
+                people |= {owners[at][row] if owners else row}
+    return [number for number in sorted(holders) if number in long_ones
+            and (owners is None or any(len(people) < floor for people in holders[number]))]
+
+
+def long_zone_of(entries: "dict[str, dict[str, object]]") -> "dict[str, object]":
+    """The record's zone of long numbers: its version and, a column, the stored numbers one to ten people hold (`own`)
+    and whether it writes a decimal comma (`comma`)."""
+    return {"version": LONG_VERSION, "columns": entries}
+
+
+def long_columns(zones: object) -> "dict[str, tuple[set[float], bool]] | None":
+    """What a private record's zones name of the long numbers of few people, by column (`long_zone_of`); None where
+    they name nothing that can be read: a record of version 0.1.0, or none."""
+    zone = zones[LONG_ZONE] if isinstance(zones, dict) and LONG_ZONE in zones else None
+    if not isinstance(zone, dict) or "version" not in zone or zone["version"] != LONG_VERSION:
+        return None
+    columns = zone["columns"] if "columns" in zone else None
+    if not isinstance(columns, dict):
+        return None
+    found: "dict[str, tuple[set[float], bool]]" = {}
+    for name in columns:
+        entry = columns[name]
+        own = entry["own"] if isinstance(entry, dict) and "own" in entry and "comma" in entry else None
+        if not isinstance(own, list):
+            return None
+        found[f"{name}"] = ({float(each) for each in own}, entry["comma"] is True)
+    return found
+
+
+def band_values(zones: object, name: str) -> "set[float]":
+    """The values the bands zone of a record writes in a column in place of those it joined; none for any other."""
+    zone = zones[BANDS_ZONE] if isinstance(zones, dict) and BANDS_ZONE in zones else None
+    columns = zone["columns"] if isinstance(zone, dict) and "columns" in zone else None
+    entry = columns[name] if isinstance(columns, dict) and name in columns else None
+    pairs = entry["joined"] if isinstance(entry, dict) and "joined" in entry else []
+    values = [parsing.parse_number(f"{pair[1]}") for pair in pairs if isinstance(pair, list) and len(pair) == 2]
+    return {value for value in values if value is not None}
+
+
+def _figures_written(cell: str) -> "tuple[int, int, int]":
+    """How many figures a number writes before any exponent, how many noughts open them and how many end them."""
+    width = 0
+    opening = 0
+    ending = 0
+    for each in cell:
+        if each in ("e", "E"):
+            break
+        if "0" <= each <= "9":
+            opening = opening + 1 if each == "0" and opening == width else opening
+            ending = ending + 1 if each == "0" else 0
+            width = width + 1
+    return width, opening, ending
+
+
+def _with_figures(cell: str, figures: str) -> str:
+    """A number with its figures before any exponent written again, place for place; its sign, marks and exponent
+    stand."""
+    out = ""
+    at = 0
+    for each in cell:
+        if at < len(figures) and "0" <= each <= "9":
+            out = out + figures[at]
+            at = at + 1
+        else:
+            out = out + each
+    return out
+
+
+def _figures_at(figures: int, power: int, place: int) -> int:
+    """A whole number of steps of ten to the ``power`` as steps of ten to the ``place``, any figure past it cut."""
+    if power >= place:
+        return figures * int("1" + "0" * (power - place))
+    cut = abs(figures) // int("1" + "0" * (place - power))
+    return -cut if figures < 0 else cut
+
+
+def _down_to(number: float, place: int) -> int:
+    """A number's figures down to a place, as one signed whole number, any past it cut."""
+    found = _figures_of(f"{number!r}")
+    return 0 if found is None else _figures_at(found[0], found[1], place)
+
+
+def _as_computed(target: int, place: int) -> "tuple[int, bool]":
+    """The figures a computer writes, down to a place, for the number it keeps nearest to the figures ``target`` there,
+    and whether they are that number's shortest spelling: past the fifteenth figure most runs of figures are neither,
+    and one that ends in a nought never is its shortest."""
+    near = float(f"{target}e{place}")
+    found = _figures_of(f"{near:.{len(f'{abs(target)}') - 1}e}")
+    figures = target if found is None else _figures_at(found[0], found[1], place)
+    return figures, _figures_of(f"{near!r}") == (figures, place)
+
+
+# One way a column writes a long number: the whole cell, the text before the number, the number, the text after it, the
+# place of its last figure, its count of figures and whether a nought opens them.
+_LongForm = tuple[str, str, str, str, int, int, bool]
+
+
+def _long_forms(cells: "list[str]", comma: bool) -> "tuple[int, int, list[_LongForm]]":
+    """The cells that write one long number: its figures at the coarsest place any of them writes, that place, and each
+    cell's form."""
+    forms: "list[_LongForm]" = []
+    figures = 0
+    coarsest = 0
+    for cell in cells:
+        ahead, number, after = _long_parts(cell, comma)
+        found = _figures_of(_long_read(number, comma))
+        if found is None:
+            continue
+        width, opening, ending = _figures_written(number)
+        if not forms or found[1] - ending > coarsest:
+            figures, coarsest = _figures_at(found[0], ending, 0), found[1] - ending
+        forms += [(cell, ahead, number, after, found[1] - ending, width, opening > 0)]
+    return figures, coarsest, forms
+
+
+def _long_offer(target: int, coarsest: int, forms: "list[_LongForm]", comma: bool) -> "tuple[float, dict[str, str]] | None":
+    """The number of the figures ``target`` at the place ``coarsest``, and what each cell of the old one becomes, its
+    count of figures kept, so its form stands; None where one of them cannot be written so."""
+    value: "float | None" = None
+    written: "dict[str, str]" = {}
+    for cell, ahead, number, after, power, width, opened in forms:
+        own = f"{abs(_figures_at(target, coarsest, power)):0{width}d}"
+        if len(own) != width or (own[0] == "0" and not opened):
+            return None
+        moved = _with_figures(number, own)
+        value = parsing.parse_number(_long_read(moved, comma))
+        written[cell] = ahead + moved + after
+    return None if value is None else (value, written)
+
+
+def _long_step(figures: int, spread: int) -> int:
+    """The least a long number moves by, in steps of its last figure: one of its seventh figure; one of its last where
+    every number of the column has its first figures, their whole ``spread`` less than twenty of its seventh."""
+    step = _figures_at(1, max(len(f"{abs(figures)}") - LONG_FIGURES, 0), 0)
+    return step if spread >= _LONG_PARTS * step else 1
+
+
+def _long_beside(figures: int, step: int, low: int, high: int) -> "list[int]":
+    """The places nearest to a long number between the ends of its column, from the least it moves by on, and the first
+    ones past either end: looked at where cells hold every place `_long_targets` offered."""
+    near = [figures + side * (step + at) for at in range(_LONG_BESIDE) for side in (1, -1)]
+    past = [end + side * step * (at + 1) for at in range(_LONG_PAST) for end, side in ((high, 1), (low, -1))]
+    return [target for target in near if low <= target <= high] + past
+
+
+def _long_targets(figures: int, coarsest: int, ordered: "list[float]", at_place: int, ends: "tuple[float, float]",
+                  empty: "list[tuple[float, float]]", wider: int, state: "list[int]") -> "list[int]":
+    """Where a long number may move to, as figures at the place ``coarsest``: `_LONG_OFFERED` numbers on either side of
+    it, the side tried first drawn, a stretch the column holds nothing in tried last.
+
+    ``ordered`` holds the marks, lowest first, the number itself at ``at_place``; those past the ``ends`` of the
+    column, its lowest number and its highest, are none of its own. It moves by at least one of its seventh figure, or
+    of its last (`_long_step`): a next mark nearer than twenty of those is passed over. Past the outermost number the
+    way is as long as on its other side. ``wider`` is how many times over the way to the next mark is taken: once, and
+    more only where the places offered were marks or another cell's. Each place is a number as a computer writes it
+    (`_as_computed`), in its shortest spelling where the one that moves is."""
+    spread = _down_to(ends[1], coarsest) - _down_to(ends[0], coarsest)
+    least = _LONG_PARTS * _long_step(figures, spread)
+    apart = {1: 0, -1: 0}
+    for side in apart:
+        at = at_place + side
+        while apart[side] == 0 and 0 <= at < len(ordered) and ends[0] <= ordered[at] <= ends[1]:
+            way = abs(_down_to(ordered[at], coarsest) - figures)
+            apart[side] = way if way >= least else 0
+            at = at + side
+    ways: "list[tuple[bool, int, int]]" = []
+    for side in ((1, -1) if _uniform(state) < 0.5 else (-1, 1)):
+        reach = min(max(abs(figures) // _LONG_PARTS, least), apart[side] or apart[-side] or max(spread, least))
+        at = at_place + side
+        nearby = ordered[at] if 0 <= at < len(ordered) else ordered[at_place]
+        ways += [((min(ordered[at_place], nearby), max(ordered[at_place], nearby)) in empty, side, reach * wider)]
+    drawn: "list[tuple[bool, bool, int]]" = []
+    as_short = _as_computed(figures, coarsest) == (figures, True)
+    for into_empty, side, reach in ways:
+        nearest = reach * _LONG_NEAREST // _LONG_PARTS
+        for _try in range(_LONG_OFFERED):
+            target, shortest = figures, False
+            for _again in range(_LONG_REDRAWN if as_short else 1):
+                step = nearest + int(_uniform(state) * (reach * _LONG_FARTHEST // _LONG_PARTS - nearest + 1))
+                target, shortest = _as_computed(figures + side * step, coarsest)
+                if shortest:
+                    break
+            drawn += [(into_empty, as_short and not shortest, target)]
+    # ...a stretch the column holds nothing in last, and before that a spelling longer than the shortest.
+    return [each[2] for last in ((False, False), (False, True), (True, False), (True, True))
+            for each in drawn if each[:2] == last]
+
+
+def long_numbers_moved(cells: "list[str]", marks: "set[float]", own: "set[float]", empty: "list[tuple[float, float]]",
+                       given: "dict[float, tuple[int, int]]", seed: int, comma: bool = False,
+                       codes: "frozenset[float]" = frozenset()) -> "list[str] | None":
+    """A finished twin column with each cell holding one of ``own`` -- long numbers of the real table that few people
+    hold -- written as a number part of the way to the next of its ``marks`` (`_long_targets`), every cell of that
+    number the same, in its own form and with what stands beside it; None where no cell holds one.
+
+    NONE OF THEM STAYS. The number taken is no mark and none of ``own``; where nearly every place offered is one, as
+    among numbers that follow each other, places are drawn farther off, twice as far each time, and there are far
+    fewer marks than numbers of seven figures. It is the first offered that no cell holds and no other number took,
+    so the column keeps its count of different values. Where the column has few places for its rows, as many more are
+    looked at, those between its ends alone, and where cells hold them all, the nearest ones and the first past either
+    end (`_long_beside`); a number that finds none of them free shares the first offered.
+
+    ``given`` holds the figures and the place earlier columns of the table wrote each number with, and takes this
+    column's: a number copied into two columns stays one. ``empty`` names the stretches the column is described to
+    hold nothing in. ``codes`` are the numbers that stand for an empty cell (`-9999.000000`): they measure nobody, so
+    each stays as it is written, no number is written as one, and the column does not reach to them. Determinism: a
+    function of the arguments (a stream of the seed and the number itself). One reading of the cells and two looks at
+    them or three, a few steps a number; no more is held than the marks and what they move to. Raises TypeError for a cell
+    that is not text; no I/O."""
+    holding: "dict[float, list[str]]" = {}
+    ends: "tuple[float, float] | None" = None
+    for cell in cells:
+        number = _long_value(cell, comma)
+        if number is None or number in codes:
+            continue
+        if ends is None:
+            ends = (number, number)
+        elif number < ends[0] or number > ends[1]:
+            ends = (min(number, ends[0]), max(number, ends[1]))
+        if number not in own:
+            continue
+        if number not in holding:
+            holding[number] = []
+        if cell not in holding[number]:
+            holding[number] += [cell]
+    if ends is None:
+        return None
+    kept = marks | own | codes
+    ordered = sorted(kept)
+    offers: "dict[float, list[tuple[float, dict[str, str], int, int]]]" = {}
+    beside: "dict[float, list[int]]" = {}
+    for at_place, number in enumerate(ordered):
+        figures, coarsest, forms = _long_forms(holding[number] if number in holding else [], comma)
+        if not forms:
+            continue
+        state = _stream(seed, f"{number!r}", "a long number")
+        offers[number] = []
+        wider = 1
+        low, high = _down_to(ends[0], coarsest), _down_to(ends[1], coarsest)
+        wanted = _LONG_OFFERED_CROWDED if high - low < _LONG_ROOM * len(cells) else _LONG_OFFERED
+        beside[number] = [figures, _long_step(figures, high - low), low, high, coarsest]
+        inside = False
+        while len(offers[number]) < wanted and wider <= len(kept) * _LONG_PARTS:
+            targets = _long_targets(figures, coarsest, ordered, at_place, ends, empty, wider, state)
+            if number in given:
+                targets = [_figures_at(given[number][0], given[number][1], coarsest)] + targets
+            for target in targets:
+                offer = _long_offer(target, coarsest, forms, comma)
+                if offer is not None and offer[0] not in kept and (not inside or ends[0] <= offer[0] <= ends[1]):
+                    offers[number] += [(offer[0], offer[1], target, coarsest)]
+            # ...where the marks stand so close, the other numbers beside it look for a place in the same stretch.
+            if wider == 1 and len(offers[number]) < _LONG_OFFERED:
+                wanted = _LONG_OFFERED_CROWDED
+            elif wider == 1:
+                inside = True
+            wider = wider * 2
+    gone: "set[float]" = set()
+    renamed: "dict[str, str]" = {}
+    waiting = list(offers)
+    for last in (False, True):
+        offered = {offer[1][cell] for number in waiting for offer in offers[number] for cell in offer[1]}
+        taken = {cell for cell in cells if cell in offered}
+        stuck: "list[float]" = []
+        for number in waiting:
+            free = [offer for offer in offers[number] if offer[0] not in gone
+                    and not any(offer[1][cell] in taken for cell in offer[1])]
+            if not free and not last:
+                stuck += [number]
+                continue
+            for value, written, target, coarsest in (free or offers[number])[:1]:
+                gone |= {value}
+                given[number] = (target, coarsest)
+                for cell in written:
+                    renamed[cell] = written[cell]
+        if not stuck:
+            break
+        waiting = stuck
+        for number in stuck:
+            figures, step, low, high, coarsest = beside[number]
+            forms = _long_forms(holding[number], comma)[2]
+            for target in _long_beside(figures, step, low, high):
+                offer = _long_offer(target, coarsest, forms, comma)
+                if offer is not None and offer[0] not in kept:
+                    offers[number] += [(offer[0], offer[1], target, coarsest)]
+    return [renamed[cell] if cell in renamed else cell for cell in cells] if renamed else None

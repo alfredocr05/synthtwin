@@ -226,7 +226,11 @@ def test_a_pool_after_no_starts_wide_enough_and_off_its_openings() -> None:
         "number_from": "8888", "word_from": ""}
     codes = ["201", "202", "203", "204"]
     openings = {4: "9|7|6|5|4|3|2|1"}
-    assert taxonomy.pool_stand_in_starts(codes, codes, (1, 0), settings, frozenset(), False, openings) is None
+    # ...where no start of the plain countdown fits, the first free opening is tried last, so the column is not made up
+    # whole for want of a made-up name (version 0.1.1, plan P4-D652; version 0.1.0 held it).
+    assert taxonomy.pool_stand_in_starts(codes, codes, (1, 0), settings, frozenset(), False, openings) == {
+        "number_from": "9888", "word_from": ""}
+    assert taxonomy.pool_stand_in_starts(codes, codes, (1, 0), settings, frozenset(), False, {4: ""}) is None
     # ...after `no`, a start the openings keep back takes the first free opening, never wider (b61eaa4b held the column).
     assert taxonomy.pool_stand_in_starts(codes, codes, (1, 0), settings, frozenset(), False, openings, 4) == {
         "number_from": "9888", "word_from": ""}
