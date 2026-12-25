@@ -190,7 +190,7 @@ def make(seed: int, patients: int = PATIENTS) -> str:
 
 # What the person who holds the table knows of its columns (`twin_routes.truthful`).
 KNOWS = {PERSON: "identifier", STAY: "record", "AGE": "measurement", "WEIGHT": "measurement", "SEVERITY": "measurement",
-         "NIGHTS": "measurement", ITEM: "keep", "DOSE": "measurement", "START_HOUR": "measurement", "MINUTES": "measurement"}
+         "NIGHTS": "measurement", ITEM: "keep", "DOSE": "keyed", "START_HOUR": "measurement", "MINUTES": "measurement"}
 
 
 # -- the 79 questions ----------------------------------------------------------------------

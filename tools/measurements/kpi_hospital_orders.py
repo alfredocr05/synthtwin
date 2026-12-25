@@ -11,8 +11,8 @@ synthtwin makes the number up and keeps no stay together on purpose.
 - `K-RU-05`: of 79 questions whose truth is known (its mean and spread over
   40 fresh tables), those whose middle distance over the three twins is
   within reach (3 times 1.41 spreads, what two samples of one truth lie
-  apart), all and in each family; `dose_every_seed`, the least of the 17
-  dose answers right in any one twin.
+  apart), all, those of the dose (`dose_*`, of 17) and in each family;
+  `dose_every_seed_*`, the least of the 17 right in any one twin.
 - `K-RU-06`: whether a cell is blank or filled as its medicine demands (a
   length is written only for what is run over time): the share of "blank or
   filled" the medicine accounts for, and the rows in 1,000 the other way.
@@ -120,6 +120,7 @@ def main() -> int:
     value: "dict[str, object]" = {"questions": len(orders.STANDARD)}
     for road, families in reached.items():
         value[road] = sum(right for right, _all in families.values())
+        value[f"dose_{road}"] = families["dose"][0]
         value[f"dose_every_seed_{road}"] = min(orders.within_reach([one.said])["dose"][0] for one in roads[road])
         value[f"{road}_by_family"] = {family: right for family, (right, _all) in families.items()}
         value[f"{road}_by_seed"] = [sum(right for right, _all in orders.within_reach([one.said]).values()) for one in roads[road]]

@@ -24,6 +24,7 @@ import hospital_orders as orders
 import kpi_rules
 import ordinary_items as items
 import rare_texts
+import twin_routes
 import visit_events as visits
 
 LEDGER = kpi_rules.load_ledger()
@@ -170,6 +171,18 @@ def test_an_item_that_takes_another_item_s_numbers_is_called_made_up() -> None:
     taken = {"PH": "TOTAL PROTEIN", "TROPONIN NG/L": "LDH", "HEMATOCRIT": "PCO2"}
     found = items.judged(items.table("labs", 1), _rewritten(items.table("labs", 2), taken))
     assert {item: found[item] for item in taken} == {"PH": "made up", "TROPONIN NG/L": "made up", "HEMATOCRIT": "off"}
+
+
+def test_a_column_whose_item_names_the_measurement_is_said_to_be_keyed() -> None:
+    """The person who holds a long table says of its values what each question lets them say; left blank, the question is one nobody answered.
+
+    Red on: `keyed` said nowhere but where that word stands (the other two
+    questions of the same column left blank).
+    """
+    for knows, person, column in ((items.KNOWS, items.PERSON, "VALUE"), (orders.KNOWS, orders.PERSON, "DOSE")):
+        said = [twin_routes.truthful(column, choices, person, ("AGE",), knows)
+                for choices in (["keyed", "keep"], ["no", "yes", "not sure"], ["keep", "measurement", "code", "identifier"])]
+        assert said == ["keyed", "no", "measurement"], column
 
 
 def test_each_spoiled_twin_holds_what_its_name_says() -> None:

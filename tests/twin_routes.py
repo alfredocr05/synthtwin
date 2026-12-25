@@ -299,9 +299,13 @@ def truthful(column: str, choices: "list[str]", person: str, ages: "tuple[str, .
     person question (``people``) 'identifier' for the person column alone
     and 'keep' for any other column; any other column's Safe Harbor
     question (yes or no) 'no': no column of an invented table is a Safe
-    Harbor element but an age.
+    Harbor element but an age. A column known as 'keyed' holds the
+    measurement its row's item names: said where that word is offered, and
+    'measurement' where it is not.
     """
     known = (knows or {}).get(column, "identifier" if column == person and person else "")
+    if known == "keyed" and "keyed" not in choices:
+        known = "measurement"
     if column in ages and "yes" in choices:
         return "yes"
     given = known if known in choices else ""

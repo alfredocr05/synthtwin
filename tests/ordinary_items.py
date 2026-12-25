@@ -195,7 +195,7 @@ def table(kind: str, seed: int, rows: int = ROWS, patients: int = PATIENTS) -> s
 
 
 # What the person who holds the tables knows of their columns (`twin_routes.truthful`).
-KNOWS = {PERSON: "identifier", "AGE": "measurement", "VALUE": "measurement", "ITEM": "keep", "CODE": "code", "DIAGNOSIS": "keep", "SIZE": "code"}
+KNOWS = {PERSON: "identifier", "AGE": "measurement", "VALUE": "keyed", "ITEM": "keep", "CODE": "code", "DIAGNOSIS": "keep", "SIZE": "code"}
 
 
 # -- is each item still itself? ---------------------------------------------------------
