@@ -819,6 +819,13 @@ def test_the_ledger_file_is_canonical_json() -> None:
     text = kpi_rules.LEDGER_PATH.read_text(encoding="utf-8")
     assert text.endswith("\n")
     assert json.loads(text) == LEDGER
+    # 1,550,000 from 1,500,000, FOR VERSION 0.1.1 (lane LIST, plan P4-D624,
+    # 2026-12-24), for whoever joins the lanes to settle beside the others':
+    # fourteen new entries, K-RU-02 to K-RU-15 (what a clinician checks first
+    # in a twin), the key `twin` on every entry that judges one, the spread
+    # beside each raised minimum, and the note's clauses for version 0.1.0.
+    # A MEASUREMENT IS NEVER TRIMMED TO FIT.
+    #
     # 1,500,000 from 1,450,000, AT RELEASE 40J'S LANDING (2026-12-13), the
     # landing's call, kept by the owner on 2026-12-14, made ONCE for the release:
     # release 40i's seal left the ledger at 1,449,701 bytes, and release
@@ -1708,7 +1715,7 @@ def test_the_ledger_file_is_canonical_json() -> None:
     # their evidence and their note clause. The batch integrator settles
     # this beside the other lanes' raises. A MEASUREMENT IS NEVER TRIMMED
     # TO FIT.
-    assert pathlib.Path(kpi_rules.LEDGER_PATH).stat().st_size < 1_500_000
+    assert pathlib.Path(kpi_rules.LEDGER_PATH).stat().st_size < 1_550_000
 
 
 def test_a_fast_pinned_entry_with_no_collection_floor_is_named() -> None:

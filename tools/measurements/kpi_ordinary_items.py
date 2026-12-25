@@ -29,7 +29,7 @@ S), at three twin seeds.
 floors lowered, which shows that a run writes the private record and draws the
 twin from it (`tests/test_the_twin_a_person_gets.py`), and measures nothing.
 
-About fifteen minutes on the reference machine.
+About twenty-five minutes on the reference machine.
 
     .venv/bin/python tools/measurements/kpi_ordinary_items.py --kpi
 """
@@ -74,7 +74,7 @@ def described(folder: pathlib.Path, kind: str, text: str, knows: "dict[str, str]
     place = folder / kind
     place.mkdir()
     started = time.perf_counter()
-    done = twin_routes.describe("S", place, kind, text, items.PERSON, ("AGE",), knows)
+    done = twin_routes.describe("S", place, kind, text, items.PERSON, items.ELEMENTS, knows)
     print(f"{kind}: described in {time.perf_counter() - started:.0f} s; {done.answered}", flush=True)
     return done
 

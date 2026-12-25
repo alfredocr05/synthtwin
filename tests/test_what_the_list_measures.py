@@ -201,6 +201,19 @@ def test_a_column_whose_item_names_the_measurement_is_said_to_be_keyed() -> None
         assert said == ["keyed", "no", "measurement"], column
 
 
+def test_a_name_and_a_date_of_birth_are_said_to_be_what_they_are() -> None:
+    """The person who holds the table of stays says of the name that it identifies the person, beside their number, and of the date of birth that it is one.
+
+    Red on: the person question answered `keep` for every column but the
+    number (the name said to repeat for another reason); the date of birth
+    said to name no date.
+    """
+    people = ["keep", "identifier", "record", "not sure"]
+    said = {column: twin_routes.truthful(column, choices, items.PERSON, items.ELEMENTS, items.STAYS_KNOWS, choices is people)
+            for column, choices in (("PATIENT_NO", people), ("PATIENT_NAME", people), ("PHONE", people), ("BIRTH_DATE", ["no", "yes", "not sure"]))}
+    assert said == {"PATIENT_NO": "identifier", "PATIENT_NAME": "identifier", "PHONE": "keep", "BIRTH_DATE": "yes"}
+
+
 def test_each_spoiled_twin_holds_what_its_name_says() -> None:
     """The seven spoiled twins K-RU-14 hands to `synthtwin check`: each holds real cells where its name says, in the same table.
 

@@ -194,6 +194,8 @@ def table(kind: str, seed: int, rows: int = ROWS, patients: int = PATIENTS) -> s
     return _text(header, [cells for _who, _at, cells in found])
 
 
+# The columns whose Safe Harbor question a person answers `yes`: an age, which can be over 89, and a date of birth.
+ELEMENTS = ("AGE", "BIRTH_DATE")
 # What the person who holds the tables knows of their columns (`twin_routes.truthful`).
 KNOWS = {PERSON: "identifier", "AGE": "measurement", "VALUE": "keyed", "ITEM": "keep", "CODE": "code", "DIAGNOSIS": "keep", "SIZE": "code"}
 
@@ -278,7 +280,7 @@ def stays(seed: int, rows: int = ROWS, patients: int = 4 * PATIENTS) -> str:
     return _text(STAYS_HEADER, found)
 
 
-STAYS_KNOWS = {"PATIENT_NO": "identifier", "PATIENT_NAME": "identifier", "PHONE": "identifier", "WARD": "keep", "DAYS": "measurement",
+STAYS_KNOWS = {"PATIENT_NO": "identifier", "PATIENT_NAME": "name", "PHONE": "identifier", "WARD": "keep", "DAYS": "measurement",
                "WEIGHT": "measurement"}
 
 
