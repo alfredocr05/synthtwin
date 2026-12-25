@@ -13,7 +13,9 @@ from __future__ import annotations
 
 import copy
 import csv
+import importlib
 import io
+import pathlib
 import random
 import re
 
@@ -119,6 +121,20 @@ def test_every_program_that_hands_answers_back_may_replace_its_own_description()
             without.append(name)
     assert without == []
     assert kpi_rules.answers_back("q.json") == ["--answers", "q.json", "--replace-description"]
+
+
+def test_a_count_of_days_is_answered_for_as_the_person_who_holds_it(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """K-S3-60's program hands `no` back where a run asks whether day counts are ZIP codes, and so measures them as the dates they are.
+
+    Red on: the answer not handed back. 29 of its 42 declared columns were
+    then twinned as held numbers, and the list asked nothing of them.
+    """
+    monkeypatch.syspath_prepend(str(kpi_rules.MEASUREMENTS))
+    driver = importlib.import_module("kpi_counted_dates")
+    cells = driver.battery.cells(driver.battery.BY_NAME["xl_date"], 300, 0)[0]
+    came = driver._quiet_trip(tmp_path / "days", cells, "excel-1900")
+    assert [came.get(step) for step in ("profile", "generate", "twin", "source")] == [0, 0, 0, 0]
+    assert isinstance(came["facts"], driver.contract.DatetimeFacts) and came["facts"].count_form is not None
 
 
 def test_the_description_alone_is_a_road_taken_on_purpose(monkeypatch: pytest.MonkeyPatch) -> None:
