@@ -25,15 +25,17 @@ synthtwin makes the number up and keeps no stay together on purpose.
 - `K-RU-09`: how alike the rows of one stay, one patient, one medicine in a
   stay and two stays of a patient are, each group counted once: the mean
   distance from the real table's.
-- `K-RU-10`: the patient's own level: a medicine's first dose at one stay
-  beside its first dose at the patient's next one.
+- `K-RU-10`: the patient's own level: how far the correlation between a
+  medicine's first dose at one stay and its first dose at the patient's next
+  one lies from the real table's (`level_real`). A twin can lie above it as
+  well as under it, so the distance is judged and the levels are recorded.
 
 THE TWO CONTROLS of every one of them: `fresh`, another table of the same
 truth (table seeds 2 to 4, the worst of the three), which a perfect twin
 would equal; and `shuffled`, the real table with every column shuffled on its
 own, which a twin of the columns alone would equal.
 
-About fifteen minutes on the reference machine.
+About thirty-five minutes on the reference machine.
 
     .venv/bin/python tools/measurements/kpi_hospital_orders.py --kpi
 """
@@ -130,9 +132,9 @@ def main() -> int:
                    if all(orders.distances(one.said)[name] > orders.REACH for twins in roads.values() for one in twins))
     kpi_rules.emit("K-RU-05", value, f"out of reach in every twin of both roads: {len(never)}")
 
-    def entry(entry_id: str, more_is_better: bool, parts: "dict[str, object]") -> None:
-        """One entry's line: each part's worst reading over a road's twins, over the fresh tables, and of the shuffled one."""
-        found: "dict[str, object]" = {}
+    def entry(entry_id: str, more_is_better: bool, parts: "dict[str, object]", recorded: "dict[str, object] | None" = None) -> None:
+        """One entry's line: each part's worst reading over a road's twins, over the fresh tables, and of the shuffled one; and what is ``recorded``."""
+        found: "dict[str, object]" = dict(recorded or {})
         for part, read in parts.items():
             for road, twins in roads.items():
                 found[f"{part}_{road}"] = worst([read(one) for one in twins], more_is_better)  # type: ignore[operator]
@@ -146,7 +148,8 @@ def main() -> int:
                             "stay": lambda one: min(one.one[fact] for fact in orders.STAY_FACTS)})
     entry("K-RU-08", False, {"off": lambda one: one.beside_off})
     entry("K-RU-09", False, {"off": lambda one: one.alike_off})
-    entry("K-RU-10", True, {"level": lambda one: one.level})
+    entry("K-RU-10", False, {"off": lambda one: abs(one.level - real.level)}, {
+        "level_real": round(real.level, 4), "level_by_seed": {road: [round(one.level, 4) for one in twins] for road, twins in roads.items()}})
     return 0
 
 
