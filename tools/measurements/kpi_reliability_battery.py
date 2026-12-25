@@ -1,4 +1,4 @@
-"""K-RU-01, the headline: analysis code runs unchanged on the twin and reaches the real table's conclusions.
+"""K-RU-01, the headline: analysis code runs unchanged on the twin and reaches the real table's conclusions; K-RU-15, further analyses; K-RU-02, the poorer twin.
 
 Runs the reliability battery (`tests/reliability_battery.py`): the seven
 invented tables of `tests/reliability_tables.py` and its null table, each described and
@@ -10,6 +10,11 @@ drawn from its seed at run time; nothing is committed.
 
 * ``--kpi`` -- the 20,000-row tier: table seeds 1 to 3, twin seeds 0 to 2.
   Prints one KPI line for K-RU-01, every key suffixed `_20k`.
+* ``--description-alone`` (with ``--kpi`` or ``--quick``) -- the same
+  battery on the twin of the description alone, the one a person gets whose
+  computer could keep no private record: one KPI line for K-RU-02, the same
+  keys. It is what this battery measured, unsaid, until version 0.1.1
+  (plan P4-D620).
 * ``--quick`` -- the same at one table seed and one twin seed: a first
   look, never a stamp.
 * ``--night`` -- the 200,000-row tier: one table seed, twin seeds 0 and 1,
@@ -20,10 +25,11 @@ drawn from its seed at run time; nothing is committed.
   run written as JSON to ``--json`` (what each night child runs).
 * ``--extended`` (with ``--kpi`` or ``--quick``) -- the extended battery
   as well (lane STATS-B, `reliability_battery.EXTENDED_SCRIPTS`): its
-  scripts run beside K-RU-01's on the same twins, and T9 is twinned too;
-  K-RU-01's line is read from F1 to F13 alone exactly as without it, and
-  a second line prints the extended families' value
-  (`reliability_battery.extended_value`), which no ledger entry judges.
+  scripts run beside K-RU-01's on the same twins, and T9 and T10 are
+  twinned too; K-RU-01's line is read from F1 to F13 alone exactly as
+  without it, and a second line is K-RU-15's, the extended families'
+  value (`reliability_battery.extended_value`), which no entry judged
+  until version 0.1.1. The list runs the two in one.
 
 F0, the zoo's analyst scripts over its kinds of export, is K-HZ-01's own
 measurement and is read from that entry's stamp (its commit named in the
@@ -40,7 +46,7 @@ temporary one, removed after); each version of a table is deleted as soon
 as its scripts have read it. Every run at 20,000 rows or more goes through
 the machine's memory guard.
 
-    .venv/bin/python tools/measurements/kpi_reliability_battery.py --kpi
+    .venv/bin/python tools/measurements/kpi_reliability_battery.py --kpi --extended
 """
 
 from __future__ import annotations
@@ -116,19 +122,19 @@ def report(runs: "list[B.TableRun]", value: "dict[str, object]", path: pathlib.P
     path.write_text(json.dumps(document, indent=1, default=str) + "\n", encoding="utf-8", newline="\n")
 
 
-def emit(value: "dict[str, object]", suffix: str, seconds: float) -> None:
-    """K-RU-01's KPI line, with the families and the controls named in its detail."""
+def emit(value: "dict[str, object]", suffix: str, seconds: float, entry: str = "K-RU-01") -> None:
+    """The KPI line of K-RU-01 (or K-RU-02), with the families and the controls named in its detail."""
     families = value.get("families" + suffix) or {}
     said = "; ".join(f"{family} {v['twin']} of {v['n']} (fresh {v['replicate']}, shuffled {v['shuffled']}, "
                      f"runs {v['runs']})" for family, v in families.items())  # type: ignore[index, union-attr]
-    kpi_rules.emit("K-RU-01", value,
+    kpi_rules.emit(entry, value,
                    f"same_rel {value.get('same_rel' + suffix)}, runs {value.get('runs' + suffix)}; per family: {said}; "
                    f"void: {value.get('void_families' + suffix) or 'none'}; {round(seconds)} s")
 
 
 def run_tier(tier: str, folder: pathlib.Path, zoo: bool, report_path: "pathlib.Path | None",
-             extended: bool = False) -> None:
-    """One tier in this process: every table and seed, then the KPI line (and, ``extended``, the extended line)."""
+             extended: bool = False, entry: str = "K-RU-01") -> None:
+    """One tier in this process: every table and seed, then the KPI line (and, ``extended``, the extended families')."""
     started = time.perf_counter()
     settings = B.TIERS[tier]
     suffix = "_200k" if settings["rows"] >= 200000 else "_20k"
@@ -137,18 +143,20 @@ def run_tier(tier: str, folder: pathlib.Path, zoo: bool, report_path: "pathlib.P
     runs = B.run_tables(tables, settings["rows"], settings["seeds"], settings["twins"], folder, log=sys.stdout)
     value = B.kpi_value(runs, suffix, f0_value(zoo))
     seconds = time.perf_counter() - started
-    if extended:
-        value.update(B.extended_value(runs, suffix))
+    further = B.extended_value(runs, suffix) if extended else {}
     if report_path is not None:
-        report(runs, value, report_path, seconds)
-    emit(value, suffix, seconds)
+        report(runs, {**value, **further}, report_path, seconds)
+    emit(value, suffix, seconds, entry)
     if extended:
-        families = value.get("extended_families" + suffix) or {}
+        families = further["extended_families" + suffix]
         said = "; ".join(f"{family} {v['twin']} of {v['n']} (fresh {v['replicate']}, shuffled {v['shuffled']})"
-                         for family, v in families.items())  # type: ignore[index, union-attr]
-        print(f"EXTENDED same_rel {value.get('extended_same_rel' + suffix)}, runs "
-              f"{value.get('extended_runs' + suffix)}; per family: {said}; void: "
-              f"{value.get('extended_void_families' + suffix) or 'none'}", flush=True)
+                         for family, v in families.items())  # type: ignore[attr-defined]
+        said = (f"same_rel {further['extended_same_rel' + suffix]}, runs {further['extended_runs' + suffix]}; per family: {said}; "
+                f"void: {further['extended_void_families' + suffix] or 'none'}")
+        if entry == "K-RU-01":
+            kpi_rules.emit("K-RU-15", further, said)
+        else:
+            print(f"the extended families on the description alone, which no entry judges: {said}", flush=True)
 
 
 def run_one(table: str, seed: int, rows: int, twins: "tuple[int, ...]", folder: pathlib.Path, out: pathlib.Path,
@@ -203,7 +211,14 @@ def main(argv: "list[str] | None" = None) -> int:
     parser.add_argument("--report", help="where to write every verdict as JSON")
     parser.add_argument("--out", help="the work folder")
     parser.add_argument("--extended", action="store_true", help="the extended battery's families as well (lane STATS-B)")
+    parser.add_argument("--description-alone", action="store_true",
+                        help="with --kpi or --quick: the twin of the description alone, printed as K-RU-02")
     args = parser.parse_args(argv)
+    if args.description_alone and (args.night or args.one):
+        parser.error("--description-alone goes with --kpi or --quick")
+    if args.description_alone:
+        kpi_rules.the_description_alone()
+    entry = "K-RU-02" if args.description_alone else "K-RU-01"
     named = args.report or os.environ.get("SYNTHTWIN_RELIABILITY_REPORT", "")
     report_path = pathlib.Path(named) if named else None
     if args.one:
@@ -214,9 +229,9 @@ def main(argv: "list[str] | None" = None) -> int:
         folder = pathlib.Path(args.out) if args.out else pathlib.Path(scratch)
         folder.mkdir(parents=True, exist_ok=True)
         if args.kpi:
-            run_tier("kpi", folder / "kpi", args.zoo, report_path, args.extended)
+            run_tier("kpi", folder / "kpi", args.zoo, report_path, args.extended, entry)
         if args.quick:
-            run_tier("quick", folder / "quick", args.zoo, report_path, args.extended)
+            run_tier("quick", folder / "quick", args.zoo, report_path, args.extended, entry)
         if args.night:
             (folder / "night").mkdir(parents=True, exist_ok=True)
             run_night(folder / "night", args.zoo, report_path)

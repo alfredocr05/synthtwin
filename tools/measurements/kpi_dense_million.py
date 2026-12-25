@@ -39,7 +39,7 @@ ROWS = 1000000
 
 def _run(arguments: "list[str]") -> int:
     return subprocess.run(
-        [sys.executable, "-m", "synthtwin"] + arguments,
+        [sys.executable, str(ROOT / "tests" / "kpi_rules.py")] + arguments,
         # THE CALLER'S OWN ENVIRONMENT, two names set: a bare one drops
         # SYSTEMROOT and the rest Windows needs to start Python at all.
         env=dict(os.environ, PYTHONPATH=str(ROOT / "src"), PYTHONHASHSEED="0"),

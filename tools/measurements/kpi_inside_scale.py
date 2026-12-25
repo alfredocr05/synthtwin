@@ -440,7 +440,7 @@ def profile_step(shape: str, table: pathlib.Path, work: pathlib.Path, trace: boo
     rounds = 1
     questions = pathlib.Path(out, f"{table.stem}-questions.json")
     while code != 0 and rounds < 4 and questions.exists() and _answered(questions):
-        code = _quiet(argv + ["--answers", str(questions)])
+        code = _quiet(argv + kpi_rules.answers_back(questions))
         rounds += 1
     data = pathlib.Path(os.environ["XDG_DATA_HOME"])
     found = _records(data)

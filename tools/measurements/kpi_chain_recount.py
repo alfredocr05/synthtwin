@@ -77,6 +77,8 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "tests"))
 sys.path.insert(0, str(ROOT / "tools" / "measurements"))
 
+import kpi_rules  # noqa: E402
+
 KEY = bytes(range(32))
 ROWS = 20_000
 BIG_ROWS = 200_000
@@ -903,11 +905,12 @@ def main() -> int:
         record["peak_mb"] = round(footprint() / 1048576, 1)
         print(json.dumps(record))
         return 0
+    kpi_rules.guard_this_tree()
     names = tuple(sys.argv[sys.argv.index("--tables") + 1].split(",")) if "--tables" in sys.argv else ()
     detail = sys.argv[sys.argv.index("--detail") + 1] if "--detail" in sys.argv else ""
     value = measure(names, "--no-200k" not in sys.argv, detail)
     if "--kpi" in sys.argv:
-        print("KPI " + json.dumps({"id": "K-S6-02", "value": value, "detail": "clause (x), the reader on the command's path (lane BT3a)"}, sort_keys=True))
+        kpi_rules.emit("K-S6-02", value, "clause (x), the reader on the command's path (lane BT3a)")
     else:
         print(json.dumps(value, indent=1, sort_keys=True))
     return 0

@@ -40,6 +40,7 @@ import re
 from synthtwin import cli, parsing
 
 import health_zoo
+import kpi_rules
 import persons_counted
 
 FLOOR = 11
@@ -477,7 +478,7 @@ def answered(table: health_zoo.Table, folder: pathlib.Path, rows: int,
             if not [answer for answer in answers if answer["given"]]:
                 break
             asked.write_text(json.dumps(document, indent=2), encoding="utf-8", newline="\n")
-            _quietly(["profile", f"{source}", "--out-dir", f"{folder}", "--replace", "--answers", f"{asked}",
+            _quietly(["profile", f"{source}", "--out-dir", f"{folder}", "--replace", *kpi_rules.answers_back(asked),
                       *options], refused)
     return source
 

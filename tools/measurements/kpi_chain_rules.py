@@ -48,6 +48,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "tests"))
 
+import kpi_rules  # noqa: E402
 import rules_event_table as events  # noqa: E402
 
 from synthtwin import (  # noqa: E402
@@ -727,6 +728,7 @@ def ruled(rows: int) -> "dict[str, object]":
 
 
 def main() -> int:
+    kpi_rules.guard_this_tree()
     if "--stay" in sys.argv:
         print(json.dumps(stay_agreement(_argument("--rows", [20000])[0], 0), sort_keys=True))
         return 0
@@ -748,8 +750,8 @@ def main() -> int:
         return 0
     value, readings = measure(_argument("--rows", [20000])[0], _argument("--seeds", [0, 1, 2]))
     if "--kpi" in sys.argv:
-        print("KPI " + json.dumps({"id": "K-S6-06", "value": value, "detail": "order rules carried behind the switch (lane RO)"}, sort_keys=True))
-        print("KPI " + json.dumps({"id": "K-BC-10", "value": readings, "detail": "the rules' placed and unplaced readings (lane RO)"}, sort_keys=True))
+        kpi_rules.emit("K-S6-06", value, "order rules carried behind the switch (lane RO)")
+        kpi_rules.emit("K-BC-10", readings, "the rules' placed and unplaced readings (lane RO)")
     else:
         print(json.dumps({"K-S6-06": value, "K-BC-10": readings}, indent=1, sort_keys=True))
     return 0

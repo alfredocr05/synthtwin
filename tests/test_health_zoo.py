@@ -1052,6 +1052,10 @@ def test_the_driver_prints_only_what_it_measured(
     assert all(f"seconds_20000_rows_shard_{k}" in printed["K-HZ-03"] for k in range(1, len(shards) + 1))
     assert printed["K-HZ-05"]["kinds_refused_by_floor"] == 0
     assert printed["K-HZ-01"]["kinds_smoke_600_rows_running_csv"] == delimited_kinds
+    # The key the suite's test can hold as well (version 0.1.1): the suite
+    # runs 93 of the driver's 98 kinds, so a minimum of the kinds that run
+    # is one number for two counts; the kinds that STOP are nought in both.
+    assert printed["K-HZ-01"]["kinds_stopping_600_rows"] == 0
     if reader:
         kinds = sum(len(table.kinds) for table in run)
         assert printed["K-HZ-01"]["kinds_passing"] == kinds == len(zoo.all_kinds()) - len(zoo._wide()._forms.KINDS)  # type: ignore[attr-defined]
@@ -1098,6 +1102,7 @@ def test_a_kind_whose_smoke_stops_does_not_pass(
     kinds = sum(len(table.kinds) for shard in module.run_shards() for table in shard)  # type: ignore[attr-defined]
     assert printed["K-HZ-01"]["kinds_passing"] == kinds - len(labs)
     assert printed["K-HZ-01"]["kinds_smoke_600_rows_running"] == kinds - len(labs)
+    assert printed["K-HZ-01"]["kinds_stopping_600_rows"] == len(labs)
     assert all(kind in printed["K-HZ-01"]["kinds_failing_named"] for kind in labs)
 
 

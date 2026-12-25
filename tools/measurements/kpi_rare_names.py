@@ -287,7 +287,7 @@ def _answer_rounds(source: pathlib.Path, answers: "dict[str, str]", declared: "l
         if not fresh:
             return
         questions.write_text(json.dumps(document, indent=2), encoding="utf-8", newline="\n")
-        assert gate._run(["profile", str(source), "--replace", "--answers", str(questions)] + declared, True) == 0
+        assert gate._run(["profile", str(source), "--replace", *kpi_rules.answers_back(questions)] + declared, True) == 0
 
 
 def _blocks(profile_path: pathlib.Path) -> "dict[str, str]":

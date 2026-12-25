@@ -93,7 +93,7 @@ kpi_rules.guard_this_tree()
 import persons_names_forms as names  # noqa: E402
 
 ROWS = 20000
-ITEMS = pathlib.Path(tempfile.gettempdir()) / "synthtwin-kpi" / "kpi_persons_names-items.txt"
+ITEMS = kpi_rules.kept_folder() / "kpi_persons_names-items.txt"
 SUMS = ("real_values_shown", "real_twin_cells", "twin_complete_runs", "questions_not_put", "freed_by_no_values_shown",
         "residual_values_shown", "residual_twin_cells", "generate_stopped")
 # THE HELD WRITER'S TIME CLIFF (lane CZ-G-b; STANDING NOTE ADDENDUM 2 (8),

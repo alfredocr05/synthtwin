@@ -51,9 +51,12 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "tests"))
 
+import kpi_rules  # noqa: E402
+
+kpi_rules.guard_this_tree()
+
 import date_question_shapes as shapes  # noqa: E402
 import fixtures  # noqa: E402
-import kpi_rules  # noqa: E402
 
 from synthtwin import asking  # noqa: E402
 from synthtwin.cli import main as cli  # noqa: E402
@@ -131,7 +134,7 @@ def answered(folder: pathlib.Path, shape: "shapes.Shape") -> "tuple[bool, int, b
                 one["your_answer"] = shape.answer
     answers = folder / "answers.json"
     answers.write_text(json.dumps(questions, indent=2), encoding="utf-8", newline="\n")
-    if described(folder, shape, "--answers", str(answers)) != 0:
+    if described(folder, shape, *kpi_rules.answers_back(answers)) != 0:
         return True, 0, False, False
     block = json.loads((folder / "real-profile.json").read_text(encoding="utf-8"))["columns"][0]
     if _quiet(["generate", str(folder / "real-profile.json"), "--seed", "0", "--out-dir", str(folder), "--replace"]) != 0:

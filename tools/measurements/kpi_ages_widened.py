@@ -256,8 +256,8 @@ def _run(folder: pathlib.Path, source: pathlib.Path, declared: "list[str]", answ
         for _round in range(4 if answered and exits[0] == 0 else 0):
             if not _answer(questions):
                 break
-            exits += [cli.main(["profile", f"{source}", "--out-dir", f"{folder}", "--replace", "--answers",
-                                f"{questions}", *declared])]
+            exits += [cli.main(["profile", f"{source}", "--out-dir", f"{folder}", "--replace",
+                                *kpi_rules.answers_back(questions), *declared])]
         twin_folder = folder / "twin"
         twin_folder.mkdir(exist_ok=True)
         described = folder / f"{source.stem}-profile.json"
@@ -722,7 +722,7 @@ with tempfile.TemporaryDirectory() as scratch_name:
         _units(scratch, value, lines)
         _stand_ins(scratch, value, lines)
 if not ONLY:
-    ITEMS = pathlib.Path(tempfile.gettempdir()) / "synthtwin-kpi" / "kpi_ages_widened-items.txt"
+    ITEMS = kpi_rules.kept_folder() / "kpi_ages_widened-items.txt"
     ITEMS.parent.mkdir(parents=True, exist_ok=True)
     ITEMS.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
     kpi_rules.emit("K-HZ-36", value, f"{len(lines)} legs at 20,000 and 200,000 rows (1,000 and 10,000 people of 20 visits)")

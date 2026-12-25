@@ -86,7 +86,7 @@ import pytest  # noqa: E402
 
 from synthtwin import cli  # noqa: E402
 
-ITEMS = pathlib.Path(tempfile.gettempdir()) / "synthtwin-kpi" / "kpi_moved_cases-items.txt"
+ITEMS = kpi_rules.kept_folder() / "kpi_moved_cases-items.txt"
 
 # The test modules whose moved nodes this driver runs, each by its own
 # `moved_cases()`: (node name, the function, its parameters).

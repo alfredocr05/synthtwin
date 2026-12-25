@@ -44,6 +44,7 @@ if str(HERE / "tests") not in sys.path:
     sys.path.insert(0, str(HERE / "tests"))
 
 import analyst_kit as K  # noqa: E402
+import kpi_rules  # noqa: E402
 
 
 # -- reading a table's patients ------------------------------------------------
@@ -766,6 +767,7 @@ def main() -> int:
     """`--kpi`: K-BC-06 over the runs (every table at 20,000 rows and above), one KPI line; `--only KIND:SIZE:SEED` for one run."""
     import tempfile
 
+    kpi_rules.guard_this_tree()
     wanted = list(RUNS)
     if "--only" in sys.argv:
         spec = sys.argv[sys.argv.index("--only") + 1].split(":")
@@ -776,7 +778,7 @@ def main() -> int:
             runs += [one_run(kind, size, seed, folder)]
             print(json.dumps(runs[-1], sort_keys=True), file=sys.stderr, flush=True)
     value = judged(runs)
-    print("KPI " + json.dumps({"id": "K-BC-06", "value": value, "detail": "several rows per patient on the chain's twin (lane GRb)"}, sort_keys=True))
+    kpi_rules.emit("K-BC-06", value, "several rows per patient on the chain's twin (lane GRb)")
     return 0
 
 
