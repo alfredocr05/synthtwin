@@ -1,6 +1,6 @@
 """The patient layer's arithmetic, shared by its producer and its loader (contract 4.6c; lane GRa, plan P4-D449).
 
-NOT IN FORCE. Like `chain_rules`, this module is read by the loader
+In force since plan P4-D464. Like `chain_rules`, this module is read by the loader
 (`chain_check`, invariants S29 to S33) as well as by the producer
 (`patient_layer`), so it imports neither the reader nor the describing
 side: everything here reads PUBLISHED counts only, which is what makes

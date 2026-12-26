@@ -1367,6 +1367,21 @@ def battery() -> list[Mutation]:
                 {"built_in_texts": ["na"]}
             ),
         ),
+        # The days are in order and each named once; 0.1.0 named this rule
+        # in no list, so the refusal itself failed (plan P4-D690).
+        Mutation(
+            "C5-K2", "the days of the settings out of order",
+            lambda document: document["settings"][
+                "declared_missing_values"
+            ].update(
+                {
+                    "built_in_dates": list(
+                        reversed(parsing.calendar_placeholders())
+                    ),
+                    "n_declared": 2,
+                }
+            ),
+        ),
         Mutation(
             "C5-K4", "one word both kept and read as 'no value'",
             all_of(
@@ -1515,6 +1530,10 @@ def battery() -> list[Mutation]:
         ),
         # -- numbers this format cannot hold --------------------------
         Mutation("U1", "a whole number counted twice", edit("huge", n_whole=1)),
+        Mutation(
+            "U5", "a shortest value longer than the longest",
+            edit("huge", min_length=9, max_length=5),
+        ),
         Mutation(
             "U2", "a sign counted twice", edit("huge", n_positive=1)
         ),

@@ -49,6 +49,7 @@ import contextlib
 import dataclasses
 import fnmatch
 import functools
+import hashlib
 import json
 import os
 import pathlib
@@ -800,6 +801,12 @@ def the_small_table_refusal_off() -> None:
     test; no command line reaches it. Lane E0c re-defines the zoo at or
     above the floor. Raises nothing; imports `synthtwin.cli`, which
     imports no reader.
+
+    A DRIVER THAT STARTS ITSELF AGAIN AS A CHILD CALLS THIS FIRST OF ALL IN
+    ITS `main`, for the child, which takes its own road before the guard:
+    without it a child's table with one open question got no description
+    from version 0.1.0 on (K-S4-09, K-S4-11, K-S4-12, K-S4-23, K-S6-15, and
+    three tables of K-S6-02).
     """
     from synthtwin import cli
 
@@ -843,17 +850,27 @@ def answers_back(answers: "str | pathlib.Path") -> "list[str]":
 # person gets read 1.0847, both on version 0.1.0's code). So a run works in a
 # folder of its own outside every place the product refuses, the product
 # itself is asked whether it would keep a record there, and the records
-# written and the twins drawn from one are counted and judged with the value
+# written and the twins drawn from one are counted and judged with the value:
+# EVERY twin of a person's table that a run makes, not one of them
 # (`twin_problem`).
 MEASURE_FOLDER_NAME = "SYNTHTWIN_MEASURE_FOLDER"
 MEASURE_FOLDER_AT_HOME = ".synthtwin-measure"
 KEPT_FOLDER_NAME = "SYNTHTWIN_MEASURE_KEPT"
 TALLY_NAME = "SYNTHTWIN_MEASURE_TALLY"
+APART_NAME = "SYNTHTWIN_MEASURE_APART"
 TEMPORARY_NAMES = ("TMPDIR", "TEMP", "TMP")
-# The owner's table floor, stated here apart from the product's constant,
+# The owner's table floor, stated here apart from the product's constants,
 # which a driver may lower for a small table: a twin of fewer rows is never
-# the twin a person gets, whatever it was drawn from.
+# the twin a person gets, whatever it was drawn from. Of a table of fewer
+# people than the second, each on several rows, synthtwin keeps no record, so
+# a twin without one is all that a person can get of it.
 A_PERSON_S_TABLE = 20000
+A_PERSON_S_PEOPLE = 1000
+# What a run's tally counts, each with the rows of its table
+# (`private_records`), and the word before the digest of a description whose
+# table names too few people.
+COUNTED = ("twins", "records", "drawn", "unkept", "apart")
+TOO_FEW = "few"
 _FOLDERS: "dict[int, pathlib.Path]" = {}
 
 
@@ -968,12 +985,79 @@ def stop_unless_a_record_is_kept(folder: "pathlib.Path | None" = None) -> None:
         raise SystemExit(REFUSED_EXIT)
 
 
-def _told(event: str, rows: object) -> None:
-    """One line of the run's tally: what happened, and the rows of the table it happened to."""
+def _tallied(line: str) -> None:
+    """One line more in the run's tally, where the run keeps one."""
     place = os.environ.get(TALLY_NAME, "")
     if place:
         with open(place, "a", encoding="utf-8", newline="\n") as tally:
-            tally.write(f"{event} {rows if isinstance(rows, int) else 0}\n")
+            tally.write(f"{line}\n")
+
+
+def _told(event: str, rows: object) -> None:
+    """One line of the run's tally: what happened, and the rows of the table it happened to."""
+    _tallied(f"{event} {rows if isinstance(rows, int) else 0}")
+
+
+def _tally() -> "list[tuple[str, str]]":
+    """The run's tally so far, a pair a line; empty where nothing counts."""
+    place = pathlib.Path(os.environ.get(TALLY_NAME, "") or os.devnull)
+    if not place.is_file():
+        return []
+    return [(line.split(" ")[0], line.split(" ")[1]) for line in place.read_text(encoding="utf-8").splitlines()]
+
+
+def _digest_of(description: object) -> str:
+    """What a description is known by between the step that wrote it and the one that draws from it: a digest of its bytes."""
+    return hashlib.sha256(pathlib.Path(f"{description}").read_bytes()).hexdigest()
+
+
+def _names_too_few_people(read: object, published: "dict[str, object]", rows_described: object) -> bool:
+    """Whether synthtwin, by its own floor of people, keeps no private record of a table it just described.
+
+    Asked where no record was written, with the product's own readers, as
+    `cli._inside_record_written` reads its floor: the first column that names
+    the person and repeats. Held to the smaller of that floor and of the one
+    stated here, so a later version that asks for more people before it keeps
+    a record loses what a person got and is not excused by it.
+    """
+    from synthtwin import inside_relations, parsing, reading
+
+    rows = published.get("n_rows")
+    if not isinstance(rows, int) or rows < parsing.TABLE_ROW_FLOOR:
+        return False
+    columns = inside_relations.specs_of(inside_relations.record_document(published, rows_described))  # type: ignore[arg-type]
+    if len(columns) != len(read.column_names):  # type: ignore[attr-defined]
+        return False
+    for place, column in enumerate(columns):
+        if column.why_kept == inside_relations.NAMES_THE_PERSON:
+            people = inside_relations.persons_of(reading.column_values(read, place))  # type: ignore[arg-type]
+            if people.repeats:
+                return len(people.rows_of) < min(parsing.TABLE_PEOPLE_FLOOR, A_PERSON_S_PEOPLE)
+    return False
+
+
+@contextlib.contextmanager
+def set_apart(why: str) -> "Iterator[None]":
+    """Twins made inside the block are COMPARISONS a driver draws beside the twin it judges: counted, and counted apart.
+
+    For the library's twin of a description no command writes, or of another
+    road of the product, set beside a person's: `twin_problem` asks that every
+    other twin of the run come from its private record, and the runner's
+    details say how many were set apart. ``why`` says to the reader of the
+    driver what the twin is for. The word stands in the environment, so a
+    program started inside the block counts alike.
+    """
+    if not why.strip():
+        raise ValueError("say what the twins set apart are for")
+    before = os.environ.get(APART_NAME)
+    os.environ[APART_NAME] = why
+    try:
+        yield
+    finally:
+        if before is None:
+            os.environ.pop(APART_NAME, None)
+        else:
+            os.environ[APART_NAME] = before
 
 
 def _rows_recorded(record: object) -> object:
@@ -993,28 +1077,62 @@ def count_the_private_records() -> None:
     drawn from one, and counts when it answers, since a draw that fails gives
     the twin of the description alone; `generate` and `generate_held` make
     that twin. The last three call one another, so the outermost call is the
-    one counted. Each is wrapped once a process; a version of the product
-    without one of them stops here, by name.
+    one counted.
+
+    A TWIN DRAWN FROM NO RECORD is one of three things, and the tally says
+    which: `unkept`, the command's twin of a table of so few people that
+    synthtwin by its own floor keeps no record of it (`cli._inside_record_written`
+    returned without writing one, `_names_too_few_people`; the description is
+    known again by its bytes where `cli._twin_drawn` draws from it); `apart`, a
+    comparison the driver named as one (`set_apart`); or, with no word of its
+    own, a twin that is not the one a person gets: no record where one is
+    kept, one that is not found, one whose draw failed, or a twin the library
+    made with no word said.
+
+    Each is wrapped once a process; a version of the product without one of
+    them stops here, by name.
     """
-    from synthtwin import generation, inside
+    from synthtwin import cli, generation, inside
 
     if TALLY_NAME not in os.environ:
         place = work_folder() / "private-records.txt"
         place.touch(mode=0o600)
         os.environ[TALLY_NAME] = str(place)
-    written = inside.write_record
+    written, describes, draws = inside.write_record, cli._inside_record_written, cli._twin_drawn
     if getattr(written, "counted_by_the_guard", False):
         return
+    records: "list[object]" = []
+    of_too_few: "list[bool]" = []
 
     @functools.wraps(written)
     def write_record(record: "dict[str, object]", *more: object, **named: object) -> object:
         answer = written(record, *more, **named)  # type: ignore[arg-type]
         if _rows_recorded(record) is not None:
             _told("records", _rows_recorded(record))
+            records.append(_rows_recorded(record))
         return answer
+
+    @functools.wraps(describes)
+    def record_written(read: object, published: "dict[str, object]", description: object, rows_described: object = None,
+                       *more: object, **named: object) -> object:
+        before = len(records)
+        answer = describes(read, published, description, rows_described, *more, **named)  # type: ignore[arg-type]
+        if len(records) == before and _names_too_few_people(read, published, rows_described):
+            _tallied(f"{TOO_FEW} {_digest_of(description)}")
+        return answer
+
+    @functools.wraps(draws)
+    def twin_drawn(description: str, loaded: object, record: object, seed: int) -> object:
+        of_too_few.append(record is None and (TOO_FEW, _digest_of(description)) in _tally())
+        try:
+            return draws(description, loaded, record, seed)  # type: ignore[arg-type]
+        finally:
+            of_too_few.pop()
 
     write_record.counted_by_the_guard = True  # type: ignore[attr-defined]
     inside.write_record = write_record  # type: ignore[assignment]
+    cli._inside_record_written = record_written  # type: ignore[assignment]
+    cli._twin_drawn = twin_drawn  # type: ignore[assignment]
     under_way: "list[str]" = []
 
     def counting(name: str) -> None:
@@ -1027,10 +1145,17 @@ def count_the_private_records() -> None:
                 twin = makes(profile, *more, **named)
             finally:
                 under_way.pop()
-            if not under_way:
-                _told("twins", getattr(profile, "n_rows", None))
-                if name == "generate_inside":
-                    _told("drawn", getattr(profile, "n_rows", None))
+            rows = getattr(profile, "n_rows", None)
+            if under_way:
+                return twin
+            if os.environ.get(APART_NAME):
+                _told("apart", rows)
+                return twin
+            _told("twins", rows)
+            if name == "generate_inside":
+                _told("drawn", rows)
+            elif of_too_few and of_too_few[-1]:
+                _told("unkept", rows)
             return twin
 
         setattr(generation, name, counted)
@@ -1043,18 +1168,21 @@ def private_records() -> "dict[str, int] | None":
     """The run's tally so far, None where nothing counts (the suite's process, a program without the guard).
 
     `twins`: twins made; `records`: private records written; `drawn`: twins
-    drawn from one; each again under `_20k` for tables of 20,000 rows or more,
-    the only ones a person's twin is made of. A record written again counts
-    again, and so does the other table's twin a linked table is written from.
+    drawn from one; `unkept`: twins of tables of too few people, of which
+    synthtwin keeps no record; `apart`: comparisons a driver set apart, which
+    are not among `twins` (`count_the_private_records`). Each again under
+    `_20k` for tables of 20,000 rows or more, the only ones a person's twin is
+    made of. A record written again counts again, and so does the other
+    table's twin a linked table is written from.
     """
     place = os.environ.get(TALLY_NAME, "")
     if not place or not os.path.isfile(place):
         return None
-    counts = {f"{name}{size}": 0 for name in ("twins", "records", "drawn") for size in ("", "_20k")}
-    for line in pathlib.Path(place).read_text(encoding="utf-8").splitlines():
-        event, rows = line.split(" ")
-        counts[event] += 1
-        counts[f"{event}_20k"] += int(rows) >= A_PERSON_S_TABLE
+    counts = {f"{name}{size}": 0 for name in COUNTED for size in ("", "_20k")}
+    for event, rows in _tally():
+        if event in COUNTED:
+            counts[event] += 1
+            counts[f"{event}_20k"] += int(rows) >= A_PERSON_S_TABLE
     return counts
 
 
@@ -1086,29 +1214,52 @@ def twin_problem(entry: "dict", counted: "list[dict[str, int] | None]") -> str:
 
     ``counted`` holds the tally each of the entry's driver lines carried
     (`emit`). An entry marked `with the private model` needs a private record
-    written for a table of 20,000 rows or more AND a twin drawn from one, in
-    the run its value came from; one marked `description alone` needs that no
-    such twin was drawn from one, since a minimum set on the poorer twin lets
-    the better one's losses pass unseen; and a run that made a twin needs the
-    key.
+    written for a table of 20,000 rows or more, AND EVERY TWIN of such a table
+    drawn from one, in the run its value came from: a value is read off all of
+    a run's twins, and one drawn from its record says nothing of the fourteen
+    beside it. Two kinds are no fault: the twin of a table of so few people
+    that synthtwin by its own floor keeps no record of it, and a comparison the
+    driver set apart (`private_records`). An entry marked `description alone`
+    needs that no such twin was drawn from one, since a minimum set on the
+    poorer twin lets the better one's losses pass unseen; and a run that made
+    a twin needs the key.
     """
     marked = entry.get("twin")
     tallies = [tally for tally in counted if tally is not None]
     table = f"of a table of {A_PERSON_S_TABLE:,} rows or more"
     if marked == WITH_THE_PRIVATE_MODEL:
-        if not tallies:
+        if not tallies or len(tallies) < len(counted):
             return ("it is marked 'with the private model' and its driver counted no private record: it does not call "
                     "kpi_rules.guard_this_tree or prints its line without kpi_rules.emit")
         for name, said in (("records_20k", "wrote no private record"), ("drawn_20k", "drew no twin from a private record")):
             if not any(tally[name] for tally in tallies):
                 return (f"it is marked 'with the private model' and its run {said} {table}: the twin it judged is not the "
                         "twin a person gets")
+        for tally in tallies:
+            lost = tally["twins_20k"] - tally["drawn_20k"] - tally.get("unkept_20k", 0)
+            if lost:
+                return (f"it is marked 'with the private model' and {lost} of the {tally['twins_20k']} twins its run made "
+                        f"{table} were not drawn from a private record: they are not the twin a person gets")
     elif any(tally["drawn_20k"] for tally in tallies):
         return (f"its run drew a twin {table} from a private record, the twin a person gets, and the entry "
                 + ("is marked 'description alone'" if marked else "has no `twin` key"))
-    elif marked is None and any(tally["twins"] for tally in tallies):
+    elif marked is None and any(tally["twins"] or tally.get("apart", 0) for tally in tallies):
         return "its run made a twin and the entry has no `twin` key: the ledger does not say which twin it judges"
     return ""
+
+
+def twins_said(tally: "dict[str, int]") -> str:
+    """What the twins of a run's tables of a person's size were drawn from, for the runner's details ('' where there are none)."""
+    unkept, apart = tally.get("unkept_20k", 0), tally.get("apart_20k", 0)
+    if not tally["twins_20k"] and not apart:
+        return ""
+    said = (f"twins of tables of {A_PERSON_S_TABLE:,} rows or more: {tally['twins_20k']}, drawn from a private record: "
+            f"{tally['drawn_20k']}")
+    if unkept:
+        said += f", of fewer than {A_PERSON_S_PEOPLE:,} people, of which synthtwin keeps no record: {unkept}"
+    if apart:
+        said += f"; made beside them for comparison: {apart}"
+    return said
 
 
 # THE INSTALLATION'S DATA FOLDER, ONE OF THE RUN'S OWN (lane CHON's repair 2,

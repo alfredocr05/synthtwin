@@ -351,8 +351,10 @@ def footprint() -> int:
         if library.proc_pid_rusage(os.getpid(), 4, ctypes.byref(buffer)) != 0:
             return -1
         return int(list(buffer)[2:][28])
-    import resource
-
+    try:
+        import resource
+    except ImportError:
+        return -1
     return int(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss) * 1024
 
 
@@ -815,7 +817,10 @@ def run_table(name: str, rows: int, work: pathlib.Path) -> "dict[str, object]":
     for one in written + sorted(out.glob("*-profile.txt")) + sorted(out.glob("*-questions.json")):
         record[one.name.rsplit("-", 1)[-1]] = hashlib.sha256(one.read_bytes()).hexdigest()[:16]
     record["private"] = hashlib.sha256(f"{found.get('private', '')}".encode("utf-8")).hexdigest()[:16]
-    if written and "outcome" in found:
+    if not written:
+        # A table nobody described holds nothing to recount: with every count at nought it would read as one without a fault.
+        raise SystemExit(f"synthtwin profile of {name} at {rows} rows exited {code} and wrote no description")
+    if "outcome" in found:
         document = json.loads(written[0].read_text(encoding="utf-8"))
         statistical = document["relationships"]["statistical"]
         if statistical is not None:
@@ -897,6 +902,8 @@ def measure(names: "tuple[str, ...]" = (), legs: bool = True, detail: str = "") 
 
 
 def main() -> int:
+    # This program's child comes here too, and describes its table under the two rules the guard below turns off.
+    kpi_rules.the_small_table_refusal_off()
     if "--one" in sys.argv:
         place = sys.argv.index("--one")
         name, rows = sys.argv[place + 1], int(sys.argv[place + 2])
