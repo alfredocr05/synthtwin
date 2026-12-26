@@ -142,8 +142,11 @@ MATRIX_CONTRACT = fixtures.GOVERNING_CONTRACT
 # review: it fixes each landing's scope and its gate, and `CLAUDE.md`'s
 # first instruction is to read it.
 STATE = REPO_ROOT / "docs" / "STATE.md"
+# The same page as it stood at 0.1.0, closed: the stages' own rows are there.
+RECORD = REPO_ROOT / "docs" / "plans" / "state-record-0.1.0.md"
 RELATIVE = {
     "docs/STATE.md": STATE,
+    "docs/plans/state-record-0.1.0.md": RECORD,
     "docs/spec/profile-contract-v4.md": CONTRACT,
     "docs/spec/profile-contract-v5.md": CONTRACT5,
     "docs/spec/profile-contract-v6.md": CONTRACT6,
@@ -431,8 +434,13 @@ def test_the_seal_covers_every_governing_document_and_is_not_empty() -> None:
         # 150, and the validation method into about 70, which is a
         # document rather than a handful. What the floor exists to
         # catch is a seal built over nothing at all.
-        assert len(dispositions.passages(path)) > 50, name
-        assert len(disposition_seal.SEALED[name]) > 50, name
+        #
+        # The page every session reads first is ONE page since 0.1.1,
+        # about fifty passages, so its own floor is lower; the page as it
+        # stood at 0.1.0 keeps the common one.
+        least = 30 if name == "docs/STATE.md" else 50
+        assert len(dispositions.passages(path)) > least, name
+        assert len(disposition_seal.SEALED[name]) > least, name
 
 
 def test_no_fourth_governing_document_can_appear_unsealed() -> None:
@@ -497,6 +505,10 @@ def test_no_fourth_governing_document_can_appear_unsealed() -> None:
         # to force -- a normative document beside the sealed ones is
         # the obvious place to state a lesser outcome nobody sealed.
         "phase-5-relationships.md",
+        # The page of record as it stood at version 0.1.0, moved here whole
+        # on 2026-12-24 when `docs/STATE.md` became one page. Closed, and
+        # governing: it is sealed like the page it was.
+        "state-record-0.1.0.md",
     ], plans
     pages = sorted(path.name for path in (REPO_ROOT / "docs").glob("*.md"))
     assert pages == [
@@ -593,20 +605,20 @@ def test_the_seal_reddens_on_a_stage_guarantee_rewritten(
     document and its digest moves.
     """
     row, before, after = STATE_LOWERING
-    text = STATE.read_text(encoding="utf-8")
+    text = RECORD.read_text(encoding="utf-8")
     line = [one for one in text.splitlines() if one.startswith(row)]
     assert len(line) == 1, (
         "the plan of record no longer carries stage 3's own row, so this "
         "mutation has nothing to lower"
     )
     assert before in line[0]
-    copy = tmp_path / "STATE-lowered.md"
+    copy = tmp_path / "record-lowered.md"
     copy.write_text(
         text.replace(line[0], line[0].replace(before, after), 1),
         encoding="utf-8", newline="\n",
     )
     substituted = dict(RELATIVE)
-    substituted["docs/STATE.md"] = copy
+    substituted["docs/plans/state-record-0.1.0.md"] = copy
     assert _unsealed(substituted), (
         "a stage guarantee was rewritten in the plan of record and the "
         "seal did not move"

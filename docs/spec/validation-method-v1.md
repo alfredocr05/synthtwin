@@ -4704,7 +4704,8 @@ any, are banded in its own people. The bands' edges are never published, so
 they are drawn again on each file rather than read: a twin whose values a
 band would join differently misses what it misses. A description whose blocks
 carry no such evidence validates as before, byte for byte, and the library's
-own describe draws no band.
+own describe draws no band. A column of joined numbers of this evidence (from
+version 0.1.1 on, plan P4-D750) is read the same way, each place on its own.
 
 **Amended at release 40j's landing.** Only a file holding more different
 values in such a column than the block publishes (`n_distinct`, the

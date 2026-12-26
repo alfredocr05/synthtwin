@@ -1388,6 +1388,30 @@ how many of their values look like a person's name. Look once more at
 those columns before the twin leaves: a single name on no list, typed by
 mistake among medicines, is not seen.
 
+**The report leaves with the twin, and the checks read it.** They look
+for the file the twin was written with (`my-table-twin-report.txt`
+beside `my-table-twin.csv`) and refuse a twin whose report prints a
+telephone, a record number or an exact long score that ten patients or
+fewer have. Where that file does not stand beside the twin, C4 says "No
+report stands beside the twin", which refuses nothing: put the report
+back beside it, or look through it yourself before it leaves.
+
+**Ages above 89.** "95 yo", "aged 95", "95yoF" or "in her nineties" says
+an exact old age and is refused however many patients have it: make the
+twin again, and answer that a column of labels holds ages where it does.
+"95 years" alone may be a length of time, and is taken as you answered.
+A few texts of another kind read as an age (`100 F with no chills`).
+
+**Numbers of visits, sites and beds.** A column named `VISIT_NO` or
+`SITE_ID` is read as record numbers until you say what it holds. Answer
+`measurement` or `code`, and a number that more than ten of your patients
+share is nobody's. A longer number that one patient alone has, such as a
+record number typed there by mistake, is still refused.
+
+**Made-up remarks.** A made-up remark of a few common words can equal a
+real one by chance. The checks count how often one half of your own
+patients writes what the other half wrote, and allow the twin no more.
+
 The screen shows counts and a verdict for each check, never a value of
 either table, and the same report is written beside the twin as
 `my-table-twin-checks.txt` (it stays on the protected computer). A check
@@ -1644,6 +1668,7 @@ read it).
 | "RESULT: FAIL (C2) ... Another seed will not help here" | Columns whose age question is open, written with every value from 90 up as 90. | Answer `no` for columns that are not ages, as the screen says; otherwise keep every twin inside and ask the project. |
 | "RESULT: FAIL (C4) ... Another seed will not help here" | A column's values look like people's names and nobody has said whether they are; or you answered that they are not, and they read as people's names or numbers. | Type the line the screen prints where it is true of the column. Where the column may name a person, answer `identifier`. |
 | "Look at column(s) ...: among the numbers, dates, times or labels the twin holds a text that only a few real people have ..." | A cell of the twin holds a name, a telephone, an address, a record number, a note or a rare word that ten people or fewer of your table have. Version 0.1.0 could write such texts. | Make the twin again with this version. If the line comes back, empty such texts in a copy of your table and make the twin from that copy. |
+| "The report beside the twin: ... numbers it prints are ones that 1 to 10 real people have ..." | The report prints a number that only a few real patients have: the largest value of a column where somebody typed a telephone, or a long exact score. Version 0.1.0 could print such numbers. | Make the twin again with this version, and do not take the old report with you. |
 | "There was not enough memory to check the twin against ..." | The checks ran out of memory. | Close other programs, or use more memory. |
 
 **A fault in synthtwin itself.** "This is a fault in synthtwin itself"
@@ -1927,6 +1952,9 @@ will take it up next, in the words of what it does to an analysis:
 
 - **Rows of totals and lines under a table** are refused, not carried:
   delete them first.
+- **Questions asked only of some people** keep the links of their answers
+  where the people not asked have an empty cell. Where they have a word
+  such as `Not asked`, empty those cells before you describe the table.
 - **A file's order.** A table sorted by time across several devices or
   patients comes back in order within each device or patient only: sort
   it in your code before anything that assumes the whole file is in
@@ -1956,15 +1984,31 @@ will take it up next, in the words of what it does to an analysis:
   rarely, fail a good twin through a chance date match: make another
   twin with another seed, as the screen says. It compares whole lists of
   codes: a patient copied with one code left out, or whose three or four
-  codes many could have, is not seen.
+  codes many could have, is not seen. Nor is a copied patient whose
+  course is short and plain: three to five visits, each a week after the
+  one before, as many patients of the table have.
 - **C4** takes the names of medicines, tests and operations on your word
   (section 6). Among numbers, dates and times it refuses every text that ten
   people or fewer have. In a column of texts it does not see a person's name
   of one word, or one that no list of first names holds and no column of
   names has; nor, anywhere, a record number typed as a plain number among
-  measurements. **C5** reads what stays the same for one person (gender,
-  age, ward, insurance, weight), not the entry of a catalogue such as a test with
-  its unit and its flag.
+  measurements where it has six figures or fewer, or where more than five
+  cells in a thousand of the column have six figures or more. It does not
+  read an age that nothing beside it calls one ("she is 95") nor the
+  words of other languages. It refuses two words of a remark side by side
+  that one to ten real people write so, as a given and a family name; it
+  does not see such a name alone in a cell of a column of short names that
+  you answered as naming nobody, nor in a column of at most a hundred
+  different values, and synthtwin writes neither. **C5** reads what stays
+  the same for one person (gender, age, ward, insurance, weight), not the
+  entry of a catalogue such as a test with its unit and its flag. It sees
+  one patient's facts on thirty of 2,000 twin patients, and hardly ever on
+  ten. One patient's age alone, on many of the twin's patients, it mostly
+  takes for the twin's own; so it does with the facts of a very young or a
+  very old patient beside the one age the twin writes for all of them,
+  where more than ten of your patients of those ages have the same other
+  facts. In a table with only two or three facts about a patient it can
+  refuse a good twin now and then: make another with another seed.
 
 **Before you trust a result, check:**
 
