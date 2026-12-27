@@ -149,7 +149,7 @@ def _answered_only(folder: pathlib.Path, table: pathlib.Path, answers: "dict[str
                 changed = True
             entry["your_answer"] = given
         questions.write_text(json.dumps(document, indent=2), encoding="utf-8", newline="\n")
-        assert shapes.quiet(cli.main, ["profile", f"{table}", "--replace", "--answers", f"{questions}"] + extra) in (0, 3)
+        assert shapes.quiet(cli.main, ["profile", f"{table}", "--replace", *kpi_rules.answers_back(questions)] + extra) in (0, 3)
         if not changed:
             return
 

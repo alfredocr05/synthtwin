@@ -162,7 +162,7 @@ def pipeline(folder: pathlib.Path, header: "list[str]", rows: "list[list[str]]",
         for _round in range(3):
             if not answered(folder / "t-questions.json", wanted):
                 break
-            code, said = quiet(base + ["--answers", f"{folder / 't-questions.json'}"])
+            code, said = quiet(base + kpi_rules.answers_back(folder / "t-questions.json"))
             screens += [said]
             exits += [code]
     if code != 0:

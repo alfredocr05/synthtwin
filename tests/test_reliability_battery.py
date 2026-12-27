@@ -273,11 +273,13 @@ def test_the_controls_void_a_family_and_invalidate_a_blind_run(monkeypatch: pyte
     value = B.kpi_value([*good, null_run], "_20k")
     assert value["controls_hold_20k"] is True and value["void_families_20k"] == []
     assert value["same_rel_20k"] == pytest.approx(2 / 3, abs=1e-3)  # F3 0, F4 1, the null script 1, over 1
+    assert value["least_family_rel_20k"] == 0.0  # F3, which the pooled share does not show
     assert value["runs_20k"] == 1.0 and value["null_pairs_share_20k"] == 0.0
     blind = [_table_run("T4", "f03_one", miss, hit, hit), _table_run("T4", "f04_two", hit, hit, hit)]
     assert B.kpi_value([*blind, null_run], "_20k")["controls_hold_20k"] is False
     strict = [_table_run("T4", "f03_one", miss, miss, miss), _table_run("T4", "f04_two", hit, hit, miss)]
-    assert B.kpi_value([*strict, null_run], "_20k")["void_families_20k"] == ["F3"]
+    voided = B.kpi_value([*strict, null_run], "_20k")
+    assert voided["void_families_20k"] == ["F3"] and voided["least_family_rel_20k"] == 1.0  # a void family is no family's floor
 
 
 def test_the_halves_keep_a_patient_s_rows_together_and_the_shuffle_keeps_each_column() -> None:
@@ -452,8 +454,14 @@ def test_the_extended_value_reads_its_families_alone(monkeypatch: pytest.MonkeyP
     value = B.extended_value([headline, extended], "_20k")
     assert value["extended_script_runs_20k"] == 1
     assert value["extended_same_20k"] == 0.0 and value["extended_same_replicate_20k"] == 1.0
+    assert value["extended_same_every_family_20k"] == 0.0
     assert value["extended_families_20k"] == {"F17": {"n": 1, "runs": 1.0, "twin": 0.0, "replicate": 1.0,
                                                       "shuffled": 0.0}}
+    # a family the fresh sample voids counts in the share over every family and in no other (mutant: void ones left out)
+    monkeypatch.setattr(B, "EXTENDED_SCRIPTS", {"f17_two": ("T9", True), "f18_three": ("T9", True)})
+    value = B.extended_value([headline, extended, _table_run("T9", "f18_three", hit, miss, miss)], "_20k")
+    assert value["extended_void_families_20k"] == ["F18"]
+    assert (value["extended_same_20k"], value["extended_same_every_family_20k"]) == (0.0, 0.5)
 
 
 # -- lane STATS-C: the competing death and the analyses the battery had not tried ----------------------------------

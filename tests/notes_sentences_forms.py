@@ -531,6 +531,7 @@ def measure(folder: "object", table: str, mode: str, rows: int = 20_000) -> "dic
     import time
 
     import health_zoo as zoo
+    import kpi_rules
     import unanswered_identifier_shapes as shapes
     from synthtwin import asking, cli, taxonomy
 
@@ -592,7 +593,7 @@ def measure(folder: "object", table: str, mode: str, rows: int = 20_000) -> "dic
                     break
                 questions.write_text(json.dumps(document, indent=2), encoding="utf-8", newline="\n")
                 started = time.monotonic()
-                seen["answers"] = cli.main(["profile", f"{source}", "--replace", "--answers", f"{questions}"] + declared,
+                seen["answers"] = cli.main(["profile", f"{source}", "--replace", *kpi_rules.answers_back(questions)] + declared,
                                            small_tables_refused=True)
                 seconds["profile"] += time.monotonic() - started
                 rounds += 1

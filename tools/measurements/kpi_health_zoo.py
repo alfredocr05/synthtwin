@@ -194,6 +194,9 @@ def main() -> None:
         # Codex item 6: where the workbooks are not run, the smoke is counted
         # over the delimited exports alone, never as the whole catalogue.
         "kinds_smoke_600_rows_running_csv": sum(1 for kind in kinds if smoke.get(kind) and kind not in workbook),
+        # The key this driver and the suite's test both hold at nought (version 0.1.1): the suite runs 93 of these 98
+        # kinds, so one minimum on the kinds that run could be true of one of the two alone.
+        "kinds_stopping_600_rows": sum(1 for kind in kinds if not smoke.get(kind) and (whole or kind not in workbook)),
         "questions_not_general_20000_rows": large_first["questions_not_general"],
         "analyst_errors_on_real_20000_rows": large_first["analyst_errors_on_real"],
         "failures_needing_owner_20000_rows": large_second["failures_needing_owner"],
