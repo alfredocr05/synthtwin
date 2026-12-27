@@ -100,7 +100,9 @@ unfinished: "list[str]" = []
 with tempfile.TemporaryDirectory() as scratch:
     for mode in MODES:
         folder = pathlib.Path(scratch) / mode
-        seen = tables.run(folder, mode, ROWS)
+        # ...each mode's table one nobody described before, as `kpi_value_readers.py` reads its own.
+        with kpi_rules.own_data_folder():
+            seen = tables.run(folder, mode, ROWS)
         value["runs"] += 1
         exits = seen["exits"]
         if any(code != 0 for code in exits[:-1]):
@@ -136,7 +138,8 @@ with tempfile.TemporaryDirectory() as scratch:
                 written.unlink()
     # THE HELD WRITER'S TIME: the generate step alone, its CPU at each size, every held twin cell counted.
     for which, rows in TIMED:
-        timed = tables.generate_cpu(pathlib.Path(scratch) / f"timed-{which}-{rows}", which, rows)
+        with kpi_rules.own_data_folder():
+            timed = tables.generate_cpu(pathlib.Path(scratch) / f"timed-{which}-{rows}", which, rows)
         value["runs"] += 1
         if any(code != 0 for code in timed["exits"]):
             value["runs_not_written"] += 1

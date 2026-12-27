@@ -254,6 +254,9 @@ def test_a_text_answers_file_answers_the_subject_question(tmp_path: pathlib.Path
 def test_the_contract_mirrors_the_subject_question_words() -> None:
     """The contract reads the subject question by the asking module's own words, mirrored (it imports nothing that reaches the reader)."""
     assert contract._BETWEEN_COLUMNS == asking.BETWEEN_COLUMNS
+    assert (contract._COLUMNS_SAID, contract._RECORD, contract._IDENTIFIER) == (
+        asking.COLUMNS_SAID, asking.ANSWER_RECORD, asking.ANSWER_IDENTIFIER
+    )
     assert contract._ROWS_PER_PERSON == asking.ROWS_PER_PERSON
     assert contract._ROWS_PER_PERSON_WORDS == (
         asking.ANSWER_ONE_ROW_EACH, asking.ANSWER_NO_PERSON_COLUMN, asking.ANSWER_NOT_SURE

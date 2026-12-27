@@ -4,9 +4,10 @@ The pinned test (`tests/test_stage2_datetime_oracle.py`) keeps a 10 s
 budget at 40,000 cells. Its speed at 40,000 and 80,000 cells was 0.61 s
 and 1.27 s, and a ratio of two numbers under a second can be pushed past
 any bound by the scheduler alone. So this takes the pinned test's own
-shape at 80,000 and 320,000 cells -- four times the cells, the small
-size over a second -- with a median of three at each, and prints the
-ratio, which is machine-free. About half a minute.
+shape at 80,000 and 320,000 cells -- four times the cells -- in seconds
+of the processor, which other work on the computer does not lengthen
+(80,000 cells take 0.2 s of it now), with a median of three at each, and
+prints the ratio, which is machine-free. About half a minute.
 
     .venv/bin/python tools/measurements/kpi_census_repair_speed.py --kpi
 """
@@ -37,10 +38,10 @@ def repair_seconds(parsed):
     ]
     holes = (generation._cell_of_ordinal(19014 * 86400, "datetime", "second", 0, " "),)
     named = ("space", "upper_t")
-    started = time.perf_counter()
+    started = time.process_time()
     kept = [generation._kept_datetime_cell(cell, holes, named) for cell in cells]
     fixed, _notes = generation._rebalanced_marks(column, wanted, kept, holes)
-    spent = time.perf_counter() - started
+    spent = time.process_time() - started
     assert sorted(cell[10] for cell in fixed) == sorted(wanted)
     return spent
 

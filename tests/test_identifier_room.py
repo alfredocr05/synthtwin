@@ -58,11 +58,13 @@ UID = re.compile(r"[012](\.(0|[1-9]\d*))+")
 # widened beside a layout keeping its exclusion (`pad_mixed`, validated: V4.1-A2), a stray cell
 # beside an empty census (`outlier_long`, validated), a nought after a prefix (`p_five`), a key's
 # case split across its letters (`letter_case_halves`) and a person's rows
-# (`cerner_person_on_three_rows`).
+# (`cerner_person_on_three_rows`); and, since version 0.1.1 (plan P4-D650), the persons' own number
+# counted in persons: two rare widths beside the common one (`person_two_rare_widths`) and one that
+# leaves no layout named (`person_one_rare_width`).
 # Every shape at 20,000 rows, the answered shapes at 20,000 rows, the validated shapes and three at
 # 200,000 rows are K-HZ-06's (tools/measurements/kpi_identifier_room.py, kpi_run --slow).
 AT_20000 = ("sequential_from_one", "uid_752", "pad_split", "pad_mixed", "outlier_long", "p_five",
-            "letter_case_halves", "cerner_person_on_three_rows")
+            "letter_case_halves", "cerner_person_on_three_rows", "person_two_rare_widths", "person_one_rare_width")
 
 _SEEN: "dict[tuple[str, int, str, bool], dict[str, object]]" = {}
 
@@ -109,7 +111,8 @@ def test_no_twin_identifier_cell_equals_a_real_one(
     assert seen["merged"] == 0, (name, n, seen["merged"])
     if validate:
         assert seen["exits"][2] == 0, (name, n, seen["exits"])
-    if seen["block"].get("role") == "identifier":
+    if seen["block"].get("role") == "identifier" and not (n == 20_000 and name in room.PERSONS_NAMED):
+        # (A column counted in persons publishes none; the loader reads it back: `test_persons_number_room.py`.)
         assert parsing.EXCLUSION_SPILL in (seen["block"].get("layout_exclusions") or {}), (name, n)
     _code_runs_unchanged(name, seen, answered=False)
 

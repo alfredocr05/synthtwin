@@ -1316,7 +1316,7 @@ def test_the_guide_is_plain_and_every_command_is_on_its_own_line() -> None:
     # Which computer each bundle serves (item 3 (c)); the folder inside the
     # folder Windows' Extract All opens (item 9).
     assert "a Mac with an Apple chip (M1 or later), macOS 12 or later" in flowing
-    assert "A folder opens. Inside it, double-click the folder named like synthtwin-0.1.0-win_amd64." in flowing
+    assert "A folder opens. Inside it, double-click the folder named like synthtwin-0.1.1-win_amd64." in flowing
 
 
 POWERSHELL = (
@@ -1395,8 +1395,8 @@ def test_the_zip_has_the_name_readme_gives_it() -> None:
     for platform in ("macos_arm64", "win_amd64", "linux_x86_64"):
         assert f"`synthtwin-<version>-{platform}.zip`" in readme, platform
     guide = " ".join((SCRIPTS / "INSTALL.txt").read_text(encoding="utf-8").split())
-    assert "named like synthtwin-0.1.0-macos_arm64" in guide
-    assert "named like synthtwin-0.1.0-win_amd64" in guide
+    assert "named like synthtwin-0.1.1-macos_arm64" in guide
+    assert "named like synthtwin-0.1.1-win_amd64" in guide
 
 
 def test_nothing_the_builder_makes_can_be_committed() -> None:

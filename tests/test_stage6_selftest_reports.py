@@ -604,7 +604,13 @@ def test_the_patient_words_never_call_a_trend_flat_and_name_complete_follow_up()
     text = "\n".join(lines)
     assert "carried by a published trend for the groups arm a" in text
     assert "approximate or unconstrained, NOT flat" in text
-    assert "On a table where every patient has every visit, change over visits is not published in December." in text
+    assert "On a table where every patient has every visit, change over visits is carried only for a column named above as carried." in text
+    # A column whose own course is published carries its change there (contract 4.6c.15): 0.1.0 named no such
+    # column and said that none was published (plan P4-D693). MUTANT: the course left unread.
+    coursed = chain_selftest.patient_lines(dict(grain, trajectory=[{"column": "weight"}, {"column": "lab"}]))
+    assert "Change over visits of weight: carried by the published course of each person's own readings, rounded." in coursed
+    assert "Change over visits of lab: carried by the published course of each person's own readings, rounded." in coursed
+    assert not [line for line in coursed if "no trend is published" in line or "carried by a published trend" in line]
     open_census = dict(grain, census={"lo": 9, "bands": [{"r": 2, "patients": 300}, {"r": 8, "patients": 900}], "top": {"patients": 0, "rows": 0}})
     assert "every patient has every visit" not in "\n".join(chain_selftest.patient_lines(open_census))
     assert " flat" not in text.replace("NOT flat", "")
@@ -1665,6 +1671,41 @@ def test_a_person_table_with_its_chain_off_says_why_on_every_line(tmp_path):
     assert chain._off(chain.OFF_PERSON, {}, [], "").notes[-1] == chain_selftest.OFF_PREFIX + chain.OFF_PERSON
 
 
+def _persons_table(folder):
+    """An invented table of 400 people, two to five visits each, a reading that grows from one visit to the next."""
+    rng = random.Random(9)
+    rows = []
+    for person in range(400):
+        level = rng.gauss(120, 12)
+        arm = "a" if person % 2 else "b"
+        for visit in range(2 + person % 4):
+            rows += [[f"P{person:05d}", f"{visit + 1}", arm, f"{round(level + 3 * visit + rng.gauss(0, 6), 1)}"]]
+    return chain_twins._write(folder / "persons.csv", ["pid", "visit", "arm", "pressure"], rows)
+
+
+def test_the_private_report_gives_the_grades_the_shared_report_prints_for_a_table_of_persons(tmp_path):
+    """The private report calls its structural grades those the people the twin is shared with see, so they are the same.
+
+    For a table whose description names the person on several rows, 0.1.0's
+    private report read "E for patient-level rates inside a family" where
+    the twin's shared report read "N (not carried)" (plan P4-D692). MUTANT:
+    the grades read from the patient layer in one report alone.
+    """
+    data = _installation(tmp_path)
+    table = _persons_table(tmp_path)
+    code, said, out = _custom_profile(tmp_path, data, table, extra=["--person", "pid"], rows_per_person=None)
+    assert code == 0, said
+    loaded = contract.load_profile(str(out / "persons-profile.json"), chain=True)
+    assert loaded.relationships.grain is not None
+    block = _block(rendering.report(loaded, generation.generate(loaded, 1)))
+    text = (data / "private-reports" / _report_name("persons")).read_text(encoding="utf-8")
+    for code_name, family_name in chain_grades.FAMILIES:
+        shared = [line for line in block if line.startswith(f"{code_name} {family_name}: ")]
+        assert len(shared) == 1
+        grade = shared[0][len(f"{code_name} {family_name}: ") : -1]
+        assert f"  {code_name} {family_name}: structural {grade}; judged " in text, code_name
+
+
 def test_a_skewed_column_with_a_second_code_caps_its_raw_scale_alone():
     """FIX 6: where a second code exists, the raw scale alone reads at best approximate, on family and pair lines alike."""
     family = chain_selftest.FamilyWord("F2", "correlations", chain_selftest.CARRIED, "inside", 9, 9, 0.8, ("crp", "lact"),
@@ -2055,8 +2096,8 @@ def test_a_patient_layers_private_report_says_what_its_description_carries(tmp_p
     question is answered `ref` from the questions file, as lane GRa's
     command test does, so the description's `grain` and chain are the
     patient layer's. The report reads the patient layer as the description
-    writes it, grades each family as a description with a patient layer,
-    and says the self-test judges no patient layer, never that no chain is
+    writes it, grades each family as the twin's shared report does (plan
+    P4-D692), and says the self-test judges no patient layer, never that no chain is
     published or that each row is one person's. Measured on the merge
     before this case (2,500 people of eight rows, 20,000 rows, through the
     command): all four of those sentences were false. MUTANTS: the patient
@@ -2088,7 +2129,7 @@ def test_a_patient_layers_private_report_says_what_its_description_carries(tmp_p
     assert "each row is read as one person's" not in text
     assert "no chain is published" not in text
     assert f"The self-test did not run, so nothing is judged: {chain_selftest.PATIENT_LAYER}." in text
-    assert "  F7 several rows per person: structural E for patient-level rates inside a family;" in text
+    assert "  F7 several rows per person: structural N (not carried); judged " in text
     for code_name, family_name in chain_selftest.FAMILY_NAMES:
         line = [one for one in text.split("\n") if one.startswith(f"  {code_name} {family_name}: structural ")]
         assert len(line) == 1 and line[0].endswith(f"judged not judged ({chain_selftest.PATIENT_LAYER})."), (code_name, line)
