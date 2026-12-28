@@ -113,6 +113,7 @@ import time
 import unicodedata
 
 import health_zoo as zoo
+import kpi_rules
 import safe_harbor_forms as forms
 
 SEED = 20261110
@@ -1304,7 +1305,7 @@ def measure(
             if json.dumps(document, sort_keys=True) == before:
                 break
             questions.write_text(json.dumps(document, indent=2), encoding="utf-8", newline="\n")
-            code = cli.main(["profile", f"{source}", "--replace", "--answers", f"{questions}", *typed],
+            code = cli.main(["profile", f"{source}", "--replace", *kpi_rules.answers_back(questions), *typed],
                             small_tables_refused=refused)
             rounds += 1
             if code == 0:

@@ -98,9 +98,12 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "tests"))
 
+import kpi_rules  # noqa: E402
+
+kpi_rules.guard_this_tree()
+
 import health_zoo  # noqa: E402
 import health_zoo_wide  # noqa: E402
-import kpi_rules  # noqa: E402
 
 ROWS = 20_000
 # The zoned stamps read beside the checks: each column's calendar (the zoo's

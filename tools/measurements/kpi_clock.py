@@ -51,9 +51,12 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "tests"))
 
+import kpi_rules  # noqa: E402
+
+kpi_rules.guard_this_tree()
+
 import clock_census_shapes as shapes  # noqa: E402
 import fixtures  # noqa: E402
-import kpi_rules  # noqa: E402
 
 from synthtwin import contract, generation, parsing, profile, reading  # noqa: E402
 from synthtwin import rendering, taxonomy, validation  # noqa: E402

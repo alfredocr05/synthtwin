@@ -102,7 +102,7 @@ kpi_rules.guard_this_tree()
 import safe_harbor_forms as forms  # noqa: E402
 
 SIZES = (600, 20000)
-ITEMS = pathlib.Path(tempfile.gettempdir()) / "synthtwin-kpi" / "kpi_safe_harbor_forms-items.txt"
+ITEMS = kpi_rules.kept_folder() / "kpi_safe_harbor_forms-items.txt"
 SUMS = (
     "real_values_shown", "real_twin_cells", "twin_complete_tokens", "questions_not_put",
     "identifier_columns_published_unanswered_or_coded", "false_alarms_freed_by_no",
