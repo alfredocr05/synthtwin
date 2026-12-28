@@ -219,7 +219,9 @@ def main(argv: "list[str]") -> int:
                 continue
             folder = pathlib.Path(scratch) / name.replace(":", "-")
             started = time.monotonic()
-            seen = forms.measure(folder, table, mode, ROWS)
+            # ...each item a table nobody described before, as `kpi_value_readers.py` reads its own.
+            with kpi_rules.own_data_folder():
+                seen = forms.measure(folder, table, mode, ROWS)
             wall = time.monotonic() - started
             counts, failed, obligations = judge(seen)
             value["items"] += 1

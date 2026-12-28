@@ -210,7 +210,9 @@ def main(argv: "list[str]") -> int:
             started = time.monotonic()
             rows = (names.ERA_EARLY * names.ERA_EARLY_ROWS + names.ERA_LATE * names.ERA_LATE_ROWS if layout == "era"
                     else names.BLOCKS * names.BLOCK_ROWS if layout == "blocks" else ROWS)
-            seen = names.measure(folder, layout, shape, rows, mode, generate_cpu_at_most=GENERATE_BOUND)
+            # ...each item a table nobody described before, as `kpi_value_readers.py` reads its own.
+            with kpi_rules.own_data_folder():
+                seen = names.measure(folder, layout, shape, rows, mode, generate_cpu_at_most=GENERATE_BOUND)
             seen["residual"] = name.startswith("residual:")
             wall = time.monotonic() - started
             counts = judge(seen)

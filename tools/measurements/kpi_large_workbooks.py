@@ -31,15 +31,18 @@ with tempfile.TemporaryDirectory() as folder:
             here.mkdir()
             book = here / f"{shape}.xlsx"
             book.write_bytes(workbooks.study_book(rows, seed, shape))
-            assert kpi_shapes.quiet_cli(["profile", str(book), "--out-dir", str(here)]) == 0
-            description = here / f"{shape}-profile.json"
-            exits = {"generate": kpi_shapes.quiet_cli(
-                ["generate", str(description), "--out-dir", str(here), "--seed", str(seed)])}
-            for side, checked in (("real", book), ("twin", here / f"{shape}-twin.xlsx")):
-                report = here / side
-                report.mkdir()
-                exits[side] = kpi_shapes.quiet_cli(
-                    ["validate", str(description), "--twin", str(checked), "--out-dir", str(report)])
+            # The three writers' books hold one table, and this computer's record of
+            # earlier descriptions refuses a table under a second name: a folder for each.
+            with kpi_rules.own_data_folder():
+                assert kpi_shapes.quiet_cli(["profile", str(book), "--out-dir", str(here)]) == 0
+                description = here / f"{shape}-profile.json"
+                exits = {"generate": kpi_shapes.quiet_cli(
+                    ["generate", str(description), "--out-dir", str(here), "--seed", str(seed)])}
+                for side, checked in (("real", book), ("twin", here / f"{shape}-twin.xlsx")):
+                    report = here / side
+                    report.mkdir()
+                    exits[side] = kpi_shapes.quiet_cli(
+                        ["validate", str(description), "--twin", str(checked), "--out-dir", str(report)])
             runs += 1
             print(shape, rows, exits, flush=True)
             nonzero += [f"{shape} {rows} {k}={v}" for k, v in exits.items() if v != 0]

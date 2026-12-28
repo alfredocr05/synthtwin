@@ -66,6 +66,33 @@ def test_the_record_s_first_line_is_the_marker_and_its_body_one_line(tmp_path: p
     assert inside.carries_marker(written.path)
 
 
+def test_a_record_of_version_0_1_0_is_read_and_a_later_one_refused(tmp_path: pathlib.Path) -> None:
+    """Plan P4-D733. Version 0.1.0 of the program wrote records of version 1 and reads no other, so it refuses in words
+    one that holds rules it does not know (it had read them and left the rules out: 2,501 rows of a pair of answers no
+    real row holds); this version writes 2 and reads both. Break: `VERSION` left at 1."""
+    places = _places(tmp_path)
+    assert inside.VERSION == 2 and inside.VERSIONS_READ == (1, 2)
+    record = inside.build_record(_columns(T.text("T8", 600, 1)), _identifiers("T8"))
+    path = inside.write_record(record, inside.record_path("attributes", places), places).path
+
+    def held(version: object) -> None:
+        body = {**record, "version": version}
+        path.write_text(
+            inside.MARKER + "\n" + json.dumps(body, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n"
+        )
+
+    held(1)
+    old = inside.load_record(path)
+    assert old["version"] == 1 and old["zones"] == record["zones"]
+    # ...a record read at the older version and written again is one of this version.
+    again = inside.write_record(old, inside.record_path("again", places), places).path
+    assert inside.load_record(again)["version"] == inside.VERSION
+    for strange in (0, 3, "2", True, None, [2]):
+        held(strange)
+        with pytest.raises(inside.InsideError, match="names its version"):
+            inside.load_record(path)
+
+
 def test_the_loader_refuses_a_file_without_the_marker(tmp_path: pathlib.Path) -> None:
     places = _places(tmp_path)
     record = inside.build_record(_columns(T.text("T8", 600, 1)), _identifiers("T8"))

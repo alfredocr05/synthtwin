@@ -86,6 +86,7 @@ commands, and this module only reads what they write.
 
 from __future__ import annotations
 
+import collections
 import contextlib
 import dataclasses
 import io
@@ -1055,6 +1056,76 @@ def _share(numerator: int, denominator: int) -> "float | None":
     return None if denominator == 0 else round(numerator / denominator, 4)
 
 
+# -- a minimum for each family (plan P4-D624) ------------------------------------------------
+#
+# A share over many families can stand while one of them is lost: nine runs of 315 are three points in a hundred, and a
+# void family is in no relative share at all. So each family, void or not, has a minimum of its own, and its spread
+# between draws cannot be the usual two standard errors: a family that passed nine runs of nine would have none, and a
+# second draw of the same code would fail. Each file passes on each real table with a chance of its own; how those
+# chances spread is read from all the files (`passing_law`), what a file's own three twins say of its chance is added,
+# and the counts that three new twins would give follow (`fewest_passes`). Once in 500 draws for one family is one false
+# alarm in about 26 readings for the 41 families together.
+
+ONCE_IN_DRAWS = 500
+
+
+def passes_by_file(scored: "list[Scored]") -> "dict[str, str]":
+    """How many twins pass on each real table, file by file: "3 2 3" is three, two and three at table seeds 1, 2 and 3."""
+    passed: "dict[tuple[str, int], int]" = {}
+    for s in scored:
+        passed[s.stem, s.seed] = passed.get((s.stem, s.seed), 0) + s.sides["twin"].passed
+    found: "dict[str, list[str]]" = {}
+    for (stem, _seed), count in sorted(passed.items()):
+        found.setdefault(stem, []).append(f"{count}")
+    return {stem: " ".join(counts) for stem, counts in found.items()}
+
+
+def _chance_of(passes: int, twins: int, a: float, b: float) -> float:
+    """The chance of so many passes among so many twins, the chance of each drawn from the beta law (a, b)."""
+    return math.exp(math.lgamma(twins + 1) - math.lgamma(passes + 1) - math.lgamma(twins - passes + 1) + math.lgamma(a + b)
+                    - math.lgamma(a) - math.lgamma(b) + math.lgamma(a + passes) + math.lgamma(b + twins - passes) - math.lgamma(a + b + twins))
+
+
+def passing_law(tables: "list[tuple[int, int]]") -> "tuple[float, float]":
+    """The beta law of the files' chances to pass, by greatest likelihood over the (passes, twins) of each file on each table."""
+    counts = collections.Counter(tables)
+
+    def fits(at: "tuple[float, float]") -> float:
+        return sum(times * math.log(_chance_of(passes, twins, math.exp(at[0]), math.exp(at[1]))) for (passes, twins), times in counts.items())
+
+    at, step = (0.0, 0.0), 1.0
+    while step > 1e-4:
+        best = max([at, *((at[0] + i * step, at[1] + j * step) for i in (-1, 0, 1) for j in (-1, 0, 1))], key=fits)
+        step, at = (step / 2 if best == at else step), best
+    return math.exp(at[0]), math.exp(at[1])
+
+
+def fewest_passes(tables: "list[tuple[int, int]]", law: "tuple[float, float]") -> int:
+    """The fewest passes a second draw of the same code gives a family, but for one draw in `ONCE_IN_DRAWS`: from its (passes, twins) of each file on each table."""
+    chances = [1.0]
+    for passes, twins in tables:
+        again = [_chance_of(k, twins, law[0] + passes, law[1] + twins - passes) for k in range(twins + 1)]
+        chances = [sum(chances[k - j] * again[j] for j in range(twins + 1) if 0 <= k - j < len(chances)) for k in range(len(chances) + twins)]
+    fallen = 0.0
+    for count, chance in enumerate(chances):
+        fallen += chance
+        if fallen > 1 / ONCE_IN_DRAWS:
+            return count
+    return len(chances) - 1
+
+
+def family_minimums(passes: "dict[str, str]") -> "dict[str, tuple[float, float]]":
+    """Each family's share of passes and the least share a second draw gives, from the passes of every file of BOTH batteries (`passes_by_file`)."""
+    twins = len(TIERS["kpi"]["twins"])
+    tables = {stem: [(int(count), twins) for count in counts.split()] for stem, counts in passes.items()}
+    law = passing_law([one for counts in tables.values() for one in counts])
+    families: "dict[str, list[tuple[int, int]]]" = {}
+    for stem, counts in sorted(tables.items()):
+        families.setdefault(family_of(stem), []).extend(counts)
+    return {family: (round(sum(passed for passed, _twins in counts) / (twins * len(counts)), 4), round(fewest_passes(counts, law) / (twins * len(counts)), 4))
+            for family, counts in families.items()}
+
+
 def kpi_value(runs_: "list[TableRun]", suffix: str = "_20k",
               f0: "dict[str, object] | None" = None) -> "dict[str, object]":
     """K-RU-01's value from the table runs: runs, same and same_rel, family by family, with the controls."""
@@ -1120,9 +1191,11 @@ def kpi_value(runs_: "list[TableRun]", suffix: str = "_20k",
         "families" + suffix: families,
     }
     joins = [s for s in scored if s.family in INFORMATIONAL and s.real_ok]
+    value.update({f"{family}_twin{suffix}": families.get(family, {}).get("twin") for family in HEADLINE_FAMILIES})
+    value["F14_twin" + suffix] = _share(sum(s.sides["twin"].passed for s in joins), len(joins))
+    value["passes" + suffix] = passes_by_file(counted + joins)
     if joins:
         value["F14_runs" + suffix] = _share(sum(s.sides["twin"].runs for s in joins), len(joins))
-        value["F14_twin" + suffix] = _share(sum(s.sides["twin"].passed for s in joins), len(joins))
         value["F14_replicate" + suffix] = _share(sum(s.sides["replicate"].passed for s in joins), len(joins))
     if f0:
         value.update({key + suffix if not key.endswith(suffix) else key: v for key, v in f0.items()})
@@ -1132,7 +1205,8 @@ def kpi_value(runs_: "list[TableRun]", suffix: str = "_20k",
 def extended_value(runs_: "list[TableRun]", suffix: str = "_20k") -> "dict[str, object]":
     """The extended battery's value (lane STATS-B) from the table runs: each family of `EXTENDED_FAMILIES` as K-RU-01's
     families are read (runs, twin, fresh sample, shuffled), its scripts' runs counted where the real run ends; a
-    family whose fresh sample passes under `VOID_BELOW` is void and named; same_rel over the families not void."""
+    family whose fresh sample passes under `VOID_BELOW` is void and named; same_rel over the families not void, and each
+    family's own share of passes beside it, void or not."""
     scored = [s for run in runs_ for s in score(run)]
     counted = [s for s in scored if s.real_ok and s.family in EXTENDED_FAMILIES]
     families: "dict[str, dict[str, object]]" = {}
@@ -1166,6 +1240,9 @@ def extended_value(runs_: "list[TableRun]", suffix: str = "_20k") -> "dict[str, 
         "extended_void_families" + suffix: void,
         "extended_script_runs" + suffix: len(counted),
         "extended_families" + suffix: families,
+        # ...and each family by itself, void or not, with a minimum of its own (`fewest_passes`).
+        **{f"{family}_twin{suffix}": families.get(family, {}).get("twin") for family in EXTENDED_FAMILIES},
+        "extended_passes" + suffix: passes_by_file(counted),
     }
 
 

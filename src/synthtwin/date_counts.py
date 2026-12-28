@@ -3580,6 +3580,36 @@ def a_date_alone(text: str) -> bool:
     return True
 
 
+# A date known to the month alone: what may stand between its month and its year, and the years it is read in.
+MONTH_MARKS = "/-."
+_MONTH_YEARS = (1800, 2299)
+
+
+def a_month_only(cell: str) -> "tuple[int, int, str, bool] | None":
+    """A cell that is a date known to the month alone (`03/2019`, `3-2019`): its year, month, mark and whether the month is written in two figures; None for any other cell.
+
+    A fixed function of the cell. Raises TypeError for a cell that is not text. No I/O.
+    """
+    if not isinstance(cell, str):
+        raise TypeError("internal check: a cell was not text")
+    text = cell.strip()
+    if len(text) not in (6, 7):
+        return None
+    head = len(text) - 5
+    mark = text[head]
+    month_text = text[:head]
+    year_text = text[head + 1 :]
+    if mark not in MONTH_MARKS or not month_text or len(year_text) != 4:
+        return None
+    for character in month_text + year_text:
+        if not "0" <= character <= "9":
+            return None
+    month, year = int(month_text), int(year_text)
+    if not 1 <= month <= 12 or not _MONTH_YEARS[0] <= year <= _MONTH_YEARS[1]:
+        return None
+    return year, month, mark, len(month_text) == 2
+
+
 def dated_values_blanked(
     cells: "list[str]",
     absent: "frozenset[str]" = frozenset(),

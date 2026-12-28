@@ -53,6 +53,7 @@ always the whole run; kpi_run never passes either.
 """
 
 import argparse
+import contextlib
 import fnmatch
 import pathlib
 import sys
@@ -94,6 +95,17 @@ def said(line: str) -> None:
 made: "dict[tuple[str, int], tuple[pathlib.Path, pathlib.Path]]" = {}
 
 
+def _apart(shape: str) -> "contextlib.AbstractContextManager[object]":
+    """A data folder of its own for a second shape of one table (the same rows at a raised floor), else the run's.
+
+    The product refuses a second, different description of a table, so that
+    shape was never counted (version 0.1.0 the same).
+    """
+    if shape and dates_held.SWEEP[shape].name != shape and dates_held.SWEEP[shape].name in dates_held.SWEEP:
+        return kpi_rules.own_data_folder()
+    return contextlib.nullcontext()
+
+
 def _measured(battery: str, table: health_zoo.Table, rows: int, scratch: pathlib.Path, shape: str = "") -> str:
     """One table counted into `value`; the line that names what was found."""
     folder = scratch / f"{battery}-{shape or table.name}-{rows}"
@@ -104,10 +116,11 @@ def _measured(battery: str, table: health_zoo.Table, rows: int, scratch: pathlib
     value.setdefault(few_key, 0)
     value.setdefault(printed_key, 0)
     try:
-        source = dates_held.answered(table, folder, rows, options)
-        if shape:
-            made[(shape, rows)] = (source, folder)
-        found = dates_held.dates_held_few(source, folder, floor)
+        with _apart(shape):
+            source = dates_held.answered(table, folder, rows, options)
+            if shape:
+                made[(shape, rows)] = (source, folder)
+            found = dates_held.dates_held_few(source, folder, floor)
         moved = [column for column in dates_held.DENSE.get(shape, ())
                  if (shape, column, rows) in dates_held.DENSE_DIGESTS
                  and dates_held.dense_digest(folder, shape, column) != dates_held.DENSE_DIGESTS[(shape, column, rows)]]
@@ -131,7 +144,8 @@ def _moved(scratch: pathlib.Path, only: "list[str]") -> "tuple[int, int]":
             folder = scratch / f"described-{shape}-{rows}"
             folder.mkdir()
             options, _floor = dates_held.options_of(shape)
-            made[(shape, rows)] = (dates_held.answered(dates_held.SWEEP[shape], folder, rows, options), folder)
+            with _apart(shape):
+                made[(shape, rows)] = (dates_held.answered(dates_held.SWEEP[shape], folder, rows, options), folder)
         return made[(shape, rows)]
 
     ran = failed = 0

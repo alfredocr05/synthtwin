@@ -1,0 +1,318 @@
+"""Gate file of plan P4-D768: one rule says whose each row is, in the description, the private record and the last check.
+
+The second outside reading of 0.1.1 found the three counting apart. A name on eleven rows of ONE patient, written under
+eleven numbers in each of two columns that only together make them one, was eleven people's to the description; 999
+numbered patients and one unknown one left the check counting stays; a number spelled with a nought more on every row
+repeated for the check and not for the record. Every table is invented here, at run time.
+"""
+
+from __future__ import annotations
+
+import pathlib
+import random
+import types
+import typing
+
+import pytest
+
+import reliability_battery as battery
+import test_few_rows_a_patient as few
+import test_levels_few_people_hold as pl
+from synthtwin import asking, cli, inside_dates, inside_relations, inside_text, parsing, profile, taxonomy, twin_checks
+
+NAME = "Ottoline Whitfield"
+LABELS = ("pump alpha", "pump beta", "pump gamma", "pump delta")
+
+
+def _table(kind: str, people: int = 1200) -> "dict[str, list[str]]":
+    """So many patients of four rows, and one more whose rows are told together by one kind of evidence."""
+    out: "dict[str, list[str]]" = {"patient_id": [], "empi": [], "device": []}
+    draw = random.Random(kind)
+    for who in range(people):
+        for _row in range(4):
+            out["patient_id"] += [f"P{100000 + who}"]
+            out["empi"] += [f"{500000 + who}"]
+            out["device"] += [draw.choice(LABELS)]
+    for row in range(22):
+        # A CHAIN: rows 0 and 1 share the first number, 1 and 2 the second, and so on.
+        out["patient_id"] += {"chain": [f"P{900000 + row // 2}"], "noughts": [f"P{900000 + row // 2}"], "blank": [""],
+                              "one": ["P900000"]}[kind]
+        out["empi"] += {"chain": [f"{900000 + (row + 1) // 2}"], "noughts": ["0" * row + "900000"], "blank": [""],
+                        "one": ["900000"]}[kind]
+        out["device"] += [NAME if row % 2 == 0 else LABELS[row % 4]]
+    return out
+
+
+def _settings(*people: str) -> taxonomy.Settings:
+    return taxonomy.Settings(person_columns=people)
+
+
+def _people_by_the_record(columns: "dict[str, list[str]]", persons: "tuple[str, ...]") -> "list[int]":
+    specs = [types.SimpleNamespace(name=name, why_kept=inside_relations.NAMES_THE_PERSON if name in persons else "")
+             for name in columns]
+    whose = cli._people_of(pl._pool_table(columns), typing.cast("list[typing.Any]", specs))[2]
+    assert whose is not None
+    return whose
+
+
+def _people_by_the_check(columns: "dict[str, list[str]]", persons: "tuple[str, ...]") -> "list[int]":
+    table = pl._pool_table(columns)
+    person = twin_checks._widest_person(table, persons)
+    at = table.column_names.index(person)
+    side = twin_checks._new_side(table.n_rows)
+    people = twin_checks._number_people(side, columns[person])
+    twin_checks._join_people(side, table, at, persons, people)
+    return list(side.unit)
+
+
+def _held_by(columns: "dict[str, list[str]]", whose: "typing.Sequence[object]") -> int:
+    return len({whose[row] for row in range(len(whose)) if columns["device"][row] == NAME})
+
+
+def _same_people(one: "typing.Sequence[object]", other: "typing.Sequence[object]") -> bool:
+    return len(set(one)) == len(set(other)) == len(set(zip(one, other)))
+
+
+@pytest.mark.parametrize("kind", ["chain", "noughts", "blank", "one"])
+def test_his_name_is_one_patients_to_all_three(kind: str) -> None:
+    """MUTANTS: each column's keys counted alone in the description; repetition read on the spellings in the record."""
+    columns = _table(kind)
+    persons = ("patient_id", "empi")
+    assert _held_by(columns, _people_by_the_record(columns, persons)) == 1
+    assert _held_by(columns, _people_by_the_check(columns, persons)) == 1
+    table = pl._pool_table(columns)
+    for name in persons:
+        keys = profile.keys_of_one_person(table, name, _settings(*persons)) or profile.subject_keys(columns[name])
+        assert _held_by(columns, keys) == 1, name
+        joined = dict(asking.people_of([(each, columns[each]) for each in persons], _settings(*persons)))
+        assert _held_by(columns, joined[name]) == 1, name
+
+
+def test_a_table_whose_numbers_agree_is_read_as_before() -> None:
+    """Two numbers of each patient that say the same join nothing: the keys are the very ones read before."""
+    columns = _table("one")
+    table = pl._pool_table(columns)
+    for name in ("patient_id", "empi"):
+        assert profile.keys_of_one_person(table, name, _settings("patient_id", "empi")) is None
+        assert profile.keys_of_one_person(table, name, _settings(name)) is None
+
+
+def test_an_unknown_patient_is_one_of_the_people_a_column_holds() -> None:
+    """999 numbered patients and one unknown one are the floor's thousand: the patient's column, not the stay's.
+    MUTANT: only the numbered counted."""
+    columns: "dict[str, list[str]]" = {"visit_id": [], "patient_id": [], "device": []}
+    for who in range(1000):
+        for row in range(26 if who == 999 else 20):
+            columns["visit_id"] += [f"V{100000 + 20 * who + row // 2}"]
+            columns["patient_id"] += ["" if who == 999 else f"P{100000 + who}"]
+            columns["device"] += [NAME if who == 999 else LABELS[row % 4]]
+    persons = ("visit_id", "patient_id")
+    assert twin_checks._widest_person(pl._pool_table(columns), persons) == "patient_id"
+    for whose in (_people_by_the_record(columns, persons), _people_by_the_check(columns, persons)):
+        assert len(set(whose)) == 1000 and _held_by(columns, whose) == 1
+
+
+@pytest.mark.parametrize("seed", range(40))
+def test_any_tables_rows_are_the_same_peoples_to_the_record_and_the_check(seed: int, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tables put together at random: one to three columns, stays, second numbers, blanks, noughts, capitals and numbers
+    typed for two patients. The record and the check number the same people; the description's keys never hold more than
+    they do of the rows that name somebody."""
+    monkeypatch.setattr(parsing, "TABLE_PEOPLE_FLOOR", 30)
+    draw = random.Random(seed)
+    names = draw.sample(("visit_id", "patient_id", "empi", "chart_no", "staff", "record_key"), draw.randrange(1, 4))
+    columns: "dict[str, list[str]]" = {name: [] for name in names}
+    blank = {name: draw.choice((0.0, 0.0, 0.03, 0.4)) for name in names}
+    wrong = {name: draw.choice((0.0, 0.0, 0.01)) for name in names}
+    split = {name: draw.choice((1, 1, 2, 5)) for name in names}
+    many = draw.randrange(29, 60)
+    for who in range(many):
+        for row in range(draw.randrange(1, 14)):
+            for name in names:
+                owner = draw.randrange(many) if draw.random() < wrong[name] else who
+                number = f"{1000 + owner * 20 + row // split[name] if split[name] > 1 else 9000 + owner}"
+                spelled = draw.choice((number, "0" * draw.randrange(4) + number, f" {number}")) if draw.random() < 0.3 else number
+                columns[name] += ["" if draw.random() < blank[name] else spelled]
+    columns["device"] = [LABELS[0]] * len(columns[names[0]])
+    persons = tuple(names)
+    table = pl._pool_table(columns)
+    specs = [types.SimpleNamespace(name=name, why_kept=inside_relations.NAMES_THE_PERSON if name in persons else "")
+             for name in columns]
+    keyed = [profile.subject_keys(columns[name]) for name in names]
+    held = asking.patients_columns(names, keyed)
+    places, read, same = twin_checks._persons_keyed(table, persons)
+    assert (read, same) == (keyed, held) and [table.column_names[at] for at in places] == names
+    if not held:
+        return
+    person, _persons, whose = cli._people_of(table, typing.cast("list[typing.Any]", specs))
+    assert whose is not None and person in [names[at] for at in held]
+    checked = _people_by_the_check(columns, persons)
+    # (a row that names nobody anywhere, or nobody in the column the rows are dealt by, may be numbered by that column alone)
+    named = [row for row in range(len(whose)) if all(keyed[at][row] for at in held)]
+    assert _same_people([whose[row] for row in named], [checked[row] for row in named])
+    for at in held:
+        keys = profile.keys_of_one_person(table, names[at], _settings(*names)) or keyed[at]
+        assert len({keys[row] for row in named}) == len({whose[row] for row in named})
+
+
+@pytest.mark.parametrize("floor", [11, 255, 256, 300])
+def test_two_words_are_counted_up_to_the_smallest_group_asked_for(floor: int) -> None:
+    """MUTANT: a count that stops at 255 passes for a group of 300."""
+    places = {"maria": 0, "brisk": 1}
+    for people in (1, floor - 1, floor, floor + 40):
+        beside, near, _others = inside_text._pairs_counted(["maria brisk"] * people, [*range(people)], floor, places)
+        for counts in (beside, near):
+            assert (counts[1] < min(floor, 255)) is (people < floor), (floor, people)
+            assert counts[0] == 0
+
+
+def _said(folder: pathlib.Path, line: str, names: "tuple[str, ...]", first: str = "") -> "frozenset[str] | None":
+    (folder / "t-twin.csv").write_text("a\n1\n", encoding="utf-8")
+    opens = first or "THIS TWIN WAS DRAWN FROM THE INSIDE RECORD, which stays on this computer."
+    (folder / "t-twin-report.txt").write_text(f"{opens}\n{line}", encoding="utf-8")
+    return twin_checks._drawn_from_the_record(f"{folder / 't-twin.csv'}", names)
+
+
+def test_a_report_cut_anywhere_in_its_list_declares_nothing(tmp_path: pathlib.Path) -> None:
+    """MUTANT: a line that ends in a point is whole."""
+    names = ("lab.value", "address", "a, b", "a", "b", "No. 2", "address.")
+    for drawn in (("lab.value", "address"), ("a, b",), ("a", "b"), ("No. 2", "a, b", "lab.value"), ("address.",)):
+        head = cli._inside_report_head(list(drawn))
+        line = head.split("\n")[1]
+        found = _said(tmp_path, line + "\nmore\n", names)
+        assert found is not None and set(drawn) <= found
+        for end in range(len(line)):
+            assert _said(tmp_path, line[:end], names) is None, line[:end]
+    assert _said(tmp_path, "These 2 column(s) were drawn from it: address.\n", names) is None
+    assert _said(tmp_path, "These 2 column(s) were drawn from it: lab.\nmore\n", names) is None
+    assert _said(tmp_path, "These 1 column(s) were drawn from it: elsewhere.\n", names) is None
+    assert _said(tmp_path, twin_checks.REPORT_TITLE + "\n", names, "x") == frozenset()
+
+
+def test_more_pairs_than_are_held_at_once_are_all_sought(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The last pair a twin writes is found as the first is. MUTANT: the pairs past the first so many left out."""
+    draw = random.Random(8)
+    words = [first + second for first in ("bal", "cor", "dem", "fal", "gan", "hol") for second in ("rin", "tas", "vek", "mol", "pud")]
+
+    def rows(seed: int, his: str, mark: str) -> str:
+        pick = random.Random(seed)
+        out = ["patient_id,remark"]
+        for row in range(3000):
+            said = " ".join(pick.choice(words) for _ in range(8))
+            first = his if row >= 2998 else "maria " if row % 40 == 0 else "brisk " if row % 40 == 1 else ""
+            out += [f"{mark}{10000 + row // 2},{first}{said}"]
+        return "\n".join(out) + "\n"
+
+    (tmp_path / "t.csv").write_text(rows(draw.randrange(99), "maria brisk ", "P"), encoding="utf-8")
+    (tmp_path / "t-twin.csv").write_text(rows(draw.randrange(99), "maria brisk ", "T"), encoding="utf-8")
+    seen = []
+    for most in (1_000_000, 200, 7):
+        monkeypatch.setattr(twin_checks, "BESIDE_SOUGHT_MOST", most)
+        found = twin_checks.run_checks(f"{tmp_path / 't.csv'}", f"{tmp_path / 't-twin.csv'}", person="patient_id",
+                                       identifiers=("patient_id",), small_tables_refused=False)
+        c4 = next(check for check in found.checks if check.code == "C4")
+        assert not c4.passed
+        seen += [repr(c4)]
+    assert seen[0] == seen[1] == seen[2] and "two words stand near each other in the twin" in seen[0]
+
+
+@pytest.mark.parametrize("kind", ["chain", "blank"])
+def test_his_name_and_his_number_stand_nowhere_in_the_twin(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, kind: str) -> None:
+    """The whole way through the commands, at the least table synthtwin twins. MUTANT: 0.1.1 before plan P4-D768, whose
+    description published the name of the chained patient as eleven people's."""
+    columns = _table(kind, parsing.TABLE_ROW_FLOOR // 4)
+    draw = random.Random(kind)
+    columns["dose"] = ["99" if name == NAME else f"{draw.choice((5, 10, 15, 20, 25))}" for name in columns["device"]]
+    answered = battery.truthful
+    monkeypatch.setattr(battery, "truthful", lambda table, column, *more: (
+        "identifier" if column in ("pid", "empi") else answered(table, column, *more)))
+    columns["empi"] = [f"E{cell}" if cell else "" for cell in columns["empi"]]
+    lines = [",".join({"patient_id": "pid"}.get(name, name) for name in columns)] + [",".join(columns[name][row] for name in columns) for row in range(len(columns["device"]))]
+    made = few._made(tmp_path, "whose", "\n".join(lines) + "\n", {"device": "no", "empi": "identifier"})
+    assert sorted(made.described["settings"]["person_columns"]) == ["empi", "pid"]
+    assert "Whitfield" not in repr(made.described)
+    assert sum("Whitfield" in cell for cell in made.twin["device"]) == 0
+    assert sum(cell.strip() in ("99", "99.0") for cell in made.twin["dose"]) == 0
+
+
+def test_the_words_of_an_unknown_patient_end_no_count() -> None:
+    """One row that no number names had stopped the count of every pair of words (plan P4-D769).
+    MUTANT: the unknown person numbered below nought, taken for the list's end."""
+    joined = asking.joined_people(["a", "", "b", ""], [["", "", "x", "y"]])
+    assert min(joined) >= 0 and joined[1] == joined[3] not in (joined[0], joined[2])
+    for persons in ([-1, 0, 1, 2], [3, 0, 1, 2]):
+        beside, near, _others = inside_text._pairs_counted(["maria brisk"] * 4, persons, 11, {"maria": 0, "brisk": 1})
+        assert (beside[1], near[1]) == (4, 4)
+
+
+@pytest.mark.parametrize("sparse", ["patient_id", "empi"])
+def test_a_number_left_out_nearly_everywhere_puts_no_whole_key_aside(sparse: str) -> None:
+    """2,000 patients by `record_id`, one of them alone with a `patient_id` too. MUTANT: the patient's name preferred: two people."""
+    columns = {"record_id": [f"R{10000 + row // 10}" for row in range(20_000)],
+               sparse: [f"P{row // 10}" if row < 10 else "" for row in range(20_000)], "device": [LABELS[0]] * 20_000}
+    persons = ("record_id", sparse)
+    assert len(set(_people_by_the_record(columns, persons))) == 2000
+    assert twin_checks._widest_person(pl._pool_table(columns), persons) == "record_id"
+    assert len(set(_people_by_the_check(columns, persons))) == 2000
+
+
+def test_a_schedule_of_one_patient_under_many_numbers_is_one_patients() -> None:
+    """1,000 patients of twenty visits, and one of 33 visits under eleven spellings of a number, each beside `3, 8, 17`.
+    MUTANTS: spellings dealt as patients; the schedule counted in the numbers the rows are dealt by."""
+    for second in (False, True):
+        columns: "dict[str, list[str]]" = {"patient_id": [], "empi": [], "visit": []}
+        for who in range(1000):
+            for visit in range(20):
+                columns["patient_id"] += [f"{5000 + who}"]
+                columns["empi"] += [f"E{5000 + who}"]
+                columns["visit"] += [f"{visit}"]
+        for each in range(11):
+            for visit in (3, 8, 17):
+                columns["patient_id"] += [f"{70000 + each}" if second else "0" * each + "70000"]
+                columns["empi"] += ["E70000"]
+                columns["visit"] += [f"{visit}"]
+        persons = ("patient_id", "empi") if second else ("patient_id",)
+        specs = [types.SimpleNamespace(name=name, why_kept=inside_relations.NAMES_THE_PERSON if name in persons else "")
+                 for name in columns]
+        _name, dealt, whose = cli._people_of(pl._pool_table(columns), typing.cast("list[typing.Any]", specs))
+        assert whose is not None and len(set(whose)) == 1001
+        for owners in (dealt.person, whose, inside_relations.persons_of(columns["patient_id"]).person):
+            entry: "dict[str, object]" = {}
+            inside_relations.sequences_written([(entry, columns["visit"])], owners, None, 11, whose=whose)
+            kept = typing.cast("list[typing.Any]", entry[inside_relations.SEQUENCES_KEY])[1]
+            assert [len(values) for values, _people in kept] == [20]
+
+
+def test_a_month_of_one_patient_under_many_numbers_is_one_patients() -> None:
+    """MUTANT: the months' people counted by the column the rows are dealt by alone."""
+    day = 700_000
+    by_person = {f"P{each}": [(day * 86400, each, day)] for each in range(12)}
+    by_person = {**by_person, **{f"Q{each}": [((day + 90) * 86400, 12 + each, day + 90)] for each in range(12)}}
+    alone = inside_dates._month_blocks(by_person, 11, {})
+    joined = inside_dates._month_blocks(by_person, 11, {}, people=[*range(12), *([12] * 12)])
+    assert alone == [] and joined != []
+    assert inside_dates._persons_by_the_key_rule(["a", "b"], frozenset(), [0, 0]) == [0, 0]
+
+
+def test_a_long_column_of_notes_is_read_a_fixed_number_of_times(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Four times the rows take four times the reading, whatever the pairs. MUTANT: a reading for each so many pairs."""
+    monkeypatch.setattr(twin_checks, "BESIDE_SOUGHT_MOST", 5)
+    real_words = twin_checks._words_placed
+    asked = [0]
+
+    def counted(text: str) -> "list[tuple[int, int, int]]":
+        asked[0] += 1
+        return real_words(text)
+
+    monkeypatch.setattr(twin_checks, "_words_placed", counted)
+    draw = random.Random(4)
+    words = [f"{first}{second}" for first in ("bal", "cor", "dem", "fal", "gan") for second in ("rin", "tas", "vek", "mol")]
+    took = []
+    for rows in (500, 2000):
+        cells = [" ".join(draw.choice(words) for _ in range(9)) + f" note{row}x" for row in range(rows)]
+        table = pl._pool_table({"remark": cells})
+        real = types.SimpleNamespace(often={0: twin_checks._often_written(cells)})
+        twin = types.SimpleNamespace(marked={0: twin_checks._pairs_marked(cells, real.often[0])})
+        asked[0] = 0
+        twin_checks._marked_of_few(table, typing.cast("typing.Any", real), typing.cast("typing.Any", twin), [*range(rows)])
+        took += [asked[0] / rows]
+    assert max(took) <= twin_checks._BESIDE_SHARES_MOST + 1 and took[1] <= took[0] + 1
