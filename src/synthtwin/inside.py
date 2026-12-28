@@ -97,7 +97,11 @@ MARKER = "SYNTHTWIN PROTECTED INSIDE RECORD 1 -- describes a real table; it stay
 MARKER_BYTES = b"SYNTHTWIN PROTECTED INSIDE RECORD 1 -- describes a real table; it stays on this computer, never shared, synced, printed or committed"
 BYTE_ORDER_MARK = b"\xef\xbb\xbf"
 FORMAT = "synthtwin-inside"
-VERSION = 1
+# The version a record is written at, and the older ones still read (plan P4-D733). Version 0.1.0 of the program wrote 1
+# and reads only 1, so it refuses in words a record that holds what it does not know -- whole sequences, answers never
+# held together, numbers beside the calendar -- and makes its twin from the description alone.
+VERSION = 2
+VERSIONS_READ = (1, 2)
 MODE = "inside"
 MODES = (MODE,)
 SUFFIX = ".synthtwin-inside"
@@ -646,9 +650,13 @@ def _validate_record(record: object) -> "dict[str, object]":
     """The record checked for the contract's keys; its values are never quoted."""
     if not isinstance(record, dict):
         raise InsideError("An inside record must be a JSON object; this one is not.")
-    for key, wanted in (("format", FORMAT), ("version", VERSION)):
-        if key not in record or record[key] != wanted:
-            raise InsideError(f"An inside record names its {key} as {wanted!r}; this one does not.")
+    if "format" not in record or record["format"] != FORMAT:
+        raise InsideError(f"An inside record names its format as {FORMAT!r}; this one does not.")
+    version = record["version"] if "version" in record else None
+    if isinstance(version, bool) or version not in VERSIONS_READ:
+        raise InsideError(
+            f"An inside record names its version, one of {VERSIONS_READ[0]} to {VERSIONS_READ[-1]} for this version of "
+            "synthtwin; this one does not. Describe the table again with the version that makes the twin.")
     if "mode" not in record or record["mode"] not in MODES:
         raise InsideError(
             "An inside record names its mode, and the one mode there is is 'inside' (the strict description is "
@@ -681,7 +689,8 @@ def write_record(record: "dict[str, object]", target: "str | pathlib.Path", plac
     same, as the caution said before the run. Off such a drive a refused
     change raises, as before.
     """
-    checked = _validate_record(record)
+    # ...always at the version of this writer, a record read at an older one and added to among them.
+    checked = {**_validate_record(record), "version": VERSION}
     text = _record_text(checked)
     size = len(bytes(text, "utf-8"))
     if size > SIZE_CAP:

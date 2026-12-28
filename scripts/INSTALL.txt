@@ -48,7 +48,7 @@ On a Mac
    newer Python is there too.
 
 2. Unzip this bundle. Double-click the zip file you downloaded. A
-   folder appears beside it, named like synthtwin-0.1.0-macos_arm64.
+   folder appears beside it, named like synthtwin-0.1.1-macos_arm64.
 
 3. Go into that folder. If the folder is in your Downloads folder,
    paste this line into Terminal and press Enter:
@@ -100,7 +100,7 @@ On Windows
 
 2. Unzip this bundle. Right-click the zip file you downloaded and
    choose "Extract All", then "Extract". A folder opens. Inside it,
-   double-click the folder named like synthtwin-0.1.0-win_amd64.
+   double-click the folder named like synthtwin-0.1.1-win_amd64.
 
 3. Open Command Prompt in that folder, the one that holds INSTALL.txt.
    In the folder's window, click the address bar at the top, type cmd

@@ -45,6 +45,7 @@ pyarrow = pytest.importorskip("pyarrow")
 parquet = pytest.importorskip("pyarrow.parquet")
 pyreadstat = pytest.importorskip("pyreadstat")
 
+import fixtures  # noqa: E402
 from synthtwin import cli, errors, native, nativereading, nativewriting, reading  # noqa: E402
 
 ROWS = 400
@@ -564,6 +565,30 @@ def test_a_hand_made_native_block_carrying_a_secret_is_refused(tmp_path: pathlib
     description.write_text(json.dumps(document), encoding="utf-8", newline="\n")
     assert _run(["generate", str(description), "--seed", "5"]) != 0
     assert not (tmp_path / "visits-twin.dta").exists()
+
+
+def test_an_index_name_that_is_no_column_of_the_table_never_reaches_a_twin(tmp_path: pathlib.Path) -> None:
+    """A Parquet table's index names its own columns; a description made by hand to name another text is refused.
+
+    0.1.0 held those names to no rule and wrote them into the twin's own
+    record of its index (plan P4-D691).
+    """
+    source = tmp_path / "visits.parquet"
+    frame = _frame()
+    frame.set_index(["site"]).to_parquet(str(source))
+    assert _run(["profile", str(source)]) == 0
+    description = tmp_path / "visits-profile.json"
+    document = json.loads(description.read_text(encoding="utf-8"))
+    assert document["source"]["native"]["index"]["columns"] == ["site"]
+    assert _run(["generate", str(description), "--seed", "5"]) == 0
+    twin = tmp_path / "visits-twin.parquet"
+    assert pandas.read_parquet(str(twin)).index.name == "site"
+    twin.unlink()
+    document["source"]["native"]["index"]["columns"] = [_SECRET_NAME]
+    # Written by the package's own writer, so that the name is the one thing wrong.
+    fixtures.write_profile(tmp_path, "visits-profile.json", document)
+    assert _run(["generate", str(description), "--seed", "5", "--replace"]) != 0
+    assert not twin.exists()
 
 
 # -- 6. the refusals ------------------------------------------------------------

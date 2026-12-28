@@ -175,8 +175,11 @@ def test_the_cells_taken_are_worked_on_once_and_the_columns_are_the_same(wide) -
 # on the public head e4d2e95b (lane W5-2M, before its change); moved by lane STATS-B alone, whose draw reads each
 # patient's level and slope at the shares their shape holds its points at (7ed510c6... before it); moved again by lane
 # STATS-C alone, whose repeated numbers skewed only by their trends are read on their linear scale (9dae0835... before
-# it; measured on its branch, 2026-11-25).
-WIDE_APPLIED_SHA = "b59d3094eed00f938007043cbd0d82e04b1b0d512cbe13654de5f8eed668374f"
+# it; measured on its branch, 2026-11-25); moved by lane YESNO alone (release 0.1.1, plan P4-D731), whose yes/no columns
+# read how alike a patient's answers are over what the model gives two rows apart: this fixture's event is drawn row by row
+# and its share of the patient's own is now nought, not .012 (b59d3094... before it; measured on the joined line before and
+# after that lane, 2026-12-25).
+WIDE_APPLIED_SHA = "190969bf713030e4e109a987ef1bbed8a3c485d5f1bad5557606073a149276a6"
 
 
 def test_the_numbers_dealt_together_are_the_public_heads(wide) -> None:  # type: ignore[no-untyped-def]
@@ -280,8 +283,11 @@ def test_each_number_column_dealt_adds_a_few_bytes_a_row_to_what_the_dealing_hol
 # 66376702..., and with that switch off 0f2136e8... still (measured on its tree 393550a2, 2026-12-07). LANE FIXE1 moves
 # it on purpose (the persons' numbers of rows a parent of the persons' columns, `inside_relations.SIZES`, and the
 # columns held once a person fitted first, `inside_relations.PATIENTS_FIRST`): its branch on release 40k's e5158e5e
-# writes 61a4dc5f..., and with those two switches off 66376702... still (measured on its tree, 2026-12-14).
-T2_TWIN_SHA = "61a4dc5fa6851dcf995d5943b5d07a9953ec73c4eb13748117d018588ad8022b"
+# writes 61a4dc5f..., and with those two switches off 66376702... still (measured on its tree, 2026-12-14). LANE YESNO
+# moves it on purpose (release 0.1.1, plan P4-D731: how alike a patient's answers to a yes/no column are is read over what
+# the model gives two rows apart): the joined line of 0.1.1 before that lane writes 61a4dc5f... still, with it 47f11b7c...,
+# and every lane joined after it the same (measured on the joined line's saves, 2026-12-25).
+T2_TWIN_SHA = "47f11b7c129d5e39f06836ec50fdf17a765f150dc9b28188245aa467fec4799f"
 
 
 def test_the_shipped_commands_write_the_twin_the_public_head_wrote(tmp_path: pathlib.Path,
@@ -532,7 +538,18 @@ def test_a_cell_list_held_once_is_the_same_cells() -> None:
 # lines alone, in each report -- its first line names the three splits, and its percentile lines carry the averaged
 # distances, shares and allowances; every other line, and every verdict, the same (diffed on both trees, release 40c's
 # landing).
-CHECKS_REPORTS_SHA = "77dee13fa480a08cf22f4ccaf000e196ad58ffeb99406869c4670be8d0fe0f5a"
+# MOVED BY LANE CHECK ALONE (version 0.1.1, plans P4-D686 to P4-D688): version 0.1.0's tree still writes 77dee13f...,
+# and the two reports differ in C3's new lines on whole lists (one a column, three where it fails: the copied patient
+# is met in each of its columns), in C5's lines, which count each person's combination once and leave out the column
+# that says nothing of the person, and, in the second report, in the line on the dates read nine times, their column
+# having failed at one split; every verdict the same (diffed on both trees).
+# MOVED BY THE SAME LANE ALONE (version 0.1.1, plan P4-D748): the tree before it still writes 0455b426..., and each of
+# the two reports has one line more, C4's last: no report stands beside the twin, so none was read; every other line
+# the same (diffed on both trees).
+# MOVED BY C3's LOOK AT PLANNED VISITS (version 0.1.1): the tree before it still writes 48de9136..., and the two reports
+# differ in C3's line on what it allows, which names the dates moved by whole weeks, and, in the second report, in one
+# line more on such dates; every other line, and every verdict, the same (diffed on both trees).
+CHECKS_REPORTS_SHA = "710f3eaff0daf643002d68c5eacb7827ca50975d4c09464926005a29acdd0918"
 
 
 def test_the_checks_hold_each_walks_digests_as_words_and_report_as_the_public_head(tmp_path: pathlib.Path) -> None:
@@ -570,10 +587,11 @@ def test_the_checks_hold_each_walks_digests_as_words_and_report_as_the_public_he
     finally:
         K._check_rows = original  # type: ignore[assignment]
     assert hashlib.sha256((one + two).encode("utf-8")).hexdigest() == CHECKS_REPORTS_SHA
-    # Each walk's four running digests are words once it ends.
+    # Each walk's five running digests are words once it ends, and so is each column of numbers of C5's.
     assert len(sides) == 4 and all(isinstance(held, bytearray) and len(held) == 8 * side.rows
                                    for side in sides
-                                   for held in (side.row_digest, side.reading_digest, side.date_digest, side.combination))
+                                   for held in (side.row_digest, side.reading_digest, side.date_digest, side.combination, side.unnumbered,
+                                                *side.numbered))
 
 
 # -- the draw: each column's words held as eight bytes a word --------------------------------------------------------

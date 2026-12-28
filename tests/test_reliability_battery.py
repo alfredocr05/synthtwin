@@ -18,6 +18,7 @@ import io
 import json
 import math
 import pathlib
+import random
 
 import pytest
 
@@ -280,6 +281,9 @@ def test_the_controls_void_a_family_and_invalidate_a_blind_run(monkeypatch: pyte
     strict = [_table_run("T4", "f03_one", miss, miss, miss), _table_run("T4", "f04_two", hit, hit, miss)]
     voided = B.kpi_value([*strict, null_run], "_20k")
     assert voided["void_families_20k"] == ["F3"] and voided["least_family_rel_20k"] == 1.0  # a void family is no family's floor
+    # ...and stands by itself all the same, as every family does; one that no run counts for says so
+    assert (voided["F3_twin_20k"], voided["F4_twin_20k"], voided["F5_twin_20k"], voided["F14_twin_20k"]) == (0.0, 1.0, None, None)
+    assert voided["passes_20k"] == {B.NULL_SCRIPT: "1", "f03_one": "0", "f04_two": "1"}
 
 
 def test_the_halves_keep_a_patient_s_rows_together_and_the_shuffle_keeps_each_column() -> None:
@@ -462,6 +466,103 @@ def test_the_extended_value_reads_its_families_alone(monkeypatch: pytest.MonkeyP
     value = B.extended_value([headline, extended, _table_run("T9", "f18_three", hit, miss, miss)], "_20k")
     assert value["extended_void_families_20k"] == ["F18"]
     assert (value["extended_same_20k"], value["extended_same_every_family_20k"]) == (0.0, 0.5)
+    assert (value["F17_twin_20k"], value["F18_twin_20k"], value["F16_twin_20k"]) == (0.0, 1.0, None)
+    assert value["extended_passes_20k"] == {"f17_two": "0", "f18_three": "1"}
+
+
+# -- a minimum for each family (plan P4-D624) ------------------------------------------------------------------------
+
+_FAMILIES = {"K-RU-01": (*B.HEADLINE_FAMILIES, *B.INFORMATIONAL), "K-RU-15": tuple(B.EXTENDED_FAMILIES)}
+
+
+@pytest.mark.parametrize("name", _FAMILIES)
+def test_the_loss_of_any_one_family_of_analyses_is_a_drop(name: str) -> None:
+    """The recorded value stands; with one family's results lost, all of them or down to one run under its minimum, it does not, void family or not.
+
+    The outside review lost the nine runs of F16 in a copy of K-RU-15's
+    value, and the entry passed. Red on: a family left out of the bounds;
+    a bound that a whole loss still meets.
+    """
+    entry = kpi_rules.entries_by_id(kpi_rules.load_ledger())[name]
+    value = entry["value_at"]["value"]
+    assert not kpi_rules.judge(entry, value).is_drop
+    runs = value.get("families_20k") or value["extended_families_20k"]
+    for family in _FAMILIES[name]:
+        key = f"{family}_twin_20k"
+        least = entry["expected"][key]
+        for left in (0.0, least - 1 / (runs[family]["n"] if family in runs else 9)):
+            verdict = kpi_rules.judge(entry, {**value, key: round(left, 4)})
+            assert verdict.is_drop and key in verdict.message, (family, left, verdict)
+        assert not kpi_rules.judge(entry, {**value, key: least}).is_drop, family
+
+
+@pytest.mark.parametrize(("name", "key"), [("K-RU-01", "script_runs_20k"), ("K-RU-02", "script_runs_20k"), ("K-RU-15", "extended_script_runs_20k")])
+def test_a_run_that_leaves_the_count_is_a_drop(name: str, key: str) -> None:
+    """An analysis that stops on the REAL table is judged nowhere, and every share stands without it: the number of runs judged has a minimum too (red on: that minimum left out)."""
+    entry = kpi_rules.entries_by_id(kpi_rules.load_ledger())[name]
+    value = entry["value_at"]["value"]
+    verdict = kpi_rules.judge(entry, {**value, key: value[key] - 1})
+    assert verdict.is_drop and key in verdict.message, verdict
+
+
+def test_the_review_s_copy_with_the_repeated_measures_lost_fails() -> None:
+    """257 of 315 runs pass; without F16's nine, 248: the share over every family stays inside its spread, and the entry fails on F16 alone."""
+    entry = kpi_rules.entries_by_id(kpi_rules.load_ledger())["K-RU-15"]
+    value = entry["value_at"]["value"]
+    families = {f: dict(found) for f, found in value["extended_families_20k"].items()}
+    passes = {f: round(found["twin"] * found["n"]) for f, found in families.items()}
+    assert (sum(passes.values()), passes["F16"], families["F16"]["n"]) == (257, 9, 9) and "F16" in value["extended_void_families_20k"]
+    families["F16"]["twin"] = 0.0
+    lost = {**value, "extended_families_20k": families, "extended_same_every_family_20k": round(248 / 315, 4), "F16_twin_20k": 0.0}
+    verdict = kpi_rules.judge(entry, lost)
+    assert verdict.word == kpi_rules.FAIL and verdict.message == f"F16_twin_20k=0.0 vs at_least {entry['expected']['F16_twin_20k']!r}"
+
+
+def test_the_passes_are_told_file_by_file_and_table_by_table() -> None:
+    """Three tables of one file, three twins each, come as "2 0 3" in the order of the tables' seeds, whatever order they ended in (red on: one table's count in place of another's)."""
+
+    def twin(stem: str, seed: int, k: int, passed: bool) -> B.Scored:
+        return B.Scored(stem, "T1", "F1", True, seed, k, {"twin": B.Judged(True, passed, "", 1, int(passed), {})}, True, "")
+
+    ended = [twin("one", seed, k, k < passes) for seed, passes in ((3, 3), (1, 2), (2, 0)) for k in range(3)]
+    assert B.passes_by_file([*ended, twin("two", 1, 0, True)]) == {"one": "2 0 3", "two": "1"}
+
+
+def test_each_family_s_minimum_is_the_fewest_passes_a_second_draw_gives() -> None:
+    """The families' values and spreads written in the two entries are worked out again from the passes written there, file by file and table by table, and no minimum stands under them.
+
+    A value measured anew brings its passes with it: this names what to write.
+    A minimum above it stays, being never lowered.
+    """
+    entries = kpi_rules.entries_by_id(kpi_rules.load_ledger())
+    passes = {**entries["K-RU-01"]["value_at"]["value"]["passes_20k"], **entries["K-RU-15"]["value_at"]["value"]["extended_passes_20k"]}
+    assert set(passes) == {*B.SCRIPTS, *B.EXTENDED_SCRIPTS}
+    assert {len(counts.split()) for counts in passes.values()} == {len(B.TIERS["kpi"]["seeds"])}  # every file on every table
+    found = B.family_minimums(passes)
+    assert set(found) == {family for families in _FAMILIES.values() for family in families}
+    for name, families in _FAMILIES.items():
+        entry = entries[name]
+        for family in families:
+            (reached, least), key = found[family], f"{family}_twin_20k"
+            assert (entry["value_at"]["value"][key], entry["spread"].get(key, 0.0)) == (reached, round(reached - least, 4)), key
+            assert entry["expected"][key] >= least, key
+
+
+def test_a_second_draw_falls_under_the_fewest_passes_as_seldom_as_it_says() -> None:
+    """20,000 second draws of three families under the law: each falls under its minimum about once in 500 draws at most, and under one run more oftener than that.
+
+    Red on: the bound one run too high; the file's own three twins, or the
+    law of the others, left out of its chance.
+    """
+    law, draw = (1.5, 0.2), random.Random("second draws")
+    for tables in ([(3, 3)] * 3, [(3, 3)] * 6, [(0, 3), (2, 3), (3, 3)]):
+        least = B.fewest_passes(tables, law)
+        counts = []
+        for _ in range(20000):
+            chances = [draw.betavariate(law[0] + passes, law[1] + twins - passes) for passes, twins in tables]
+            counts += [sum(draw.random() < chance for chance, (_passes, twins) in zip(chances, tables, strict=True) for _ in range(twins))]
+        under, one_more = (sum(count < bound for count in counts) / len(counts) for bound in (least, least + 1))
+        assert under <= 1.6 / B.ONCE_IN_DRAWS and one_more >= 0.8 / B.ONCE_IN_DRAWS, (tables, least, under, one_more)
 
 
 # -- lane STATS-C: the competing death and the analyses the battery had not tried ----------------------------------

@@ -1949,6 +1949,69 @@ def _row_leads_the_table(cells: "dict[int, Cell]") -> bool:
     return True
 
 
+def texts_alone_above(reading: Reading, above: int) -> "tuple[tuple[int, str, bool], ...]":
+    """The text of each row standing above a sheet's records, and whether it is a value of its column.
+
+    A TITLE AND A RECORD WITH ONE CELL FILLED HAVE ONE SHAPE, and the rule
+    that steps over the first stepped over the second (plan P4-D746): a
+    sheet without names lost the records above its first full one,
+    whichever way its first row was declared. A title is written once; a
+    value of a column stands in it again and again. ``above`` is how many
+    rows stand above the records, one cell each (`_header_row_of`). A
+    comment and a drawn line are no value however often they stand
+    (`_comment_or_drawn_line`).
+
+    Guarantees: accepts the sheet's reading and the count; returns one
+    entry for each such row holding text, in row order: its number, its
+    text, and whether the text stands twice or more in its column, the
+    rows above and the records counted together. Determinism: a fixed
+    function of the two. Raises nothing. No I/O of any kind.
+    """
+    alone: "dict[int, Cell]" = {}
+    times: "dict[int, dict[str, int]]" = {}
+    if above > 0:
+        for cell in reading.cells:
+            if cell.row <= above and cell.kind == CELL_TEXT:
+                alone[cell.row] = cell
+                if cell.column not in times:
+                    times[cell.column] = {}
+                times[cell.column][cell.text] = 0
+    if not alone:
+        return ()
+    for cell in reading.cells:
+        if cell.kind == CELL_TEXT and cell.column in times and cell.text in times[cell.column]:
+            times[cell.column][cell.text] += 1
+    found: "list[tuple[int, str, bool]]" = []
+    for row in sorted(alone):
+        text = alone[row].text
+        again = times[alone[row].column][text] > 1
+        found += [(row, text, again and not _comment_or_drawn_line(text))]
+    return tuple(found)
+
+
+def _comment_or_drawn_line(text: str) -> bool:
+    """Whether a text standing alone above a table is a comment or a drawn line, and so no value of a column.
+
+    A comment begins with `#`. A drawn line, as `- - -`, holds neither a
+    letter nor a figure: nothing but the signs of ASCII, of Latin-1 below
+    U+00C0 and of U+2000 to U+2BFF, the dashes, bullets and box-drawing
+    signs among them. Any other character is read as a letter.
+
+    Guarantees: a fixed function of the text. Raises TypeError for what
+    is not text. No I/O of any kind.
+    """
+    if not isinstance(text, str):
+        raise TypeError("internal check: a cell's text was not text")
+    if text.strip()[0:1] == "#":
+        return True
+    for one in text:
+        if "0" <= one <= "9" or "a" <= one <= "z" or "A" <= one <= "Z":
+            return False
+        if one > "\u00bf" and not "\u2000" <= one <= "\u2bff":
+            return False
+    return True
+
+
 def _settled_header_row(
     reading: Reading,
     held: "dict[int, dict[int, Cell]]",
@@ -1956,6 +2019,7 @@ def _settled_header_row(
     header_row: int,
     names_on_top: bool,
     published_header: int,
+    records: bool,
 ) -> int:
     """Which row holds the names, where rows of one cell stand above it.
 
@@ -1977,12 +2041,21 @@ def _settled_header_row(
     row (`_marked_by_the_sheet`); the person's `--first-row names`, which
     puts the names on the first row of content; the validator's
     ``published_header``, the row the checked description puts its
-    names on, where that is one of the rows in question.
+    names on, where that is one of the rows in question. A reading of
+    records (``records``) names the row its records start on the same
+    way, the description's or the one `texts_alone_above` found (plan
+    P4-D746), and there that row comes first: a sheet of records has no
+    header for its frozen rows to mark, and two frozen rows over records
+    whose first held `not obtained` alone cost that record.
     """
     stepped: "list[int]" = []
     for number in content_rows:
         if number < header_row:
             stepped += [number]
+    if records:
+        for number in stepped:
+            if number == published_header:
+                return number
     if not stepped or _marked_by_the_sheet(reading, header_row):
         return header_row
     if names_on_top:
@@ -2216,7 +2289,7 @@ def table_of(
         )
         header_row = _settled_header_row(
             reading, held, content_rows, header_row, names_on_top,
-            published_header,
+            published_header, records_from_the_header,
         )
         top = header_row + 1
         if records_from_the_header:

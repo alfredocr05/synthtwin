@@ -254,7 +254,10 @@ def main(argv: "list[str]") -> int:
             # ...the price kind's first run is described, not generated:
             # its held label columns are a writer's limit (`DESCRIBED_ONLY`).
             described_only = (kind, mode) in DESCRIBED_ONLY
-            seen = readers.measure(folder, kind, ROWS, mode, people=people, describe_only=described_only)
+            # ...each item a table nobody described before: the product refuses a second, different description of one
+            # table, so a kind's untrue answers after its true ones were never measured (version 0.1.0 the same).
+            with kpi_rules.own_data_folder():
+                seen = readers.measure(folder, kind, ROWS, mode, people=people, describe_only=described_only)
             wall = time.monotonic() - started
             counts = judge(seen)
             value["items"] += 1
