@@ -248,7 +248,8 @@ def main(argv: "list[str]") -> int:
                     continue
                 folder = pathlib.Path(scratch) / name.replace(":", "-")
                 started = time.monotonic()
-                with residual.registered():
+                # ...each item a table nobody described before, as `kpi_value_readers.py` reads its own.
+                with kpi_rules.own_data_folder(), residual.registered():
                     seen = readers.measure(folder, kind, ROWS, mode, seed=residual.SEED)
                 counts = judge(kind, mode, seen, folder)
                 wall = time.monotonic() - started

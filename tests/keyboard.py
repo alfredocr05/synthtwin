@@ -125,6 +125,9 @@ def as_enter_did() -> str:
     none:
 
     - the last screen: `go`;
+    - the medicines or tests of a long table (plan P4-D672): its "not
+      sure", which keeps their numbers hidden, as they were before a
+      question was put about them;
     - a list (`QUESTION n OF m: ...`, the ID numbers' list): its [1], the
       key its answers open with;
     - a column's question: the patient's answer where the column's name says
@@ -171,6 +174,9 @@ def as_enter_did() -> str:
         return by_name if by_name else open_key
     if heading == "WHO ARE THE ROWS ABOUT?":
         return open_key
+    if heading.endswith("MEDICINES OR TESTS: ARE THEY ALL MEASUREMENTS?"):
+        kept = re.search(r"\[([^\]]+)\] not sure", options)
+        return kept.group(1) if kept else ""
     if heading.startswith("QUESTION") or heading.endswith("LOOK LIKE ID NUMBERS OR SHORT CODE LISTS"):
         return whole.group(1) if whole else "1"
     column = re.match(r"Column \d+ of \d+: '(.*)'$", heading)
@@ -203,7 +209,8 @@ def as_enter_did() -> str:
     about = re.search(r"in this round\)(?:: (.*))?$", heading)
     if about is not None:
         subject = (about.group(1) or "").strip("'")
-        for record in session.questions:
+        # ...a question about how the file is read, put before the round's own (plan P4-D746), first.
+        for record in list(session.file_on_screen) + list(session.questions):
             if cli._shown(record.subject) == subject and record.read_as_now in offered.values():
                 return next(key for key, answer in session.offered_now if answer == record.read_as_now)
         group = [record for record in session.questions if record.subject in session.group_now]

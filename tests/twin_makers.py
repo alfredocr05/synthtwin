@@ -25,6 +25,11 @@ WHAT IT DOES NOT SEE: a function looked up by a name made at run time
 itself sees those: a driver counts the twins it makes, and an entry without
 the key whose run made one is red there (`kpi_rules.twin_problem`).
 
+A TWIN MADE BY THE LIBRARY reads no private record, so it is never the twin a
+person gets. `library_twins` names each one a driver reaches, save those that
+stand in a block of `kpi_rules.set_apart`, where the driver says what the
+comparison is for (plan P4-D620).
+
 Reads source files, imports none of them; standard library only.
 """
 
@@ -34,6 +39,7 @@ import ast
 import collections
 import functools
 import pathlib
+from collections.abc import Iterable, Iterator
 
 MAKERS = ("generate", "generate_held", "generate_inside")
 COMMANDS = ("generate", "twin")
@@ -99,18 +105,26 @@ def _said_first(word: object) -> bool:
     return isinstance(word, ast.Constant) and word.value in COMMANDS
 
 
+def _by_the_library(module: _Module, node: ast.AST) -> str:
+    """The library's function that makes a twin, where ``node`` names one of them; '' where it does not."""
+    if isinstance(node, ast.Attribute) and node.attr in MAKERS:
+        owner = node.value
+        if isinstance(owner, ast.Name) and (owner.id in module.generators or module.modules.get(owner.id) == "synthtwin.generation"):
+            return f"generation.{node.attr}"
+        if isinstance(owner, ast.Attribute) and owner.attr == "generation":
+            return f"generation.{node.attr}"
+    elif isinstance(node, ast.Name) and node.id in module.makers:
+        return f"generation.{node.id}"
+    return ""
+
+
 def _makes(module: _Module, body: ast.AST) -> str:
     """The first thing in ``body`` that makes a twin, '' where nothing does."""
     for node in ast.walk(body):
-        if isinstance(node, ast.Attribute) and node.attr in MAKERS:
-            owner = node.value
-            if isinstance(owner, ast.Name) and (owner.id in module.generators or module.modules.get(owner.id) == "synthtwin.generation"):
-                return f"generation.{node.attr}"
-            if isinstance(owner, ast.Attribute) and owner.attr == "generation":
-                return f"generation.{node.attr}"
-        elif isinstance(node, ast.Name) and node.id in module.makers:
-            return f"generation.{node.id}"
-        elif isinstance(node, ast.List) and node.elts and _said_first(node.elts[0]):
+        made = _by_the_library(module, node)
+        if made:
+            return made
+        if isinstance(node, ast.List) and node.elts and _said_first(node.elts[0]):
             return f"the command {node.elts[0].value!r}"  # type: ignore[attr-defined]
         elif isinstance(node, ast.Call) and node.args and isinstance(node.args[0], ast.Constant) and node.args[0].value == "generate":
             called = node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", "")
@@ -134,10 +148,10 @@ class _Sources:
             self.read[name] = _Module(found) if found is not None and name != "conftest" else None
         return self.read[name]
 
-    def used(self, module: _Module, body: ast.AST) -> "list[tuple[_Module, str]]":
-        """The top-level names of this file and of the helper modules that ``body`` uses."""
+    def used(self, module: _Module, nodes: "Iterable[ast.AST]") -> "list[tuple[_Module, str]]":
+        """The top-level names of this file and of the helper modules that ``nodes`` name."""
         found: "list[tuple[_Module, str]]" = []
-        for node in ast.walk(body):
+        for node in nodes:
             owners: "list[str]" = []
             if isinstance(node, ast.Name):
                 if node.id in module.defined:
@@ -180,11 +194,57 @@ def how_it_makes_a_twin(script: pathlib.Path, sources: _Sources) -> str:
         made = _makes(here, body)
         if made:
             return f"{here.path.name}{'::' + name if name else ''}, {made}"
-        for other, used in sources.used(here, body):
+        for other, used in sources.used(here, ast.walk(body)):
             if (other.path.name, used) not in seen:
                 seen.add((other.path.name, used))
                 todo.extend((other, used, one) for one in other.defined[used])
     return ""
+
+
+def _not_set_apart(body: ast.AST) -> "Iterator[ast.AST]":
+    """Every part of ``body`` but the blocks `with ...set_apart(...)` holds."""
+    left = [body]
+    while left:
+        node = left.pop()
+        yield node
+        parts: "Iterable[ast.AST]" = ast.iter_child_nodes(node)
+        if isinstance(node, ast.With) and any(
+            isinstance(part, ast.Call) and getattr(part.func, "attr", getattr(part.func, "id", "")) == "set_apart"
+            for item in node.items for part in ast.walk(item.context_expr)
+        ):
+            parts = node.items
+        left.extend(parts)
+
+
+def library_twins(root: pathlib.Path, scripts: "Iterable[str]") -> "dict[str, set[str]]":
+    """Each function that makes a twin by the library outside every `kpi_rules.set_apart` block, with the drivers among
+    ``scripts`` (their paths from ``root``) that reach it.
+
+    Followed as `how_it_makes_a_twin` follows a driver, but past the first
+    twin and never into a block set apart: what such a block calls is set
+    apart with it. Named `file.py::function`, or by the file alone for what a
+    driver does outside its functions.
+    """
+    sources = _Sources((root / "tests", root / "tools" / "measurements"))
+    found: "dict[str, set[str]]" = collections.defaultdict(set)
+    for script in sorted(scripts):
+        module = sources.module(pathlib.Path(script).stem)
+        if module is None:
+            continue
+        todo: "collections.deque[tuple[_Module, str, ast.AST]]" = collections.deque(
+            (module, "", part) for part in module.tree.body
+            if not isinstance(part, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)))
+        seen: "set[tuple[str, str]]" = set()
+        while todo:
+            here, name, body = todo.popleft()
+            parts = list(_not_set_apart(body))
+            if any(_by_the_library(here, part) for part in parts):
+                found[f"{here.path.name}{'::' + name if name else ''}"].add(script)
+            for other, used in sources.used(here, parts):
+                if (other.path.name, used) not in seen:
+                    seen.add((other.path.name, used))
+                    todo.extend((other, used, one) for one in other.defined[used])
+    return dict(found)
 
 
 @functools.lru_cache(maxsize=4)

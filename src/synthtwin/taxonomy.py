@@ -28499,6 +28499,11 @@ def _written_alike(
     each wrapper's cores must do is share a written form with the
     commonest wrapper's, not match its whole census.
 
+    A LIMIT IS THE MEASUREMENT IT BOUNDS (plan P4-D709): `<5` beside
+    `5.3` is one result written two ways, so where the values a limit
+    bounds stand in the column too, how the limit is written is not
+    asked (`_bounded`).
+
     Guarantees: accepts the present cells, the publishable wrappers,
     the commonest one and the tally; returns whether every wrapper's
     cores are written with a point where the commonest wrapper's are,
@@ -28542,7 +28547,6 @@ def _written_alike(
             widths[chosen] = found
     if pair not in widths:
         return False
-    common = widths[pair]
     # UNITS THAT EACH STAND APART AND EACH WRITE ONE WAY (lane UN-1b, plan
     # P4-D443; the zoo-fix plan's 2.1b (b)): `78.4 kg` beside `172 lb` --
     # a scale that weighs in kilograms to one figure and one that weighs
@@ -28553,6 +28557,37 @@ def _written_alike(
     for key in speaking:
         if not _a_unit_standing_apart(key):
             apart = False
+    if _forms_shared(widths, pair, apart):
+        return True
+    # A LIMIT WRITTEN SHORTER THAN ITS VALUES (plan P4-D709). A laboratory
+    # reports `<5` and `5.3`: the limit is written whole, every value to one
+    # figure, and the set was refused -- the column stayed labels, whatever
+    # the person answered, and its rare high results were pooled (an invented
+    # C-reactive protein: the highest 192.5 in the table, 25.2 in the twin).
+    # So the limits whose own values stand in the column are left out, and the
+    # wrappers that remain are asked as before: `note 3` beside them is still
+    # refused.
+    values: "dict[tuple[str, str], dict[bool, int]]" = {}
+    for key in widths:
+        if _bounded(key) == key or _bounded(key) not in widths:
+            values[key] = widths[key]
+    if len(values) == len(widths):
+        return False
+    return _forms_shared(values, pair if pair in values else _bounded(pair), apart)
+
+
+def _forms_shared(
+    widths: "dict[tuple[str, str], dict[bool, int]]",
+    pair: "tuple[str, str]",
+    apart: bool,
+) -> bool:
+    """Whether every wrapper shares a written form (with a point, or without) with one of them, or all are units ``apart``.
+
+    `_written_alike`'s test, asked of all the wrappers and then of those
+    that are no limit. Determinism: a function of its arguments. Raises
+    nothing. No I/O of any kind.
+    """
+    common = widths[pair]
     for key in widths:
         shared = False
         for width in widths[key]:
@@ -28564,6 +28599,25 @@ def _written_alike(
         if not shared and not apart:
             return False
     return True
+
+
+# The marks a limit is reported with: `<5`, `> 60`, `<=0.5`.
+_LIMIT_MARKS = "<>=\u2264\u2265"
+
+
+def _bounded(key: "tuple[str, str]") -> "tuple[str, str]":
+    """The wrapper of the values a limit bounds: `<5 mg/L` bounds what `5.3 mg/L` is; any other wrapper is its own.
+
+    Determinism: a function of the wrapper alone. Raises nothing. No I/O
+    of any kind.
+    """
+    marked = False
+    for mark in key[0]:
+        if mark in _LIMIT_MARKS:
+            marked = True
+        elif parsing.trimmed(mark) != "":
+            return key
+    return ("", key[1]) if marked else key
 
 
 def _a_unit_standing_apart(key: "tuple[str, str]") -> bool:
@@ -33738,6 +33792,36 @@ def written_wider(
     return wider
 
 
+def opened_otherwise(
+    present: "list[str]", prefixes: "dict[str, str]", convention: str
+) -> "dict[str, int]":
+    """How many present cells each published prefix governs do not open with it.
+
+    `(column)` governs every present cell and a layout's entry the cells
+    wearing that layout, read by the census's own reader (contract
+    7.12a). Asked by the generator of the column it wrote and by the
+    validator of the file it measures (methods G9.6a and V4).
+
+    EACH DIFFERENT CELL IS READ ONCE, however many layouts publish a
+    prefix (plan P4-D651): read once a layout, a column of 250 different
+    texts written in as many layouts took longer to recount than to
+    write, and one of thousands had no end. Raises nothing. No I/O.
+    """
+    found = {scope: 0 for scope in prefixes}
+    by_layout = any(scope != parsing.PREFIX_OF_THE_COLUMN for scope in prefixes)
+    counts: "dict[str, int]" = {}
+    for cell in present:
+        counts[cell] = counts[cell] + 1 if cell in counts else 1
+    for cell in counts:
+        scopes = [parsing.PREFIX_OF_THE_COLUMN]
+        if by_layout:
+            scopes += [parsing.layout_form(cell, convention)]
+        for scope in scopes:
+            if scope in prefixes and cell[: len(prefixes[scope])] != prefixes[scope]:
+                found[scope] = found[scope] + counts[cell]
+    return found
+
+
 def widened_layouts_of(
     layouts: "dict[str, int]",
     prefixes: "dict[str, str]",
@@ -35135,6 +35219,15 @@ def _date_form(spelling: str) -> "str | None":
     return None if found is None else found[0]
 
 
+def _spellings_of_class(written: "list[str]", reads_as: str, decimal_comma: bool) -> "list[str]":
+    """The published spellings that read as one class in the column's declared grammar. No I/O."""
+    own: "list[str]" = []
+    for spelling in written:
+        if parsing.number_as_declared(spelling, decimal_comma)[0] == reads_as:
+            own += [spelling]
+    return own
+
+
 def _class_starts(
     written: "list[str]", wanted: int, reads_as: str, decimal_comma: bool = False,
     openings: "dict[int, str] | None" = None, figures_at_least: int = 0,
@@ -35152,10 +35245,7 @@ def _class_starts(
     (`parsing.number_as_declared`; lane PL's repair 2), so `8,0` under a
     declared decimal comma is a number and its countdown starts at `88,8`.
     """
-    own: "list[str]" = []
-    for spelling in written:
-        if parsing.number_as_declared(spelling, decimal_comma)[0] == reads_as:
-            own += [spelling]
+    own = _spellings_of_class(written, reads_as, decimal_comma)
     found: "list[str]" = []
     if wanted == 1 and len(written) == 1:
         member = parsing.pair_member(written[0])
@@ -35213,6 +35303,82 @@ def _class_starts(
     return found
 
 
+def _starts_tried_last(
+    written: "list[str]", wanted: int, reads_as: str, decimal_comma: bool,
+    openings: "dict[int, str]", figures_at_least: int, fractions: bool,
+) -> "list[str]":
+    """The starts a class of a pool takes where none of `_class_starts` fits (plan P4-D652).
+
+    A COLUMN IS NOT MADE UP WHOLE FOR WANT OF A SPELLING. The countdown keeps
+    the widest published label's own form, so beside `TABLET 500 MG` its
+    figures alone walk, and it widens them into a run the published
+    `figure_openings` keep back: a column of medicines whose shared names
+    many people hold was made up from its first name to its last.
+
+    A WORD takes the same label written in letters alone, each of its
+    figures a letter in the label's case, one place wider, and as many more
+    as leave the first three letters of the walk as they are (`ZZZ`), so no
+    label the walk writes opens as a word of a language or a code does. A
+    NUMBER takes, at the narrowest width the openings name, each opening no
+    held-back run of that width has (`9998`): the width a real code has,
+    where the countdown one place wider than the widest number could hold
+    one; then its figures without the mark that groups them (`9,999` gives
+    `88888`); then, only where ``fractions`` says the column holds more than
+    whole numbers already, the first ones with one to three figures after
+    the point (`9998.888`), whose room is a thousand times the openings'.
+    The settings' checks are `_start_fits`', the same as for every start.
+
+    Guarantees: a fixed function of the seven, all of them published facts.
+    Raises nothing. No I/O.
+    """
+    widest = _widest(_spellings_of_class(written, reads_as, decimal_comma))
+    if reads_as != parsing.NUMBER:
+        return [_in_letters_alone(widest, wanted)] if widest else []
+    found: "list[str]" = []
+    widths = sorted(width for width in openings if width >= FIGURE_RUN_KEY_WIDTH)
+    opened: "list[str]" = []
+    for opening in parsing.figure_opening_choices(openings[widths[0]]) if widths else []:
+        if parsing.is_whole_figures(opening) and len(opening) < min(widths[0], FIGURE_OPENING_DEPTH):
+            opened += [opening + parsing.STAND_IN_FIGURE * (widths[0] - len(opening))]
+    found += opened
+    figures = parsing.figures_in(widest)
+    if figures and figures < len(widest):
+        found += [parsing.STAND_IN_FIGURE * max(figures + 1, figures_at_least)]
+    if fractions:
+        for places in range(1, FIGURE_RUN_KEY_WIDTH):
+            for start in opened:
+                found += [start + ("," if decimal_comma else ".") + parsing.STAND_IN_FIGURE * places]
+    return found
+
+
+def _in_letters_alone(label: str, wanted: int) -> str:
+    """One label's form with a letter where it wrote a figure, wide enough that ``wanted`` steps leave its first three letters as they are (P4-D652). No I/O."""
+    small = False
+    for character in label:
+        if "A" <= character <= "Z":
+            small = False
+            break
+        small = small or "a" <= character <= "z"
+    spelled = ""
+    for character in label:
+        if _a_figure(character):
+            spelled += parsing.STAND_IN_LOWER if small else parsing.STAND_IN_LETTER
+        else:
+            spelled += character
+    start = parsing.stand_in_wider(parsing.stand_in_start(spelled))
+    walking = 0
+    for walks in parsing.stand_in_places(start):
+        walking += 1 if walks else 0
+    room = 1
+    needed = 3
+    while room < wanted:
+        room = room * 26
+        needed = needed + 1
+    for _more in range(needed - walking):
+        start = parsing.stand_in_wider(start)
+    return start
+
+
 def _a_plain_countdown(text: str) -> bool:
     """Whether a number class's countdown is figures alone, a sign before them and one point or comma among them allowed (`8888`, `+88`, `-88`, `88.8`; plan P4-D477). No I/O."""
     body = text[1:] if text[:1] in ("+", "-") else text
@@ -35260,8 +35426,9 @@ def pool_stand_in_starts(
     the countdown is widened a place at a time until they do. `number_from`
     for cells that read as numbers, `word_from` for words, so the twin
     keeps the column's `n_numeric` and its dtype; nothing for a class the
-    pool does not hold. None where no start fits, which the column's hold
-    answers instead. Every spelling, published or walked, is read in the
+    pool does not hold. Where none of them fits, a class tries the starts of
+    `_starts_tried_last` (plan P4-D652); None where none of those does either,
+    which the column's hold answers instead. Every spelling, published or walked, is read in the
     column's declared grammar (``decimal_comma``, `parsing.number_as_declared`;
     lane PL's repair 2, Codex's item 1), so no stand-in reads as a published
     number under the reading the column was described in. THE PUBLISHED
@@ -35280,10 +35447,13 @@ def pool_stand_in_starts(
     """
     frozen = frozenset(published)
     numbers: "dict[float, bool]" = {}
+    # Whether the column holds more than whole numbers whatever its stand-ins are.
+    fractions = classes[1] > 0
     for label in published:
-        found_class, value, _whole = parsing.number_as_declared(label, decimal_comma)
+        found_class, value, whole = parsing.number_as_declared(label, decimal_comma)
         if found_class == parsing.NUMBER and value is not None:
             numbers[value] = True
+        fractions = fractions or not whole
     found = {"number_from": "", "word_from": ""}
     for key, wanted, reads_as in (
         ("number_from", classes[0], parsing.NUMBER),
@@ -35308,6 +35478,18 @@ def pool_stand_in_starts(
                 start = parsing.stand_in_wider(start)
             if chosen:
                 break
+        if not chosen:
+            # ...AND WHERE NONE OF THEM FITS, ONE MORE KIND OF START, tried last so
+            # that every column which had one keeps it (plan P4-D652).
+            for start in _starts_tried_last(
+                written, wanted, reads_as, decimal_comma, openings or {}, figures_at_least, fractions
+            ):
+                if _start_fits(
+                    start, wanted, reads_as, frozen, numbers, settings, absent,
+                    decimal_comma, openings,
+                ):
+                    chosen = start
+                    break
         if not chosen:
             return None
         found[key] = chosen
@@ -35446,13 +35628,14 @@ def as_banded_in_people(column: ColumnProfile) -> ColumnProfile:
 
     The column was described from its cells with every value too few people
     hold written as one value of a band of its neighbours
-    (`profile._values_banded_in_people`); it keeps that description and takes
-    the evidence that says so. A column of any other role is handed back
+    (`profile._values_banded_in_people`; the numbers of a joined cell each at
+    its own place, plan P4-D750); it keeps that description and takes the
+    evidence that says so. A column of any other role is handed back
     unchanged.
 
     Guarantees: a fixed function of the argument. Raises nothing. No I/O.
     """
-    if column.role not in (ROLE_CONTINUOUS, ROLE_COUNT, ROLE_AFFIXED):
+    if column.role not in (ROLE_CONTINUOUS, ROLE_COUNT, ROLE_AFFIXED, ROLE_JOINED):
         return column
     return dataclasses.replace(
         column, detection_evidence=note(EVIDENCE_BANDED_IN_PEOPLE)
@@ -38912,7 +39095,11 @@ def top_coded_cells(
             # column the band reader does not read as bands past 89, was
             # written `86 to 90 years`, a second band holding ages past 89
             # beside the one band; `18<U+00AD>44` was written `90`).
-            read = safe_harbor_number(cell, comma, True, words, gendered)
+            #   An age written in words or in another alphabet's figures is
+            # read as the figures it says (`ages_in_figures`, plan P4-D745),
+            # so `aged ninety-five` is `aged 90` as `aged 95` is.
+            said = ages_in_figures(cell) if words and mark == TOP_CODE else cell
+            read = safe_harbor_number(said, comma, True, words, gendered)
             if read is not None and _coded_as_an_age(read, mark):
                 coded = _top_coded_text(read, comma, padded, mark)
                 # ...AND READ AGAIN WHERE THE CELL HOLDS WHAT PRINTS NOTHING
@@ -42799,7 +42986,7 @@ def _scores_blanked(text: str, scores: "frozenset[str]") -> str:
     return written
 
 
-def identifier_words_form(text: str, dates: bool = True, scores: "frozenset[str]" = frozenset()) -> str:
+def identifier_words_form(text: str, dates: bool = True, scores: "frozenset[str]" = frozenset(), persons: bool = True) -> str:
     """Which identifier form a value holds inside its words, one of `IDENTIFIER_WORD_FORMS`, or none (plan P4-D472).
 
     The value is read with its odd marks plain (`plain_marks`). In this
@@ -42827,8 +43014,10 @@ def identifier_words_form(text: str, dates: bool = True, scores: "frozenset[str]
     points; a title in small letters before a name in small letters.
     A value holding a dash the lane read as written before the batch's merge
     (`_DASHES_KEPT_BEFORE`) is read again with it so where the plain
-    reading finds no form (batch 4s's merge, step 9). Guarantees: a fixed
-    function of the three. Raises TypeError for a value that is not text.
+    reading finds no form (batch 4s's merge, step 9). Last, an age of 90 or
+    more said by who the person is (`95yoF`, `turned 95`:
+    `ages_beside_a_person`), unless ``persons`` is False. Guarantees: a fixed
+    function of the four. Raises TypeError for a value that is not text.
     No I/O.
     """
     if not isinstance(text, str):
@@ -42850,8 +43039,600 @@ def identifier_words_form(text: str, dates: bool = True, scores: "frozenset[str]
             return form
     for character in text:
         if character in _DASHES_KEPT_BEFORE:
-            return _identifier_words_form_in(_value_body(text, _DASHES_KEPT_BEFORE), dates, scores)
+            form = _identifier_words_form_in(_value_body(text, _DASHES_KEPT_BEFORE), dates, scores)
+            break
+    if form:
+        return form
+    if ages_in_figures(text) != text or (persons and ages_beside_a_person(text)):
+        return WORDS_AGE_PAST_89
     return ""
+
+
+# THE AGES A TEXT WRITES OUT (plan P4-D745; outside reading H): the numbers in
+# words that follow `ninety` or a hundred, up to the oldest age read, 125; the
+# words of the tens past them; and the words that make another number of the
+# one before them (`ninety-fifth`, `ninety-five thousand`).
+_WRITTEN_OUT = {
+    "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
+    "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14, "fifteen": 15, "sixteen": 16, "seventeen": 17,
+    "eighteen": 18, "nineteen": 19, "twenty": 20,
+}
+_WRITTEN_TENS = frozenset(("thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"))
+_ANOTHER_NUMBER_AFTER = frozenset((
+    "hundred", "thousand", "million", "first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth",
+    "tenth", "eleventh", "twelfth", "thirteenth", "fourteenth", "fifteenth", "sixteenth", "seventeenth", "eighteenth",
+    "nineteenth", "twentieth", "th",
+))
+_WRITTEN_OUT_JOINTS = frozenset(("", "-", "\u2010", "\u2011", "\u2012", "\u2013"))
+# ...the words that name a person that old without the number, and the decade
+# of ages, each with an age in the middle of what it says: a plain 90 is how
+# the group of 90 or more is written, and these say more than the group. The
+# decade is read only after whose it is (`in her late nineties`, `in his 90s`):
+# `in the nineties` are years and `in the 90s` is a blood pressure.
+_OLD_PEOPLE = {
+    "nonagenarian": "95 year old", "nonagenarians": "95 year old", "centenarian": "105 year old", "centenarians": "105 year old",
+    "supercentenarian": "115 year old", "supercentenarians": "115 year old",
+}
+_OLD_DECADE = "95 years old"
+_OLD_DECADE_IN_FIGURES = ("90s", "90's", "90\u2019s")
+_WHOSE_DECADE = frozenset(("his", "her", "their"))
+_PARTS_OF_A_DECADE = frozenset(("early", "mid", "middle", "late", "to", "very"))
+_OLDEST_WRITTEN_OUT = 125
+# The figures of every other alphabet, each with the plain one it is, and the
+# marks before their decimals. An age is read in a window of so many
+# characters at least, and of so many at most, before its number and after.
+_OTHER_FIGURES = {chr(zero + figure): chr(48 + figure) for zero in _SCREEN_FIGURE_ZEROS for figure in range(10)}
+_DECIMAL_MARKS = frozenset((".", ",", "\u066b"))
+_AGE_WINDOW = 40
+_AGE_WINDOW_MOST = 200
+
+
+def ages_in_figures(text: str) -> str:
+    """The text with each age of 90 or more that it writes in English words (`ninety-five`, `one hundred and two`, `nonagenarian`, `in her nineties`) or in the figures of another alphabet, their decimals too (`\u0669\u0664\u066b\u0665`), put in plain figures; every other text as it is.
+
+    EVERY READER OF AN AGE READS PLAIN FIGURES, so an old patient's age
+    written out was a word like any other: kept where many people write it, and
+    seen by no check (outside reading H; HIPAA's Safe Harbor lets out no exact
+    age above 89, whoever shares it). A number is put in figures only where an
+    age is then said (`_an_age_past_89_in_words`): `ninety percent`, `ninety
+    days old` and `ninety-fifth percentile` stay. Guarantees: linear, each
+    number read in a window of the text; a fixed function of the text. Raises
+    TypeError for a value that is not text. No I/O.
+    """
+    if not isinstance(text, str):
+        raise TypeError(_NOT_TEXT_HERE)
+    small = text.lower()
+    found: "list[tuple[int, int, str]]" = []
+    if "ninet" in small or "hundred" in small or "enarian" in small or ("90" in small and any(decade in small for decade in _OLD_DECADE_IN_FIGURES)):
+        if len(small) != len(text):
+            small = ""
+            for character in text:
+                lowered = _in_small_letters(character)
+                small = small + (lowered if len(lowered) == 1 else character)
+        found = _ages_in_words(small)
+    if not text.isascii():
+        found = sorted(found + _ages_in_other_figures(text))
+    kept = ""
+    done = 0
+    for start, end, figures in found:
+        first, last = _age_window(text, start, end)
+        if _an_age_past_89_in_words(_value_body(text[first:start] + figures + text[end:last])):
+            kept = kept + text[done:start] + figures
+            done = end
+    return kept + text[done:]
+
+
+# AN AGE SAID BY WHO THE PERSON IS (plan P4-D745): `95yoF`, `95F with chest
+# pain`, `92 BM admitted`, `95/F`, `95 male, fell`, `turned 95`, `her 95th
+# birthday`. No unit of years stands after such a number, so a made-up remark
+# said it and the last check let it pass, and it is the commonest way a note
+# says an age. THE SAME LETTERS SAY OTHER THINGS, and the last check refuses a
+# twin that says an age above 90, so each is read by its own rule:
+# - years with the letter glued to them (`yoF`, `yrM`, `y/oWF`): always an age;
+# - `F` is a temperature as often: 90 to 97 and 109 to 125 are an age unless a
+#   word of temperature stands before; 98 to 108 only where the number opens the
+#   text or a sentence and a word of a patient follows (`101 F with cough`);
+#   where the place it was taken at follows, it is a temperature where the phrase
+#   ends there or goes on as one (`97 F oral on arrival`); any other word goes
+#   on about the person (`95F rectal bleeding`, `95F oral antibiotics started`);
+# - people are counted with the same words (`95 male doctors`, `95 female staff`,
+#   `95 male and 100 female`, `95 M (48%)`): a plural or a group after them, or a
+#   second number with the other word, is no age (`_people_counted`);
+# - `M` is a length after a word of walking, and a small `m` always but where a
+#   patient's sentence opens;
+# - of the letters before them `W` and `B` alone (`95 WF`, `92 BM`), `B` beside a
+#   patient's words only, for `BM` is a bowel's too; `AF`, `AM` and `HF` are a
+#   heart's rhythm, the morning and a failing heart;
+# - a number right after a measure's word, a bed's, a lot's or a size's is
+#   theirs (`HR 95 M`, `bed 95F`), and one with decimals is no age beside a
+#   bare letter (`98.6 F`); nor is one whose `F` or `M` ends a text the number
+#   did not open (a medicine's name cut at `112 M`), or a tracer's `Tc 99M`;
+# - a number and a letter that are a cell's whole text may be anything (`97 F`,
+#   `100 M`): it follows the person's answer, as a plain 95 does.
+_PERSON_LETTERS = frozenset(("f", "m"))
+_PERSON_LETTERS_TWO = frozenset(("wf", "wm", "bf", "bm"))
+_PERSON_WORDS = frozenset(("male", "female", "woman", "man", "lady", "gentleman"))
+_BEFORE_A_PERSON = frozenset(("pt", "patient", "a", "an", "elderly", "old", "is", "this"))
+_YEARS_BEFORE_A_LETTER = ("y/o", "y.o.", "y.o", "yrs", "yr", "yo", "y")
+# ...people in the plural and the words of a group of them (a closed list: the plural and the verb end alike, and `95 male
+# presents` is an age); what may stand between (`95 male healthy volunteers`); the endings many such plurals share; and
+# what is done with people who are counted, which makes the plural before it, or the number after it, one of them.
+_PEOPLE_COUNTED = frozenset((
+    "patients", "pts", "subjects", "participants", "volunteers", "residents", "students", "veterans", "adults",
+    "children", "infants", "neonates", "newborns", "babies", "toddlers", "adolescents", "teenagers", "boys", "girls",
+    "cases", "controls", "nurses", "workers", "doctors", "physicians", "surgeons", "pharmacists",
+    "therapists", "teachers", "officers", "soldiers", "athletes", "runners", "donors", "recipients",
+    "survivors", "employees", "trainees", "interns", "fellows", "members", "inmates", "prisoners", "respondents",
+    "attendees", "candidates", "applicants", "graduates", "smokers", "drinkers", "drivers", "farmers", "miners",
+    "people", "persons", "individuals", "males", "females", "men", "women", "staff", "personnel", "cohort",
+    "enrollees", "completers", "responders", "twins", "seniors", "elders", "rats", "mice", "dogs", "pigs", "aged",
+))
+_PEOPLE_ENDINGS = ("patients", "workers", "smokers", "drinkers", "fighters", "ologists", "ntists", "ians", "nteers")
+_BETWEEN_PEOPLE = frozenset((
+    "healthy", "adult", "older", "elderly", "young", "younger", "nursing", "medical", "surgical", "clinical", "hospital",
+    "hospitalized", "hospitalised", "clinic", "community", "intensive", "health", "healthcare", "care", "home", "study",
+    "control", "trial", "research", "eligible", "consecutive", "diabetic", "hypertensive", "retired", "licensed",
+    "registered", "emergency", "dental", "laboratory", "lab", "office", "college", "university", "school", "graduate",
+    "black", "white", "asian", "hispanic", "obese", "stroke", "cancer", "breast", "prostate", "heart", "failure",
+    "kidney", "dialysis", "transplant", "trauma", "type", "1", "2", "asthma", "copd", "diabetes", "covid", "covid-19",
+))
+_COUNTED_AND = frozenset((
+    "enrolled", "recruited", "screened", "included", "excluded", "surveyed", "interviewed", "randomized", "randomised",
+    "analyzed", "analysed", "studied", "responded", "participated", "completed", "were", "sampled", "tested",
+))
+_PEOPLE_JOINTS = frozenset(("and", "&", "or", "vs", "versus", "+", "/"))
+_KIND_OF_PERSON = {
+    "f": "f", "female": "f", "females": "f", "woman": "f", "women": "f", "lady": "f", "ladies": "f", "wf": "f", "bf": "f",
+    "m": "m", "male": "m", "males": "m", "man": "m", "men": "m", "gentleman": "m", "gentlemen": "m", "wm": "m", "bm": "m",
+}
+_PATIENT_WORDS = frozenset((
+    "with", "who", "admitted", "presents", "presented", "presenting", "here", "hx", "undergoing", "brought",
+    "transferred", "complains", "complaining", "w/", "w/o", "s/p", "c/o", "h/o", "p/w",
+))
+_PATIENT_WORDS_OPEN = ("w/", "s/p", "c/o", "h/o", "p/w")
+_TEMPERATURE_WORDS = frozenset((
+    "temp", "temps", "temperature", "temperatures", "t", "tmax", "tm", "tc", "tmin", "fever", "fevers", "febrile",
+    "afebrile", "oral", "rectal", "axillary", "tympanic", "temporal", "core", "degrees", "degree", "deg", "vs", "vss",
+    "vitals", "hypothermia", "hypothermic", "cooled", "warmed", "heated", "blanket", "hugger", "water", "ambient",
+    "thermometer", "thermostat", "incubator", "warmer",
+))
+# ...where a temperature is taken; the short or doubtful words that say it only where the phrase ends or goes on as one
+# (`97 F temp on arrival`; `95F temp 98.6` is a person's); and a complaint of the place, a person's (`95F rectal bleeding`).
+_TEMPERATURE_AFTER = frozenset((
+    "fahrenheit", "oral", "orally", "rectal", "rectally", "axillary", "axilla", "ax", "tympanic", "tymp", "temporal",
+    "temporally", "forehead", "ear", "skin", "core",
+))
+_TEMPERATURE_AFTER_AT_THE_END = frozenset((
+    "temp", "temperature", "po", "pr", "sublingual", "aural", "esophageal", "bladder", "nasopharyngeal", "infrared",
+))
+_GOES_ON_AS_A_TEMPERATURE = frozenset((
+    "on", "at", "this", "today", "taken", "now", "upon", "per", "via", "by", "yesterday", "overnight", "tonight",
+    "temp", "temperature", "reading", "probe", "thermometer", "route", "site", "hr", "bp", "rr", "pulse", "spo2",
+))
+_DEGREES_BEFORE = frozenset(("at", "to", "low", "high", "between", "from"))
+_LENGTH_WORDS = frozenset((
+    "walk", "walks", "walked", "walking", "ambulate", "ambulates", "ambulated", "ambulating", "ambulation", "distance",
+    "ran", "run", "swam", "cycled", "gait", "6mwt", "mobilized", "mobilised", "propelled",
+))
+_LENGTH_AFTER = frozenset((
+    "walk", "distance", "dash", "sprint", "hurdles", "swim", "freestyle", "units", "iu", "cells", "copies", "cfu", "pfu",
+    "particles", "spores", "organisms", "sperm", "reads", "bases", "pairs", "dollars",
+))
+# ...those that begin what is said of a person too (`95M course complicated by delirium`, `95M away from home`, `95M deep vein
+# thrombosis`): a length or a count only where the phrase ends with them or goes on as one (plan P4-D767).
+_LENGTH_OR_PERSON = frozenset((
+    "run", "course", "lap", "laps", "hallway", "corridor", "long", "away", "deep", "wide", "viral", "platelets",
+))
+_GOES_ON_AS_A_LENGTH = frozenset((
+    "walk", "run", "course", "laps", "hallway", "corridor", "track", "pool", "distance", "copies", "particles",
+    "genomes",
+))
+# ...technetium 99m, the tracer of most nuclear scans, and what it is given with.
+_TECHNETIUM = 99
+_TRACER_WORDS = frozenset((
+    "tc", "technetium", "technet", "pertechnetate", "sestamibi", "tetrofosmin", "medronate", "mdp", "maa", "dtpa",
+    "mebrofenin", "mertiatide", "mag3", "exametazime", "bicisate", "sulfur", "sulphur", "pyrophosphate", "kit", "tracer",
+))
+_MEASURES_BEFORE = frozenset((
+    "bed", "room", "rm", "bay", "chair", "ward", "unit", "pod", "suite", "lot", "batch", "code", "size", "sz", "model",
+    "ref", "item", "part", "serial", "apt", "zone", "locker", "box", "number", "sat", "sats", "saturation", "spo2",
+    "sao2", "o2", "hr", "rr", "bp", "sbp", "dbp", "map", "pulse", "p", "rate", "glucose", "bg", "bs", "fsbg", "sugar",
+    "wt", "weight", "ht", "score", "gcs", "ef", "fio2", "dose", "level", "inr", "hgb", "plt",
+    "platelets", "sodium", "na", "creatinine", "lactate", "peep", "etco2", "volume", "n", "total",
+))
+_LINKS_BEFORE = frozenset(("of", "is", "was", "at", "no", "num", "nr", "number", "#", ":", "=", "to", "now", "in"))
+_TURNED = frozenset(("turned", "turning", "turns"))
+_TURNED_THINGS = frozenset((
+    "table", "bed", "head", "hob", "knob", "dial", "flow", "oxygen", "o2", "rate", "heat", "thermostat", "temperature",
+))
+_BIRTHDAY = frozenset(("birthday", "bday", "b-day"))
+_NO_YEARS_AFTER = frozenset((
+    "degrees", "degree", "deg", "percent", "days", "day", "weeks", "months", "hours", "minutes", "times", "to", "left",
+    "right", "clockwise", "counterclockwise", "ml", "mg",
+))
+_OPENING_MARKS = frozenset(("(", "[", "{", "\"", "'", "~", "*"))
+_CLOSING_MARKS = frozenset((".", ",", ";", ":", "!", "?", ")", "]", "}", "\"", "'", "*"))
+_SENTENCE_ENDS = frozenset((".", ";", ":", "!", "?"))
+_SHORTENED_WITH_A_POINT = frozenset(("temp.", "t.", "tmax."))
+_WORDS_LOOKED_BACK = 4
+_WORDS_LOOKED_BACK_FOR_A_LENGTH = 6
+# The whole degrees a warm or a feverish person has.
+_WARM_LEAST, _WARM_MOST = 98, 108
+# So many words before a number and after it decide, at most, and one that opens or ends the text is known by having none:
+# a reader of one number needs no more of the text (`inside_text._beside_a_person`).
+WORDS_BESIDE_AN_AGE = 8
+
+
+def ages_beside_a_person(text: str) -> "tuple[int, ...]":
+    """The ages of 90 to 125 a text says by who the person is, no word of years beside them: `95yoF`, `95F with chest pain`, `95/F`, `92 BM admitted`, `turned 95`, `95th birthday` (plan P4-D745, the rules above).
+
+    Guarantees: linear, each number read with the words beside it
+    (`WORDS_BESIDE_AN_AGE` at most, `_a_persons_age`); a text with no 9 and no
+    1 is not read; a fixed function of the text. Raises TypeError for a value
+    that is not text. No I/O.
+    """
+    if not isinstance(text, str):
+        raise TypeError(_NOT_TEXT_HERE)
+    if "9" not in text and "1" not in text:
+        return ()
+    words = _words_beside(text)
+    ages = [_a_persons_age(words, at) for at in range(len(words)) if "9" in words[at] or "1" in words[at]]
+    return tuple([age for age in ages if age])
+
+
+def an_age_beside_a_person(before: str, number: str, behind: str) -> bool:
+    """Whether a number is one of the ages `ages_beside_a_person` reads in the text ``before``, ``number`` and ``behind`` make together: the same rules, asked of one number. A fixed function of the three. Raises TypeError for a value that is not text. No I/O."""
+    if not (isinstance(before, str) and isinstance(number, str) and isinstance(behind, str)):
+        raise TypeError(_NOT_TEXT_HERE)
+    words = _words_beside(before + number + behind)
+    return _a_persons_age(words, len(_words_beside(before + number)) - 1) > 0
+
+
+def _words_beside(text: str) -> "list[str]":
+    """A text's words as the reader of ages beside a person reads them: its marks plain, one word between two spaces."""
+    return [word for word in _spaced_words(_age_plain(_value_body(text))) if word]
+
+
+def _a_persons_age(words: "list[str]", at: int) -> int:
+    """The age of 90 to 125 that the word at a place opens with, where the rules above read one; 0 where none."""
+    word = _word_alone(words, at)
+    opens = 2 if _in_small_letters(word[:2]) in ("f/", "m/") else 0
+    size = _figures_at(word, opens)
+    if not 2 <= size <= 3 or word[opens] == "0" or not TOP_CODE <= int(word[opens:opens + size]) <= TOP_CODE_REACH_CEILING:
+        return 0
+    age = int(word[opens:opens + size])
+    after = word[opens + size:]
+    if opens:
+        # (`95 M/100 F` counts two groups.)
+        counted = _a_figure(_small_word_at(words, at - 1)[:1]) and _small_word_at(words, at + 1) in _KIND_OF_PERSON
+        said = not after and len(words) > 1 and not counted and not _a_measures_number(words, at)
+    else:
+        said = _a_birthday(words, at, after) or _a_person_after(words, at, age, after)
+    return age if said else 0
+
+
+def _word_alone(words: "list[str]", at: int) -> str:
+    """The word at a place without the marks that open or close a phrase around it (`(95F,` is `95F`); '' where there is none."""
+    if not 0 <= at < len(words):
+        return ""
+    word = words[at]
+    start, end = 0, len(word)
+    while start < end and word[start] in _OPENING_MARKS:
+        start += 1
+    while end > start and word[end - 1] in _CLOSING_MARKS:
+        end -= 1
+    return word[start:end]
+
+
+def _small_word_at(words: "list[str]", at: int) -> str:
+    """The word at a place in small letters, without the marks around it."""
+    return _in_small_letters(_word_alone(words, at))
+
+
+def _a_birthday(words: "list[str]", at: int, after: str) -> bool:
+    """Whether the number at a place is one somebody turned, or a birthday's: `turned 95`, `95th birthday`, `birthday, 95`."""
+    beside = "" if words[at][-1:] in _CLOSING_MARKS else _small_word_at(words, at + 1)
+    if _in_small_letters(after) in _ORDINAL_ENDINGS:
+        return beside in _BIRTHDAY
+    if after or beside in _NO_YEARS_AFTER or (at and words[at - 1][-1:] in (".", ";", "!", "?")):
+        return False
+    before = _small_word_at(words, at - 1)
+    return before in _BIRTHDAY or (before in _TURNED and _small_word_at(words, at - 2) not in _TURNED_THINGS)
+
+
+def _a_person_after(words: "list[str]", at: int, age: int, after: str) -> bool:
+    """Whether what follows the number at a place says who is that old (the rules above)."""
+    slashed = after[:1] == "/"
+    who, last = after[1:] if after[:1] in ("/", "-") else after, at
+    if not after:
+        if words[at][-1:] in _CLOSING_MARKS:
+            return False
+        who, last = _word_alone(words, at + 1), at + 1
+    small = _in_small_letters(who)
+    for unit in _YEARS_BEFORE_A_LETTER:
+        letters = small[len(unit):]
+        if small[:len(unit)] == unit and (letters in _PERSON_LETTERS or letters in _PERSON_LETTERS_TWO or letters in _PERSON_WORDS):
+            return True
+    if len(words) <= last - at + 1 or _a_measures_number(words, at):
+        return False
+    if small not in _PERSON_WORDS and small not in _PERSON_LETTERS and small not in _PERSON_LETTERS_TWO:
+        return False
+    if _people_counted(words, at, last, _kind_of_person(small)):
+        return False
+    if slashed or small in _PERSON_WORDS:
+        return True
+    beside = _small_word_at(words, last + 1)
+    opens = at == 0 or words[at - 1][-1:] in _SENTENCE_ENDS
+    patient = beside in _PATIENT_WORDS or beside[:2] in _PATIENT_WORDS_OPEN or beside[:3] in _PATIENT_WORDS_OPEN
+    named = _small_word_at(words, at - 1) in _BEFORE_A_PERSON
+    if small in _PERSON_LETTERS_TWO:
+        return small[:1] == "w" or opens or patient or named
+    if last + 1 == len(words) and not opens and not named:
+        return False
+    if small == "m":
+        if age == _TECHNETIUM and (beside in _TRACER_WORDS or _said_before(words, at, _TRACER_WORDS)):
+            return False
+        if _a_length_after(words, last + 1) or _said_before(words, at, _LENGTH_WORDS, _WORDS_LOOKED_BACK_FOR_A_LENGTH):
+            return False
+        return who == "M" or (opens and patient)
+    if _taken_at_a_place(words, last) or _small_word_at(words, at - 1) in _DEGREES_BEFORE or _said_before(
+        words, at, _TEMPERATURE_WORDS
+    ):
+        return False
+    return not _WARM_LEAST <= age <= _WARM_MOST or (opens and patient)
+
+
+def _a_length_after(words: "list[str]", at: int) -> bool:
+    """Whether the word at a place says that the `95M` before it is a length or a count (`_LENGTH_AFTER`)."""
+    beside = _small_word_at(words, at)
+    if beside in _LENGTH_AFTER:
+        return True
+    return beside in _LENGTH_OR_PERSON and (
+        at + 1 >= len(words) or words[at][-1:] in _CLOSING_MARKS or _small_word_at(words, at + 1) in _GOES_ON_AS_A_LENGTH)
+
+
+def _taken_at_a_place(words: "list[str]", last: int) -> bool:
+    """Whether what follows an `F` says that the number is a temperature: the place it was taken at, `97 F oral on arrival`, `97 F, oral`, or the same in the other degrees, `97 F (36.1 C)`; not a complaint of that place, `95F rectal bleeding`, nor a temperature of its own, `95F oral temp 98.6`."""
+    place = _small_word_at(words, last + 1)
+    other = last + 1 if place != "/" else last + 2
+    if _a_figure(_small_word_at(words, other)[:1]):
+        return _small_word_at(words, other)[-1:] == "c" or _small_word_at(words, other + 1) in ("c", "celsius")
+    if place not in _TEMPERATURE_AFTER and place not in _TEMPERATURE_AFTER_AT_THE_END:
+        return False
+    if last + 2 == len(words) or words[last + 1][-1:] in _CLOSING_MARKS:
+        return True
+    beside = _small_word_at(words, last + 2)
+    figure = _a_figure(_small_word_at(words, last + 3)[:1])
+    if beside in ("temp", "temperature") and figure:
+        return False
+    if beside in _GOES_ON_AS_A_TEMPERATURE:
+        return True
+    if place not in _TEMPERATURE_AFTER or words[last][-1:] in _CLOSING_MARKS:
+        return False
+    # ...any other word goes on about the person (`95F oral antibiotics started`, plan P4-D767).
+    return beside == "pain" and figure
+
+
+def _people_counted(words: "list[str]", at: int, last: int, kind: str) -> bool:
+    """Whether a number and the word of a person after it (it ends at ``last`` and says ``kind``) count people: `95 male doctors`, `95 female staff`, `95 male healthy volunteers`, `95 M (48%)`, `95 male and 100 female`, and the second number of those."""
+    if words[last][-1:] not in _CLOSING_MARKS:
+        place = last + 1
+        while place < min(last + 5, len(words)) and _small_word_at(words, place) in _BETWEEN_PEOPLE and words[place][-1:] not in _CLOSING_MARKS:
+            place += 1
+        noun = _small_word_at(words, place)
+        if noun in _PEOPLE_COUNTED or any(noun[-len(ending):] == ending for ending in _PEOPLE_ENDINGS):
+            return True
+        # (No plural ends so: `sepsis`, `lupus`, `illness`.)
+        if noun[-1:] == "s" and noun[-2:] not in ("is", "us", "ss") and noun not in _PATIENT_WORDS and _small_word_at(words, place + 1) in _COUNTED_AND:
+            return True
+        if noun[-1:] == "%" and _a_figure(noun[:1]):
+            return True
+    beside = _small_word_at(words, last + 1)
+    counted = _small_word_at(words, at - 1) in _COUNTED_AND and words[at - 1][-1:] not in _CLOSING_MARKS
+    if beside in ("mean", "median") or (counted and beside not in _PATIENT_WORDS):
+        return True
+    # ...with the other word after it, a second number before that, or before it.
+    other = "m" if kind == "f" else "f"
+    joint = _a_joint(words, last + 1)
+    if joint and _kind_of_person(_small_word_at(words, last + 2)) == other:
+        return True
+    if (joint or words[last][-1:] == ",") and _other_counted(words, last + (2 if joint else 1), other, joint):
+        return True
+    joint = _a_joint(words, at - 1)
+    place = at - 2 if joint else at - 1
+    if place < 0 or not (joint or words[place][-1:] == ","):
+        return False
+    if joint and _small_word_at(words, place) in _PEOPLE_COUNTED:
+        return True
+    begins = place if _figures_at(_small_word_at(words, place), 0) else place - 1
+    return begins >= 0 and _kind_ends(words, begins) == place and _other_counted(words, begins, other, joint, last + 1)
+
+
+def _kind_of_person(small: str) -> str:
+    """Which of the two a word of a person says, in small letters: `f` or `m`; '' for another word."""
+    return _KIND_OF_PERSON[small] if small in _KIND_OF_PERSON else ""
+
+
+def _a_joint(words: "list[str]", at: int) -> bool:
+    """Whether the word at a place joins two groups of people: `and`, `vs`, `/`."""
+    return 0 <= at < len(words) and (words[at] in ("/", "+") or _small_word_at(words, at) in _PEOPLE_JOINTS)
+
+
+def _other_counted(words: "list[str]", at: int, other: str, joint: bool, after: int = -1) -> bool:
+    """Whether a number of people of the ``other`` kind opens at a place, `100 female`, `100F`. A list without a joint (`95 M, 97 F`) counts them only where no patient's word follows (from ``after`` on, where given) and the number of an `F` is no temperature's, or is counted in words."""
+    ends = _kind_ends(words, at)
+    if ends < 0 or _kind_said(words, at, ends) != other:
+        return False
+    beside = _small_word_at(words, ends + 1 if after < 0 else after)
+    if joint or beside in _COUNTED_AND or beside in _PEOPLE_COUNTED:
+        return True
+    word = _small_word_at(words, at)
+    size = _figures_at(word, 0)
+    warm = word[size:] == "f" or (ends > at and _small_word_at(words, ends) == "f")
+    return beside not in _PATIENT_WORDS and not (warm and size < 4 and TOP_CODE <= int(word[:size]) <= _WARM_MOST)
+
+
+def _kind_ends(words: "list[str]", at: int) -> int:
+    """Where the word of a person ends that stands with a number of people opening at a place (`100 female`, `100F`); -1 where there is none."""
+    word = _small_word_at(words, at)
+    size = _figures_at(word, 0)
+    if not size:
+        return -1
+    if len(word) > size:
+        return at if word[size:] in _KIND_OF_PERSON else -1
+    return at + 1 if words[at][-1:] not in _CLOSING_MARKS and _small_word_at(words, at + 1) in _KIND_OF_PERSON else -1
+
+
+def _kind_said(words: "list[str]", at: int, last: int) -> str:
+    """Which of the two a number of people and its word say (`_kind_ends`): `f` or `m`."""
+    word = _small_word_at(words, last)
+    return _KIND_OF_PERSON[word[_figures_at(word, 0):] if last == at else word]
+
+
+def _a_measures_number(words: "list[str]", at: int) -> bool:
+    """Whether the word right before a number, or the one before a linking word, names a measure, a bed, a lot or a size: `HR 95`, `sat of 95`, `room # 95`."""
+    if at > 0 and words[at - 1][-1:] in (",", ";", "."):
+        return False
+    before = _small_word_at(words, at - 1)
+    if before in _MEASURES_BEFORE:
+        return True
+    return (before in _LINKS_BEFORE or (at > 1 and not before)) and _small_word_at(words, at - 2) in _MEASURES_BEFORE
+
+
+def _said_before(words: "list[str]", at: int, sought: "frozenset[str]", most: int = _WORDS_LOOKED_BACK) -> bool:
+    """Whether one of the words sought stands among the ``most`` before a place, in the same sentence; a comma ends the search, but one right before the number of a temperature (`afebrile, 98 F`)."""
+    for place in range(at - 1, max(at - 1 - most, -1), -1):
+        word = words[place]
+        if word[-1:] in (".", ";", "!", "?") and _in_small_letters(word) not in _SHORTENED_WITH_A_POINT:
+            return False
+        if word[-1:] == "," and (place < at - 1 or most > _WORDS_LOOKED_BACK or _holds_a_figure(word)):
+            return False
+        if _small_word_at(words, place) in sought:
+            return True
+    return False
+
+
+def _age_window(text: str, start: int, end: int) -> "tuple[int, int]":
+    """Where the words open and close beside which a number is read as an age: `_AGE_WINDOW` characters before it and after, on to the next space, and `_AGE_WINDOW_MOST` at most."""
+    first = max(start - _AGE_WINDOW, 0)
+    while first > 0 and text[first - 1] != " " and start - first < _AGE_WINDOW_MOST:
+        first -= 1
+    last = min(end + _AGE_WINDOW, len(text))
+    while last < len(text) and text[last] != " " and last - end < _AGE_WINDOW_MOST:
+        last += 1
+    return first, last
+
+
+def _ages_in_words(small: str) -> "list[tuple[int, int, str]]":
+    """The numbers of 90 to 125 that a text in small letters writes in English words, each by where it starts and ends and with its figures."""
+    words: "list[tuple[int, int, str]]" = []
+    start = -1
+    for place in range(len(small) + 1):
+        letter = place < len(small) and _a_letter(small[place])
+        if letter and start < 0:
+            start = place
+        elif not letter and start >= 0:
+            words += [(start, place, small[start:place])]
+            start = -1
+    found: "list[tuple[int, int, str]]" = []
+    at = 0
+    while at < len(words):
+        first, last, value = _an_age_in_words(small, words, at)
+        begins, ends, word = words[at]
+        if value:
+            found += [(words[first][0], words[last][1], f"{value}")]
+        elif word in _OLD_PEOPLE:
+            found += [(begins, ends, _OLD_PEOPLE[word])]
+        elif word == "nineties" and _a_persons_decade(small, words, at, begins):
+            found += [(begins, ends, _OLD_DECADE)]
+        elif word == "s":
+            for decade in _OLD_DECADE_IN_FIGURES:
+                start = ends - len(decade)
+                if start > 0 and small[start:ends] == decade and _a_persons_decade(small, words, at, start):
+                    found += [(start, ends, _OLD_DECADE)]
+        at = max(at, last) + 1
+    return found
+
+
+def _a_persons_decade(small: str, words: "list[tuple[int, int, str]]", at: int, start: int) -> bool:
+    """Whether the words before the one at a place, up to where the decade is written (``start``), say whose it is: `in her`, `in his late`, `in their mid- to late`."""
+    before = at - 1
+    while before >= 0 and words[before][2] in _PARTS_OF_A_DECADE and _nothing_between(small, words[before][1], start):
+        start = words[before][0]
+        before = before - 1
+    return before >= 0 and words[before][2] in _WHOSE_DECADE and _nothing_between(small, words[before][1], start)
+
+
+def _nothing_between(small: str, start: int, end: int) -> bool:
+    """Whether spaces and hyphens alone, three at most, stand between two places of a text."""
+    return 0 < end - start < 4 and all(mark in (" ", "\u00a0") or mark in _WRITTEN_OUT_JOINTS for mark in small[start:end])
+
+
+def _beside(small: str, words: "list[tuple[int, int, str]]", at: int) -> str:
+    """The word at a place where nothing but a space or a hyphen parts it from the one before; '' where more does, or no word is there."""
+    if not 0 < at < len(words):
+        return ""
+    if words[at][0] - words[at - 1][1] > 3:
+        return ""
+    joint = ""
+    for mark in small[words[at - 1][1]:words[at][0]]:
+        joint = joint + ("" if mark in (" ", "\u00a0") else mark)
+    return words[at][2] if joint in _WRITTEN_OUT_JOINTS else ""
+
+
+def _an_age_in_words(small: str, words: "list[tuple[int, int, str]]", at: int) -> "tuple[int, int, int]":
+    """The number of 90 to 125 whose `ninety` or `hundred` is the word at a place: its first word, its last and its value; the value 0 where there is none."""
+    word = words[at][2]
+    first = last = at
+    value = 0
+    if word[:6] == "ninety":
+        one = word[6:] or _beside(small, words, at + 1)
+        value = 90 + (_WRITTEN_OUT[one] if one in _WRITTEN_OUT and _WRITTEN_OUT[one] < 10 else 0)
+        if word[6:] and value == 90:
+            return at, at, 0
+        last = at + (1 if value > 90 and not word[6:] else 0)
+    elif word == "hundred":
+        before = _beside(small, words, at) and words[at - 1][2]
+        if before in _WRITTEN_TENS or (before in _WRITTEN_OUT and before != "one") or _holds_a_figure(small[max(words[at][0] - 2, 0):words[at][0]]):
+            return at, at, 0
+        first = at - 1 if before in ("a", "one") else at
+        value = 100
+        after = at + (2 if _beside(small, words, at + 1) == "and" else 1)
+        more = _beside(small, words, after)
+        if more in _WRITTEN_TENS:
+            return at, at, 0
+        if more in _WRITTEN_OUT:
+            value, last = value + _WRITTEN_OUT[more], after
+            one = _beside(small, words, last + 1)
+            if more == "twenty" and one in _WRITTEN_OUT and _WRITTEN_OUT[one] < 10:
+                value, last = value + _WRITTEN_OUT[one], last + 1
+    if value > _OLDEST_WRITTEN_OUT or _beside(small, words, last + 1) in _ANOTHER_NUMBER_AFTER:
+        return first, last, 0
+    return first, last, value
+
+
+def _ages_in_other_figures(text: str) -> "list[tuple[int, int, str]]":
+    """The numbers of 90 to 125 that a text writes in the figures of another alphabet, each by where it starts and ends and in plain figures, with its decimals."""
+    found: "list[tuple[int, int, str]]" = []
+    at = 0
+    while at < len(text):
+        if text[at] not in _OTHER_FIGURES:
+            at += 1
+            continue
+        start = at
+        whole = ""
+        while at < len(text) and text[at] in _OTHER_FIGURES:
+            whole = whole + _OTHER_FIGURES[text[at]]
+            at += 1
+        after = ""
+        if at + 1 < len(text) and text[at] in _DECIMAL_MARKS and text[at + 1] in _OTHER_FIGURES:
+            at += 1
+            while at < len(text) and text[at] in _OTHER_FIGURES:
+                after = after + _OTHER_FIGURES[text[at]]
+                at += 1
+        if 1 < len(whole) < 4 and TOP_CODE <= int(whole) <= _OLDEST_WRITTEN_OUT:
+            found += [(start, at, whole + ("." + after if after else ""))]
+    return found
 
 
 def _identifier_words_form_in(body: str, dates: bool, scores: "frozenset[str]") -> str:
@@ -42951,9 +43732,12 @@ def _ages_left_after_the_top_code(cells: "list[str]", absent: "frozenset[str]", 
         if cell not in absent:
             spelled[cell] = (spelled[cell] if cell in spelled else 0) + 1
     for cell in spelled:
-        if spelled[cell] < max(floor, 1) or value_words(plain_marks(cell)) < IDENTIFIER_WORDS_AT_LEAST:
+        said = ages_in_figures(cell)
+        if spelled[cell] < max(floor, 1) or value_words(plain_marks(said)) < IDENTIFIER_WORDS_AT_LEAST:
             continue
-        if _an_age_past_89_in_words(_value_body(cell), TOP_CODE + 1):
+        if said != cell or _an_age_past_89_in_words(_value_body(cell), TOP_CODE + 1):
+            return True
+        if any(age > TOP_CODE for age in ages_beside_a_person(cell)):
             return True
         if _holds_what_prints_nothing(cell) and _an_age_past_89_in_words(
             _value_body(_without_what_prints_nothing(cell)), TOP_CODE + 1
@@ -43081,7 +43865,7 @@ def _levels_read(
             continue
         form = (
             identifier_words_form(cell, dates, scores)
-            if key not in seen and value_words(plain_marks(cell)) >= IDENTIFIER_WORDS_AT_LEAST
+            if key not in seen and value_words(plain_marks(ages_in_figures(cell))) >= IDENTIFIER_WORDS_AT_LEAST
             else ""
         )
         if form:
@@ -46936,6 +47720,10 @@ _CLINICIAN_QUALIFIERS = frozenset({
     # thing's operator, P4-D478).
     "first", "second", "third", "er", "ed", "rad",
 })
+# ...and the words of these lists that may say the patient as well: a
+# nursing home's resident, the employee an occupational clinic sees
+# (`named_for_the_staff`).
+_MAY_SAY_THE_PATIENT = frozenset({"resident", "residents", "employee", "employees", "patient", "pt"})
 # ...of which a laboratory and a pharmacy name a place of work, not a
 # clinician's part: they qualify only its technicians (`lab_tech`,
 # `pharmacy_tech`), never a provider, an operator or a reader, which there
@@ -47077,6 +47865,29 @@ def _a_role_before(words: "list[str]", place: int) -> bool:
     if before in _CLINICIAN_ROLE_WORDS or before in _PARTICIPLE_ROLE_WORDS or _a_staff_run_before(words, place):
         return True
     return before in _QUALIFIED_ROLE_WORDS and (place == 1 or _after_a_qualifier(words[:place]))
+
+
+def named_for_the_staff(name: str) -> bool:
+    """Whether a column's name says a member of the staff and nobody else: `THERAPIST`, `SURGEON_ID`, `ordering_provider_no` (plan P4-D738).
+
+    Every word of it is a role (`_CLINICIAN_ROLE_WORDS`,
+    `_QUALIFIED_ROLE_WORDS`), a word that goes before one
+    (`_CLINICIAN_QUALIFIERS`) or a key's (`CODE_LIST_KEY_SUFFIXES`), and one
+    at least a role. NOT the words that may say the patient too: `resident`,
+    `employee`, `patient`, `pt`. Guarantees: a fixed function of the name.
+    Raises TypeError for a name that is not text. No I/O.
+    """
+    if not isinstance(name, str):
+        raise TypeError(_NOT_TEXT_HERE)
+    roles = False
+    for word in _heading_words(name):
+        if word in _MAY_SAY_THE_PATIENT:
+            return False
+        if word in _CLINICIAN_ROLE_WORDS or word in _QUALIFIED_ROLE_WORDS:
+            roles = True
+        elif word not in _CLINICIAN_QUALIFIERS and word not in CODE_LIST_KEY_SUFFIXES:
+            return False
+    return roles
 
 
 def named_as_persons_names(name: str) -> bool:
@@ -47492,6 +48303,51 @@ def _held_by_the_walk(cells: "list[str]", absent: "frozenset[str]", named: bool,
     return _a_hold_of_the_counts(_kinds_settled(tally, named), named, _BULK_PARTS, _BULK_TAKEN)
 
 
+def _a_said_day_count_stands(name: str, cells: "list[str]", absent: "frozenset[str]", counted: str, mark: str,
+                             reference_year: int) -> bool:
+    """Whether a column a person called dates kept as a count is believed over the shape of its numbers, ZIP codes' (plan P4-D637).
+
+    Five figures are written alike in a ZIP code and in a day counted from
+    1900, so a column called a day count was put the ZIP question all the
+    same, whose `no` ("none of them is a date") denied what the person had
+    just said, and whose `yes` hid the dates: a date written in words is
+    asked neither. HIPAA FIRST, IT IS HELD AS BEFORE where anything says ZIP
+    codes: its name says a place (`named_as_a_place`), its values read as ZIP
+    codes by their own signs (`zip_codes_by_their_values`), or a number of
+    five figures names a day after ``reference_year`` (`60601`, a ZIP code,
+    is a day of 2065), a placeholder's day aside
+    (`parsing.calendar_placeholders`). ``counted`` is the member the person
+    named, by an option, at the keyboard or in the questions file, '' where
+    nobody did, and then nothing is believed. Linear in the cells. A fixed
+    function of its arguments. Raises TypeError for a cell that is not text.
+    No I/O.
+    """
+    if not counted or not reference_year or named_as_a_place(name):
+        return False
+    placeholders = parsing.calendar_placeholders()
+    # ...each present cell without its point and noughts (`60601.0`, as a data program writes it), one text a number.
+    bare: "list[str]" = []
+    kept: "dict[str, str]" = {}
+    for cell in cells:
+        if cell in absent:
+            continue
+        if not isinstance(cell, str):
+            raise TypeError(_NOT_TEXT_HERE)
+        body = parsing.trimmed(cell)
+        at = body.find(mark)
+        whole = body if at < 0 else body[:at]
+        if whole in kept:
+            bare += [kept[whole]]
+            continue
+        day = _counted_day(whole, counted, mark) if _zip_five_of(whole) else ""
+        if day and day not in placeholders and int(day[:4]) > reference_year:
+            return False
+        if len(kept) < _YEARS_MEMO:
+            kept[whole] = whole
+        bare += [whole]
+    return not zip_codes_by_their_values(bare)
+
+
 def safe_harbor_hold(
     name: str,
     column: ColumnProfile,
@@ -47510,7 +48366,8 @@ def safe_harbor_hold(
     no year rule) is `HELD_DATES`, and one read as dates counted from a
     day whose cells, judged as lane SH judges them, are ZIP-shaped
     numbers is `HELD_ZIP_DATES` (``counted``, the member its counts are
-    read in, or none); a column of a role that publishes its values is
+    read in, or none), unless the person called them so and nothing says
+    ZIP codes (`_a_said_day_count_stands`, plan P4-D637); a column of a role that publishes its values is
     `HELD_DEVICES` where one of its cells is a unique device identifier,
     `HELD_ZIP3` where one is a ZIP code cut to three figures,
     `HELD_PLACES` where its name says it holds a place
@@ -47551,9 +48408,11 @@ def safe_harbor_hold(
             return HELD_DEVICE_NAMES
     if column.role == ROLE_DATETIME:
         count_form = column.details["count_form"] if "count_form" in column.details else None
+        mark = f"{count_form['mark']}" if isinstance(count_form, dict) and "mark" in count_form else date_counts.POINT
+        # ...unless the person called them dates kept as a count and nothing says ZIP codes (plan P4-D637).
         if count_form is not None and safe_harbor_reach(
             cells, comma, absent, floor
-        ) == SAFE_HARBOR_ZIPS:
+        ) == SAFE_HARBOR_ZIPS and not _a_said_day_count_stands(name, cells, absent, counted, mark, reference_year):
             return HELD_ZIP_DATES
         if reference_year and dates_showing_an_age_over_89(
             column, cells, absent, year_cutoff(reference_year), floor, counted

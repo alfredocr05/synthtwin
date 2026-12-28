@@ -30,7 +30,7 @@ import re
 
 import pytest
 
-from synthtwin import inside_links, inside_text, parsing
+from synthtwin import cli, inside_links, inside_text, parsing
 
 ROWS = 6000
 FLOOR = 11
@@ -657,3 +657,26 @@ def test_a_value_no_template_has_a_fresh_key_for_is_drawn_again_where_it_may_be_
     assert twin is not None and not _held_by(other, twin)
     assert len(set(twin)) == len(set(real))
     _no_twin_key_is_real(real, twin)
+
+
+def test_e_mail_addresses_held_as_identifiers_stay_e_mail_addresses() -> None:
+    """A column of e-mail addresses answered as the person's own (this version asks) is written as addresses, none of them
+    real and no name in one a real one (plan P4-D762). Red where it is written as a record number: the zone then leaves the
+    description's own signs."""
+    draw = random.Random(762)
+    first, last = ["priya", "mateo", "fatima", "arjun", "clara", "diego"], ["boateng", "clarke", "petrova", "duarte", "chen"]
+    real = [f"{draw.choice(first)}.{draw.choice(last)}{draw.randint(1, 999)}@example.org" for _row in range(3_000)]
+    persons = list(range(len(real)))
+    assert cli._held_as_words(inside_text.MODE_IDENTIFIER, real)
+    assert not cli._held_as_words(inside_text.MODE_FREE, real)
+    assert not cli._held_as_words(inside_text.MODE_IDENTIFIER, [f"MR{row:07d}" for row in persons])
+    assert not cli._held_as_words(inside_text.MODE_IDENTIFIER, [f"MR{row:07d}" for row in persons] + real)
+    entry = inside_text.entry_of(real, inside_text.MODE_DETAIL, [], persons, 11, held_words=True)
+    assert entry is not None
+    names = {value: f"!{place:x}" + "~" * 22 for place, value in enumerate(dict.fromkeys(real))}
+    twin = inside_text.write_column(inside_text.zone_of({"email": entry}), "email", [names[value] for value in real], 3)
+    assert twin is not None
+    assert all(cli._an_email_address(cell) for cell in twin)
+    assert not {cell.split("@")[0] for cell in twin} & {cell.split("@")[0] for cell in real}
+    assert not [cell for cell in twin if set(re.split(r"[^a-z]+", cell.split("@")[0])) & set(first + last)]
+    assert len(set(twin)) == len(set(real))

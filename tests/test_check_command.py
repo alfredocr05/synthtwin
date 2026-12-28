@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import pathlib
+import random
 import runpy
 import sys
 
@@ -274,3 +275,54 @@ def test_every_twin_ends_by_teaching_the_check(tmp_path: pathlib.Path, real) -> 
     shown = [line for line in "".join(text for _stream, text in screen).splitlines() if line.strip()]
     last = shown[-2] if shown[-1].strip().startswith("(each value ") else shown[-1]
     assert "--out-dir" in last and last.strip().startswith("synthtwin check ")
+
+
+def _stays(seed: int, letter: str, copied: bool) -> "list[list[str]]":
+    """Two rows a stay of its number, the patient's, a ward, a code and a score: 1,500 patients of one to three stays, one real
+    patient of fourteen whose code nobody else has; ``copied``: a twin with that patient's code, ward and score on forty."""
+    draw = random.Random(seed)
+    rows: "list[list[str]]" = []
+    for person in range(1_500):
+        for stay in range(14 if person == 0 and letter == "P" else draw.randint(1, 3)):
+            code = f"C{draw.randrange(8)}"
+            ward, score = f"W{draw.randrange(5)}", f"{draw.randrange(20, 60)}"
+            if (person == 0 and letter == "P") or (copied and person < 40):
+                code, ward, score = "C99", "W3", "41"
+            rows += [[f"{letter}S{person:05d}{stay:02d}", f"{letter}{person:05d}", ward, code, score]] * 2
+    return rows
+
+
+@pytest.mark.parametrize("order", [(0, 1, 2, 3, 4), (1, 0, 2, 3, 4)])
+def test_the_patient_counts_and_not_the_stay_where_both_were_answered(
+    tmp_path: pathlib.Path, capsys: pytest.CaptureFixture[str], order: "tuple[int, ...]"
+) -> None:
+    """A stay's number and a patient's both answered to name the person: whichever stands first, the checks count patients, and a
+    twin with the facts of one patient of fourteen stays is refused (plan P4-D763). Red where the first column named like a
+    key is taken: fourteen stays then count as fourteen people, and the copies pass."""
+    names = ["STAY_ID", "PATIENT_ID", "ward", "code", "score"]
+    header = [names[at] for at in order]
+    codes = {}
+    for copied in (False, True):
+        home = tmp_path / f"{copied}"
+        folder = home / "visits-synthtwin"
+        folder.mkdir(parents=True)
+        table = pathlib.Path(tables._write(home / "visits.csv", [[row[at] for at in order] for row in _stays(1, "P", False)], header))
+        tables._write(folder / "visits-twin.csv", [[row[at] for at in order] for row in _stays(2, "Q", copied)], header)
+        (folder / "visits-profile.json").write_text(
+            json.dumps({"settings": {"person_columns": ["STAY_ID", "PATIENT_ID"]}}), encoding="utf-8", newline="\n")
+        (folder / "visits-questions.json").write_text(json.dumps({"table": "visits.csv"}), encoding="utf-8", newline="\n")
+        code, out, err = _check(capsys, str(table))
+        assert "(person column: PATIENT_ID)" in out, err
+        codes[copied] = code
+    assert codes == {False: 0, True: 3}
+
+
+def test_a_person_column_typed_or_alone_is_the_one_taken(tmp_path: pathlib.Path) -> None:
+    """Every person column of the twin's own files, none of another table's, and the answer beside those its settings name."""
+    questions, description = tmp_path / "t-questions.json", tmp_path / "t-profile.json"
+    entry = {"rows_per_person": {"your_answer": "who"}}
+    questions.write_text(json.dumps({"table": "t.csv", "between_columns": entry}), encoding="utf-8", newline="\n")
+    assert twin_checks.persons_answered(f"{questions}", f"{description}", "t.csv") == ("who",)
+    description.write_text(json.dumps({"settings": {"person_columns": ["pid", "stay"]}}), encoding="utf-8", newline="\n")
+    assert twin_checks.persons_answered(f"{questions}", f"{description}", "t.csv") == ("pid", "stay", "who")
+    assert twin_checks.persons_answered(f"{questions}", f"{description}", "u.csv") == ()

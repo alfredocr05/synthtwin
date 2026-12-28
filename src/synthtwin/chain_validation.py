@@ -1656,6 +1656,10 @@ def patient_lines(
             stored_as[place_of[column]] if place_of[column] < len(stored_as) else "",
         )
         list_held = True
+        # ...each the commonest at its position of the values no earlier position lists, as the producer reads it
+        # (`patient_layer._position_list`; lane FEW, plan P4-D701): a crossover's second treatment is the commonest
+        # one after the first position's, however many patients hold the first one there again.
+        earlier: "set[str]" = set()
         for j, value in enumerate(listed):
             if value is None:
                 continue
@@ -1663,7 +1667,9 @@ def patient_lines(
             for key in order:
                 if j < len(rows_of[key]):
                     text = cells[rows_of[key][j]]
-                    seen[text] = seen[text] + 1 if text in seen else 1
+                    if text not in earlier:
+                        seen[text] = seen[text] + 1 if text in seen else 1
+            earlier |= {f"{value}"}
             most = 0
             for text in seen:
                 most = max(most, seen[text])

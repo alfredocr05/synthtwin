@@ -11,10 +11,10 @@ and, where the fit holds its counts, only where the row's own fitted chance of t
 (`inside_relations.CopyRoom`, `COPIES_ADMITTED`); the settle after the copies settles a copy past its class's count as
 any other row, and never gives up.
 
-ITEM 10 (lane FIXH1's stays). `inside_relations.close_share` copied a patient's list of values at every stay and summed
-the patient's mean again for every value, twice: one patient going from 1,000 to 2,000 stays on the same 20,000 rows
-took the sums' element visits from about 2.2 to 8.2 million. Each list now grows in place and each mean is summed once:
-the same value, bit for bit, in work linear in the rows.
+ITEM 10 (lane FIXH1's stays). The measure of how closely a patient's stays share a number copied a patient's list of
+values at every stay and summed the patient's mean again for every value, twice: one patient going from 1,000 to 2,000
+stays on the same 20,000 rows took the sums' element visits from about 2.2 to 8.2 million. Each list now grows in place
+and each mean is summed once (`inside_relations.stay_fact` since lane SAME): work linear in the rows.
 
 Every table is drawn from a seed at run time; nothing is committed. Each clause is red on its mutant.
 """
@@ -173,33 +173,31 @@ def _counted(monkeypatch: pytest.MonkeyPatch) -> "list[int]":
 
 def test_the_stays_closeness_is_linear_in_the_rows(monkeypatch: pytest.MonkeyPatch) -> None:
     """One patient's stays doubled on the same 20,000 rows: the sums' element visits stay within a few for each stay
-    (linear in the stays, so in the rows), and the share is the one the old arithmetic gave, bit for bit. MUTANT: each
-    patient's mean summed again for every value (release 40l's lane FIXH1) -- the visits grow with the square of the
+    (linear in the stays, so in the rows), and the share is its definition's, on the stays' normal scores (lane SAME: the
+    share a dealing reads is `inside_relations.stay_fact`'s; release 0.1.0 read the raw numbers, `close_share`). MUTANT:
+    each patient's mean summed again for every value (release 40l's lane FIXH1) -- the visits grow with the square of the
     patient's stays (about 2.2 and 8.2 million)."""
-    small = _stays(1000)
-    large = _stays(2000)
+    entry: "dict[str, object]" = {"name": "value", "kind": R.NUMBER}
+    small, large = _stays(1000), _stays(2000)
+    under = [R.stays_under([f"{unit}" for unit in units], owners) for _cells, units, owners in (small, large)]
     seen = _counted(monkeypatch)
-    first = R.close_share(*small)
+    first = R.stay_fact(entry, small[0], under[0])
     at_small = seen[0]
     seen[0] = 0
-    R.close_share(*large)
+    R.stay_fact(entry, large[0], under[1])
     at_large = seen[0]
     monkeypatch.undo()
-    assert first is not None
-    assert at_small <= 6 * (1000 + 2 * 999) and at_large <= 6 * (2000 + 2 * 999), (at_small, at_large)
-    # ...the old arithmetic on the same values: each mean summed in place, as the code before the fix wrote it.
-    cells, units, owners = small
+    assert at_small <= 8 * (1000 + 2 * 999) and at_large <= 8 * (2000 + 2 * 999), (at_small, at_large)
+    # ...the definition: the spread inside the patients of two stays or more over their whole spread, each about its mean.
+    scores = R._stay_scores([float(small[0][row]) for row in under[0].rows])
     by: "dict[int, list[float]]" = {}
-    met: "set[int]" = set()
-    for row in range(len(units)):
-        if units[row] in met:
-            continue
-        met |= {units[row]}
-        by[owners[row]] = by.get(owners[row], []) + [float(cells[row])]
-    groups = [by[owner] for owner in by if len(by[owner]) >= 2]
+    for stay, owner in enumerate(under[0].owner):
+        by.setdefault(owner, []).append(scores[stay])
+    groups = [values for values in by.values() if len(values) >= 2]
     every = [value for values in groups for value in values]
     mean = math.fsum(every) / len(every)
-    whole = math.fsum([(value - mean) * (value - mean) for value in every])
-    inside = math.fsum([math.fsum([(value - math.fsum(values) / len(values)) * (value - math.fsum(values) / len(values))
-                                   for value in values]) for values in groups])
-    assert first == inside / whole
+    whole = math.fsum([(value - mean) * (value - mean) for value in every]) / (len(every) - 1)
+    within = math.fsum([(value - math.fsum(values) / len(values)) * (value - math.fsum(values) / len(values))
+                        for values in groups for value in values]) / sum([len(values) - 1 for values in groups])
+    alike = first["alike"]
+    assert isinstance(alike, float) and abs(alike - (1.0 - within / whole)) < 1e-9

@@ -92,8 +92,8 @@ unreachable` means it does not, and the offline way below is the one.
 1. **Get the small package**, `synthtwin-<version>-public-index.zip`: a
    few megabytes holding synthtwin's own code, the lock that pins every
    library by its SHA-256, and the scripts, the same for every computer.
-   Version 0.1.0's is on its release page,
-   <https://github.com/alfredocr05/synthtwin/releases/tag/v0.1.0>, with
+   Version 0.1.1's is on its release page,
+   <https://github.com/alfredocr05/synthtwin/releases/tag/v0.1.1>, with
    its SHA-256 in the file `SHA256SUMS` beside it; take it from there.
    For a later change, the project's automatic tests make it, install it from the public
    index on a Linux of system library 2.31 and Python 3.11.4, and keep
@@ -367,7 +367,9 @@ The journey asks nothing, so name on its line what only you know:
 everything after `--` goes to the describe step, for example
 `-- --person patient_no` for the column that says which patient a row
 belongs to (without it the twin keeps nothing about each patient's
-rows). It will not start without saying who each row is about: a line
+rows), and `--stay visit_no` beside it for a column that numbers a stay,
+a visit or an operation of the patient. It will not start without
+saying who each row is about: a line
 that names no `--person` column and does not say `--no-person` (put
 before the table's path, for a table where every row is a different
 person or no column says whose rows they are) stops at once, before any
