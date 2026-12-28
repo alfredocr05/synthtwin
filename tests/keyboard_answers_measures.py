@@ -67,6 +67,7 @@ import shutil
 import time
 
 import keyboard
+import kpi_rules
 from synthtwin import cli, contract, results
 
 ROWS = 20_000
@@ -439,7 +440,7 @@ def _file_route(
             column = f"{entry.get('column') or ''}"
             answers[column] = [one for one in answers.get(column, []) if one[0] != offers] + [(offers, chosen, written)]
         questions.write_text(json.dumps(document, indent=2), encoding="utf-8", newline="\n")
-        result, screen = _quiet(["profile", f"{source}", *extra, "--answers", f"{questions}"])
+        result, screen = _quiet(["profile", f"{source}", *extra, *kpi_rules.answers_back(questions)])
         seen += screen
         if result.verdict != results.NO_MISS:
             break
@@ -707,7 +708,7 @@ def _text_route(table: object, source: pathlib.Path, extra: "tuple[str, ...]" = 
                 asked[number][1]["your_answer"] = f"{entry.get('your_answer') or ''}" if entry is not None else ""
             questions.write_text(json.dumps(document, indent=2), encoding="utf-8", newline="\n")
         text.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
-        result, _screen = _quiet(["profile", f"{source}", *extra, "--answers", f"{text}"])
+        result, _screen = _quiet(["profile", f"{source}", *extra, *kpi_rules.answers_back(text)])
         if result.verdict != results.NO_MISS:
             break
     described = source.parent / f"{source.stem}-profile.json"
@@ -926,7 +927,7 @@ def _numbers_leg(root: pathlib.Path) -> "dict[str, object]":
     value: "dict[str, object]" = {"verdict": result.verdict, "printed": len(printed), "not_landing": missed, "leaks": 0}
     if [about for _number, about in printed if about == "dx"]:
         text.write_text("dx = code\n", encoding="utf-8", newline="\n")
-        again, again_screen = _quiet(["profile", f"{source}", "--answers", f"{text}"])
+        again, again_screen = _quiet(["profile", f"{source}", *kpi_rules.answers_back(text)])
         described = source.parent / f"{source.stem}-profile.json"
         written = again_screen + "".join(
             (source.parent / f"{source.stem}{suffix}").read_text(encoding="utf-8")
@@ -1337,7 +1338,7 @@ def _severity_answered(source: pathlib.Path, options: "list[str]") -> "tuple[res
         return result, screen
     text = source.parent / "severity.txt"
     text.write_text("severity = no\n", encoding="utf-8", newline="\n")
-    again, again_screen = _quiet(["profile", f"{source}", *options, "--answers", f"{text}"])
+    again, again_screen = _quiet(["profile", f"{source}", *options, *kpi_rules.answers_back(text)])
     return again, screen + again_screen
 
 

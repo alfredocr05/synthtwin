@@ -115,6 +115,7 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "tests"))
 
 import fixtures  # noqa: E402
+import kpi_rules  # noqa: E402
 import workbooks  # noqa: E402
 
 from synthtwin import (  # noqa: E402
@@ -902,6 +903,7 @@ def _argument(flag: str, default: "list[int]") -> "list[int]":
 
 
 def main() -> int:
+    kpi_rules.guard_this_tree()
     only = sys.argv[sys.argv.index("--zoo-only") + 1].split(",") if "--zoo-only" in sys.argv else []
     if "--only-tables" in sys.argv:
         only = sys.argv[sys.argv.index("--only-tables") + 1].split(",")
@@ -924,7 +926,7 @@ def main() -> int:
 
         value.update(kpi_chain_recount.measure())
     if "--kpi" in sys.argv:
-        print("KPI " + json.dumps({"id": "K-S6-02", "value": value, "detail": "layer L0's band totals (lane BT)"}, sort_keys=True))
+        kpi_rules.emit("K-S6-02", value, "layer L0's band totals (lane BT)")
     else:
         print(json.dumps(value, indent=1, sort_keys=True))
     return 0

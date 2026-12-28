@@ -77,7 +77,7 @@ import value_readers_forms as readers  # noqa: E402
 
 ROWS = 20000
 MODES = ("unanswered", "truthful", "coded")
-ITEMS = pathlib.Path(tempfile.gettempdir()) / "synthtwin-kpi" / "kpi_value_reader_residuals-items.txt"
+ITEMS = kpi_rules.kept_folder() / "kpi_value_reader_residuals-items.txt"
 SUMS = ("real_values_shown", "real_twin_cells", "twin_complete_runs", "questions_not_put", "categories_past_89",
         "price_columns_pooled", "freed_by_keep_values_shown", "freed_by_keep_twin_cells")
 FAILING_ON = ("real_values_shown", "real_twin_cells", "twin_complete_runs", "questions_not_put", "categories_past_89")
