@@ -98,6 +98,7 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "tests"))
 
 import chain_enumeration as enumeration  # noqa: E402
+import kpi_rules  # noqa: E402
 import moment_rule_b_enumeration as moment_enumeration  # noqa: E402
 import patient_enumeration as patients  # noqa: E402
 
@@ -190,9 +191,10 @@ def measure() -> "dict[str, object]":
 
 
 def main() -> int:
+    kpi_rules.guard_this_tree()
     value = measure()
     if "--kpi" in sys.argv:
-        print("KPI " + json.dumps({"id": "K-S6-08", "value": value, "detail": "the chain's tables part (lane CHa)"}, sort_keys=True))
+        kpi_rules.emit("K-S6-08", value, "the chain's tables part (lane CHa)")
     else:
         print(json.dumps(value, indent=1, sort_keys=True))
     return 0

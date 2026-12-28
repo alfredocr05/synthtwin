@@ -32,6 +32,8 @@ sys.path.insert(0, str(ROOT / "tests"))
 import kpi_rules  # noqa: E402
 
 kpi_rules.guard_this_tree()
+# The recorded files (tests/stage5_goldens.py) are those of a computer that keeps no private record (plan P4-D620).
+kpi_rules.the_description_alone()
 import test_stage5_gate as gate  # noqa: E402
 
 

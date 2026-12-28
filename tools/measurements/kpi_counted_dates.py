@@ -54,7 +54,13 @@ Asked, undeclared, described in this process at 1,000 rows:
 Declared, `--date-count` naming the writer's system, each of the
 forty-two columns (the fourteen shapes and each over the two ranges) at
 1,000 rows for seeds 0 to 2 and at 10,000 rows for seed 0, through the
-command line:
+command line, as the person who holds the column goes on (`_described`):
+where the run then puts the Safe Harbor question, whose answer is `no`
+(counts of five figures are written as ZIP codes are, and a year of 1890 to
+1935 shows an age of 90 or more; a typed count frees neither since plan
+P4-D434), the answer is handed back. Until version 0.1.1 it never was, and 29
+of the forty-two columns were described and twinned as held numbers with
+nothing asked of them:
 
 * `not_read_as_dates`: columns described as anything but dates with a
   `count_form`;
@@ -110,8 +116,12 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "tests"))
 
-import counted_dates as battery  # noqa: E402
 import kpi_rules  # noqa: E402
+
+kpi_rules.guard_this_tree()
+
+import counted_dates as battery  # noqa: E402
+import twin_routes  # noqa: E402
 
 from synthtwin import (  # noqa: E402
     asking,
@@ -142,6 +152,16 @@ def _write(path: pathlib.Path, cells: "list[str]") -> None:
         encoding="utf-8",
         newline="\n",
     )
+
+
+def _described(table: pathlib.Path, folder: pathlib.Path, system: str) -> int:
+    """`synthtwin profile` with the count typed, and `no` handed back where the run then asks whether the numbers are a Safe Harbor element: its last code."""
+    typed = ["profile", str(table), "--date-count", "seen", system, "--out-dir", str(folder), "--replace"]
+    code = _quiet(typed)
+    questions = folder / f"{table.stem}-questions.json"
+    if code == 0 and twin_routes.answer_questions(questions, "", (), {"seen": "measurement"})[0]:
+        code = _quiet([*typed, *kpi_rules.answers_back(questions)])
+    return code
 
 
 def _offered(home: pathlib.Path, cells: "list[str]") -> "list[str] | None":
@@ -372,9 +392,7 @@ def _quiet_trip(folder: pathlib.Path, cells: "list[str]", system: str) -> "dict[
     folder.mkdir(parents=True)
     table = folder / "real.csv"
     _write(table, cells)
-    came: "dict[str, object]" = {"profile": _quiet(
-        ["profile", str(table), "--date-count", "seen", system, "--out-dir", str(folder), "--replace"]
-    )}
+    came: "dict[str, object]" = {"profile": _described(table, folder, system)}
     if came["profile"] != 0:
         return came
     described = folder / "real-profile.json"
@@ -473,7 +491,7 @@ def _declared_one(
         totals[key] = int(f"{totals[key]}") + 1
         notes += [f"{where}: {said}"]
 
-    if _quiet(["profile", str(table), "--date-count", "seen", system, "--out-dir", str(folder), "--replace"]) != 0:
+    if _described(table, folder, system) != 0:
         count("not_read_as_dates", "not described")
         return None
     described = folder / "real-profile.json"
