@@ -63,6 +63,8 @@ class _Draw:
     def __init__(self, seed: int) -> None:
         self.random = random.Random(seed)
         self.used: "set[int]" = set()
+        self.persons: "dict[int, str]" = {}
+        self.written: "set[str]" = set()
 
     def unique(self, low: int, high: int) -> int:
         while True:
@@ -78,6 +80,25 @@ class _Draw:
     def npi(self) -> str:
         body = f"{self.random.choice('12')}{self.unique(10 ** 7, 10 ** 8 - 1)}"
         return body + str(_luhn("80840" + body))
+
+    def person(self, who: int, few: "tuple[tuple[int, int], ...]", width: int, opens: str = "123456789") -> str:
+        """One person's number, the same on all their rows: ``width`` figures opening with one of ``opens``.
+
+        ``few`` names the rare widths and how many persons, from the first on, hold each: `((8, 4), (10, 80))`
+        writes persons 0 to 3 in eight figures and the next eighty in ten.
+        """
+        if who not in self.persons:
+            first = 0
+            for wide, held in few:
+                if first <= who < first + held:
+                    width, opens = wide, "123456789"
+                first += held
+            body = ""
+            while not body or body in self.written:
+                body = self.random.choice(opens) + "".join(self.random.choice("0123456789") for _ in range(width - 1))
+            self.written.add(body)
+            self.persons[who] = body
+        return self.persons[who]
 
 
 # name: (cell maker taking the row's index and the table's draw, declared with --identifier)
@@ -231,7 +252,27 @@ SHAPES: "dict[str, tuple[object, bool]]" = {
             f"{52240 + 7 * d.random.randrange(40)}"),
         True,
     ),
+    # -- the persons' own number, the person column named and its layouts counted in persons, where a few persons
+    # write theirs in another width (version 0.1.1, plan P4-D650): two rare widths beside the common one, one of
+    # them on four persons (0.1.0 wrote no twin: "no spelling left"); five persons in another width, or with a
+    # letter in front, beside ten thousand, so every layout is withheld (0.1.0's twin from the description alone
+    # held 117 and 16 real numbers); the first two behind one opening, whose layouts are withheld whole.
+    "person_two_rare_widths": (lambda k, d: d.person(k // 4, ((8, 4), (10, 80)), 9, "12"), True),
+    "person_two_rare_widths_eight": (lambda k, d: d.person(k // 5, ((7, 5), (9, 80)), 8), True),
+    "person_one_rare_width": (lambda k, d: d.person(k // 2, ((7, 5),), 6), True),
+    "person_rare_letter": (
+        lambda k, d: ("X" if k // 2 < 5 else "") + d.person(k // 2, ((6, 5),), 7), True,
+    ),
+    "person_opening_two_rare_widths": (lambda k, d: "PT" + d.person(k // 4, ((8, 4), (10, 80)), 9, "12"), True),
+    "person_opening_one_rare_width": (lambda k, d: "PT" + d.person(k // 2, ((7, 5),), 6), True),
 }
+
+# The shapes whose column is named as the person column (`--person`), not as a record number: its layouts are
+# counted in persons (contract 4.6c.3 (b)).
+PERSONS_NAMED = (
+    "person_two_rare_widths", "person_two_rare_widths_eight", "person_one_rare_width", "person_rare_letter",
+    "person_opening_two_rare_widths", "person_opening_one_rare_width",
+)
 
 # Shapes the gate validates too, at 20,000 rows (exit 0): the twin keeps its own validation where
 # the lane's base did (skeptic 1 of lane ID-ROOM, items 5 and 8). Two are held to equality alone, as
@@ -446,6 +487,8 @@ def run_shape(
         writer.writerow(header)
         writer.writerows(rows)
     typed = ["--identifier", column] if declared else []
+    if name in PERSONS_NAMED:
+        typed = ["--person", column]
     screen = io.StringIO()
     with held_shapes.nobody_at_the_keyboard():
         with contextlib.redirect_stdout(screen), contextlib.redirect_stderr(screen):

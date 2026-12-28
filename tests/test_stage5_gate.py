@@ -2236,7 +2236,12 @@ _TODAY_S_FILES = {
     # a37da683... before (release 40l's e980cf18, rendered by this case's own helpers on both trees, diffed): the
     # answer `record` and its two sentences after `identifier` in the patient key's question -- and nothing else; no
     # word or number of the table is new to it.
-    "held": "4067f9113dbbbe277842a33c0e85be8ba7fafd1eecf696576b4c0cc625efd5dd",
+    # MOVED BY LANE ASK (version 0.1.1), 4067f911... before (0.1.0, both files written by the same helper and diffed):
+    # the answer `record` and its two sentences after `identifier` in the question of the ZIP codes, whose five figures
+    # may number a stay too (plan P4-D636), and 'how_to_answer' saying that in a text file the same line is written
+    # twice for two questions that take the same answer (plan P4-D630) -- and nothing else; no word or number of the
+    # table is new to it.
+    "held": "a81bc1138f02b4e5f157ad058b3ea68f4b887201c624cf03622dcd5880dbf55d",
     # ...and the dates' file moved alike (f9a69d98... before): the chain's
     # entry under `between_columns` with the subject question, nothing else.
     # Both digests measured at 20,000 rows on lane CHON's head (2026-11-10),
@@ -2248,7 +2253,9 @@ _TODAY_S_FILES = {
     # and nothing else.
     # MOVED BY LANE FIXD1, 1df5b5e3... before: the subject question's fourth answer `not sure` and its sentence
     # naming it, and 'how_to_answer', as in the held table's file -- and nothing else.
-    "filequestion": "cbc091c1859e662a4167def4c1b587955e13a5442389c97f6cde4086ccfd8643",
+    # MOVED BY LANE ASK (version 0.1.1), cbc091c1... before: 'how_to_answer', as in the held table's file -- and
+    # nothing else.
+    "filequestion": "8254c6cd0c6af81258336e6b0dcf63bf17f80051723aaf4392177b8287f96625",
 }
 
 

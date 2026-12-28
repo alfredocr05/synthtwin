@@ -77,6 +77,18 @@ def _same_storage(left: ast.expr, right: ast.expr) -> bool:
     return False
 
 
+def _grown_from(value: ast.expr) -> "tuple[ast.expr, ...]":
+    """What a sum starts from: its left operand, or either answer of a conditional one.
+
+    `kept[key] = (kept[key] if key in kept else []) + [item]` copies the
+    list as `kept[key] = kept[key] + [item]` does, and stood in six
+    places this guard passed (the outside review of version 0.1.1, area
+    F, item 11): one remark in 64,000 spellings copied 2.05 billion
+    references.
+    """
+    return (value.body, value.orelse) if isinstance(value, ast.IfExp) else (value,)
+
+
 def test_naming_a_header_of_repeated_names_is_not_quadratic() -> None:
     """A header repeating one name costs about the same per column.
 
@@ -116,7 +128,8 @@ def test_no_product_source_grows_a_list_by_copying_it() -> None:
 
     Turns red the moment the idiom comes back, in any module, with a
     plain name or a container slot as its target, and a list written
-    out or built by a comprehension as what it adds.
+    out or built by a comprehension as what it adds; also where the
+    list stands in a conditional (`_grown_from`).
     """
     found: "list[str]" = []
     for source in sorted(PRODUCT.glob("*.py")):
@@ -136,7 +149,7 @@ def test_no_product_source_grows_a_list_by_copying_it() -> None:
             # 1,998,990 rows, and this guard read only the first form.
             if not isinstance(value.right, (ast.List, ast.ListComp)):
                 continue
-            if not _same_storage(node.targets[0], value.left):
+            if not any(_same_storage(node.targets[0], left) for left in _grown_from(value.left)):
                 continue
             found += [f"{source.name}:{node.lineno}"]
     assert not found, (

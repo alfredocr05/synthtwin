@@ -162,7 +162,9 @@ def main(arguments: "list[str]") -> int:
                 verdict, why = "PASS", ""
                 seen: "dict[str, object]" = {}
                 try:
-                    run(folder, seen)
+                    # ...each case a table nobody described before, as `kpi_value_readers.py` reads its own.
+                    with kpi_rules.own_data_folder():
+                        run(folder, seen)
                 except AssertionError as failure:
                     verdict, why = "FAIL", f"{failure}" or traceback.format_exc(limit=-1).strip()
                 except Exception as failure:  # noqa: BLE001 -- every failure is named and judged
