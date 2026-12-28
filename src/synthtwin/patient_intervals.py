@@ -1,7 +1,7 @@
 """THE COUNTING PROCESS: start-stop rows, a treatment that starts during follow-up, an end on the last row (contract 4.6c.14; method G16.19; validation V12.11; lane GRb2-b, plan P4-D491 part b).
 
-NOT IN FORCE, as the whole patient layer: only `patient_layer.describe`
-(behind the chain's switch) calls `found_on` and `published`, only
+In force with the patient layer since plan P4-D464: only `patient_layer.describe`
+(with the chain's switch, which every shipped command has) calls `found_on` and `published`, only
 `patient_walk.twin` calls `write`, and only `chain_validation.patient_lines`
 calls `lines`. A table where no interval rule holds publishes and writes
 exactly what it did before.

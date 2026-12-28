@@ -1170,8 +1170,8 @@ _MADE_UP_SPELLED_EVIDENCE = taxonomy.rendered(
 
 
 # THE PATIENT LAYER'S EMPTIED BLOCKS (lane GRa, plan P4-D449; contract
-# 4.6c.6 (c) and 4.6c.5 (e), S30, NOT IN FORCE): behind the chain's switch
-# alone, a position-like or held column publishes no key but its name,
+# 4.6c.6 (c) and 4.6c.5 (e), S30): where the patient layer stands,
+# a position-like or held column publishes no key but its name,
 # place and role. Its words are lane ST's; here it is named and said to
 # publish nothing of its own.
 _EMPTIED_KEPT = ("name", "position", "role")

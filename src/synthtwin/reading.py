@@ -2509,17 +2509,15 @@ def _read_workbook_table(
     # THE WORDS THIS RUN READS AS NO VALUE, asked once of the sheet's own
     # spellings and handed to every reading of it (the repair of review
     # item 3 of landing R3): clock times beside `NA` are clock times.
-    no_value = no_value_spellings(
-        reading,
-        taxonomy.Settings() if missing_under is None else missing_under,
-    )
+    settings = taxonomy.Settings() if missing_under is None else missing_under
+    no_value = no_value_spellings(reading, settings)
     records = first_row == FIRST_ROW_DATA
     # WHICH ROW HOLDS THE NAMES, WHERE ROWS OF ONE CELL STAND ABOVE THEM
     # (plans P4-D174, P4-D186). A row of one cell above the header rule's
     # row is furniture where a text file's line would be -- a title
     # holding a space, a comment, a blank -- and the names otherwise; the
-    # person's `--first-row names` says the first row holds them, and the
-    # validator settles it by the description it checks against. The
+    # person's `--first-row names` says that row holds them (below), and
+    # the validator settles it by the description it checks against. The
     # row taken as names then meets the question below, as a text file's
     # header does.
     # WHERE THE DESCRIPTION'S RECORDS START BELOW FURNITURE (plan
@@ -2528,14 +2526,21 @@ def _read_workbook_table(
     # took every row from the sheet's first would hold those rows as
     # records -- so the file the description was written from would miss
     # its own row count. Asked this way the two readings are one.
-    from_header = records and positions and published_header > 1
+    # A TITLE OR A COMMENT STAYS OUTSIDE THE TABLE WHATEVER THE PERSON
+    # SAYS OF THE FIRST ROW (plan P4-D746), as on a text file, whose
+    # survey steps over such a line under either answer. The question is
+    # asked of the row UNDER it, and here both answers were taken of the
+    # title's own row: `first-record` made the title a record of the
+    # table, and `names` published its text as the name of a column.
+    from_header = records and (published_header > 1 or not positions)
     sheet = workbook.table_of(
         reading, shown, records and not from_header,
-        names_on_top=first_row == FIRST_ROW_NAMES and not positions,
         published_header=published_header if positions else 0,
         records_from_the_header=from_header,
         no_value=no_value,
     )
+    if from_header and not positions:
+        sheet = _with_its_first_records(reading, shown, sheet, no_value, settings)
     if not sheet.columns:
         if positions:
             raise errors.ProfileError(
@@ -2584,6 +2589,23 @@ def _read_workbook_table(
         book=reading,
         sheet=sheet,
     )
+    if first_row == FIRST_ROW_NAMES and not positions and sheet.rows_above:
+        # ...AND WHERE THE ROW UNDER IT READS AS A RECORD, the names the
+        # person speaks of are the row above: `subject id` in `A1`, the
+        # other names left blank, over records of three texts (plans
+        # P4-D174, P4-D746). Taking the row under it would publish one
+        # record's values as the names of the columns.
+        _said, _taken, seen = _settle_the_first_row(
+            found, shown, FIRST_ROW_AUTOMATIC, floor
+        )
+        if seen and seen != UNDER_FURNITURE:
+            sheet = workbook.table_of(
+                reading, shown, names_on_top=True, no_value=no_value
+            )
+            found = dataclasses.replace(
+                found, column_names=list(sheet.names), columns=sheet.columns,
+                n_rows=sheet.n_rows, sheet=sheet,
+            )
     # THE QUESTION IS ASKED, AND THE PUBLISHED SENTENCE IS NOT MOVED. A
     # header whose cells read as a record stops the run here as it does
     # on a delimited file; one that does not keeps the sentence a
@@ -2608,6 +2630,7 @@ def _read_workbook_table(
                 reading, shown, records_from_the_header=True,
                 no_value=no_value,
             )
+            sheet = _with_its_first_records(reading, shown, sheet, no_value, settings)
             names = _generated_column_names(len(sheet.columns))
             found = dataclasses.replace(
                 found,
@@ -2679,6 +2702,38 @@ def _read_workbook_table(
         book=dataclasses.replace(reading, cells=()),
         sheet=found.sheet,
     )
+
+
+def _with_its_first_records(
+    reading: "workbook.Reading", shown: str, sheet: "workbook.Sheet",
+    no_value: "frozenset[str]", settings: "taxonomy.Settings",
+) -> "workbook.Sheet":
+    """A sheet read as records from the row the header rule found, with the records of one cell above that row kept.
+
+    A ROW OF ONE CELL ABOVE THAT ROW IS A RECORD ALL THE SAME (plan
+    P4-D746) where its text is a word this run reads as no value -- `not
+    obtained`, its other cells left blank -- or stands again in its own
+    column (`workbook.texts_alone_above`). The records start at the first
+    such row, and what stands above it is a title still. Measured on
+    20,002 records whose first held `not obtained` alone: version 0.1.0
+    kept them all under `--first-row data`, and the reading that keeps a
+    title outside took that record for one.
+
+    The sheet is read again with its records starting there, as
+    `validate` reads it by the description's `rows_above_header`, so the
+    two readings hold the same rows. Guarantees: a fixed function of its
+    arguments; raises what `workbook.table_of` raises. No I/O.
+    """
+    alone = workbook.texts_alone_above(reading, sheet.rows_above)
+    nothing = taxonomy.missing_cells([text for _row, text, _again in alone], settings)
+    for place in range(len(alone)):
+        row, _text, again = alone[place]
+        if again or nothing[place]:
+            return workbook.table_of(
+                reading, shown, records_from_the_header=True,
+                published_header=row, no_value=no_value,
+            )
+    return sheet
 
 
 def no_value_spellings(

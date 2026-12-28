@@ -70,7 +70,7 @@ PUT THE FOLDER IN PLACE (once)
 
 START (every time)
 
-5. Open the unzipped folder (named like synthtwin-0.1.0-win) and
+5. Open the unzipped folder (named like synthtwin-0.1.1-win) and
    double-click START-HERE. It reads every file of the folder once and
    checks it against its list of hashes: this can take a minute or
    more; the window prints how many seconds it took. Then it opens a

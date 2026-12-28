@@ -763,7 +763,9 @@ def main() -> None:
     with tempfile.TemporaryDirectory(prefix="synthtwin-key-value-") as scratch:
         for form, mode in runs():
             started = time.perf_counter()
-            done = run(pathlib.Path(scratch) / form.name / mode, form, mode)
+            # ...each run a table nobody described before, as `kpi_value_readers.py` reads its own.
+            with kpi_rules.own_data_folder():
+                done = run(pathlib.Path(scratch) / form.name / mode, form, mode)
             found = measure(form, mode, done)
             if mode in ("U", "P", "O"):
                 totals["rare_keys_named_unanswered_20000_rows"] += int(found["rare_keys_named"])  # type: ignore[arg-type]

@@ -317,29 +317,31 @@ def held_birth_stamps(rows: int, folder: pathlib.Path) -> "dict[str, dict[str, i
         real = [_spelled(births[person], spelling) for person in order]
         days = {match.group(0) for match in (_CALENDAR.match(cell) for cell in set(real)) if match}
         for state in ANSWER_STATES:
-            home = folder / f"stamps-{spelling}-{state.replace(' ', '-')}"
-            path = _written(home, ["person_ref", "birth_ts", "grade"],
-                            [[order[row], real[row], grades[row]] for row in range(rows)])
-            base = ["profile", f"{path}", "--out-dir", f"{home}", "--replace"]
-            _quiet(base, refused)
-            answers = {"person_ref": "identifier"}
-            if state == "identifier and yes":
-                answers["birth_ts"] = "yes"
-            for _round in range(3 if state != "unanswered" else 0):
-                if not _answered(home / "t-questions.json", answers):
-                    break
-                _quiet(base + kpi_rules.answers_back(home / "t-questions.json"), refused)
-            _quiet(["generate", f"{home / 't-profile.json'}", "--out-dir", f"{home}", "--seed", "0", "--replace"],
-                   refused)
-            twin = _twin_column(home, 1)
-            on_a_real_day = 0
-            for cell in twin:
-                match = _CALENDAR.match(cell)
-                on_a_real_day += 1 if match and match.group(0) in days else 0
-            found[f"{spelling} {state}"] = {
-                "on_a_real_day": on_a_real_day, "same_day": room.same_day_cells(real, twin), "cells": len(twin),
-                "no_stamp": no_stamp_cells(twin, spelling),
-            }
+            # ...each state a table nobody described before, as `kpi_value_readers.py` reads its own.
+            with kpi_rules.own_data_folder():
+                home = folder / f"stamps-{spelling}-{state.replace(' ', '-')}"
+                path = _written(home, ["person_ref", "birth_ts", "grade"],
+                                [[order[row], real[row], grades[row]] for row in range(rows)])
+                base = ["profile", f"{path}", "--out-dir", f"{home}", "--replace"]
+                _quiet(base, refused)
+                answers = {"person_ref": "identifier"}
+                if state == "identifier and yes":
+                    answers["birth_ts"] = "yes"
+                for _round in range(3 if state != "unanswered" else 0):
+                    if not _answered(home / "t-questions.json", answers):
+                        break
+                    _quiet(base + kpi_rules.answers_back(home / "t-questions.json"), refused)
+                _quiet(["generate", f"{home / 't-profile.json'}", "--out-dir", f"{home}", "--seed", "0", "--replace"],
+                       refused)
+                twin = _twin_column(home, 1)
+                on_a_real_day = 0
+                for cell in twin:
+                    match = _CALENDAR.match(cell)
+                    on_a_real_day += 1 if match and match.group(0) in days else 0
+                found[f"{spelling} {state}"] = {
+                    "on_a_real_day": on_a_real_day, "same_day": room.same_day_cells(real, twin), "cells": len(twin),
+                    "no_stamp": no_stamp_cells(twin, spelling),
+                }
     return found
 
 

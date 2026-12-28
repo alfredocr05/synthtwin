@@ -73,6 +73,7 @@ import time
 import pytest
 
 import kpi_rules
+import version_free
 from synthtwin import cli, errors, generation, parsing, taxonomy, validation
 
 
@@ -845,9 +846,17 @@ MIXED_AT_668F276 = {
     # `how_to_answer` -- the file's own words, now that a blank answers
     # nothing -- diffed against release 40k's file key by key (46cbf8ed...
     # before); the other four files did not move.
-    "mixed-1000-s1-questions.json": "3e062faf4baf8178e88490249a88535ba17e3df92d57027ee8666cf57ed27d4a",
+    # RE-RECORDED AT VERSION 0.1.1 (lane ASK, plan P4-D630): one value moved,
+    # `how_to_answer` (in a text file, the same line twice for two questions
+    # that take the same answer); with 0.1.0's sentence put back the file is
+    # 3e062faf..., 0.1.0's; the other four files did not move.
+    # RE-RECORDED AT VERSION 0.1.1 (plan P4-D747): the twin's report says a
+    # described number with four figures (21.94, 264.1, 415.5 and 707.9 for
+    # the four written out before); with 0.1.0's four put back the file is
+    # d28da4db..., 0.1.0's; the other four files did not move.
+    "mixed-1000-s1-questions.json": "ae72493e1e7556309c038e3801d3d92c82d9693f0e77f04d406cb92cdb98fbc3",
     "mixed-1000-s1-twin.csv": "fcae8034d6551018be81752c89d66faff8d7589e764565b89225cc9bde9d235a",
-    "mixed-1000-s1-twin-report.txt": "d28da4db3f76da23bb04160f4425e45d4722d33f3d16d45e471c4fb516c95f25",
+    "mixed-1000-s1-twin-report.txt": "71f3f9b2c194dd5b12e23152fd983303dd8509d41eb987c1f07f5f39fff4c4ba",
 }
 
 
@@ -879,7 +888,10 @@ def test_a_walk_the_old_code_finished_describes_as_it_did(tmp_path) -> None:
                          "--out-dir", str(out), "--replace"]) == 0, heard.getvalue()
     differed: "list[str]" = []
     for name, digest in MIXED_AT_668F276.items():
-        if hashlib.sha256((out / name).read_bytes()).hexdigest() != digest:
+        data = (out / name).read_bytes()
+        if name.endswith("-profile.json"):
+            data = version_free.as_recorded(data)
+        if hashlib.sha256(data).hexdigest() != digest:
             differed += [name]
     assert differed == [], differed
 
