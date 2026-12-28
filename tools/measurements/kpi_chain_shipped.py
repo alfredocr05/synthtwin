@@ -391,7 +391,7 @@ def main(argv: "list[str] | None" = None) -> int:
     print(json.dumps(found, sort_keys=True))
     if args.kpi:
         value = {key: found[key] for key in found if key not in ("cpu_seconds",)}
-        print("KPI " + json.dumps({"id": "K-S6-16", "value": value, "detail": f"cpu_seconds {found['cpu_seconds']}; record {digest}"}))
+        kpi_rules.emit("K-S6-16", value, f"cpu_seconds {found['cpu_seconds']}; record {digest}")
     return 0
 
 

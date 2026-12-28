@@ -189,7 +189,7 @@ def _corrected(form: key_value_tables.Form, questions: pathlib.Path, source: pat
     if corrected != 1:
         raise RunNotComplete(f"{form.name} C: {corrected} Safe Harbor answers corrected, not one")
     questions.write_text(json.dumps(document, indent=2), encoding="utf-8", newline="\n")
-    _code, spent = _step(["profile", f"{source}", "--replace", "--answers", f"{questions}"])
+    _code, spent = _step(["profile", f"{source}", "--replace", *kpi_rules.answers_back(questions)])
     return spent
 
 
@@ -228,7 +228,7 @@ def run(folder: pathlib.Path, form: key_value_tables.Form, mode: str) -> "dict[s
                 if not entry.get("your_answer"):
                     entry["your_answer"] = _answer(form, mode, entry)
             questions.write_text(json.dumps(document, indent=2), encoding="utf-8", newline="\n")
-            _code, spent = _step(["profile", f"{source}", "--replace", "--answers", f"{questions}", *declared])
+            _code, spent = _step(["profile", f"{source}", "--replace", *kpi_rules.answers_back(questions), *declared])
             rounds = rounds + spent
         if mode == "C":
             rounds = rounds + _corrected(form, questions, source)

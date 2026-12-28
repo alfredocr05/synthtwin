@@ -88,7 +88,7 @@ kpi_rules.guard_this_tree()
 import persons_names_forms as names  # noqa: E402
 
 ROWS = 20000
-ITEMS = pathlib.Path(tempfile.gettempdir()) / "synthtwin-kpi" / "kpi_persons_names_residuals-items.txt"
+ITEMS = kpi_rules.kept_folder() / "kpi_persons_names_residuals-items.txt"
 SUMS = ("real_values_shown", "real_twin_cells", "twin_complete_runs", "questions_not_put", "control_columns_held",
         "residual_values_shown", "residual_twin_cells", "generate_stopped", "held_out_columns_held",
         "near_miss_columns_held")
