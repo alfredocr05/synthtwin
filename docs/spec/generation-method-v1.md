@@ -14979,6 +14979,10 @@ The construction, in this order:
    - the parent itself, which is no spacing and `k = 0`, is not one of
      its own partners and is stepped over.
 
+   The partner is read from a book of the column's parents, one entry a
+   layout, in the order step 1 names; the answer is that of asking each
+   parent in turn (plan P4-D651).
+
    Case flips of the unspaced parent are therefore the first `2**L - 1`
    partners, in exactly the order revision 4 gave them, so a column whose
    collisions case alone could carry writes what it wrote before.
@@ -17065,7 +17069,12 @@ reads nothing real to make it so:
    spill by eight figures at most. No value is moved into another named layout, so every count
    of a layout carrying an exclusion stays as the walks met it. Only
    where none of these gives one is the spill asked again for a spelling
-   of any class, then the spill widened a figure at a time. Every cell of
+   of any class, then the spill widened a figure at a time. A patient
+   column whose spill the loader read back (contract 7.12b, plan P4-D650)
+   is drawn with it where the twin is drawn from the description alone;
+   beside a private record that lays the column out it is drawn without
+   it, and the pass is made again with it only where no spelling is left.
+   Every cell of
    the value is written so, so a key repeated on one twin person's rows
    stays one key, and its kinds -- a number, a code, its prefix -- are
    kept. A template longer than any layout (a spill past 64 characters)
@@ -22118,7 +22127,7 @@ own where it holds every reading of both (repair 2, the reference's
 projected to the nearest one (negative eigenvalues set to a small floor,
 the diagonal rescaled to 1) before the polish, and the polish's report
 states the projection's size; a refused pair is never a target. The
-generator reads none of them yet; lane MPg builds the polish against contract 4.6d.0's fields, the
+generator's polish reads them (lane MPg, plan P4-D456), built against contract 4.6d.0's fields, the
 loader's invariants S39 to S43 and the reference
 `tools/reference/moment_rule_b.py`, whose functions state each moment
 the twin is judged on. MEASURED (lane MPp, plan P4-D455): on lane

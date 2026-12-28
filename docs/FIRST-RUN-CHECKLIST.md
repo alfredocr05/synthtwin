@@ -73,8 +73,9 @@ research compliance office).
       as a CSV file or an Excel workbook, with no row of totals or
       note under it, in a folder that is kept inside the protected area.
 - [ ] Written down: the name of the column that says which patient a row
-      belongs to, and the columns of record numbers and of codes (they
-      are named with `--person`, `--identifier` and `--code`).
+      belongs to, the one that numbers a stay or a visit where the table
+      has one, and the columns of other record numbers and of codes (they
+      are named with `--person`, `--stay`, `--identifier` and `--code`).
 - [ ] synthtwin's private folder is inside the protected area, kept, and
       yours alone (`chmod 700`); on the computer's own disk where one can
       be had (`XDG_DATA_HOME`, manual section 4).

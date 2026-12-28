@@ -16,8 +16,11 @@ THE FIVE CHECKS.
   the identifiers (a twin's identifiers are made up, and C4 reads them)
   once every cell is written in one normal spelling (a number at its own
   places, a date as year, month, day and clock, a label trimmed and
-  folded, every spelling of "no value" one code).
-- C2, nearest-record distance: for up to `QUERY_ROWS` twin rows, the
+  folded, every spelling of "no value" one code). A row that is an entry
+  of a list, a code and its name, copies nobody and is not measured; a row
+  with a value few people share is judged by itself (`_check_rows`).
+- C2, nearest-record distance, read on two columns or more: for up to
+  `QUERY_ROWS` twin rows, the
   distance to the nearest row of one real half (numbers and dates in
   standard units, a label a mismatch of one, a missing value against a
   present one a mismatch of one), against up to `QUERY_ROWS` real rows'
@@ -32,19 +35,35 @@ THE FIVE CHECKS.
   set, so a copy in another order, or with its rows written twice,
   still counts), against the halves and against what chance makes of
   the real table's own rows dealt again among its patients
-  (`_dealt_again`).
+  (`_dealt_again`); and, in each column by itself that changes within a
+  person -- codes, names, readings, dates --, twin patients, or stays,
+  whose whole list of three different values or more is a real one's,
+  against the real people who share one, and none allowed whose list no
+  other person would come to by chance (`_check_lists`).
 - C4, identifiers and dates: a twin cell of an identifier column equal
   to a real one of that column, read as one key (`parsing.merged_key`),
   a short list of persons' names among them (`a_listed_detail`) -- but
   a placeholder more than ten people share (a minus sign and at most
   three figures, a data warehouse's `-1`: the owner's ruling of
-  2026-11-28, `_placeholders`), whose twin cells are counted apart; an
+  2026-11-28, `_placeholders`), whose twin cells are counted apart; in a
+  column answered an identifier, or described as record numbers, whose
+  cells are words, a long number that stands among the words of a real
+  one, a postal code, a lot or a latitude, however many people share it
+  (`_runs_held`, plan P4-D759); in any other column, whatever was
+  answered of it, a postal code or a pair of coordinates that a real
+  cell writes as one, however many people share it, and five figures
+  whose form may be a postal code's or another code's (`Briarford,
+  93171`, `LIPID PANEL, 80061`), unless the person said that the column
+  holds codes (`_places_held`, plan P4-D760); an
   age past 90 in a column named as an age; a text cell holding a
   person's details (the product's readers of names, telephone numbers,
   record numbers and addresses) equal to a real cell that 1 to 10
   people hold (a whole value eleven people share is what a description
   may publish: release 37), or holding one of the names or numbers of
-  any such real cell in other words (`elements`); and rare real dates
+  any such real cell in other words (`elements`); in a column of words,
+  two of them beside each other that 1 to 10 people write near each
+  other, though more write each (`Maria` and `Brisk`; `_pairs_of_few`,
+  plan P4-D755); and rare real dates
   (held by 1 to 10 people) written into the twin more often than a
   fresh draw writes them (a made-up day landing on a real calendar day
   by chance is the fresh draw's too), a date read at its calendar day
@@ -52,7 +71,23 @@ THE FIVE CHECKS.
 - C5, rare combination: twin rows that hold a combination of the
   quasi-identifier columns (every label column, every column of numbers
   of few levels, the whole year of an age, the first three characters
-  of a place) that only one real row holds.
+  of a place) that only one real person holds; in a table of several rows
+  a person, of the columns that say something of the person (`_alike`).
+
+THE PERSON'S ANSWERS (lane CHECK, plans P4-D680 to P4-D683). `Lactated
+Ringers` has the form of a person's name, and a check that refused every
+twin of a table of medicines would soon be read by nobody. So C4 believes
+three things together: what the person answered of a column, in the
+questions file bound to this very table (`answers_about`); whether its
+name-like values hold common given names, titles, degrees or initials
+(`_names_persons`); and how many people hold a value. A column of persons
+is an identifier whatever was answered, and so is one whose values are one
+person's each; no answer frees a postal code that its form tells, in a
+column of its own or in a text, and the answer `code` alone frees five
+figures that may be one or another code (`_places_in`). In a column of names of
+things the contacts, the long numbers, the relatives, the given names and
+the dates are still sought, cell by cell (`_things_held`), and the report
+names the column and asks for one more look (`things_said`).
 
 THE YARDSTICK IS A FRESH HALF, NEVER A CONSTANT. Chance makes copies:
 two people share a common combination, a round number, a calendar day.
@@ -74,8 +109,13 @@ other seeds and read as the twin, failed the halves' rule alone 8 times
 in 12 -- a patient's five common readings, `59 %` to `72 %`, are
 another's by chance, and the halves, each against a reference of half
 the table, see too few pairs to meet one). C2's yardstick is the real
-table itself: each real row's nearest other real row. C4's identifiers, ages and details allow
-none.
+table itself: each real row's nearest other real row. A date column that
+fails at the one split is read against nine readings of the fresh halves
+(`_dates_moved`, plan P4-D688): one split rests on few people's dates.
+C4's identifiers, ages and details allow none; of the long numbers among
+a record number's words and of the places of any other column, one made
+from the description alone may meet as many as chance makes
+(`_by_chance`).
 
 THE SEAM FOR THE INSIDE RECORD. Which column is the person, which are
 identifiers, dates, ages and places is a `Plan`. `run_checks` reads one
@@ -108,7 +148,7 @@ import os
 import pathlib
 import sys
 
-from synthtwin import asking, errors, parsing, reading, taxonomy
+from synthtwin import asking, date_counts, errors, given_names, inside_text, parsing, reading, taxonomy
 from synthtwin.paths import PathValidationError, validate_local_path
 
 # The kinds a column is read as.
@@ -134,6 +174,10 @@ LABEL_LEVELS_MOST = 100
 READING_SHARE = 900
 # The present cells read to decide a kind, spread evenly over the rows.
 KIND_SAMPLE = 2000
+# ...and how many of them say which formats of a day are worth trying (`_written_days`).
+_OPENING = 30
+# What a column of dates is written in where each cell is a month alone (`_a_month_alone`).
+_MONTHS_ALONE = "months alone"
 # A text column whose different values cover this share of its present
 # cells, in thousandths, is read as keys.
 KEY_LIKE_SHARE = 900
@@ -144,6 +188,10 @@ DETAILS_SHARE = 500
 DETAILS_SAMPLE = 400
 # C3 reads patients of at least this many rows.
 PATIENT_ROWS_LEAST = 5
+# From this many of a hundred people on whose rows would have to change, the report says that the twin's rows a person are
+# not the real table's (`rows_said`, plan P4-D772): no verdict, a line beside the two tables' people. The good twins of 25
+# tables measured had 13 at most; the two that had lost their patients' rows, 58 and 65.
+ROWS_APART_SAID = 30
 # C3's chance yardstick (`_dealt_again`, release 37): the rounds in which the
 # real patients' rows are dealt again among them, and the salt of the mix.
 SHUFFLE_ROUNDS = 8
@@ -158,6 +206,10 @@ _CHANCE_TERMS_MOST = 1000
 AGE_TOP = 90
 # C4: a real date held by at most this many people is a rare one.
 RARE_HOLDERS_MOST = 10
+# ...and a day this many of the twin's own people hold is judged once, not
+# once a person: five times as many as may hold a rare one (`_crowded_days`,
+# plan P4-D739).
+CROWDED_PEOPLE = 5 * RARE_HOLDERS_MOST
 # C4: A PLACEHOLDER OF AN IDENTIFIER COLUMN (lane CAT-D, the owner's ruling of 2026-11-28): a cell written as a minus
 # sign and one to `PLACEHOLDER_FIGURES` figures (a data warehouse's `-1` unknown) that more than `RARE_HOLDERS_MOST`
 # people hold -- rows, in the person's own column and where none names one -- names no person; the twin may write it
@@ -192,6 +244,110 @@ ELEMENT_WORDS_MOST = 4
 _WORD_MARKS = ".,;:!?()[]{}<>\"'`*|/\\"
 _FIGURE_MARKS = " -./()+"
 _FIGURE_GAP_MOST = 2
+# ...and those between the groups of a telephone number in a remark, a stroke none of them (`_numbers_of_one`).
+_MARKS_OF_A_TELEPHONE = " -.()"
+# What a text typed in a column of values stands among (`_among`), as a line of C4 names it.
+AMONG_NUMBERS = "numbers"
+AMONG_DATES = "dates"
+AMONG_TIMES = "times"
+# ...and one cell in how many may be a text in a column of nothing but values (the share the describing step reads
+# numbers and dates by, `minimum_parse_rate`).
+TEXTS_ONE_IN = 100
+# A column of short numbers (`_long_numbers_among_short`): so many of 1,000 of its cells have so many figures at most.
+SHORT_SHARE = 995
+_SHORT_FIGURES = 5
+# A column of remarks (`_in_sentences`): half of its values have so many words or more; and past how many words the longer
+# ones are judged together (`_remarks_by_chance`).
+REMARK_WORDS = 4
+REMARK_WORDS_MOST = 40
+# Two words of a remark that few people write near each other (`_pairs_of_few`): how many letters each has at least, for a
+# made-up word of one or two is a real one by chance; the letters and the stops of a plain word (`_words_placed`).
+BESIDE_LETTERS = 3
+_SMALL_LETTERS = "abcdefghijklmnopqrstuvwxyz"
+_ENDS_A_WORD = ".,;:!?"
+# The places a real column's words are counted in before its twin is read, a power of two (`_often_written`), and how many
+# different pairs of a twin's column are held at once: a column with more is marked in a map of bits, and sought in the real
+# one again (`_pairs_marked`, `_marked_of_few`, plans P4-D768 and P4-D769).
+_BESIDE_PLACES = 1 << 22
+BESIDE_SOUGHT_MOST = 1000000
+_BESIDE_BITS = 1 << 28
+_BESIDE_COUNTED_MOST = 1 << 25
+_BESIDE_SHARES_MOST = 4
+_BESIDE_MIXED = 0x9E3779B97F4A7C15
+# The rows whose different cells are held at once while a column is read for that.
+_ROWS_AT_ONCE = 200000
+# The units a result of seven figures or more is counted in (`_a_long_result`), a slash and what it is counted by after
+# them or not (`copies/mL`). `cell` is none: it is a telephone's word.
+_COUNTED_IN = frozenset({"u", "iu", "miu", "ui", "unit", "units", "cells", "copies", "cfu"})
+# The marks that open or close a text and say nothing of it (`_marks_off`): `(+13195550142)`, `1.250.000,50.`.
+_OPENS_A_TEXT = " ([{\"'"
+_CLOSES_A_TEXT = " .,;:!?)]}\"'"
+# The marks an amount takes before its number and behind it (`_an_amount`).
+_BEFORE_AN_AMOUNT = "<>=\u2264\u2265~\u2248\u00b1$\u20ac\u00a3\u00a5 "
+_BEHIND_AN_AMOUNT = "%*+ "
+# The words that say whose a number is, however short it is, and the figures of one that says so behind any word, since
+# each hospital, ward and study has an abbreviation of its own (`_says_whose`; plans P4-D741 and P4-D743).
+_WHOSE_NUMBER = frozenset({
+    "chart", "record", "ssn", "acct", "account", "id", "case", "visit", "encounter", "accession", "specimen", "sample", "serial",
+    "policy", "member", "subscriber", "license", "licence", "plate", "patient", "pt", "subject", "participant",
+})
+_FIGURES_OF_A_KEY = 4
+# What an e-mail address is written with beside letters and figures, and how long a social security number with its marks
+# is (`_contacts_in`).
+_ADDRESS_MARKS = "._%+-"
+# A number and a word of years that are a whole cell and may count a length of time (`_years_and_no_more`).
+_A_LENGTH_OF_TIME = frozenset({"0y", "0yr", "0yrs", "0year", "0years"})
+# How many figures a number has at least that is sought in the columns beside its own (`_marks_of`): a telephone with its area.
+_TOLD_FIGURES = 10
+# The figures of a number the report prints exactly that is one person's where so few have it (`_printed_of_few`).
+EXACT_FIGURES = 12
+# THE LINES OF A TWIN'S REPORT THAT SAY HOW IT WAS MADE (`rendering.report`), each whole, `#` for every number in it: what stands there is nobody's (`_of_the_run`).
+_LINES_OF_THE_RUN = frozenset({
+    "Seed: #.",
+    "has # row(s) and # column(s), in the description's own",
+    "Your table holds # record(s) with nothing in them",
+    "This twin has # such cell(s), in these columns:",
+    "  The twin holds # value(s) and # cell(s) with no value, counted from its own",
+    "  cells; the description records # and #.",
+    "  synthtwin MADE UP all # of this column's present value(s).",
+    "  synthtwin MADE UP # of this column's # present value(s):",
+    "  synthtwin wrote # of this column's # present value(s) from the record",
+    "  table's own rarer values. The other # are value(s) your",
+    "  their counts instead. The other # are value(s) your",
+    "  place. The other # were built from the facts your",
+    "  The twin WRITES # of these cells the way your table",
+    "  # as empty cells; which is which",
+    "  The two groups below are two groupings of the same # cell(s) --",
+    "    # cell(s) with nothing written in them",
+    "    # cell(s) whose spelling is not named here:",
+    "    # cell(s) whose reason is not named here:",
+    "    nothing was written there: # cell(s)",
+    "    a value you named with --missing-value: # cell(s)",
+    "    a number this column used as a stand-in for 'no value': # cell(s)",
+    "    a code such as NA that reads as 'no value': # cell(s)",
+    "    a date this column used as a stand-in for 'no value': # cell(s)",
+})
+# ...and its two lines that open with a spelling of the table, which is not the run's: what stands between it and the count, and behind the count to the line's end.
+_COUNTS_BEHIND_A_VALUE = {
+    ": ": frozenset({" cell(s) -- the twin writes this spelling in all of them"}),
+    " in ": frozenset(
+        f" row(s): {decision}, because {reason}"
+        for decision in ("counted as 'no value'", "kept as a number")
+        for reason in (
+            "far outside the rest of the column, and in enough rows to be a convention rather than a reading",
+            "inside the range the rest of the column covers, so it reads as an ordinary value",
+            "in too few rows to be a convention, and removing it would throw away a real reading",
+            "there are too few other values in this column to judge it against",
+            "you named it with --keep-value",
+        )
+    ),
+}
+# ...how long such a line may be, and how far from a number the quotes of a column's name are sought.
+_LINE_OF_THE_RUN_MOST = 400
+_NAME_WITHIN = 400
+# How a web address may open in a column of them, its marks set aside (`_told_here`).
+_OPENED = ("", "https", "http", "www", "httpswww", "httpwww")
+_SOCIAL_SECURITY_LONG = 11
 # C2: an exponent of two past which a twin's value is read as off the
 # real column's scale altogether (`_encoded`).
 _SCALED_MOST = 1000
@@ -199,6 +355,137 @@ _SCALED_MOST = 1000
 REDRAWS_MOST = 3
 # The seed of the halves when none is given.
 DEFAULT_SEED = 1
+
+# NAMES OF THINGS (lane CHECK, plan P4-D681): the different values of a
+# column read, at most, to tell names of persons from names of things.
+NAMES_READ_MOST = 2000
+# A column names persons where three of its name-like values or more hold a
+# common given name (`given_names`) and they are one in twenty of those
+# values, or stand on half of their rows; or where most of its values look
+# like names and one in ten of them holds one, be it one alone. MEASURED on
+# the public tables: of 40 columns of names of things (medicines, routes,
+# diagnoses, operations, lines, tests, makers) none holds one in more than
+# 25 of a thousand, 35 hold none.
+GIVEN_NAMES_LEAST = 3
+GIVEN_NAMES_ONE_IN = 20
+GIVEN_NAMES_ONE_IN_A_LIST = 10
+# ...or where this many names or more are read and most of their rows stand
+# on a name one person alone holds, as a list of patients does.
+NAMES_ALONE_LEAST = 20
+_DEGREES = ("md", "do", "rn", "np", "pa", "phd", "crna", "aprn", "dds", "dmd", "dpm", "fnp", "cnm", "mbbs", "pharmd")
+# A KEY'S NAME THAT SAYS A CATALOGUE'S ENTRY (plan P4-D682): the words, in
+# several languages, that name what a published list numbers -- medicines,
+# diagnoses, procedures, tests, coding systems, genes, organisms, vaccines,
+# foods, a form's questions, routes and language -- and never a person, a
+# place, a device, an account, a record or a visit; a word is read without
+# its closing `s` too. A column named as a key and answered a code is freed
+# only where every word of its name is one of these, a key's suffix or a
+# code's kind (`taxonomy`), AND its values are shared as a list's are
+# (`_shared_as_codes`). A word on no list keeps the column an identifier, as
+# before.
+CATALOGUE_WORDS = frozenset({
+    "medication", "med", "medicine", "medicament", "medicamento", "medikament", "medikamente", "farmaco", "farmaci",
+    "drug", "ingredient", "generic", "formulary", "ndc", "atc", "rxnorm", "rxcui", "vaccine", "vacuna", "vacina",
+    "impfstoff", "cvx", "diagnosis", "diagnoses", "diag", "diagnostic", "diagnostico", "diagnose", "diagnosen", "dx", "icd",
+    "snomed", "mesh", "concept", "condition", "symptom", "finding", "procedure", "procedimiento", "procedimento",
+    "prozedur", "proc", "px", "hcpcs", "opcs", "drg", "test", "lab", "analyte", "component", "loinc", "assay", "examen",
+    "exame", "esame", "prueba", "item", "itemid", "measurement", "observation", "gene", "geneid", "snp", "rsid", "ensembl",
+    "entrez", "allele", "phenotype", "hpo", "omim", "orpha", "mondo", "organism", "taxon", "species", "antibiotic",
+    "allergen", "allergy", "food", "nutrient", "question", "answer", "scale", "route", "frequency", "freq", "form",
+    "strength", "severity", "stage", "grade", "outcome", "ethnicity", "gender", "language", "marital", "specialty",
+})
+# C4: the words of a key's name that say a family, an employer or what one person gave, bore or received, besides those
+# the product's own lists of persons hold: a number under one of them stays an identifier however many people share it
+# (`_named_as_a_number_alone`), for Safe Harbor's list speaks of relatives, employers and household members too.
+KEPT_NUMBER_WORDS = frozenset({
+    "familia", "famille", "familie", "pedigree", "kindred", "kinship", "couple", "donor", "recipient", "carer", "company",
+    "workplace", "school", "implant",
+})
+# How many of the numbers many people share have to be written alike before one that few people hold is one of theirs
+# (`_shared_numbers`): one such number, a `999999` for nothing, makes no other of six figures one.
+SHARED_ALIKE = 3
+# C4: a name that says a postal code, and the share, in thousandths, of its
+# different values that must be written as one (`_holds_postal_codes`).
+POSTAL_WORDS = frozenset({"zip", "zips", "zipcode", "zipcodes", "zcta", "postal", "postalcode", "postcode", "postcodes",
+                          "plz", "cep"})
+POSTAL_SHARE = 500
+# A column answered a measurement whose cells hold two whole numbers (an
+# Apgar score `8/9`, the nodes `2/13`): figures a number has at most, and
+# what shows a calendar instead -- the share of such cells, in thousandths,
+# that can be a month and a day in one order, and the share each of the days
+# 1 to 28 holds at least (`_two_numbers_a_cell`).
+PAIR_FIGURES_MOST = 4
+CALENDAR_SHARE = 980
+CALENDAR_DAYS_EACH = 28
+CALENDAR_DAY_SHARE = 10
+# A value written as a serial number or as a long number is a code where
+# this many times as many of the column's values, as long as it, are
+# written as neither (47 of 1,930 procedure codes of seven characters).
+CODES_A_SERIAL = 9
+# C1: a row of a table is an entry of a list (a code and its name) where
+# half of the fresh rows or more are made of values the other half holds,
+# and this share of them, in thousandths, are whole rows of it.
+ENTRY_SHARE = 900
+# C2 is read on this many columns or more: one column is not a row.
+DISTANCE_COLUMNS_LEAST = 2
+# C3's whole lists: the least different items a list holds, and the most a
+# short one does, which chance and a routine make in two people; a list is
+# one person's own where chance would make a list so improbable in fewer
+# twins than this, one in a thousand (`_lists_of_one`); and how many lists
+# are asked that, at most.
+LIST_ITEMS_LEAST = 3
+LIST_ITEMS_SHORT = 4
+LIST_CHANCE = 0.001
+# ...the share of the values of a column, in thousandths, that follow from
+# the one on the person's row before where it only counts rows.
+COUNTED_NEXT = 980
+LISTS_ASKED_MOST = 100
+# ...and the columns read, at most, as numbering a person's stays.
+STAY_COLUMNS_MOST = 2
+# C3, C5: how much more alike the rows of one person are than rows of two,
+# in thousandths, for a column to say something of the person, read on
+# about this many people, this many rows each at most.
+OF_THE_PERSON_SHARE = 250
+ALIKE_PEOPLE = 2000
+ALIKE_ROWS = 50
+# C5: the rows a person, on average, from which a table is a list of rows
+# about each person and its columns are told apart so.
+LISTED_ROWS_LEAST = 5
+# C5: the splits of the people a table of several rows a person is read at
+# again where one split fails the twin.
+COMBINATION_SPLITS = 5
+# ...and its last look (`_mixed_freely`): how many times what a twin's own
+# mixing makes its people may hold such combinations beyond a fresh half's,
+# all of them together, and any one; and how seldom chance passes the count
+# allowed any of them. MEASURED on 20 honest twins of four invented clinics:
+# at most 1.7 times all together, chance's part in it, and no one combination
+# above one time and a half.
+MIXED_ALL_TIMES = 2.0
+MIXED_ONE_TIMES = 1.5
+MIXED_ONE_TAIL = 0.0001
+# ...and how many times as many as those of its people tell who hold every fact of a combination but one (`_all_but_one`). MEASURED on 175 honest twins of nineteen invented tables: twice as many are enough for 172; the three others, up to 2.3 times, are refused.
+BESIDE_TIMES = 2.0
+# C5's second look reads a number the twin writes nowhere as one it writes, in a column where such numbers stand on one real row in this many at most (`_as_the_twin_writes`). MEASURED on the same twins: on one row in five at most.
+UNWRITTEN_ONE_IN = 2
+# ...and sets each column's shares right so many times over where it counts the real people as often as the twin writes their facts (`_weighed`); measured: after five rounds the rate is that of thirty.
+WEIGHED_ROUNDS = 5
+# C4: the most words a person's name has, and the fewest characters a record
+# number, to be sought in the twin's columns that do not hold them.
+ELSEWHERE_WORDS_MOST = 8
+ELSEWHERE_FIGURES_LEAST = 6
+# C4: the weeks a date is moved by, back and on, to read what chance makes
+# of dates like it: a column's (`_dates_moved`), a text's (`_dated_met`).
+WEEKS_MOVED = 4
+TEXT_WEEKS_MOVED = 12
+# ...and a whole patient's dates (C3, `_a_week_on`), a year of weeks, for the rarer a course the fewer meet; and how
+# seldom chance passes the count allowed there, read at some ten numbers of patients who share a course.
+SET_WEEKS_MOVED = 52
+SET_TAIL = 0.005
+# ...and what stands for a date that a row lacks, among days counted from a person's first (`_courses`).
+_NO_DAY = -1.0
+# ...and how many times as many must meet a real text on the same day of other
+# months or years for a column's dates to be one calendar's (`_calendars`).
+CALENDAR_TIMES = 3
 
 # C2's encoding: a value in standard units times `_SCALE`, around the
 # middle of an unsigned 16-bit range; its top is "no value".
@@ -216,6 +503,13 @@ _PLACE_MIDDLE = 1 << 23
 _PLACE_TOP = (1 << 24) - 1
 _WEIGHT_TOP = 1024
 _PLACE_SHIFT = 13
+# C2's distances are summed in whole numbers, one mismatch the square of
+# `_SCALE`; a query no candidate was measured against yet stands past any.
+_MISMATCH = _SCALE * _SCALE
+_FAR = 1 << 62
+# C2: a row's key in a probe above its own number, one whole number sorted.
+_ROW_BITS = 40
+_ROW_MASK = (1 << _ROW_BITS) - 1
 _MASK = (1 << 64) - 1
 _NOT_TEXT = "a cell must be text"
 # One code for every spelling of "no value".
@@ -224,8 +518,8 @@ _MISSING = "\x00no value"
 # the dollar, the euro, the pound and the yen.
 _MONEY_MARKS = ("$", "€", "£", "¥")
 _SECONDS_A_DAY = 86400
-# A memo's largest size: a column of many different values is read cell
-# by cell rather than held twice.
+# A memo's largest size: a column of many different values is not held
+# twice.
 _MEMO_MOST = 200000
 # THE REPORT'S NAME, the twin's own stem, `-checks` and a text ending,
 # joined where it is written: the report is no file of the three
@@ -247,6 +541,12 @@ def report_name(twin_name: str) -> str:
 
 # C2: a query no candidate was measured against yet.
 _NONE_FOUND = -1.0
+# C5: a combination more than one person holds.
+_SEVERAL = -1
+# The rows of a column read at a time (`_read_cells`).
+_ROWS_AT_A_TIME = 50000
+# The salt of the mix the people read for `_alike` are chosen by.
+_ALIKE_SALT = 5
 # C2: added to the seed for the half each twin person reads.
 _TWIN_SALT = 0x5DEECE66D
 
@@ -415,6 +715,102 @@ def read_date(text: str) -> "DateRead | None":
     if second >= 0:
         spelling = spelling + f" {second}"
     return DateRead(spelling, _day_number(year, month, day), second)
+
+
+def _day_in(text: str, name: str) -> "DateRead | None":
+    """A cell read in one of the formats the product reads and writes (`parsing.parse_datetime`: `29/06/2022`, `06-NOV-22`, `20220629140500`), as `read_date` spells it; None where it is not written so, or says no day."""
+    found = parsing.parse_datetime(text, name)
+    return read_date(found[0]) if found is not None and len(found[0]) >= 10 else None
+
+
+def _formats_of(cells: "list[str]", asked: bool = False) -> "list[str]":
+    """The names of the product's formats that may read the cells: every layout one of the cells may be written in (`parsing.layouts_of`; first, since a layout also says how its days are cut short, `_cut_short`), then those with a name of their own; where the person was ``asked`` and answered dates, the day of the year too (`2023-076`), which nothing tells from a record number."""
+    names: "list[str]" = []
+    for cell in cells:
+        for layout in parsing.layouts_of(cell) + (parsing.ask_first_layouts_of(cell) if asked else ()):
+            name = parsing.layout_format(layout)
+            if name not in names:
+                names += [name]
+    return names + [name for name in parsing.DATE_FORMATS if name not in names]
+
+
+def _written_days(read: "list[str]", asked: bool = False) -> str:
+    """The format in which `READING_SHARE` of a column's cells are days, the one that reads the most of them; '' where none does.
+
+    `read_date` knows a day as this country and the standard write it. A
+    column of `29/06/2022`, `03.08.2022` or `06-NOV-22` was read as one of
+    texts, and no rule of dates ever saw a real patient's day copied into it.
+    One format for the whole column, as the describing step reads it: the
+    first `_OPENING` cells say which are worth trying on the rest.
+    """
+    opening = read[:_OPENING]
+    best = ""
+    most = 0
+    for name in _formats_of(opening, asked):
+        if 2 * sum(1 for cell in opening if _day_in(cell, name) is not None) < len(opening):
+            continue
+        days = sum(1 for cell in read if _day_in(cell, name) is not None)
+        if days > most:
+            best, most = name, days
+    return best if most * 1000 >= READING_SHARE * len(read) else ""
+
+
+def _a_month_alone(text: str) -> "DateRead | None":
+    """A month with its year and no day, or a quarter, read as the first day of it and spelled without one: `2019-03`, `03/2019`, `Mar 2019`, `2019-Q1`, the day said to be unknown (`UN-MAR-2019`, `UNK-03-2019`) or not; None for any other cell."""
+    if not isinstance(text, str):
+        raise TypeError(_NOT_TEXT)
+    parts = _pieces(text.strip().replace("/", "-").replace(".", "-").replace(" ", "-"), "-")
+    if parts and parts[0] in parsing.LAYOUT_UNKNOWN_MARKERS:
+        parts = parts[1:]
+    if len(parts) != 2:
+        return None
+    year, month = (parts[0], parts[1]) if len(parts[0]) == 4 and _all_figures(parts[0]) else (parts[1], parts[0])
+    if len(year) != 4 or not _all_figures(year) or not parsing.LAYOUT_FIRST_YEAR <= int(year) <= parsing.LAYOUT_LAST_YEAR:
+        return None
+    if len(month) == 2 and month[:1] in ("Q", "q") and "1" <= month[1:] <= "4":
+        number = 3 * int(month[1:]) - 2
+    elif len(month) < 3 and _all_figures(month):
+        number = int(month)
+    else:
+        named = parsing.month_of_name(month)
+        number = int(named) if named is not None else 0
+    if not 1 <= number <= 12:
+        return None
+    return DateRead(f"{int(year):04d}-{number:02d}", _day_number(int(year), number, 1), -1)
+
+
+def _cut_short(cell: str, written: str) -> str:
+    """What a cell says of its day where it is written as the column's layout is (``written``), cut after a field or with the day marked as unknown (`parsing.layout_truncations`: `2022062914` among `20220629140500`, `UN-MAR-2019` among `17-MAR-2019`): `2022-06-29 14`, `2019-03`; '' where it is no such cell."""
+    for name in parsing.layout_truncations(written) if written else ():
+        items = parsing.partial_items(name)
+        said = parsing.layout_partial_reading(cell, items) if items is not None else None
+        if said is not None:
+            return said
+    return ""
+
+
+def _date_among(cell: str, written: str) -> "DateRead | None":
+    """A cell of a column of dates: a day in the column's own format (``written``; a month alone where that is `_MONTHS_ALONE`), as `read_date` reads one, in another format that has a name (`4 Mar 2031`), or in the column's layout cut after the day. None for a text, and for a month among days (`_a_day_in_part`)."""
+    found = _a_month_alone(cell) if written == _MONTHS_ALONE else _day_in(cell, written) if written else None
+    if found is None:
+        found = read_date(cell)
+    for name in parsing.DATE_FORMATS:
+        if found is not None:
+            return found
+        found = _day_in(cell, name)
+    if found is None:
+        said = _cut_short(cell, written)
+        return read_date(said[:10]) if len(said) >= 10 else None
+    return found
+
+
+def _a_day_in_part(text: str, written: str) -> bool:
+    """Whether a text among a column's days is a month alone, as the step that writes the twin makes them up where more than `RARE_HOLDERS_MOST` people write one so: `03/2019`, `3-2019`, or the column's layout without its day (`_cut_short`)."""
+    if not isinstance(text, str):
+        raise TypeError(_NOT_TEXT)
+    bare = text.strip()
+    a_month = bare[-5:-4] in ("/", "-") and _all_figures(bare[:-5]) and _a_month_alone(bare) is not None
+    return a_month or len(_cut_short(text, written)) == 7
 
 
 @dataclasses.dataclass(frozen=True)
@@ -601,6 +997,336 @@ def a_listed_detail(text: str) -> bool:
     )
 
 
+# WHAT ONE VALUE OF A COLUMN THE PERSON RELEASED SHOWS (`_shown_by`).
+_SHOWS_NOTHING = ""
+_SHOWS_A_NAME = "a name by its form alone"
+_SHOWS_INITIALS = "a name's initials"
+_SHOWS_A_GIVEN_NAME = "a common given name"
+_SHOWS_A_DAY = "a month and a day"
+_SHOWS_FIGURES = "a serial number or a long number"
+_SHOWS_A_DETAIL = "a person's detail"
+_SHOWN_NAMES = (_SHOWS_A_NAME, _SHOWS_INITIALS, _SHOWS_A_GIVEN_NAME)
+_INITIALS_FORMS = (taxonomy.WORDS_INITIALS, taxonomy.WORDS_FAMILY_AND_INITIAL)
+_NAME_FORMS = _INITIALS_FORMS + (taxonomy.WORDS_TITLE, taxonomy.WORDS_FAMILY_AND_GIVEN)
+# The last letter of the Latin alphabet's own blocks (`_holds_a_given_name`).
+_LAST_LATIN_LETTER = "\u024f"
+_FORMS_BEHIND_A_NAME = (taxonomy.WORDS_RELATIVE_NAME, taxonomy.WORDS_AGE_PAST_89)
+# ...and the forms its numbers make, which point to one person whatever the words around them (`_points_at_one`).
+_FORMS_OF_NUMBERS = (taxonomy.WORDS_MONTH_AND_DAY, taxonomy.WORDS_TELEPHONE, taxonomy.WORDS_FIGURES, taxonomy.WORDS_NETWORK_ADDRESS,
+                     taxonomy.WORDS_COORDINATE_PAIR, taxonomy.WORDS_AGE_PAST_89)
+# What stands beside the figures of a date and never of a fraction alone; a
+# hyphen does too, where a figure stands beyond it (`_beside_a_date`).
+_BESIDE_A_DATE = "0123456789/."
+
+
+def _shown_by(text: str) -> str:
+    """What one value of a column the person released shows, a name's form told apart from a person's name (lane CHECK, plan P4-D681).
+
+    A person's detail: a contact, a number inside words, an address, a
+    relative's name, an age past 89, a title that a name follows
+    (`_a_title_believed`). A serial number or a long number alone. A
+    common given name inside a name. A month and a day among words. A
+    name by its form alone, or by its initials: two capitalised words, a
+    comma between them, which `Heart Rate`, `Lactated Ringers` and
+    `Anemia, Unspecified` have as much as a person. THE FORM HIDES
+    NOTHING: `taxonomy.identifier_words_form` names the first form it
+    meets, a name's before a relative's and an old age's, so a value
+    read so is read again without the marks of a name. Guarantees: a
+    fixed function of the text. Raises TypeError for a value that is not
+    text. No I/O.
+    """
+    if not isinstance(text, str):
+        raise TypeError(_NOT_TEXT)
+    if taxonomy.social_security_form(text) or taxonomy.a_network_address(text) or taxonomy.a_device_identifier(text):
+        return _SHOWS_A_DETAIL
+    form = taxonomy.identifier_words_form(text, False)
+    if taxonomy.a_serial_number(text) or (form == taxonomy.WORDS_FIGURES and _all_figures(text.strip())):
+        return _SHOWS_FIGURES
+    if form and form not in _NAME_FORMS:
+        return _SHOWS_A_DETAIL
+    if form and (
+        _a_titled_name(text)
+        or taxonomy.identifier_words_form(_without_name_marks(text), False) in _FORMS_BEHIND_A_NAME
+    ):
+        return _SHOWS_A_DETAIL
+    if taxonomy.reads_as_a_given_name(text) or (form and _holds_a_given_name(text)):
+        return _SHOWS_A_GIVEN_NAME
+    if taxonomy.identifier_words_form(text) == taxonomy.WORDS_MONTH_AND_DAY:
+        return _SHOWS_A_DAY
+    if form in _INITIALS_FORMS:
+        return _SHOWS_INITIALS
+    if taxonomy.a_persons_name(text):
+        return _SHOWS_INITIALS if _opens_with_an_initial(text) else _SHOWS_A_NAME
+    return _SHOWS_A_NAME if form else _SHOWS_NOTHING
+
+
+def _opens_with_an_initial(text: str) -> bool:
+    """Whether a text's first word is one letter and its point (`T. Brisk`)."""
+    if not isinstance(text, str):
+        raise TypeError(_NOT_TEXT)
+    words = text.split()
+    return bool(words) and len(words[0]) == 2 and words[0][1] == "." and _a_cased_letter(words[0][0])
+
+
+def _a_fraction_alone(text: str) -> bool:
+    """Whether the only month and day a text shows is a proper fraction of two single figures (`Laceration 2/3 of the depth`, `Dextrose 5%-1/2 saline`): a figure, a slash and a greater one, no figure and no mark of a date beside them."""
+    if not isinstance(text, str):
+        raise TypeError(_NOT_TEXT)
+    written = "  " + text + "  "
+    kept = ""
+    at = 0
+    while at < len(written):
+        if ("1" <= written[at] <= "9" and written[at + 1] == "/" and written[at] < written[at + 2] <= "9"
+                and not _beside_a_date(written[at - 1], written[at - 2])
+                and not _beside_a_date(written[at + 3], written[at + 4])):
+            kept = kept + " "
+            at += 3
+            continue
+        kept = kept + written[at]
+        at += 1
+    return kept != written and taxonomy.identifier_words_form(kept) != taxonomy.WORDS_MONTH_AND_DAY
+
+
+def _beside_a_date(beside: str, beyond: str) -> bool:
+    """Whether the character beside a fraction, and the one beyond it, may be a date's: a figure, a slash or a point, or a hyphen before a figure (`3-1/2`, and neither `5%-1/2` nor `1/2-inch`)."""
+    return beside in _BESIDE_A_DATE or (beside == "-" and "0" <= beyond <= "9")
+
+
+def _a_words_date(word: str) -> "DateRead | None":
+    """A date standing as one word of a text: one `read_date` reads, or three numbers parted by one mark, the year of four figures, first or last (`3/14/2031`, `14.3.2031`, `2031-3-4`), the month before the day wherever it may be; None for any other word."""
+    found = read_date(word)
+    if found is not None:
+        return found
+    for mark in ("/", ".", "-"):
+        parts = _pieces(word, mark)
+        if len(parts) != 3 or not all(_all_figures(part) and len(part) <= 4 for part in parts):
+            continue
+        year, month, day = (parts[0], parts[1], parts[2]) if len(parts[0]) == 4 else (parts[2], parts[0], parts[1])
+        if len(parts[0]) != 4 and int(month) > 12:
+            month, day = day, month
+        return read_date(f"{int(year):04d}-{int(month):02d}-{int(day):02d}") if len(year) == 4 else None
+    return None
+
+
+def _calendar_day(number: int) -> "tuple[int, int, int]":
+    """The year, the month and the day of a day's number: `_day_number` read backwards."""
+    shifted = number + 719468
+    era = shifted // 146097
+    of_era = shifted - era * 146097
+    year = (of_era - of_era // 1460 + of_era // 36524 - of_era // 146096) // 365
+    of_year = of_era - (365 * year + year // 4 - year // 100)
+    place = (5 * of_year + 2) // 153
+    month = place + 3 if place < 10 else place - 9
+    return year + era * 400 + (1 if month <= 2 else 0), month, of_year - (153 * place + 2) // 5 + 1
+
+
+def _days_moved(day: int, by: str) -> "list[int]":
+    """A day moved one to `TEXT_WEEKS_MOVED` weeks, months or years (``by``), back and on: a month or a year away it is the same day of the month."""
+    steps = [step for step in range(-TEXT_WEEKS_MOVED, TEXT_WEEKS_MOVED + 1) if step]
+    if by == "weeks":
+        return [day + 7 * step for step in steps]
+    year, month, of_month = _calendar_day(day)
+    months = [12 * year + month - 1 + (step if by == "months" else 12 * step) for step in steps]
+    return [_day_number(at // 12, at % 12 + 1, of_month) for at in months]
+
+
+def _dates_set_apart(text: str) -> "tuple[str, str, int] | None":
+    """A text's words without its dates, those dates by their place and their distance from the first, and the first one's day (`Drain placed 03/14/2031, left side`); None where no word of it is a date with a year, or where what is left still shows a month and a day."""
+    if not isinstance(text, str):
+        raise TypeError(_NOT_TEXT)
+    left = ""
+    apart = ""
+    first: "int | None" = None
+    place = 0
+    for word in text.split():
+        date = _a_words_date(_small_word(word))
+        if date is None:
+            left = left + (" " + word)
+        else:
+            first = date.day if first is None else first
+            apart = apart + f" {place}:{date.day - first}:{date.second}"
+        place += 1
+    if first is None or taxonomy.identifier_words_form(left) == taxonomy.WORDS_MONTH_AND_DAY:
+        return None
+    return left, apart, first
+
+
+def _holds_a_given_name(text: str) -> bool:
+    """Whether a word of a text is a common given name (`given_names.GIVEN_NAMES`), or may be one the list cannot know: it is written in Latin letters alone, and a name in another alphabet (`Иван Петров`) is held as one."""
+    if not isinstance(text, str):
+        raise TypeError(_NOT_TEXT)
+    if any(character > _LAST_LATIN_LETTER and _a_cased_letter(character) for character in text):
+        return True
+    for word in text.replace(",", " ").split():
+        if given_names.fold(_small_word(word)) in given_names.GIVEN_NAMES:
+            return True
+    return False
+
+
+def _a_cased_letter(character: str) -> bool:
+    """Whether a character is a letter with a capital and a small form, as a name's are read by."""
+    if not isinstance(character, str):
+        raise TypeError(_NOT_TEXT)
+    return character.lower() != character.upper()
+
+
+def _without_name_marks(text: str) -> str:
+    """A text with its titles left out and its commas and points read as spaces, so a name's form hides no other."""
+    if not isinstance(text, str):
+        raise TypeError(_NOT_TEXT)
+    kept = ""
+    for word in text.replace(",", " ").replace(".", " ").split():
+        if _small_word(word) not in taxonomy.NAME_TITLES:
+            kept = kept + (" " + word)
+    return kept[1:]
+
+
+def _a_titled_name(text: str) -> bool:
+    """Whether a text holds a title and a name after it (`_a_title_believed`)."""
+    if not isinstance(text, str):
+        raise TypeError(_NOT_TEXT)
+    words = text.split()
+    for at in range(len(words) - 1):
+        if _a_title_believed(words[at], words[at + 1]):
+            return True
+    return False
+
+
+def _a_title_believed(word: str, after: str) -> bool:
+    """Whether a word is a person's title before the word after it, and no abbreviation in a thing's name.
+
+    `Doctor`, `Professor`, `Mrs`, `Miss` and `Mx` before a capitalised word;
+    `Dr`, `Mr` and `Ms` so, but in capitals only with their point (`MS
+    CONTIN` is a tablet); `Prof.` with its point; and any title of
+    `taxonomy.NAME_TITLES` before a common given name (`fr` is a catheter's
+    size, `SR` a slow tablet, `Nurse Visit` a visit). Raises TypeError for a
+    word that is not text.
+    """
+    if not isinstance(word, str):
+        raise TypeError(_NOT_TEXT)
+    title = _small_word(word)
+    name = _capital_word(after)
+    if title not in taxonomy.NAME_TITLES or not name:
+        return False
+    if _holds_a_given_name(name) or title in ("doctor", "professor", "mrs", "miss", "mx"):
+        return True
+    if title in ("dr", "mr", "ms"):
+        return "." in word or word != word.upper()
+    return title == "prof" and "." in word
+
+
+def _marked_as_a_persons(text: str) -> bool:
+    """Whether a title opens a text of two words or more, a capitalised word after it, or a name opens with an initial or closes with a degree (`DR BRISK`, `T. Brisk`, `Brisk, MD`): a mark of a person where half of a column's values carry one, believed or not in one alone (`_a_title_believed`)."""
+    if not isinstance(text, str):
+        raise TypeError(_NOT_TEXT)
+    words = text.replace(",", " ").replace(".", " ").split()
+    if len(words) < 2:
+        return False
+    if _small_word(words[0]) in taxonomy.NAME_TITLES and _capital_word(words[1]):
+        return True
+    closing = _small_word(words[-2] + words[-1])
+    return taxonomy.a_persons_name(text) and (len(words[0]) == 1 or _small_word(words[-1]) in _DEGREES or closing in _DEGREES)
+
+
+def _names_persons(shown: "dict[str, str]", cells: "list[str]", units: "list[int] | None") -> bool:
+    """Whether a column's values name persons, whatever the person answered of it (lane CHECK, plan P4-D681).
+
+    ``shown``: what each different value read shows (`_shown_by`);
+    ``units``: each row's person, or None where each row is its own. A
+    person's name and a thing's have one form, so the COLUMN tells them
+    apart: common given names among its name-like values
+    (`GIVEN_NAMES_LEAST` and its siblings say how many), a title, a degree
+    or initials on half of its values, or many names most of whose rows
+    stand on one that one person alone holds, as a list of patients has.
+    Reads what it is given; raises nothing.
+    """
+    named = 0
+    given = 0
+    marked = 0
+    for value in shown:
+        named += 1 if shown[value] in _SHOWN_NAMES else 0
+        given += 1 if shown[value] == _SHOWS_A_GIVEN_NAME else 0
+        marked += 1 if shown[value] == _SHOWS_INITIALS or _marked_as_a_persons(value) else 0
+    if marked and 2 * marked >= len(shown):
+        return True
+    if given and given * GIVEN_NAMES_ONE_IN_A_LIST >= named and 2 * named >= len(shown):
+        return True
+    if given < GIVEN_NAMES_LEAST and named < NAMES_ALONE_LEAST:
+        return False
+    rows: "dict[str, int]" = {}
+    holder: "dict[str, int]" = {}
+    for row in range(len(cells)):
+        cell = cells[row]
+        if cell in shown and shown[cell] in _SHOWN_NAMES:
+            unit = units[row] if units is not None else row
+            if cell not in rows:
+                rows[cell] = 1
+                holder[cell] = unit
+            else:
+                rows[cell] += 1
+                holder[cell] = unit if holder[cell] == unit else -1
+    whole = sum(rows[cell] for cell in rows)
+    listed = sum(rows[cell] for cell in rows if shown[cell] == _SHOWS_A_GIVEN_NAME)
+    if given >= GIVEN_NAMES_LEAST and (given * GIVEN_NAMES_ONE_IN > named or 2 * listed >= whole):
+        return True
+    return named >= NAMES_ALONE_LEAST and 2 * sum(rows[cell] for cell in rows if holder[cell] >= 0) > whole
+
+
+def _lengths_of_codes(shown: "dict[str, str]") -> "tuple[int, ...]":
+    """The lengths at which a column's one-word values are codes though a few read as a serial or a long number: `CODES_A_SERIAL` times as many of that length read as neither (a billing code of six figures and a letter among 1,900 others)."""
+    plain: "dict[int, int]" = {}
+    figured: "dict[int, int]" = {}
+    for value in shown:
+        size = _one_words_length(value)
+        if size:
+            _count_in(figured if shown[value] == _SHOWS_FIGURES else plain, size, 1)
+    return tuple(size for size in sorted(figured) if size in plain and plain[size] >= CODES_A_SERIAL * figured[size])
+
+
+def _form_of(text: str) -> str:
+    """How a value is written: each figure `9`, each letter `A` or `a`, every other mark itself (`Q012345` is `A999999`)."""
+    if not isinstance(text, str):
+        raise TypeError(_NOT_TEXT)
+    written = ""
+    for character in parsing.trimmed(text):
+        written = written + ("9" if "0" <= character <= "9" else "A" if "A" <= character <= "Z" else "a" if "a" <= character <= "z" else character)
+    return written
+
+
+def _forms_of_codes(shown: "dict[str, str]", cells: "list[str]", units: "list[int] | None") -> "tuple[str, ...]":
+    """The forms (`_form_of`) in which the values of a column answered a code are a list's entries though each reads as a serial or a long number: `Q012345`, on some 26 patients' rows (plan P4-D738).
+
+    Of the rows on values of one form, half or more stand on a value more
+    than the floor of people hold, and fewer than a quarter on one that one
+    person alone holds (`_shared_as_codes`): no record number is written so
+    often. A number of another form typed among them stays one.
+    """
+    forms = {_form_of(value) for value in shown if shown[value] == _SHOWS_FIGURES}
+    if not forms:
+        return ()
+    form = {cell: _form_of(cell) for cell in set(cells)}
+    found: "list[str]" = []
+    for written in sorted(forms):
+        rows = [row for row in range(len(cells)) if form[cells[row]] == written]
+        if _shared_as_codes([cells[row] for row in rows], rows if units is None else [units[row] for row in rows]):
+            found += [written]
+    return tuple(found)
+
+
+def _one_words_length(text: str) -> int:
+    """How many characters a value of one word holds; 0 for a value of more words, or none."""
+    if not isinstance(text, str):
+        raise TypeError(_NOT_TEXT)
+    words = text.split()
+    return len(words[0]) if len(words) == 1 else 0
+
+
+def _spread_values(cells: "list[str]") -> "list[str]":
+    """Up to `NAMES_READ_MOST` of a column's different present values, spread evenly over them in their own order."""
+    different = sorted({cell: True for cell in cells if not parsing.is_missing_text(cell)})
+    return [different[at] for at in _spread_places(len(different), NAMES_READ_MOST)]
+
+
 def _small_word(word: str) -> str:
     """A word in small letters, the marks around it set aside (`_WORD_MARKS`)."""
     if not isinstance(word, str):
@@ -670,7 +1396,7 @@ def _figure_runs(text: str) -> "list[str]":
     return runs
 
 
-def elements(text: str, held: bool) -> "frozenset[str]":
+def elements(text: str, held: bool, things: bool = False) -> "frozenset[str]":
     """THE IDENTIFIER ELEMENTS OF A TEXT CELL, read apart from the words around them (the batch 4w Codex review, item 4).
 
     C4 compared whole cells, so a real relative's name kept inside a
@@ -697,9 +1423,13 @@ def elements(text: str, held: bool) -> "frozenset[str]":
     LIMIT: a person named by one word alone (`wife Mara`, `Dr. Okafor`)
     is no element (one capitalised word the twin writes anywhere would
     meet it by chance); such a remark is compared whole, as before.
-    Numbers are written `#` and their figures. Guarantees: a fixed
-    function of the two. Raises TypeError for a text that is not text.
-    No I/O.
+    Numbers are written `#` and their figures. ``things`` (a held cell of a
+    column the person released whose names are names of things, `_shown_by`):
+    a title opens a run only where it is believed (`_a_title_believed`), and
+    a comma or a whole name only where a word of the run is a common given
+    name, so `Lactated Ringers` and `Anemia, Unspecified` give no name and
+    `Brisk, Maria` does. Guarantees: a fixed function of the three. Raises
+    TypeError for a text that is not text. No I/O.
     """
     if not isinstance(text, str):
         raise TypeError(_NOT_TEXT)
@@ -717,17 +1447,23 @@ def elements(text: str, held: bool) -> "frozenset[str]":
             run += [_capital_word(words[at])]
             at += 1
         comma = len(run) > 1 and words[start][-1:] == ","
-        if comma:
+        given = things and any(_holds_a_given_name(word) for word in run)
+        if comma and (given or not things):
             found |= {_given_first(run)}
         if not held:
             found |= _stretches(run)
             continue
         before = _small_word(words[start - 1]) if start > 0 else ""
         opened = before in taxonomy.RELATIVE_WORDS or before in taxonomy.NAME_TITLES or whole_name or comma
+        if things:
+            titled = start > 0 and _a_title_believed(words[start - 1], words[start])
+            opened = before in taxonomy.RELATIVE_WORDS or titled or ((whole_name or comma) and given)
         first = 0
         while first < len(run) - 1 and (run[first] in taxonomy.RELATIVE_WORDS or run[first] in taxonomy.NAME_TITLES):
+            if not things or run[first] in taxonomy.RELATIVE_WORDS or _a_title_believed(words[start + first],
+                                                                                      words[start + first + 1]):
+                opened = True
             first += 1
-            opened = True
         if opened:
             found |= _names_from(run, first)
     for figures in _figure_runs(text):
@@ -760,11 +1496,33 @@ def named_as_an_identifier(name: str) -> bool:
 class ColumnPlan:
     """How the checks read one column.
 
+    ``released``: the person answered, about this very table, that the
+    column names no person (`answers_about`); ``coded``: that its values are
+    codes; ``measured``: that they are measurements; ``dated``: that they are
+    dates. What the check then made of its values: ``pairs``, two numbers in one
+    cell, which show no day (`_two_numbers_a_cell`); ``things``, names of
+    things (`_released_kind`), and ``code_lengths``, the lengths at which its
+    one-word values are codes though a few read as serial numbers
+    (`_lengths_of_codes`), and ``code_forms``, the forms all of which do and
+    many people share (`_forms_of_codes`). ``fact``: the column says something of the person
+    (`_alike`), so C5 reads it; ``fine``: it is a number of many values and
+    does, a weight or a score, so C5's whole facts read it (`_whole_facts`);
+    ``typed``: what its cells are where they are values and read as labels or
+    texts, `numbers` or `times`, and ``form``, the form half of them wear
+    (`_typed_values`), so a text among them is read as one among numbers is;
+    ``remarks``: an identifier by its values alone, nearly each row one
+    person's own, whose values are sentences (`_in_sentences`), and
+    ``sentences``, the same of a column nobody was asked about;
+    ``written``: the format a column of dates is written in, where
+    `read_date` does not read it (`_written_days`).
+
     ``kind`` is one of `KINDS`, or empty where the column is to be read
     from its cells. ``age`` marks a column of numbers named as an age;
     ``place`` an identifier column holding a place (C5 reads its first
     three characters); ``not_identifier`` a column the person answered
-    is no identifier, which no reader of names or cells makes one;
+    is no identifier, which no reader of names or cells makes one, a
+    column of postal codes and a key of one person's each apart
+    (`_kind_of`);
     ``days`` a date column whose real cells hold no clock (midnight
     read as none): every cell of either table is then read at its
     calendar day, so a clock the twin adds hides no real day (the batch
@@ -777,6 +1535,21 @@ class ColumnPlan:
     place: bool = False
     not_identifier: bool = False
     days: bool = False
+    released: bool = False
+    coded: bool = False
+    measured: bool = False
+    pairs: bool = False
+    things: bool = False
+    code_lengths: "tuple[int, ...]" = ()
+    code_forms: "tuple[str, ...]" = ()
+    fact: bool = True
+    fine: bool = False
+    typed: str = ""
+    form: str = ""
+    remarks: bool = False
+    sentences: bool = False
+    dated: bool = False
+    written: str = ""
 
 
 @dataclasses.dataclass(frozen=True)
@@ -852,6 +1625,28 @@ class Outcome:
     person_column: str
     kinds: "tuple[str, ...]"
     seed: int
+    # The columns whose names were read as names of things on the person's
+    # answer: how many of its different values look like a name, and how
+    # many hold a common given name (`things_said`).
+    things: "tuple[tuple[str, int, int], ...]" = ()
+    # Where C4 failed: the columns nobody answered about whose names read as
+    # names of things alone, and the columns answered no person's that read
+    # as persons' all the same.
+    unanswered: "tuple[str, ...]" = ()
+    persons: "tuple[str, ...]" = ()
+    # The columns of numbers, dates, times or labels in which the twin holds a
+    # text of a few real people (`_notes_held`, `_met_elsewhere`; plan P4-D741).
+    noted: "tuple[str, ...]" = ()
+    # Where C4 failed: the columns of remarks or other words nobody answered
+    # about in which the twin holds a real one (`_look_again`; plan P4-D748).
+    remarked: "tuple[str, ...]" = ()
+    # Where C4 failed: the columns in which the twin writes a real postal code
+    # or a real pair of coordinates (`_places_met`; plan P4-D760).
+    placed: "tuple[str, ...]" = ()
+    # ...and those in which it writes numbers that may be postal codes and no more, which the answer `code` frees.
+    perhaps: "tuple[str, ...]" = ()
+    # How far the twin's people are from the real ones in their numbers of rows (`_rows_apart`; plan P4-D772).
+    rows_apart: "tuple[int, int, int]" = (0, 0, 0)
 
     @property
     def passed(self) -> bool:
@@ -859,31 +1654,51 @@ class Outcome:
         return all(check.passed for check in self.checks)
 
 
-def _kind_of(column: ColumnPlan, cells: "list[str]") -> ColumnPlan:
-    """A column's kind, read from its name and its present cells where the plan does not give it.
+def _kind_of(column: ColumnPlan, cells: "list[str]", units: "list[int] | None" = None) -> ColumnPlan:
+    """A column's kind, read from its name and its present cells where the plan does not give it; ``units``, each row's person, where another column names one.
+
+    A COLUMN THE PERSON RELEASED (`ColumnPlan.released`) is read by the same
+    order, but that a key-named one answered a code is no identifier by its
+    name where the name and its values say a catalogue's entry
+    (`_a_catalogues_number`) or a member of the staff
+    (`_a_staffs_code`), and its texts are read by `_released_kind`.
 
     In this order: an identifier by its name (unless answered no
-    identifier); dates, then numbers, on `READING_SHARE` of the present
+    identifier); dates, however they are written (`_written_days`), then numbers,
+    on `READING_SHARE` of the present
     cells read (`KIND_SAMPLE` of them, spread evenly; a column of
     numbers named as an age is an age); labels of at most
     `LABEL_LEVELS_MOST` different values, save an identifier where
     `DETAILS_SHARE` of them hold a person's details (`a_listed_detail`;
     unless answered no identifier); an identifier where
     `DETAILS_SHARE` of the different present cells read hold a person's
-    details, or where the different values cover `KEY_LIKE_SHARE` of the
-    present cells (both unless answered no identifier); text otherwise.
+    details (dates where they are months alone, `_of_details`), or where the different values cover `KEY_LIKE_SHARE` of the
+    present cells (both unless answered no identifier); text otherwise. A
+    column answered a code whose values are one person's each is an
+    identifier before all this (`_one_persons_each`).
     """
     name = column.name
     if column.kind:
         return column
-    free = not column.not_identifier
     place = taxonomy.named_as_a_place(name)
-    if free and named_as_an_identifier(name):
-        return dataclasses.replace(column, kind=KIND_IDENTIFIER, place=place)
     present = [cell for cell in cells if not parsing.is_missing_text(cell)]
+    read = [present[at] for at in _spread_places(len(present), KIND_SAMPLE)]
+    written = _written_days(read, True) if column.dated else ""
+    if written:
+        return dataclasses.replace(column, kind=KIND_DATE, written=written)
+    # ...NO WORD OF THE PERSON'S FREES A POSTAL CODE (lane CHECK, plan P4-D683; HIPAA) OR, UNDER A KEY'S NAME, A NUMBER
+    # EACH PERSON HOLDS ALONE: typed with the run or saved in the questions file, one rule (the review of 0.1.1, item 6).
+    free = (not column.not_identifier or (place and _holds_postal_codes(name, cells))
+            or (named_as_an_identifier(name) and _one_persons_each(cells, units)))
+    if free and named_as_an_identifier(name) and not (
+        (column.coded and _a_catalogues_number(name, cells, units)) or (column.released and _a_staffs_code(name, cells, units))
+    ):
+        return dataclasses.replace(column, kind=KIND_IDENTIFIER, place=place)
     if not present:
         return dataclasses.replace(column, kind=KIND_LABEL)
-    read = [present[at] for at in _spread_places(len(present), KIND_SAMPLE)]
+    if column.coded and _one_persons_each(cells, units):
+        # ...A CODE EVERY PATIENT HOLDS ALONE NUMBERS THE PATIENT, whatever its name and the answer say.
+        return dataclasses.replace(column, kind=KIND_IDENTIFIER, place=place)
     dates = 0
     numbers = 0
     for cell in read:
@@ -893,9 +1708,19 @@ def _kind_of(column: ColumnPlan, cells: "list[str]") -> ColumnPlan:
             numbers += 1
     if dates * 1000 >= READING_SHARE * len(read):
         return dataclasses.replace(column, kind=KIND_DATE)
+    written = _written_days(read)
+    if written:
+        return dataclasses.replace(column, kind=KIND_DATE, written=written)
     if numbers * 1000 >= READING_SHARE * len(read):
         age = taxonomy.named_as_an_age(name) and not taxonomy.named_as_a_measurement(name)
         return dataclasses.replace(column, kind=KIND_NUMBER, age=age)
+    column = _typed_values(column, read)
+    if column.measured and _two_numbers_a_cell(present):
+        column = dataclasses.replace(column, pairs=True)
+    if column.released:
+        released = _released_kind(column, present, cells, units)
+        if released is not None:
+            return dataclasses.replace(released, place=place and released.kind == KIND_IDENTIFIER)
     different: "dict[str, int]" = {}
     for cell in present:
         if cell not in different:
@@ -912,16 +1737,258 @@ def _kind_of(column: ColumnPlan, cells: "list[str]") -> ColumnPlan:
             listed = sorted(different)
             details = sum(1 for cell in listed if a_listed_detail(cell))
             if details * 1000 >= DETAILS_SHARE * len(listed):
-                return dataclasses.replace(column, kind=KIND_IDENTIFIER, place=place)
+                return _of_details(column, read, place)
         return dataclasses.replace(column, kind=KIND_LABEL)
     if free:
         shown = sorted(different)[:DETAILS_SAMPLE]
         details = sum(1 for cell in shown if a_persons_detail(cell))
         if details * 1000 >= DETAILS_SHARE * len(shown):
-            return dataclasses.replace(column, kind=KIND_IDENTIFIER, place=place)
+            return _of_details(column, read, place)
         if len(set(present)) * 1000 >= KEY_LIKE_SHARE * len(present):
-            return dataclasses.replace(column, kind=KIND_IDENTIFIER, place=place)
+            # ...remarks nobody has said anything about, under no key's name (`_shared_remarks`).
+            asked = column.released or column.coded or column.measured or column.dated or named_as_an_identifier(name)
+            return dataclasses.replace(
+                column, kind=KIND_IDENTIFIER, place=place, sentences=not asked and _in_sentences({cell: _shown_by(cell) for cell in shown}))
     return dataclasses.replace(column, kind=KIND_TEXT)
+
+
+def _of_details(column: ColumnPlan, read: "list[str]", place: bool) -> ColumnPlan:
+    """A column whose cells read as persons' details: an identifier, but dates where `READING_SHARE` of the cells are a month alone, its day said to be unknown or not (`UNK-03-2022`; `_a_month_alone`), which many a patient shares."""
+    if sum(1 for cell in read if _a_month_alone(cell) is not None) * 1000 >= READING_SHARE * len(read):
+        return dataclasses.replace(column, kind=KIND_DATE, written=_MONTHS_ALONE)
+    return dataclasses.replace(column, kind=KIND_IDENTIFIER, place=place)
+
+
+def _typed_values(column: ColumnPlan, read: "list[str]") -> ColumnPlan:
+    """A column whose cells are mostly neither plain numbers nor dates, with what they are where they are values all the same (`ColumnPlan.typed`, ``form``; plan P4-D741).
+
+    Times of the day; numbers in one form (`inside_text.typed_form`), beside a unit, two a
+    cell or with a mark (`78 kg`, `128/76`), where `READING_SHARE` of the
+    cells read wear it and no letter stands before its first number (`e11.9`
+    is a code), or half of them do and the person answered a measurement; or
+    plain numbers, half of the cells or more and more of them than a list has
+    values, beside a short list of words (`not detected`). Guarantees: linear;
+    a fixed function of the two. No I/O.
+    """
+    if sum(1 for cell in read if _clock_seconds(cell) is not None) * 1000 >= READING_SHARE * len(read):
+        return dataclasses.replace(column, typed=AMONG_TIMES)
+    worn: "dict[str, int]" = {}
+    for cell in read:
+        form = inside_text.typed_form(cell)
+        worn[form] = (worn[form] if form in worn else 0) + 1
+    for form in worn:
+        if "0" not in form or 2 * worn[form] < len(read):
+            continue
+        values = worn[form] * 1000 >= READING_SHARE * len(read) and not _holds_a_letter(_pieces(form, "0")[0])
+        if form == "0" and len(set(read)) > LABEL_LEVELS_MOST:
+            values = sum(1 for cell in set(read) if not _an_amount(cell)) <= LABEL_LEVELS_MOST
+        return dataclasses.replace(column, form=form, typed=AMONG_NUMBERS if values or column.measured else "")
+    return column
+
+
+def _released_kind(
+    column: ColumnPlan, present: "list[str]", cells: "list[str]", units: "list[int] | None"
+) -> "ColumnPlan | None":
+    """The kind of a column of texts the person released, its names of things told apart from names of persons; None where it names persons on fewer than half of its values, which today's reading then judges (lane CHECK, plan P4-D681).
+
+    THE PERSON'S ANSWER IS BELIEVED ONLY AS FAR AS THE VALUES BEAR IT OUT.
+    A column of persons (`_names_persons`) is an identifier whatever was
+    answered. In any other, a value that looks like a name only by its form
+    is a name of a thing (`things`), and what else a value shows is judged as
+    in any column: an identifier where `DETAILS_SHARE` of the values hold a
+    person's detail or a serial number (`_lengths_of_codes` and `_forms_of_codes` aside), or where
+    nearly every row holds a value of one person's alone in a column of more
+    than `LABEL_LEVELS_MOST` values; else a label or a text, whose cells C4 reads one by one
+    (`_things_held`). A fixed function of the four. No I/O.
+    """
+    values = _spread_values(present)
+    shown = {value: _shown_by(value) for value in values}
+    if _names_persons(shown, cells, units):
+        named = sum(1 for value in shown if shown[value] in _SHOWN_NAMES or _marked_as_a_persons(value))
+        return dataclasses.replace(column, kind=KIND_IDENTIFIER) if 2 * named >= len(shown) else None
+    lengths = _lengths_of_codes(shown)
+    forms = _forms_of_codes(shown, cells, units) if column.coded else ()
+    strong = 0
+    for value in shown:
+        if shown[value] == _SHOWS_FIGURES and (_one_words_length(value) in lengths or _form_of(value) in forms):
+            continue
+        strong += 1 if shown[value] in (_SHOWS_FIGURES, _SHOWS_A_DETAIL) else 0
+    if strong * 1000 >= DETAILS_SHARE * len(shown):
+        return dataclasses.replace(column, kind=KIND_IDENTIFIER)
+    short = len(shown) <= LABEL_LEVELS_MOST
+    if not short and _one_persons_each(cells, units):
+        return dataclasses.replace(column, kind=KIND_IDENTIFIER, remarks=_in_sentences(shown))
+    return dataclasses.replace(
+        column, kind=KIND_LABEL if short else KIND_TEXT, things=True, code_lengths=lengths, code_forms=forms
+    )
+
+
+def _in_sentences(shown: "dict[str, str]") -> bool:
+    """Whether a column's values, each with what it shows (`_shown_by`), are remarks and no names or numbers: half of them or more have `REMARK_WORDS` words with a letter, and fewer than one in ten looks like a person's name."""
+    long = sum(1 for value in shown if sum(1 for word in _name_parts(value) if _holds_a_letter(word)) >= REMARK_WORDS)
+    named = sum(1 for value in shown if shown[value] in _SHOWN_NAMES)
+    return 2 * long >= len(shown) and 10 * named < len(shown)
+
+
+def _a_catalogues_word(word: str) -> bool:
+    """Whether a word of a column's name says what a catalogue lists, one of them or several (`CATALOGUE_WORDS`)."""
+    if not isinstance(word, str):
+        raise TypeError(_NOT_TEXT)
+    return word in CATALOGUE_WORDS or word.removesuffix("s") in CATALOGUE_WORDS
+
+
+def _a_catalogues_number(name: str, cells: "list[str]", units: "list[int] | None") -> bool:
+    """Whether a column named as a key and answered a code numbers a catalogue's entries: every word of its name a catalogue's (`CATALOGUE_WORDS`), a key's suffix or a code's kind, none that says a person, a record, a device or a place, and its values shared as a list's are (`_shared_as_codes`; lane CHECK, plan P4-D682)."""
+    catalogued = False
+    for word in taxonomy.name_words(name):
+        if _a_catalogues_word(word):
+            catalogued = True
+        elif not (word in taxonomy.CODE_LIST_KEY_SUFFIXES or word in taxonomy.CODE_LIST_MODIFIERS
+                  or word in taxonomy.OWNERS_WORD_FORMS):
+            return False
+    if not catalogued or taxonomy.identifying_name_word(name, False) or taxonomy.named_as_a_place(name):
+        return False
+    return _shared_as_codes(cells, units)
+
+
+def _a_staffs_code(name: str, cells: "list[str]", units: "list[int] | None") -> bool:
+    """Whether a column named for a member of the staff holds codes of theirs, each shared by many patients (`THERAPIST`: `PT03`; `SURGEON_ID`: `1207`; plan P4-D738).
+
+    The one who treats is none of the persons Safe Harbor's list speaks of
+    (the patient, relatives, employers, household), and a code more people
+    share than the floor is no patient's number. Read so only where the
+    person said the column names nobody, its name says a member of the staff
+    alone (`taxonomy.named_for_the_staff`), every value is one word with a
+    figure in it that shows no person's detail (`_shown_by`), and the values
+    are shared as a list's are (`_shared_as_codes`): a surgeon's NAME stays
+    refused, and so does a number of each patient's own.
+    """
+    if not taxonomy.named_for_the_staff(name):
+        return False
+    values = {parsing.trimmed(cell) for cell in cells if not parsing.is_missing_text(cell)}
+    if not all(value and " " not in value and any("0" <= character <= "9" for character in value)
+               and _shown_by(value) == _SHOWS_NOTHING for value in values):
+        return False
+    return _shared_as_codes(cells, units)
+
+
+def _two_numbers(text: str) -> "tuple[int, int] | None":
+    """The two whole numbers of a cell that is nothing else (`8/9`, `2-13`, `38+4`); None for any other. Raises TypeError for a cell that is not text."""
+    if not isinstance(text, str):
+        raise TypeError(_NOT_TEXT)
+    cell = parsing.trimmed(text)
+    at = 0
+    while at < len(cell) and "0" <= cell[at] <= "9":
+        at += 1
+    first, second = cell[:at], cell[at + 1:]
+    if at == len(cell) or "a" <= cell[at] <= "z" or "A" <= cell[at] <= "Z" or not (_all_figures(first) and _all_figures(second)):
+        return None
+    return (int(first), int(second)) if max(len(first), len(second)) <= PAIR_FIGURES_MOST else None
+
+
+def _two_numbers_a_cell(present: "list[str]") -> bool:
+    """Whether a column the person said holds measurements holds two whole numbers in each cell, and no days of a calendar (plan P4-D738).
+
+    `8/9` is an Apgar score, `2/13` two nodes of thirteen, `3/5` a muscle's
+    strength: the readers of a person's details take each for a month and a
+    day, and the twin, which holds the table's own pairs (plan P4-D711), was
+    refused for the rare ones. `READING_SHARE` of the present cells must be
+    such a pair. THE ANSWER IS BELIEVED ONLY AS FAR AS THE VALUES BEAR IT
+    OUT: where `CALENDAR_SHARE` of the pairs can be a month and a day in one
+    order, and each of the days 1 to `CALENDAR_DAYS_EACH` stands on
+    `CALENDAR_DAY_SHARE` of them, they are days without a year, and stay
+    read as such. Linear; a fixed function of the cells; no I/O.
+    """
+    pairs = 0
+    held = ([0] * 32, [0] * 32)
+    fits = [0, 0]
+    for cell in present:
+        both = _two_numbers(cell)
+        if both is None:
+            continue
+        pairs += 1
+        for order in (0, 1):
+            month, day = both[order], both[1 - order]
+            if 1 <= month <= 12 and 1 <= day <= 31:
+                fits[order] += 1
+                held[order][day] += 1
+    if not pairs or pairs * 1000 < READING_SHARE * len(present):
+        return False
+    return not any(
+        fits[order] * 1000 >= CALENDAR_SHARE * pairs
+        and all(held[order][day] * 1000 >= CALENDAR_DAY_SHARE * pairs for day in range(1, CALENDAR_DAYS_EACH + 1))
+        for order in (0, 1)
+    )
+
+
+def _shared_as_codes(cells: "list[str]", units: "list[int] | None") -> bool:
+    """Whether a column's values are shared between people as a list's entries are: half of its rows or more stand on a value more than `RARE_HOLDERS_MOST` people hold and fewer than a quarter on one that one person alone holds (`_rows_held`). MEASURED on a medicine's catalogue number: 928 of 1,000 rows and 10; on a record number, 0 and 1,000."""
+    whole, shared, alone = _rows_held(cells, units)
+    return whole > 0 and 2 * shared >= whole and 4 * alone < whole
+
+
+def _one_persons_each(cells: "list[str]", units: "list[int] | None") -> bool:
+    """Whether a column holds one person's own values, as a second record number does under a name that says nothing: `KEY_LIKE_SHARE` of its rows or more stand on a value one person alone holds (`_rows_held`)."""
+    whole, _shared, alone = _rows_held(cells, units)
+    return whole > 0 and alone * 1000 >= KEY_LIKE_SHARE * whole
+
+
+def _rows_held(cells: "list[str]", units: "list[int] | None") -> "tuple[int, int, int]":
+    """A column's present rows, those on a value more than `RARE_HOLDERS_MOST` people hold and those on one that one person alone holds, the commonest value set aside (three quarters of a column of record numbers may be one `0`); each row its own person where ``units`` is None."""
+    rows: "dict[str, int]" = {}
+    holder: "dict[str, int]" = {}
+    several: "dict[str, list[int]]" = {}
+    for row in range(len(cells)):
+        cell = cells[row]
+        unit = units[row] if units is not None else row
+        if cell not in rows:
+            rows[cell] = 1
+            holder[cell] = unit
+            continue
+        rows[cell] += 1
+        if cell not in several:
+            if holder[cell] == unit:
+                continue
+            several[cell] = [holder[cell]]
+        known = several[cell]
+        if len(known) <= RARE_HOLDERS_MOST and unit not in known:
+            known += [unit]
+    commonest: "str | None" = None
+    whole = 0
+    shared = 0
+    alone = 0
+    for cell in rows:
+        if parsing.is_missing_text(cell):
+            continue
+        whole += rows[cell]
+        shared += rows[cell] if cell in several and len(several[cell]) > RARE_HOLDERS_MOST else 0
+        alone += 0 if cell in several else rows[cell]
+        commonest = cell if commonest is None or rows[cell] > rows[commonest] else commonest
+    if commonest is not None:
+        whole -= rows[commonest]
+        shared -= rows[commonest] if commonest in several and len(several[commonest]) > RARE_HOLDERS_MOST else 0
+        alone -= 0 if commonest in several else rows[commonest]
+    return whole, shared, alone
+
+
+def _holds_postal_codes(name: str, cells: "list[str]") -> bool:
+    """Whether a column named as a place holds postal codes, which no answer frees (lane CHECK, plan P4-D683; HIPAA's Safe Harbor lets out three figures of one at most).
+
+    `POSTAL_SHARE` of its different values or more (`_spread_values`) are
+    written as five figures, nine, or five and four after a dash; or, where
+    its name says a postal code (`POSTAL_WORDS`), hold a figure and four
+    characters or more (`2139`, `K1A 0B1`). A fixed function of the two.
+    """
+    values = _spread_values(cells)
+    said = any(word in POSTAL_WORDS for word in taxonomy.name_words(name))
+    written = 0
+    for value in values:
+        bare = parsing.trimmed(value)
+        figures = bare[:5] + bare[6:] if bare[5:6] == "-" and len(bare) == 10 else bare
+        figured = [character for character in bare if "0" <= character <= "9"]
+        if (_all_figures(figures) and len(figures) in (5, 9)) or (said and figured and len(bare) >= 4):
+            written += 1
+    return bool(values) and written * 1000 >= POSTAL_SHARE * len(values)
 
 
 def reads_as_an_identifier(name: str, cells: "list[str]") -> bool:
@@ -985,7 +2052,7 @@ def _cell_read(column: ColumnPlan, cell: str) -> "tuple[int, float | None, str, 
         if number is not None:
             return _digest("n" + number.spelling), number.value, number.spelling, number.decimals, _MISSING_DIGEST
     elif column.kind == KIND_DATE:
-        date = read_date(cell)
+        date = _date_among(cell, column.written)
         if date is not None:
             # ...the day written alone, its first ten characters
             # (`read_date`'s spelling opens with it): a column read at its
@@ -1013,24 +2080,24 @@ def _read_cells(column: ColumnPlan, cells: "list[str]", keep_spellings: bool) ->
     numbers = 0
     many = 0
     clocked = 0
-    for cell in cells:
-        if cell in memo:
-            found = memo[cell]
-        else:
-            found = _cell_read(column, cell)
-            if len(memo) < _MEMO_MOST:
-                memo[cell] = found
-        digests += [found[0]]
-        values += [found[1]]
+    for start in range(0, len(cells), _ROWS_AT_A_TIME):
+        part = cells[start: start + _ROWS_AT_A_TIME]
+        if len(memo) > _MEMO_MOST:
+            memo = {}
+        for cell in part:
+            if cell not in memo:
+                memo[cell] = _cell_read(column, cell)
+        read = [memo[cell] for cell in part]
+        digests += [found[0] for found in read]
+        values += [found[1] for found in read]
         if keep_spellings:
-            spellings += [found[2]]
-        if column.kind == KIND_NUMBER and found[1] is not None:
-            numbers += 1
-            if found[3] > CHANCE_DECIMALS:
-                many += 1
+            spellings += [found[2] for found in read]
+        if column.kind == KIND_NUMBER:
+            numbers += sum(1 for found in read if found[1] is not None)
+            many += sum(1 for found in read if found[1] is not None and found[3] > CHANCE_DECIMALS)
         if column.kind == KIND_DATE:
-            days += [found[4]]
-            clocked += found[3]
+            days += [found[4] for found in read]
+            clocked += sum(found[3] for found in read)
     return _Cells(digests, values, spellings, numbers, many, days, clocked)
 
 
@@ -1145,6 +2212,9 @@ class _Tally:
     # How much wider the fresh halves' matches spread than independent
     # rows would, measured over the real table's people (`_design_effect`).
     design: float = 1.0
+    # How many matches a person who matches at all brings at once: the half
+    # match added to a half that met nobody (`_chance_spread`) is half of it.
+    block: float = 1.0
 
 
 def _design_effect(matched: "dict[int, int]", rows: "dict[int, int]") -> float:
@@ -1180,6 +2250,16 @@ def _count_in(counts: "dict[int, int]", unit: int, step: int) -> None:
     counts[unit] = counts[unit] + step if unit in counts else step
 
 
+@dataclasses.dataclass(frozen=True)
+class _Whose:
+    """What tells whose each row of the real table is, for the twin's rows to be told by the same (`_join_the_twin`, plan P4-D772): the words that name nobody (`_words_for_nothing`); where two or more of the patient's columns do, their places, the widest first; whether a key of any of them names a patient; and how many different keys of each one patient has at most."""
+
+    absent: "frozenset[str]" = frozenset()
+    places: "tuple[int, ...]" = ()
+    every: bool = False
+    most: "tuple[int, ...]" = ()
+
+
 @dataclasses.dataclass
 class _Side:
     """What one table's walk gathers, a list a row: digests for C1, C3 and C5, flags of present readings and dates, the person; and C2's encoded columns."""
@@ -1197,6 +2277,24 @@ class _Side:
     held: bytearray
     numbers: "list[tuple[bytes, bytes]]"
     labels: "list[bytes]"
+    # Each row's flag for either half: every value of it is one that half
+    # holds and that names nobody (`_open_values`); empty where C1 needs none.
+    open_to: "tuple[bytearray, ...]" = ()
+    # C3's whole lists: each row's item in each column of `_Real.items_at`
+    # (`_items_held`), and each row's stay in each column that numbers them.
+    items: "list[tuple[bytes, bytes, bytes]]" = dataclasses.field(default_factory=list)
+    stays: "list[list[int]]" = dataclasses.field(default_factory=list)
+    # C5's whole facts: each row's digest of the `ColumnPlan.fine` columns, and how many there are.
+    fine: "list[int] | bytearray" = dataclasses.field(default_factory=list)
+    fined: int = 0
+    # C5's combinations again, for a number read at its place (`_crowded_at_their_place`): what each row's facts but the
+    # numbers fold to; each column of numbers' part, as words; and the number behind each of its digests.
+    unnumbered: "list[int] | bytearray" = dataclasses.field(default_factory=list)
+    numbered: "list[bytearray]" = dataclasses.field(default_factory=list)
+    behind: "list[dict[int, float]]" = dataclasses.field(default_factory=list)
+    # The number, in `unit`, of the one unknown person whose rows name nobody, where they are too many for one (`_nobody`); -1 for none, and in a twin.
+    nobody: int = -1
+    whose: _Whose = _Whose()
 
 
 def _new_side(rows: int) -> _Side:
@@ -1236,6 +2334,71 @@ class _Real:
     element_sets: "dict[int, set[int]]"
     # An identifier column's placeholders more than `RARE_HOLDERS_MOST` people hold, as written (`_placeholders`).
     placeholder_sets: "dict[int, set[str]]" = dataclasses.field(default_factory=dict)
+    # Of an identifier column by its name alone that the person released, the numbers many people share (`_shared_numbers`).
+    shared_sets: "dict[int, set[int]]" = dataclasses.field(default_factory=dict)
+    # Of a column of numbers, the telephones and record numbers of few people typed among its short ones, by the key an identifier has (`_typed_key`).
+    typed_sets: "dict[int, set[int]]" = dataclasses.field(default_factory=dict)
+    # The columns whose names were taken as names of things on the person's
+    # answer, with `_things_held`'s two counts.
+    things: "list[tuple[str, int, int]]" = dataclasses.field(default_factory=list)
+    # Of a column of names of things, its few people's texts with a date
+    # (`_Things.dated`).
+    dated_sets: "dict[int, tuple[dict[int, set[int]], set[int]]]" = dataclasses.field(default_factory=dict)
+    # Of a date column looked at again, the fresh halves' tallies with their
+    # own dates moved by whole weeks (`_dates_moved`).
+    date_moved: "dict[int, list[_Tally]]" = dataclasses.field(default_factory=dict)
+    # A patient of the twin holds a real one's dates, so each real patient's course is asked for (`_a_week_on`); and the courses.
+    sets_doubted: bool = False
+    courses: "dict[int, tuple[int, float, float]]" = dataclasses.field(default_factory=dict)
+    # The columns that hold persons' names, those names' words, as keys the
+    # names written with a title or a degree, without it, and how many words
+    # the names have (`_elsewhere`).
+    names_at: "list[int]" = dataclasses.field(default_factory=list)
+    name_words: "set[int]" = dataclasses.field(default_factory=set)
+    names_bare: "set[int]" = dataclasses.field(default_factory=set)
+    name_lengths: "set[int]" = dataclasses.field(default_factory=set)
+    # Where the real table's rows repeat, each column's open values of either
+    # half (`_open_values`); empty elsewhere.
+    open_sets: "dict[int, tuple[set[int], set[int]]]" = dataclasses.field(default_factory=dict)
+    # C3's whole lists: the columns whose values make them, and the columns
+    # that number a person's stays.
+    items_at: "list[int]" = dataclasses.field(default_factory=list)
+    # ...of those that hold numbers or dates, what number each item stands for (`_item_numbers`).
+    item_numbers: "dict[int, dict[int, float]]" = dataclasses.field(default_factory=dict)
+    stays_at: "list[int]" = dataclasses.field(default_factory=list)
+    # Of each column of numbers, dates, times or unanswered labels with a text of a few people typed in it, those texts and
+    # the names and numbers in them, as digests (`_notes_held`).
+    notes: "dict[int, tuple[set[int], set[int]]]" = dataclasses.field(default_factory=dict)
+    # Of each column with one, the exact ages above 89 its texts say as only an age is said, and the years of birth that show one
+    # (`_old_ages_in`).
+    old_ages: "dict[int, frozenset[int]]" = dataclasses.field(default_factory=dict)
+    # Of each column of remarks nearly each its own, the telephones and the record numbers few people have (`_numbers_told`).
+    long_numbers: "dict[int, set[int]]" = dataclasses.field(default_factory=dict)
+    # The numbers the report beside the twin prints that 1 to `RARE_HOLDERS_MOST` people have (`_printed_of_few`).
+    printed: "set[float]" = dataclasses.field(default_factory=set)
+    # Of such a column of numbers, how many figures its ordinary numbers have (`_ordinary_sizes`).
+    ordinary: "dict[int, frozenset[int]]" = dataclasses.field(default_factory=dict)
+    # Of each column with one, the addresses and social security numbers few people hold, as digests (`_contacts_held`).
+    contacts: "dict[int, set[int]]" = dataclasses.field(default_factory=dict)
+    # Of each column with one, what every OTHER column of the twin is held to: the texts of few people that say who, and the
+    # names and numbers in them (`_told_here`); and the identifier columns that hold addresses.
+    told: "dict[int, tuple[set[int], set[int]]]" = dataclasses.field(default_factory=dict)
+    addressed: "list[int]" = dataclasses.field(default_factory=list)
+    # Of each column of words (`_in_words`), the places of the words that may stand in many of its rows (`_often_written`).
+    often: "dict[int, set[int]]" = dataclasses.field(default_factory=dict)
+    # Of each of them that holds names of things (`ColumnPlan.things`), what its cells are judged whole by and not by two of
+    # their words (`_judged_whole`): how many words a text of its own has at least, and the names its codes answer for.
+    named: "dict[int, tuple[int, set[int]]]" = dataclasses.field(default_factory=dict)
+    # Of each column answered an identifier or described as record numbers, the long numbers that stand among the words of its
+    # cells, as hashes (`_runs_held`); without a description, the names of the other columns that have some; and the columns
+    # that the report beside the twin says were drawn from the inside record (`_drawn_from_the_record`), None without one.
+    runs: "dict[int, set[int]]" = dataclasses.field(default_factory=dict)
+    untold: "list[str]" = dataclasses.field(default_factory=list)
+    drawn: "frozenset[str] | None" = None
+    # Of each other column, the postal codes and the pairs of coordinates its cells write, as hashes, and apart the numbers that
+    # may be postal codes (`_places_held`).
+    places: "dict[int, tuple[set[int], set[int]]]" = dataclasses.field(default_factory=dict)
+    whose: _Whose = _Whose()
 
 
 @dataclasses.dataclass
@@ -1254,6 +2417,246 @@ class _Twin:
     elements: "list[tuple[str, int]]"
     # Each identifier column's twin cells holding one of its real placeholders (`_placeholders`), counted apart.
     placeholders: "list[tuple[str, int]]" = dataclasses.field(default_factory=list)
+    # ...and its twin cells holding one of `_Real.shared_sets`, counted apart too.
+    shared: "list[tuple[str, int]]" = dataclasses.field(default_factory=list)
+    # Each column of names of things: its texts with a date that are a real one few people hold, and how many are with
+    # that date moved, those whose words many people share and the others apart (`_dated_met`).
+    dated: "list[tuple[str, bool, int, int]]" = dataclasses.field(default_factory=list)
+    # Of each column of labels, texts, codes or identifiers, by its place: the whole names and the whole numbers of the
+    # real table's other identifier columns that stand in it, each with its cells, and how many numbers do with their
+    # last figure changed.
+    # Of names among identifiers, how many with their last letter changed (`_met_elsewhere`).
+    elsewhere: "dict[int, tuple[dict[int, int], dict[int, int], int, int]]" = dataclasses.field(default_factory=dict)
+    # Of each date column, by its place: the days many of the twin's people share, those of them that are a day few real
+    # people hold, and how many are when moved by weeks (`_crowded_met`).
+    crowds: "dict[int, tuple[int, int, int]]" = dataclasses.field(default_factory=dict)
+    # Of each column of `_Real.notes`, by its place: the twin's cells that equal such a text, and those that hold a name or
+    # a number of one. Kept where there is any.
+    notes: "dict[int, tuple[int, int]]" = dataclasses.field(default_factory=dict)
+    # Of each column of `_Real.contacts`, by its place: the twin's cells that hold one of them, by what they hold.
+    contacts: "dict[int, dict[frozenset[int], int]]" = dataclasses.field(default_factory=dict)
+    # Of each column, by its place: the twin's cells that hold what tells a person in ANOTHER column of the real table, by
+    # what they hold (`_told_here`).
+    told: "dict[int, dict[frozenset[int], int]]" = dataclasses.field(default_factory=dict)
+    # Of each column of `_Real.old_ages`, by its place: the twin's cells that say one of those ages, where any does.
+    old_ages: "dict[int, int]" = dataclasses.field(default_factory=dict)
+    # ...and of each of `_Real.long_numbers`, those that hold one of those numbers.
+    long_numbers: "dict[int, int]" = dataclasses.field(default_factory=dict)
+    # Of each column of remarks (`ColumnPlan.remarks`), by its place, where the twin holds a real one: its cells that do, by
+    # their text, and how many of its cells have so many words; and, once the real table is read again, how many of those
+    # cells chance makes, and how many it might (`_remarks_by_chance`).
+    remarks: "dict[int, tuple[dict[str, int], dict[int, int]]]" = dataclasses.field(default_factory=dict)
+    chance: "dict[int, tuple[int, int]]" = dataclasses.field(default_factory=dict)
+    # Of each column of `_Real.often`, by its place: the twin's words that stand near each other, two and two, with how many
+    # times they do (`_pairs_written`); once the real table is read again, those alone that few people write so (`_pairs_of_few`).
+    beside: "dict[int, dict[int, int]]" = dataclasses.field(default_factory=dict)
+    # ...and the columns with more such pairs than are held at once: a map of bits, and how many of them stand (`_pairs_marked`).
+    marked: "dict[int, tuple[bytearray, int]]" = dataclasses.field(default_factory=dict)
+    # Of each column of `_Real.runs`, by its place: how many of the twin's cells hold one of those numbers, how many different
+    # ones they hold, how many chance would make, and in how many cells at most (`_runs_met`).
+    runs: "dict[int, tuple[int, int, float, int]]" = dataclasses.field(default_factory=dict)
+    # ...and of each column of `_Real.places`, the same of the places it writes, and of the numbers that may be one (`_places_met`).
+    places: "dict[int, tuple[tuple[int, int, float, int], tuple[int, int, float, int]]]" = dataclasses.field(default_factory=dict)
+
+
+def _name_parts(text: str) -> "list[str]":
+    """A text's words in small letters, the marks around them set aside, a comma parting two."""
+    if not isinstance(text, str):
+        raise TypeError(_NOT_TEXT)
+    return [part for part in [_small_word(word) for word in text.replace(",", " ").split()] if part]
+
+
+def _figured(text: str) -> bool:
+    """Whether a text holds a figure."""
+    return any("0" <= character <= "9" for character in text)
+
+
+def _names_key(words: "list[str]") -> int:
+    """The key an identifier's cell of these words has: `parsing.merged_key` sets the spaces and the marks aside, so a name's is its words' in turn."""
+    key = "k"
+    for word in words:
+        key = key + parsing.merged_key(word)
+    return _digest(key)
+
+
+def _keep_names(real: _Real, at: int, name: str, cells: "list[str]", units: "list[int]") -> None:
+    """Of an identifier column that holds persons' names -- it is named so, or its values say so (`_names_persons`) --, what `_elsewhere` seeks them by: the words of its names of two to `ELSEWHERE_WORDS_MOST` words, kept in ``real`` as hashes."""
+    if not taxonomy.named_as_persons_names(name):
+        values = _spread_values([cell for cell in cells if not parsing.is_missing_text(cell)])
+        if not _names_persons({value: _shown_by(value) for value in values}, cells, units):
+            return
+    real.names_at += [at]
+    for cell in set(cells):
+        words = _name_parts(cell)
+        if not 2 <= len(words) <= ELSEWHERE_WORDS_MOST + 1 or _figured(cell):
+            continue
+        real.name_words |= {hash(word) for word in words}
+        real.name_lengths |= {len(words)}
+        bare = [word for word in words if word not in taxonomy.NAME_TITLES and word not in _DEGREES]
+        if 2 <= len(bare) < len(words):
+            real.names_bare |= {_names_key(bare)}
+            real.name_lengths |= {len(bare)}
+
+
+def _elsewhere(text: str, real: _Real, names: "list[set[int]]", numbers: "list[set[int]]") -> "tuple[list[int], list[int]]":
+    """The whole names (two words or more, as many as the table's own names have, in their turn or begun at any of them: `de la Cruz, Maria Elena`) and the whole numbers of the real table's identifier columns, ``names`` and ``numbers`` as keys, that stand in a text (lane CHECK, plan P4-D689)."""
+    words = _name_parts(text)
+    named: "list[int]" = []
+    numbered: "list[int]" = []
+    for at in range(len(words)):
+        if len(words[at]) >= ELSEWHERE_FIGURES_LEAST and _figured(words[at]):
+            key = parsing.merged_key(words[at])
+            if len(key) >= ELSEWHERE_FIGURES_LEAST and any(_digest("k" + key) in held for held in numbers):
+                numbered += [_digest("k" + key)] if _a_words_date(words[at]) is None else []
+        end = at
+        while end < min(len(words), at + ELSEWHERE_WORDS_MOST) and hash(words[end]) in real.name_words:
+            end += 1
+        for size in [size for size in range(2, end - at + 1) if size in real.name_lengths]:
+            part = words[at: at + size]
+            for turn in range(size):
+                digest = _names_key(part[turn:] + part[:turn])
+                if digest in real.names_bare or any(digest in held for held in names):
+                    named += [digest]
+                    break
+    return named, numbered
+
+
+def _typed_key(cell: str) -> int:
+    """The key an identifier's cell of a plain long number (`_a_plain_long_number`) has: `2125550142.0` is 2125550142."""
+    return _digest("k" + parsing.merged_key(_pieces(_marks_off(cell), ".")[0]))
+
+
+def _sought_elsewhere(real: _Real, place: int) -> "tuple[list[set[int]], list[set[int]]]":
+    """The names and the numbers of the real table's identifier columns, and the telephones typed among its columns' short numbers (`_Real.typed_sets`; the outside review of 0.1.1), as keys, but those of the column ``place`` itself: its own are counted there."""
+    typed: "set[int]" = set()
+    for at in real.typed_sets:
+        if at != place:
+            typed |= real.typed_sets[at]
+    return (
+        [real.identifier_sets[at] for at in real.names_at if at != place],
+        [real.identifier_sets[at] for at in real.identifier_sets if at != place] + ([typed] if typed else []),
+    )
+
+
+def _met_elsewhere(cells: "list[str]", real: _Real, place: int) -> "tuple[dict[int, int], dict[int, int], int, int]":
+    """Of the twin's column ``place``, of labels, texts, codes or identifiers, the whole names and numbers of the real table's OTHER identifier columns it holds, each with its cells (`_elsewhere`), and how many of its different numbers, and of a column of identifiers' different names, meet one with their last figure, or letter, changed, each of nine ways, or 25 (plan P4-D689).
+
+    A NAME IN ANOTHER COLUMN IS THE SAME NAME (the outside review of 0.1.1,
+    item 5): C4 held each column to its own real values, so `seen Maria
+    Brisk` in the twin's remarks met nothing where the real remarks named
+    nobody and she stood in `patient_name`. A chart number among a list's
+    codes is met so too (item 3), be they written in figures. Whole names and
+    whole numbers alone: a single word may be a colour, a month or a bell. A
+    name is never made by chance; a number may be, as often as the same
+    numbers do with another last figure: different numbers, not cells, none on
+    more rows than `RARE_HOLDERS_MOST` (a list's own code), and none of the
+    met ones themselves, whose neighbours are numbers of people too. A
+    COLUMN OF IDENTIFIERS IS SUCH A PLACE TOO (the reading of area E, item
+    2): a patient's name stood in the twin's `carer_name`, and that column
+    was held to its own names alone. There a name is made up of letters, and
+    `Maria Ry` may be somebody by chance: it is held to that as a number is.
+    """
+    names, numbers = _sought_elsewhere(real, place)
+    made_up = real.plan.columns[place].kind == KIND_IDENTIFIER
+    listed = len(cells) if made_up else RARE_HOLDERS_MOST
+    memo: "dict[str, tuple[list[int], list[int]]]" = {}
+    named: "dict[int, int]" = {}
+    numbered: "dict[int, int]" = {}
+    for cell in cells:
+        if cell not in memo:
+            if len(memo) >= _MEMO_MOST:
+                memo = {}
+            memo[cell] = _elsewhere(cell, real, names, numbers)
+        for digest in memo[cell][0]:
+            _count_in(named, digest, 1)
+        for digest in memo[cell][1]:
+            _count_in(numbered, digest, 1)
+    moved = 0
+    if numbered:
+        held: "dict[str, int]" = {}
+        for cell in cells:
+            held[cell] = held[cell] + 1 if cell in held else 1
+        rows: "dict[int, int]" = {}
+        for cell in held:
+            for word in _name_parts(cell):
+                if len(word) >= ELSEWHERE_FIGURES_LEAST and _figured(word):
+                    _count_in(rows, hash(word), held[cell])
+        for cell in held:
+            for word in _name_parts(cell):
+                code = hash(word)
+                if code in rows and 0 < rows[code] <= listed:
+                    rows[code] = 0
+                    moved += _changed_met(word, numbers, made_up)
+    renamed = sum(_renamed_met(cell, real, names) for cell in set(cells)) if named and made_up else 0
+    return named, numbered, moved, renamed
+
+
+def _renamed_met(cell: str, real: _Real, names: "list[set[int]]") -> int:
+    """How many of the 25 names a cell's whole name becomes with its last letter changed are one of ``names``; 0 for one that is one itself, and for a cell that holds no name of two words."""
+    words = _name_parts(cell)
+    if len(words) not in real.name_lengths or _figured(cell) or _elsewhere(cell, real, names, [])[0]:
+        return 0
+    others = [words[:-1] + [words[-1][:-1] + letter] for letter in "abcdefghijklmnopqrstuvwxyz" if letter != words[-1][-1:]]
+    return sum(1 for other in others if any(_names_key(other) in held for held in names))
+
+
+def _changed_met(word: str, numbers: "list[set[int]]", made_up: bool) -> int:
+    """How many of the nine numbers a word becomes with its last figure changed are one of ``numbers``; 0 for one that is no whole number, for a date, and for a word that is one itself, but among identifiers (``made_up``): new patients' numbers may run on into the stays' own."""
+    key = parsing.merged_key(word)
+    if len(key) < ELSEWHERE_FIGURES_LEAST or not _figured(key) or _a_words_date(word) is not None:
+        return 0
+    if not made_up and any(_digest("k" + key) in held for held in numbers):
+        return 0
+    last = max(at for at in range(len(key)) if "0" <= key[at] <= "9")
+    others = [key[:last] + figure + key[last + 1:] for figure in "0123456789" if figure != key[last]]
+    return sum(1 for other in others if any(_digest("k" + other) in held for held in numbers))
+
+
+def _leave_common_out(table: reading.Table, real: _Real, twin: _Twin, units: "list[int]") -> None:
+    """Of what the twin's columns hold of another column's names and numbers (``twin.elsewhere``), what is that very column's own in the real table left out. Read only where a twin holds any.
+
+    What more than `RARE_HOLDERS_MOST` people hold there is: a clinic named
+    after a person, a code both columns write. So is A NUMBER THAT STANDS
+    THERE ON THE ROWS OF SOMEBODY ELSE than the one whose number it is: the
+    medicine 100010 of five patients is no less a medicine's because a sixth
+    is patient 100010 (the reading of area E, item 8; a rare code is no
+    identifier, the owner's ruling of 2026-12-18). On that patient's rows
+    alone it stays their number, typed where a code belongs.
+    """
+    whose: "dict[int, set[int]]" = {digest: set() for at in twin.elsewhere for digest in twin.elsewhere[at][1]}
+    for at in real.identifier_sets if whose else ():
+        digests = _read_cells(real.plan.columns[at], reading.column_values(table, at), False).digests
+        for row in range(len(digests)):
+            if digests[row] in whose:
+                whose[digests[row]] |= {units[row]}
+    for at in real.typed_sets if whose else ():
+        for row, cell in enumerate(reading.column_values(table, at)):
+            if len(cell) >= taxonomy.IDENTIFIER_WORD_FIGURES and _a_plain_long_number(cell) and _typed_key(cell) in whose:
+                whose[_typed_key(cell)] |= {units[row]}
+    for at in list(twin.elsewhere):
+        named, numbered, moved, renamed = twin.elsewhere[at]
+        names, numbers = _sought_elsewhere(real, at)
+        column = real.plan.columns[at]
+        cells = reading.column_values(table, at)
+        cells = _texts_among(column, cells, _read_cells(column, cells, False))
+        holders: "dict[int, set[int]]" = {}
+        own: "set[int]" = set()
+        for row in range(len(cells)):
+            for found in _elsewhere(cells[row], real, names, numbers):
+                for digest in found:
+                    if digest not in holders:
+                        holders[digest] = set()
+                    if len(holders[digest]) <= RARE_HOLDERS_MOST:
+                        holders[digest] |= {units[row]}
+                    if digest in whose and units[row] not in whose[digest]:
+                        own |= {digest}
+        own |= {digest for digest in holders if len(holders[digest]) > RARE_HOLDERS_MOST}
+        twin.elsewhere[at] = (
+            {digest: named[digest] for digest in named if digest not in own},
+            {digest: numbered[digest] for digest in numbered if digest not in own},
+            moved,
+            renamed,
+        )
 
 
 def _placeholders(cells: "list[str]", units: "list[int] | None") -> "set[str]":
@@ -1282,17 +2685,325 @@ def _placeholders(cells: "list[str]", units: "list[int] | None") -> "set[str]":
     return {cell for cell in holders if len(holders[cell]) > RARE_HOLDERS_MOST}
 
 
-def _number_people(side: _Side, cells: "list[str]") -> int:
-    """Number each row's person in the order the table first holds them (keys read by `parsing.merged_key`); return how many."""
+def _names_nobody(cells: "list[str]", units: "list[int]") -> "set[int]":
+    """Of a column the person released that reads as an identifier by its values, the digests of the ones that name nobody all the same: more than `RARE_HOLDERS_MOST` people hold them and they show nothing of a person (`_shown_by`): `none`, `not recorded`, `slept well` among a hundred telephone numbers."""
+    holders: "dict[str, set[int]]" = {}
+    for row in range(len(cells)):
+        cell = cells[row]
+        if parsing.is_missing_text(cell):
+            continue
+        if cell not in holders:
+            holders[cell] = set()
+        if len(holders[cell]) <= RARE_HOLDERS_MOST:
+            holders[cell] |= {units[row]}
+    return {
+        _digest("k" + parsing.merged_key(cell)) for cell in holders
+        if len(holders[cell]) > RARE_HOLDERS_MOST and _shown_by(cell) == _SHOWS_NOTHING
+    }
+
+
+def _may_name_somebody(text: str) -> bool:
+    """Whether a remark may hold a person's name that the readers of a whole name do not see: a common given name, however it is written (`asked maria brisk`); a word with a capital that opens neither the remark nor a sentence (`seen by Harghart`; `Pt.` ends none), where not all of it is in capitals; a letter that is not Latin, whose names no reader here knows."""
+    if not isinstance(text, str):
+        raise TypeError(_NOT_TEXT)
+    spaced = ""
+    for character in text:
+        spaced = spaced + (character if _holds_a_letter(character) else " ")
+    if _holds_a_given_name(spaced) or any(character > _LAST_LATIN_LETTER for character in spaced):
+        return True
+    words = text.split()
+    return text != text.upper() and any(
+        _capital_word(words[at]) and not (len(words[at - 1]) > 4 and words[at - 1][-1:] in (".", "!", "?")) for at in range(1, len(words))
+    )
+
+
+def _shared_remarks(cells: "list[str]", digests: "list[int]", units: "list[int]") -> "set[int]":
+    """Of a column of remarks nobody was asked about (`ColumnPlan.sentences`), the ``digests`` of those that name nobody: more than `RARE_HOLDERS_MOST` people have the remark, and none of its spellings says anything of a person (`_says_nobody`) or may name one (`_may_name_somebody`).
+
+    A TABLE OF NOTES HAS ITS USUAL ONES. The program writes a remark that many
+    patients share as it stands, and an honest twin of 20,000 notes was refused
+    for 1,600 cells of them. What ten people or fewer have stays theirs, and so
+    does a shared remark with a name, a day, a telephone or an address in it.
+    All digests are put in order once; no I/O.
+    """
+    ordered = sorted(digests)
+    often = {
+        ordered[at] for at in range(RARE_HOLDERS_MOST, len(ordered))
+        if ordered[at] == ordered[at - RARE_HOLDERS_MOST] and ordered[at] != _MISSING_DIGEST
+    }
+    del ordered
+    holders: "dict[int, set[int]]" = {digest: set() for digest in often}
+    spelled: "dict[int, set[str]]" = {digest: set() for digest in often}
+    for row, digest in enumerate(digests):
+        if digest in often:
+            spelled[digest] |= {cells[row]}
+            if len(holders[digest]) <= RARE_HOLDERS_MOST:
+                holders[digest] |= {units[row]}
+    return {
+        digest for digest in often
+        if len(holders[digest]) > RARE_HOLDERS_MOST and all(_says_nobody(text) and not _may_name_somebody(text) for text in spelled[digest])
+    }
+
+
+def _named_as_a_number_alone(name: str) -> bool:
+    """Whether a column is named as a key (`VISIT_NO`, `site_id`, `bed_id`) and as nothing else C4 holds by its name: no person, relative, employer or staff, no address, place, device, account, record or member."""
+    if not asking.named_as_a_key(name) or taxonomy.identifying_name_word(name, False) or (
+        asking.names_a_person(name) or taxonomy.named_as_persons_names(name) or taxonomy.named_for_the_staff(name)
+        or taxonomy.named_as_an_address_part(name) or taxonomy.named_as_a_place(name) or taxonomy.named_as_a_coordinate(name)
+        or taxonomy.named_as_device_numbers(name)
+    ):
+        return False
+    # ...`mother_id`, `family_id`, `contact_id`: a word that says a person where `name` follows it says one before `id` too.
+    return not any(
+        word in KEPT_NUMBER_WORDS or word in taxonomy.RELATIVE_WORDS or taxonomy.named_as_persons_names(f"{word}_name")
+        for word in taxonomy.name_words(name)
+    )
+
+
+def _shared_numbers(cells: "list[str]", units: "list[int]") -> "set[int]":
+    """Of a column the person released and that is named as a key alone (`_named_as_a_number_alone`), the digests of the numbers that are nobody's, where nearly every row holds one that many people share: a visit's number, 1, 2, 3 ... within each person, a site's, a bed's (plan P4-D748).
+
+    THE COLUMN'S NAME ALONE MADE EACH OF THEM A RECORD NUMBER, whatever was
+    answered, and every honest twin of a table of repeated visits was refused
+    for holding a visit 1. Where `KEY_LIKE_SHARE` of the present rows stand on
+    a value of one word with a figure in it, showing nothing of a person, that
+    more than `RARE_HOLDERS_MOST` people hold, those values are nobody's; so
+    is one that fewer reach (visit 28, 29, 30), a whole number of
+    `PLACEHOLDER_FIGURES` figures at most or written as `SHARED_ALIKE` of the
+    shared ones or more are (`_form_of`). ANY OTHER VALUE OF FEW PEOPLE STAYS
+    SOMEBODY'S: a record number typed among the visits' has more figures.
+
+    AND ONE OF FEW PEOPLE, one to `RARE_HOLDERS_MOST`, that has more figures
+    than that MAY BE A RECORD NUMBER however it is written: 54321 among the
+    beds 40001, 40002 and 40003 (the outside reviews of 0.1.1). It is a bed's
+    only where it goes on a run of the shared ones, one number after the
+    other (`_goes_on_a_run`): bed 4072 behind 4001 to 4071. Whether it is
+    somebody's own number in another column is asked later (`_own_numbers`).
+    Every row is read. Linear; a fixed function of the two. No I/O.
+    """
+    holders: "dict[str, list[int]]" = {}
+    rows: "dict[str, int]" = {}
+    for row, cell in enumerate(cells):
+        if cell not in rows:
+            if 5 * len(rows) > len(cells):
+                # ...too many different values for eleven people to a value on nine rows in ten.
+                return set()
+            rows[cell] = 0
+            holders[cell] = []
+        rows[cell] += 1
+        known = holders[cell]
+        if len(known) <= RARE_HOLDERS_MOST and units[row] not in known:
+            holders[cell] = known + [units[row]]
+    form = {cell: _form_of(cell) for cell in rows if not parsing.is_missing_text(cell)}
+    shared = {
+        cell for cell in form
+        if len(holders[cell]) > RARE_HOLDERS_MOST and "9" in form[cell] and _one_words_length(cell) and _shown_by(cell) == _SHOWS_NOTHING
+    }
+    if not shared or sum(rows[cell] for cell in shared) * 1000 < KEY_LIKE_SHARE * sum(rows[cell] for cell in form):
+        return set()
+    worn: "dict[str, int]" = {"9" * figures: SHARED_ALIKE for figures in range(1, PLACEHOLDER_FIGURES + 1)}
+    for cell in shared:
+        worn[form[cell]] = worn[form[cell]] + 1 if form[cell] in worn else 1
+    alike = [cell for cell in form if cell in shared or (form[cell] in worn and worn[form[cell]] >= SHARED_ALIKE)]
+    few = {cell for cell in alike if cell not in shared and _figures_of(cell) > PLACEHOLDER_FIGURES}
+    few -= _goes_on_a_run(few, [cell for cell in alike if cell in shared])
+    return {_digest("k" + parsing.merged_key(cell)) for cell in alike if cell not in few}
+
+
+def _goes_on_a_run(few: "set[str]", shared: "list[str]") -> "set[str]":
+    """Of the numbers one to `RARE_HOLDERS_MOST` people have (``few``), those that stand in a run of numbers one after the other, written alike but for their last figures, of which `SHARED_ALIKE` or more, and half or more, are ones that more people share (``shared``)."""
+    runs: "dict[tuple[str, str, int], dict[int, str]]" = {}
+    for cell in [*sorted(few), *shared]:
+        written = f"{parsing.trimmed(cell)}"
+        end = len(written)
+        while end and not "0" <= written[end - 1] <= "9":
+            end -= 1
+        start = end
+        while start and "0" <= written[start - 1] <= "9":
+            start -= 1
+        key = (written[:start], written[end:], end - start)
+        if key not in runs:
+            runs[key] = {}
+        runs[key][int(written[start:end])] = cell
+    found: "set[str]" = set()
+    for key in runs:
+        run: "list[str]" = []
+        for number in [*sorted(runs[key]), -1]:
+            if run and number - 1 not in runs[key]:
+                rare = {cell for cell in run if cell in few}
+                if len(run) - len(rare) >= max(SHARED_ALIKE, len(rare)):
+                    found |= rare
+                run = []
+            run += [runs[key][number]] if number >= 0 else []
+    return found
+
+
+def _own_numbers(table: reading.Table, real: _Real, columns: "list[ColumnPlan]", units: "list[int]") -> None:
+    """Of the numbers taken for a visit's, a site's or a bed's (`_shared_numbers`), one that one to `RARE_HOLDERS_MOST` people have and that is on one of their rows that patient's own number of another column, the person's, a stay's or any other identifier's: theirs again (the outside reviews of 0.1.1). Only the columns that hold such a number are read once more."""
+    for other in real.identifier_sets if real.shared_sets else ():
+        sought = [at for at in real.shared_sets if at != other and real.shared_sets[at] & real.identifier_sets[other]]
+        if not sought:
+            continue
+        beside = _read_cells(columns[other], reading.column_values(table, other), False).digests
+        for at in sought:
+            cells = reading.column_values(table, at)
+            holders: "dict[int, set[int]]" = {}
+            own: "set[int]" = set()
+            for row, digest in enumerate(_read_cells(columns[at], cells, False).digests):
+                if digest not in real.shared_sets[at] or _figures_of(cells[row]) <= PLACEHOLDER_FIGURES:
+                    continue
+                people = holders[digest] if digest in holders else set()
+                holders[digest] = people | {units[row]} if len(people) <= RARE_HOLDERS_MOST else people
+                own |= {digest} if digest == beside[row] else set()
+            theirs = {digest for digest in own if len(holders[digest]) <= RARE_HOLDERS_MOST}
+            real.shared_sets[at] -= theirs
+            real.identifier_sets[at] |= theirs
+
+
+def _words_for_nothing(table: reading.Table, persons: "tuple[str, ...]", description: str) -> "frozenset[str]":
+    """The words this table was described with as no value (`--missing-value`), folded, as far as its description and its own cells tell them together (plan P4-D772).
+
+    WHY. A thousand patients whose second number is `-99` were one patient to the check, whose list held every value of a column, as the
+    twin's rows without a number did: every honest twin was refused, whatever the seed. OF A COLUMN OF NUMBERS NO FILE BESIDE A TWIN
+    SPELLS THE WORD: the description says how many were declared, and how many cells of the column they are. So, in ``persons`` and in
+    the columns it holds as record numbers, a text is one of them where as many of the column's other texts, those on the most rows,
+    could not make up that count without it: with one word declared, the only text on exactly so many rows. NEVER A GUESS: where the
+    count can be made up in another way nothing is taken, and a patient's number never is, whatever its rows. Reads that file and each
+    such column once."""
+    described = _own_file(description) if description else None
+    settings = described["settings"] if described is not None and "settings" in described else None
+    said = settings["declared_missing_values"] if isinstance(settings, dict) and "declared_missing_values" in settings else None
+    declared = said["n_declared"] if isinstance(said, dict) and "n_declared" in said else 0
+    blocks = described["columns"] if described is not None and "columns" in described else None
+    found: "set[str]" = set()
+    if not isinstance(declared, int) or declared < 1 or not isinstance(blocks, list):
+        return frozenset()
+    rows_of: "dict[str, int]" = {}
+    for block in blocks:
+        counts = block["missing_by_class"] if isinstance(block, dict) and "missing_by_class" in block else None
+        rows = counts[parsing.MISSING_DECLARED] if isinstance(counts, dict) and parsing.MISSING_DECLARED in counts else 0
+        if isinstance(rows, int) and rows > 0 and "name" in block:
+            if block["name"] in persons or ("role" in block and block["role"] == _HELD_ROLE):
+                rows_of[f"{block['name']}"] = rows
+    for at in range(len(table.column_names)):
+        if table.column_names[at] not in rows_of:
+            continue
+        rows = rows_of[f"{table.column_names[at]}"]
+        held: "dict[str, int]" = {}
+        for cell in reading.column_values(table, at):
+            word = parsing.folded(cell)
+            if word:
+                held[word] = held[word] + 1 if word in held else 1
+        largest = sorted(((held[word], word) for word in held if held[word] <= rows), reverse=True)[:declared + 1]
+        whole = sum(size for size, _word in largest)
+        if sum(size for size, _word in largest[:declared]) >= rows:
+            found |= {word for size, word in largest if whole - size < rows}
+    return frozenset(found)
+
+
+def _keys_of(cells: "list[str]", absent: "frozenset[str]") -> "list[str]":
+    """The person each cell names, by its key (`parsing.merged_key`); '' for a cell that names nobody: blank, a spelling of no value, or one of the words ``absent``, as `profile.subject_keys` reads them."""
+    return ["" if parsing.is_missing_text(cell) or (absent and parsing.folded(cell) in absent) else parsing.merged_key(cell)
+            for cell in cells]
+
+
+def _number_people(side: _Side, cells: "list[str]", absent: "frozenset[str]" = frozenset()) -> int:
+    """Number each row's person in the order the table first holds them (`_keys_of`), those that name nobody one unknown person (`_Side.nobody`); return how many."""
     codes: "dict[str, int]" = {}
     units: "list[int]" = []
-    for cell in cells:
-        key = _MISSING if parsing.is_missing_text(cell) else parsing.merged_key(cell)
+    for key in _keys_of(cells, absent):
         if key not in codes:
             codes[key] = len(codes)
         units += [codes[key]]
     side.unit = units
+    side.nobody = codes[""] if "" in codes else -1
     return len(codes)
+
+
+def _persons_keyed(
+    table: reading.Table, persons: "tuple[str, ...]", absent: "frozenset[str]" = frozenset(),
+) -> "tuple[list[int], list[list[str]], list[int]]":
+    """The columns of ``table`` answered to name the person: their places, the keys of their cells (`_keys_of`), and which of them say whose each row is, by the one rule the twin's writer keeps (`asking.patients_columns`, plan P4-D768)."""
+    names = table.column_names
+    places = [at for at in range(len(names)) if names[at] in persons]
+    keyed = [_keys_of(reading.column_values(table, at), absent) for at in places]
+    return places, keyed, asking.patients_columns([f"{names[at]}" for at in places], keyed)
+
+
+def _join_people(
+    side: _Side, table: reading.Table, person_at: int, persons: "tuple[str, ...]", people: int,
+    absent: "frozenset[str]" = frozenset(),
+) -> int:
+    """The rows that a key of ANY of the patient's columns joins are one person's (plan P4-D767), as the writer of the twin counts them (`cli._people_of`; the columns: `_persons_keyed`). Numbers `_Side.unit` again in the order the table first holds each person, and keeps in `_Side.whose` what joined them; returns how many. Without a second such column nothing changes.
+
+    WHY. The check counted by the one column that joins the most rows. A patient written under thirteen numbers there, and under one in the
+    patient's other column, was thirteen people: their full name, on 26 real rows, stood in a twin that all five checks let go."""
+    names = table.column_names
+    places, keyed, held = _persons_keyed(table, persons, absent)
+    side.whose = _Whose(absent)
+    own = [each for each in held if places[each] == person_at]
+    if not own or len(held) < 2:
+        return people
+    joined = asking.people_joined([f"{names[at]}" for at in places], keyed, held)
+    first = asking.the_widest(keyed, held)
+    order = [first, *[each for each in held if each != first]]
+    side.whose = _Whose(
+        absent, tuple(places[each] for each in order), asking.all_number_a_patient([f"{names[places[each]]}" for each in held]),
+        tuple(max((many[one] for one in many if one != len(joined)), default=1)
+              for many in (_different_keys(joined, keyed[each]) for each in order)),
+    )
+    return _number_again(side, joined, len(joined))
+
+
+def _nobody(units: "list[int]", unknown: int) -> int:
+    """The unknown person's number where their rows are more than any one patient has, so more patients' than one; -1 where they may be one patient's, whose course is looked for like another's (plan P4-D772)."""
+    rows: "dict[int, int]" = {}
+    for unit in units:
+        _count_in(rows, unit, 1)
+    return unknown if unknown in rows and rows[unknown] > max((rows[unit] for unit in rows if unit != unknown), default=0) else -1
+
+
+def _different_keys(people: "list[int]", keys: "list[str]") -> "dict[int, int]":
+    """How many different keys of one column each person has; every row of a key is one person's (`asking.joined_people`)."""
+    owner = {key: person for person, key in zip(people, keys) if key}
+    many: "dict[int, int]" = {}
+    for key in owner:
+        _count_in(many, owner[key], 1)
+    return many
+
+
+def _number_again(side: _Side, people: "list[int]", nobody: int) -> int:
+    """`_Side.unit` numbered by ``people``, each row's person, in the order the table first holds them; ``nobody``, the unknown one's number there. Returns how many."""
+    codes: "dict[int, int]" = {}
+    units: "list[int]" = []
+    for each in people:
+        if each not in codes:
+            codes[each] = len(codes)
+        units += [codes[each]]
+    side.unit = units
+    side.nobody = codes[nobody] if nobody in codes else -1
+    return len(codes)
+
+
+def _join_the_twin(side: _Side, table: reading.Table, whose: _Whose, people: int) -> int:
+    """The twin's rows, numbered by the person column (`_number_people`), joined by the columns that join the real table's (``whose``, plan P4-D772); returns how many people they are.
+
+    WHY. Of a table whose patients have the one number or the other, the twin's half with the second alone was one patient to the
+    check, and ten real courses copied there, or one patient's facts on sixty, were let go. NEVER INTO MORE THAN A REAL PATIENT IS: a
+    twin whose second number follows no first is one patient when joined, and no copy in it is found. So rows joined into a person of
+    more different keys of a column than any real one has are told by the person column alone, as they were."""
+    if len(whose.places) < 2:
+        return people
+    keyed = [_keys_of(reading.column_values(table, at), whose.absent) for at in whose.places]
+    rows = table.n_rows
+    joined = asking.joined_people(keyed[0], keyed[1:], whose.every)
+    apart: "set[int]" = set()
+    for keys, most in zip(keyed, whose.most):
+        many = _different_keys(joined, keys)
+        apart |= {one for one in many if many[one] > most and one != rows}
+    # ...past every number of a joined person, so that neither is taken for the other; the unknown one is one.
+    own = [rows if each == side.nobody else rows + 1 + each for each in side.unit]
+    return _number_again(side, [own[row] if joined[row] in apart else joined[row] for row in range(rows)], rows)
 
 
 def _person_place(table: reading.Table, person: str, plan: "Plan | None") -> int:
@@ -1319,6 +3030,26 @@ def _person_place(table: reading.Table, person: str, plan: "Plan | None") -> int
     return -1
 
 
+def _widest_person(table: reading.Table, persons: "tuple[str, ...]", absent: "frozenset[str]" = frozenset()) -> str:
+    """Of several columns answered to name the person, the one that joins the most rows (the earliest of equals) among those that say whose each row is (`_persons_keyed`); where none does, among them all; "" where the table holds none with a key.
+
+    WHY (plan P4-D763). A stay's number and a patient's, both answered an identifier, left the checks to the first column
+    named like a key. Where that is the stay, eleven stays of ONE patient counted as eleven people, so the patient's own
+    words, codes and days on them were nobody's to C3, C4 and C5. The twin's writer counts by the same rule (plan
+    P4-D764, `cli._people_of`): a clinician's column of two hundred numbers is no patient's, nor is one of fifteen hundred beside the patient's own.
+    A ROW WITHOUT A NUMBER IS ONE UNKNOWN PATIENT'S IN THE RULE TOO (plan P4-D768): 999 numbered patients and one unknown
+    one left the patient's column under the floor here alone, and the check counted stays."""
+    places, keyed, held = _persons_keyed(table, persons, absent)
+    widest = ""
+    best = -1
+    for each in held if held else range(len(places)):
+        filled = [key for key in keyed[each] if key]
+        joined = len(filled) - len(set(filled))
+        if filled and joined > best:
+            widest, best = f"{table.column_names[places[each]]}", joined
+    return widest
+
+
 def _rare_in_halves(cells: _Cells, units: "list[int]", halves: bytearray) -> "tuple[set[int], set[int]]":
     """The values each half holds for 1 to `RARE_HOLDERS_MOST` people (a person counted once a value)."""
     held: "list[set[tuple[int, int]]]" = [set(), set()]
@@ -1336,14 +3067,16 @@ def _rare_in_halves(cells: _Cells, units: "list[int]", halves: bytearray) -> "tu
 
 
 def _fresh_dates(
-    cells: _Cells, units: "list[int]", halves: bytearray, rare: "tuple[set[int], set[int]]"
+    cells: _Cells, units: "list[int]", halves: bytearray, rare: "tuple[set[int], set[int]]",
+    aside: "bytearray | None" = None,
 ) -> _Tally:
     """Each half's present cells holding a value rare in the other half, each half's present cells, and the design effect over people.
 
     A cell meets a rare value by its own spelling or by its calendar day
     (`_Cells.days`): a clocked cell on a day that 1 to 10 people's cells
     written as the day alone hold meets that day (the batch 4w Codex
-    review, item 5), as the twin's cells are read (`_walk_twin`).
+    review, item 5), as the twin's cells are read (`_walk_twin`). A row
+    ``aside`` flags meets none (`_dates_moved`).
     """
     tally = _Tally()
     matched: "dict[int, int]" = {}
@@ -1353,7 +3086,7 @@ def _fresh_dates(
         if digest == _MISSING_DIGEST:
             continue
         other = rare[1 - halves[row]]
-        hit = digest in other or cells.days[row] in other
+        hit = not (aside is not None and aside[row]) and (digest in other or cells.days[row] in other)
         if halves[row] == 0:
             tally.first_total += 1
             tally.first_in_second += 1 if hit else 0
@@ -1364,6 +3097,91 @@ def _fresh_dates(
         _count_in(matched, units[row], 1 if hit else 0)
     tally.design = _design_effect(matched, read)
     return tally
+
+
+def _crowded_days(cells: _Cells, units: "list[int]") -> "set[int]":
+    """The calendar days that `CROWDED_PEOPLE` or more people hold in cells written as the day alone, as digests (plan P4-D739).
+
+    A registry closes on one day, and a third of its patients were last seen
+    on it. No twin writes a real date, so that peak comes out spread over the
+    days of its month, 300 patients on each, and most of those days 1 to 10
+    real people hold: every one of the 300 was counted as a copy. Such a day
+    is one event, not 300: C4 reads each ONCE (`_crowded_met`).
+
+    AN EXACT TIME IS NEVER SET ASIDE. Every day of a busy table is crowded,
+    and a real `2031-03-14 08:23:11` copied into the twin is a copy whoever
+    else came that day: only a cell that is the day alone counts for a crowd.
+    """
+    holders: "dict[int, set[int]]" = {}
+    for row in range(len(cells.days)):
+        day = cells.days[row]
+        if day != _MISSING_DIGEST and cells.digests[row] == day:
+            if day not in holders:
+                holders[day] = set()
+            if len(holders[day]) < CROWDED_PEOPLE:
+                holders[day] |= {units[row]}
+    return {day for day in holders if len(holders[day]) >= CROWDED_PEOPLE}
+
+
+def _a_rare_day(number: int, rare: "tuple[set[int], set[int]]") -> bool:
+    """Whether a day, by its number, is one that 1 to `RARE_HOLDERS_MOST` people of either half hold, written as the day alone (`_rare_in_halves`)."""
+    year, month, day = _calendar_day(number)
+    digest = _digest(f"d{year:04d}-{month:02d}-{day:02d}")
+    return digest in rare[0] or digest in rare[1]
+
+
+def _crowded_met(cells: _Cells, crowded: "set[int]", rare: "tuple[set[int], set[int]]") -> "tuple[int, int]":
+    """Of the days many of the twin's people share (`_crowded_days`), each counted once: how many are a day 1 to `RARE_HOLDERS_MOST` real people hold, and how many are when moved by 1 to `TEXT_WEEKS_MOVED` weeks, all of them together, back or on, whichever are more (plan P4-D739).
+
+    A twin that gives ONE real patient's day of a rare event to sixty of its
+    own copies that patient, and no day a week or a month away is anybody's.
+    Where a registry closes, the days before are rare real days as often as
+    the peak's own; there is none after, so the two ways are read apart.
+    """
+    numbers: "dict[int, int]" = {}
+    for row in range(len(cells.digests)):
+        value = cells.values[row]
+        if value is not None and cells.digests[row] in crowded:
+            numbers[cells.digests[row]] = int(value) // _SECONDS_A_DAY
+    met = sum(1 for digest in numbers if digest in rare[0] or digest in rare[1])
+    weeks = range(1, TEXT_WEEKS_MOVED + 1)
+    back = sum(1 for digest in numbers for week in weeks if _a_rare_day(numbers[digest] - 7 * week, rare))
+    on = sum(1 for digest in numbers for week in weeks if _a_rare_day(numbers[digest] + 7 * week, rare))
+    return met, max(back, on)
+
+
+def _dates_moved(cells: _Cells, units: "list[int]", halves: bytearray) -> "list[_Tally]":
+    """THE FRESH HALVES READ NINE TIMES (lane CHECK, plan P4-D688): `_fresh_dates` with the fresh cells' own dates moved by `WEEKS_MOVED` weeks back to as many on, a week at a time, against the other half's rare dates where they stand.
+
+    A column few people hold a date in (a date of death: 155 patients of
+    1,660) shows, at one split, as few as two people of one half on a day of
+    the other, and that one draw was the twin's whole yardstick: 173 per
+    10,000 at the checks' own split, 575 over the nine moves, and 18 perfect
+    twins in 20 were refused. Each move meets other pairs of the same
+    people, so nine tell how often a date lands on another's by chance; the
+    day of the week stays. The real table's own cells alone are moved: a
+    twin that copied a patient seen every week would meet them again a week
+    away, so nothing of the twin's widens what it is allowed. A PEAK IS NOT
+    MOVED ONTO RARE DAYS: the day a registry closes, which a third of its
+    patients hold, met one rare day whole at every move, and let a twin with
+    one real date in four go (`_crowded_days`, plan P4-D739).
+    """
+    week = 7 * _SECONDS_A_DAY
+    seconds = [digest if value is None else int(value) for digest, value in zip(cells.digests, cells.values)]
+    dated = [value is not None for value in cells.values]
+    days = [second - second % _SECONDS_A_DAY if has else second for second, has in zip(seconds, dated)]
+    plain = dataclasses.replace(cells, digests=seconds, days=days)
+    rare = _rare_in_halves(plain, units, halves)
+    crowded = _crowded_days(plain, units)
+    aside = bytearray(1 if second in crowded else 0 for second in seconds)
+    found: "list[_Tally]" = []
+    for weeks in range(-WEEKS_MOVED, WEEKS_MOVED + 1):
+        moved = dataclasses.replace(
+            cells, digests=[second + weeks * week if has else second for second, has in zip(seconds, dated)],
+            days=[day + weeks * week if has else day for day, has in zip(days, dated)],
+        )
+        found += [_fresh_dates(moved, units, halves, rare, aside)]
+    return found
 
 
 def _details_held(cells: "list[str]", read: _Cells, units: "list[int]") -> "tuple[set[int], set[int]]":
@@ -1398,11 +3216,2357 @@ def _details_held(cells: "list[str]", read: _Cells, units: "list[int]") -> "tupl
     return every, {digest for digest in every if len(holders[digest]) <= RARE_HOLDERS_MOST}
 
 
-def _element_digests(cell: str, held: bool, memo: "dict[str, frozenset[int]]") -> "frozenset[int]":
+@dataclasses.dataclass(frozen=True)
+class _Things:
+    """What a column of names of things still holds of persons (`_things_held`).
+
+    Digests of its cells that 1 to `RARE_HOLDERS_MOST` people hold: ``rare``,
+    those that show a person's detail, a given name or a serial number;
+    ``days``, a month and a day with no year; ``fractions``, those of them
+    that may be a fraction (`_a_fraction_alone`), each beside the words it is
+    written with (`_figured_words`); ``dated``, those with a date, each as
+    its words and its day (`_dated_key`) beside the people who hold it, and
+    ``common``, the words with a date (`_dated_words`) that more people share.
+    ``sought``, the elements C4 looks for in the twin's cells. ``named`` and ``given``: how many of its
+    different values look like a name, and hold a common given name.
+    """
+
+    rare: "set[int]"
+    days: "dict[int, int]"
+    fractions: "dict[int, int]"
+    dated: "dict[int, set[int]]"
+    common: "set[int]"
+    sought: "set[int]"
+    named: int
+    given: int
+
+
+def _texts_among(column: ColumnPlan, cells: "list[str]", read: _Cells) -> "list[str]":
+    """A column's cells to be read as texts: every one of labels, texts, codes and identifiers; of numbers or of dates those that are neither, '' in every other's place (plan P4-D741). Among numbers also what reads as one and is not written so (`_figures_apart`)."""
+    if column.kind not in (KIND_NUMBER, KIND_DATE) or column.coded:
+        return cells
+    numbers = column.kind == KIND_NUMBER
+    return [
+        cell if digest != _MISSING_DIGEST and (value is None or (numbers and _figures_apart(cell))) else ""
+        for cell, value, digest in zip(cells, read.values, read.digests)
+    ]
+
+
+def _evened(text: str) -> str:
+    """A text with each white space in it, a nonbreaking or a thin one too, one plain space."""
+    if not isinstance(text, str):
+        raise TypeError(_NOT_TEXT)
+    evened = ""
+    for word in text.split():
+        evened = evened + (" " + word)
+    return evened[1:]
+
+
+def _marks_off(text: str) -> str:
+    """A text evened (`_evened`), without the brackets, the quotes and the stops around it."""
+    return f"{_evened(text)}".lstrip(_OPENS_A_TEXT).rstrip(_CLOSES_A_TEXT)
+
+
+def _figures_apart(cell: str) -> bool:
+    """Whether a cell of figures is written as a telephone or a social security number is and no number, whatever marks and spaces stand around it (`_marks_off`): in groups, one after the first of other than three figures (`212 555 0142`, `123 45 6789`), or a plus before seven figures or more (`+13195550142`, `(+1 212 555 0142)`)."""
+    if not isinstance(cell, str):
+        raise TypeError(_NOT_TEXT)
+    if "+" not in cell and len(cell.split()) < 2:
+        return False
+    bare = f"{_marks_off(cell)}".lstrip("-\u2212<>=\u2264\u2265~\u2248\u00b1$\u20ac\u00a3\u00a5 ")
+    if bare[:1] == "+":
+        return bool(_figure_runs(bare))
+    groups = [group for group in _pieces(_pieces(_pieces(bare, ".")[0], ",")[0], " ") if group]
+    return bool(groups) and _all_figures(groups[0]) and any(_all_figures(group) and len(group) != 3 for group in groups[1:])
+
+
+def _an_amount(text: str) -> bool:
+    """Whether a text is one number and nothing else but the marks an amount takes (`<0.15`, `>= 10`, `~5`, `40 %`, `12500*`, `2+`) and those around any text (`_marks_off`), points between its thousands and a decimal comma read too (`1.250.000,50`); no figures set apart (`_figures_apart`)."""
+    if not isinstance(text, str):
+        raise TypeError(_NOT_TEXT)
+    bare = f"{_marks_off(text)}"
+    for cell in (bare, bare.lstrip(_BEFORE_AN_AMOUNT).rstrip(_BEHIND_AN_AMOUNT)):
+        if read_number(cell) is not None and not _figures_apart(cell):
+            return True
+        halves = _pieces(cell, ",")
+        groups = _pieces(halves[0][1:] if halves[0][:1] == "-" else halves[0], ".")
+        if len(halves) == 2 and _all_figures(halves[1]) and _all_figures(groups[0]) and all(
+            _all_figures(group) and len(group) == 3 for group in groups[1:]
+        ):
+            return True
+    return False
+
+
+def _a_long_result(text: str) -> bool:
+    """Whether a text is one number of seven figures or more with a sign of comparison before it or a unit of `_COUNTED_IN` behind it (`>10000000`, `1200000 IU/mL`): a result. ANY OTHER WORD BEHIND IT MAY SAY WHOSE IT IS (`3195550142 daughter`, `1234567 chart`), and alone it may be a telephone (`319.555.0142`)."""
+    if not isinstance(text, str):
+        raise TypeError(_NOT_TEXT)
+    bare = text.strip()
+    after = bare.lstrip("<>= \u2264\u2265")
+    at = 0
+    while at < len(after) and ("0" <= after[at] <= "9" or after[at] in ".,"):
+        at += 1
+    unit = after[at:].strip().lower()
+    counted = unit.split("/")[0] in _COUNTED_IN and len(unit.split()) == 1
+    return len(_figure_runs(after[:at].replace(",", ""))) == 1 and (counted or (not unit and bare[:1] != after[:1]))
+
+
+def _says_who(column: ColumnPlan, text: str) -> bool:
+    """Whether a text typed among a column's numbers, dates or labels says something of a person (plan P4-D741; `_shown_by`).
+
+    A contact, a number inside words, a relative or a title before a name, an
+    age past 89 (but the one group of them Safe Harbor allows, `90 years or
+    older`); a name with a common given name, or written with its initials.
+    A long number too, but not a result (`_a_long_result`), nor a mark with
+    fewer figures than a record's number (`UNK-03-2022`, `4.5x10^9/L`), nor
+    among codes one with a letter (`40152789A`).
+    AMONG NUMBERS OR DATES ALSO A GIVEN NAME BESIDE ANOTHER CAPITALISED WORD
+    inside a sentence (`ask Maria Brisk (daughter)`), which the readers of a
+    whole name do not see; a list's labels often hold one of their own
+    (`repair with Graham Patch`). A name by its form alone (`Not Detected`)
+    is none.
+    """
+    if not isinstance(text, str):
+        raise TypeError(_NOT_TEXT)
+    shown = _shown_by(text)
+    ages = taxonomy.a_band_cell(text) if shown == _SHOWS_A_DETAIL else None
+    if ages is not None and ages.end < 0 and ages.start <= taxonomy.TOP_CODE:
+        return False
+    if shown == _SHOWS_FIGURES and column.coded:
+        return False
+    if shown in (_SHOWS_A_DETAIL, _SHOWS_FIGURES):
+        return not _a_long_result(text) and (shown == _SHOWS_A_DETAIL or bool(_figure_runs(text)))
+    if shown == _SHOWS_A_GIVEN_NAME or (shown == _SHOWS_INITIALS and taxonomy.a_persons_name(text)):
+        return True
+    if column.kind == KIND_LABEL:
+        return False
+    words = text.split()
+    for at in range(len(words) - 1):
+        beside = words[at] + " " + words[at + 1]
+        if _capital_word(words[at]) and _capital_word(words[at + 1]) and _holds_a_given_name(beside):
+            return True
+    return False
+
+
+def _holds_a_letter(text: str) -> bool:
+    """Whether a text holds a letter: one that has a capital form, or one of an alphabet that has none (past the Latin letters, and none of the marks and signs of U+2000 to U+303F)."""
+    return any(_a_cased_letter(character) or "\u0370" <= character < "\u2000" or character >= "\u3040" for character in text)
+
+
+def _a_moment(text: str, among: str) -> bool:
+    """Whether a text is a time of the day, or among dates a day or a month in a format with a name (`10:35 PM`, `4-Mar-2031`, `2031-03`), and nothing else: the rule of dates reads the days (`_date_among`). A DAY TYPED AMONG HOURS is none: it is the date of the one who has it, and no rule of dates reads it there."""
+    if _clock_seconds(text) is not None:
+        return True
+    return among == AMONG_DATES and (
+        read_date(text) is not None or any(parsing.parse_datetime(text, name) is not None for name in parsing.DATE_FORMATS)
+    )
+
+
+def _figures_of(text: str) -> int:
+    """How many figures a text holds in all, however they are set apart."""
+    if not isinstance(text, str):
+        raise TypeError(_NOT_TEXT)
+    small = text.count("0") + text.count("1") + text.count("2") + text.count("3") + text.count("4")
+    return small + text.count("5") + text.count("6") + text.count("7") + text.count("8") + text.count("9")
+
+
+def _says_whose(text: str) -> bool:
+    """Whether a number in a text says whose it is: beside a hash sign or a word of `_WHOSE_NUMBER` (`#12`, `pt 12`), or a whole number of `_FIGURES_OF_A_KEY` figures or more next behind any word (`room 1204`, `ref: 90210`, `abc1234`); no amount before its unit (`1200 ml`)."""
+    if not _figures_of(text):
+        return False
+    spaced = ""
+    for character in parsing.folded(text):
+        spaced = spaced + (character if _holds_a_letter(character) or "0" <= character <= "9" or character in ".,#" else " ")
+    behind = False
+    for part in _pieces(spaced, " "):
+        word = _small_word(part)
+        start = len(word)
+        while start and "0" <= word[start - 1] <= "9":
+            start -= 1
+        opens = word[:start]
+        after_a_word = _holds_a_letter(opens) and not _figures_of(opens) if opens else behind
+        if "#" in word or (after_a_word and len(word) - start >= _FIGURES_OF_A_KEY) or any(
+            letters in _WHOSE_NUMBER for letters in _pieces(inside_text.typed_form(word), "0")
+        ):
+            return True
+        behind = _holds_a_letter(word) or (behind and not word)
+    return False
+
+
+def _points_at_one(text: str, timed: bool = False) -> bool:
+    """Whether the numbers in a text point to one person, whatever its words and whoever shares them.
+
+    Seven figures or more in a row, or in several numbers however they are set
+    apart (`555-0142`, `3/14/2022`); a day, with its month or its year; a
+    telephone number, a network address, a place on the map, an age past 89; a
+    number that says whose it is (`_says_whose`). An amount does not, but one
+    of seven figures or more among dates or times (``timed``), where a
+    telephone is written so; nor does one number with its decimals
+    (`100.1234 kg`), nor two bare numbers of fewer figures (`5/10` is a score
+    as often). THE DESCRIBING STEP READS EACH TEXT
+    SO TOO (plan P4-D743, `inside_text._tells_by_its_numbers`), and a test
+    holds the two readings equal: no twin of this version is refused for a
+    text it may hold, and a mistake of one shows in the other.
+    """
+    text = _marks_off(text)
+    if _an_amount(text):
+        return timed and _figures_of(text) >= taxonomy.IDENTIFIER_WORD_FIGURES
+    numbers = len(_pieces(inside_text.typed_form(text), "0")) - 1
+    if (numbers > 1 and _figures_of(text) >= taxonomy.IDENTIFIER_WORD_FIGURES) or date_counts.a_date_alone(text) or _says_whose(text):
+        return True
+    said = taxonomy.identifier_words_form(text)
+    return said in _FORMS_OF_NUMBERS and (said != taxonomy.WORDS_MONTH_AND_DAY or numbers > 2 or _holds_a_letter(text))
+
+
+def _says_ages(form: str) -> bool:
+    """Whether the words of a form (`inside_text.typed_form`) make an age of its number: `95 years` does, for `0 years`."""
+    if not isinstance(form, str):
+        raise TypeError(_NOT_TEXT)
+    return taxonomy.identifier_words_form(form.replace("0", "95")) == taxonomy.WORDS_AGE_PAST_89
+
+
+def _old_ages_in(text: str) -> "frozenset[int]":
+    """The exact ages of 90 to 125 a text says of one person (`95 yo`, `aged 95`, `95F with chest pain`, `she is 95`), in words and in another alphabet's figures too (`aged ninety-five`), and the years of birth in it that show such an age (`born in 1926`, `D.O.B. 3/4/1926`), each as the year.
+
+    THE WRITER OF MADE-UP TEXTS ASKS THE SAME TWO READERS (plan P4-D771;
+    `taxonomy.old_ages_said`, `taxonomy.old_years_of_birth`): this check read
+    fewer ways than the writer and no year of birth, the writer missed what
+    this check refused. NO COUNT OF PEOPLE FREES ONE (HIPAA's Safe Harbor lets
+    out one group, 90 or older): eleven people of 95 are eleven exact ages
+    above 89. A plain 90 is that group as a table writes it and is none; 90
+    and a part of a year is one, and so is ninety written out, which no twin
+    of this version holds (the outside review of 0.1.1). A cell that is `95
+    years` and no more may be a length of time, as a plain `95` may be
+    anything: it follows the person's answer, and is judged as before
+    (`_years_and_no_more`). Guarantees: linear; a fixed function of the text.
+    Raises TypeError for a cell that is not text. No I/O.
+    """
+    if not isinstance(text, str):
+        raise TypeError(_NOT_TEXT)
+    plain = f"{taxonomy.ages_in_figures(text)}"
+    said = taxonomy.old_ages_said(plain)
+    ages = {age for age, word in said if age > AGE_TOP or plain != text or _ninety_and_a_part(word)}
+    if ages and _years_and_no_more(plain):
+        ages = set()
+    return frozenset(ages | set(taxonomy.old_years_of_birth(plain)))
+
+
+def _years_and_no_more(text: str) -> bool:
+    """Whether a cell is a number and a bare word of years, the marks around them set aside: `95 years`, `95yrs.`; not `95 years old`, `95 years, lives alone`."""
+    return f"{inside_text.typed_form(_marks_off(text))}".replace("-", "").replace(" ", "").rstrip(".").lower() in _A_LENGTH_OF_TIME
+
+
+def _ninety_and_a_part(word: str) -> bool:
+    """Whether a word holds 90 and a part of a year behind a point or a comma: `90.5`, `90,25-year-old`; not `90.0`."""
+    for at in range(len(word) - 3):
+        if word[at:at + 3] in ("90.", "90,") and not (at and "0" <= word[at - 1] <= "9") and "0" <= word[at + 3] <= "9":
+            return bool(set(_pieces(_figures_alone(word[at + 3:]), " ")[0]) - {"0"})
+    return False
+
+
+def _figures_alone(word: str) -> str:
+    """A word's figures, one space in the place of anything else."""
+    if not isinstance(word, str):
+        raise TypeError(_NOT_TEXT)
+    alone = ""
+    for character in word:
+        opens = alone[-1:] != " " and alone != ""
+        alone = alone + (character if "0" <= character <= "9" else " " if opens else "")
+    return alone
+
+
+def _old_ages_met(texts: "list[str]", read: _Cells, held: "frozenset[int] | None") -> "dict[int, int]":
+    """The exact ages above 89 that a column's texts say (`_old_ages_in`), each with its cells; of ``held`` alone where given."""
+    memo: "dict[int, frozenset[int]]" = {}
+    found: "dict[int, int]" = {}
+    for row, digest in enumerate(read.digests):
+        if not texts[row] or digest == _MISSING_DIGEST:
+            continue
+        if digest not in memo:
+            if len(memo) >= _MEMO_MOST:
+                memo = {}
+            memo[digest] = _old_ages_in(texts[row])
+        for age in memo[digest]:
+            if held is None or age in held:
+                _count_in(found, age, 1)
+    return found
+
+
+def _among(column: ColumnPlan) -> str:
+    """What a text of a column stands among, `AMONG_NUMBERS`, `AMONG_DATES` or `AMONG_TIMES`; '' for any other column, and for codes, whose rare ones are no identifier."""
+    if column.coded or column.kind == KIND_IDENTIFIER:
+        return ""
+    return column.typed or (AMONG_NUMBERS if column.kind == KIND_NUMBER else AMONG_DATES if column.kind == KIND_DATE else "")
+
+
+def _notes_held(column: ColumnPlan, texts: "list[str]", read: _Cells, units: "list[int]") -> "tuple[set[int], set[int]]":
+    """Of a column of numbers, dates or times, or of labels nobody answered about, the texts typed in it that are somebody's, and the names and numbers in them (`elements`), as digests.
+
+    A TEXT AMONG NUMBERS WAS READ BY NOTHING (plan P4-D741; HIPAA first):
+    version 0.1.0 wrote a real `bed 4 Smith` or `clotted, daughter called`
+    among a twin's results word for word, and its check let it pass.
+    AMONG NUMBERS, DATES AND TIMES EVERY TEXT WHOSE WORDS 1 TO
+    `RARE_HOLDERS_MOST` PEOPLE WRITE IS THEIRS, WHATEVER IT SAYS
+    (`hemolyzed` too), each number in it read as one mark
+    (`inside_text.typed_form`). Where more write `0 kg` or `not detected`, the
+    words are the column's own, and a text of theirs is somebody's only where
+    its numbers point to one person (`call 212-555-0142`, `drawn Mar 4`,
+    `chart 1234`; `_points_at_one`) and so few hold that very text.
+    NEVER ONE: a number, and an amount with its marks (`_an_amount`: `<0.15`,
+    `>10000000`, `2+`), but one of seven figures or more among dates or times,
+    which may be a telephone's; a time of the day there, and a date among
+    dates (`_a_moment`); a cell in the form half of the column's wear, but an
+    age past 89; any other text without a letter (`5-10`), unless its numbers
+    point to one person or may be a day; and, where more than one cell in
+    `TEXTS_ONE_IN` is a text, so that the column is a list too, a rare text
+    whose every word more people write in it (`pt refused` beside `pt asleep`
+    and `refused`).
+    IN A SHORT LIST, whose rare labels may be ordinary words, and among codes,
+    whose rare ones are no identifier, only what says something of a person
+    (`_says_who`) in a text so few hold. Each different text is judged once. A
+    fixed function of the four.
+    """
+    among = _among(column)
+    written: "dict[int, int]" = {}
+    # ...each text to judge, with what the people who write it are counted by: itself, its words together, each word.
+    counted: "dict[int, tuple[int, ...]]" = {}
+    of_word: "dict[str, int]" = {}
+    aged = _says_ages(column.form)
+    for row, digest in enumerate(read.digests):
+        if not texts[row] or digest == _MISSING_DIGEST or digest in written:
+            continue
+        written[digest] = row
+        text = texts[row]
+        if column.coded and read.values[row] is not None:
+            continue
+        amount = bool(among) and _an_amount(text)
+        if amount and (among == AMONG_NUMBERS or _figures_of(text) < taxonomy.IDENTIFIER_WORD_FIGURES):
+            continue
+        if among and among != AMONG_NUMBERS and _a_moment(text, among):
+            continue
+        if among and not amount:
+            words = inside_text.typed_form(text)
+            if words == column.form and not (aged and taxonomy.identifier_words_form(text) == taxonomy.WORDS_AGE_PAST_89):
+                continue
+            if among == AMONG_DATES and _a_day_in_part(text, column.written):
+                words = "0"  # ...whichever month it names: `UN-NOV-2014` is written as `UN-MAR-2019` is
+            lettered = [word for word in _pieces(words, " ") if _holds_a_letter(word)]
+            for word in lettered:
+                if word not in of_word:
+                    of_word[word] = _digest("v" + _small_word(word))
+            counted[digest] = (digest, _digest("w" + words)) + tuple(of_word[word] for word in lettered)
+        else:
+            counted[digest] = (digest,)
+    # ...`RARE_HOLDERS_MOST` and one people at most a text, its words and a word.
+    people: "dict[int, set[int]]" = {key: set() for digest in counted for key in counted[digest]}
+    present = 0
+    held = 0
+    for row in range(len(texts)) if counted else ():
+        digest = read.digests[row]
+        present += digest != _MISSING_DIGEST
+        if digest not in counted:
+            continue
+        held += 1
+        for key in counted[digest]:
+            if len(people[key]) <= RARE_HOLDERS_MOST:
+                people[key] |= {units[row]}
+    few = {key for key in people if len(people[key]) <= RARE_HOLDERS_MOST}
+    a_list = TEXTS_ONE_IN * held > present
+    rare: "set[int]" = set()
+    sought: "set[int]" = set()
+    shared: "set[int]" = set()
+    memo: "dict[str, frozenset[int]]" = {}
+    for digest in counted:
+        text = texts[written[digest]]
+        keys = counted[digest]
+        if digest not in few:
+            theirs = False
+        elif len(keys) == 1:
+            theirs = _points_at_one(text, True) if among else _says_who(column, text)
+        elif keys[1] not in few:
+            theirs = _points_at_one(text) and not (among == AMONG_DATES and _a_day_in_part(text, column.written))
+        elif len(keys) > 2 and (not a_list or any(key in few for key in keys[2:])):
+            theirs = True
+        else:
+            theirs = _says_who(column, text) or _points_at_one(text) or _shown_by(text) == _SHOWS_A_DAY
+        if theirs:
+            rare |= {digest}
+            sought |= _element_digests(text, True, memo, True)
+        else:
+            shared |= {_digest("e" + element) for element in elements(text, False)}
+    return rare, sought - shared
+
+
+def _size_of(value: "float | None") -> int:
+    """How many figures a number has before its point."""
+    return len(f"{abs(value):.0f}") if value is not None else 0
+
+
+def _ordinary_sizes(column: ColumnPlan, texts: "list[str]", read: _Cells) -> "frozenset[int]":
+    """How many figures the ordinary numbers of a column have before their point: as many as one in `TEXTS_ONE_IN` of its numbers or more.
+
+    A TWIN'S NUMBER OF SUCH A SIZE IS NO COPY OF A TELEPHONE typed among them with the same figures (`+1200000000`
+    beside `1200000000` copies; the outside review of 0.1.1, item 9); where the column's numbers are shorter, it is.
+    """
+    if column.kind != KIND_NUMBER:
+        return frozenset()
+    sizes: "dict[int, int]" = {}
+    for row, value in enumerate(read.values):
+        if value is not None and not texts[row]:
+            _count_in(sizes, _size_of(value), 1)
+    every = sum(sizes[size] for size in sizes)
+    return frozenset(size for size in sizes if sizes[size] * TEXTS_ONE_IN >= every)
+
+
+def _a_plain_long_number(cell: str) -> bool:
+    """Whether a cell is a whole number of `taxonomy.IDENTIFIER_WORD_FIGURES` figures or more and nothing else, marks around it (`_marks_off`) and noughts behind its point aside: `3195550142`, `[3195550142]`, `3195550142.0`. Not one that ends in three noughts, an amount (penicillin, `5000000`), nor one figure repeated, a stand-in for nothing (`9999999`)."""
+    halves = _pieces(_marks_off(cell), ".")
+    whole, behind = halves[0], halves[1] if len(halves) == 2 else ""
+    if len(halves) > 2 or set(behind) - {"0"} or len(whole) < taxonomy.IDENTIFIER_WORD_FIGURES or not _all_figures(whole):
+        return False
+    return whole[-3:] != "000" and len(set(whole)) > 1
+
+
+def _long_numbers_among_short(column: ColumnPlan, cells: "list[str]", read: _Cells, units: "list[int]") -> "set[int]":
+    """The digests of the plain long numbers (`_a_plain_long_number`) that 1 to `RARE_HOLDERS_MOST` people have in a column of numbers whose cells have `_SHORT_FIGURES` figures at most, but for `SHORT_SHARE` of 1,000.
+
+    A TELEPHONE OR A RECORD NUMBER TYPED AS A PLAIN NUMBER among counts or
+    results (`3195550142` beside `12`): no reader of texts sees it, and 0.1.0
+    wrote it as it stands. The step that writes the twin gives it other last
+    figures. A column answered `code` has none. No I/O.
+    """
+    if column.kind != KIND_NUMBER or column.coded:
+        return set()
+    holders: "dict[int, set[int]]" = {}
+    least = 10 ** (taxonomy.IDENTIFIER_WORD_FIGURES - 1)
+    for row, cell in enumerate(cells):
+        value = read.values[row]
+        if (value is None or abs(value) >= least) and len(cell) >= taxonomy.IDENTIFIER_WORD_FIGURES and _a_plain_long_number(cell):
+            people = holders[read.digests[row]] if read.digests[row] in holders else set()
+            holders[read.digests[row]] = people | {units[row]} if len(people) <= RARE_HOLDERS_MOST else people
+    if not holders:
+        return set()
+    present = sum(1 for digest in read.digests if digest != _MISSING_DIGEST)
+    short = sum(1 for cell, digest in zip(cells, read.digests) if digest != _MISSING_DIGEST and _figures_of(cell) <= _SHORT_FIGURES)
+    if short * 1000 < SHORT_SHARE * present:
+        return set()
+    return {digest for digest in holders if len(holders[digest]) <= RARE_HOLDERS_MOST}
+
+
+def _power_at(text: str, at: int) -> str:
+    """The exponent that opens at a place of a text, behind a number's figures: `e9`, `E+09`; '' for none."""
+    if text[at:at + 1] not in ("e", "E"):
+        return ""
+    start = at + 2 if text[at + 1:at + 2] in ("+", "-") else at + 1
+    end = start
+    while end < len(text) and "0" <= text[end] <= "9":
+        end += 1
+    return text[at:end] if 0 < end - start < 4 else ""
+
+
+def _long_numbers_at(text: str) -> "list[tuple[int, int, float, int]]":
+    """The numbers of seven figures or more in a text, in their order: where each opens and ends, its size without its sign, and how many figures it has, the noughts that open and end it aside: one written by its size alone (`3000000000`) is none. Its exponent is part of it: `2.125550142e9` is 2125550142 (the outside review of 0.1.1)."""
+    found: "list[tuple[int, int, float, int]]" = []
+    run = ""
+    mark = ""
+    figures = 0
+    told = 0
+    past = 0
+    for at, character in enumerate(text + " "):
+        if at < past:
+            continue
+        if "0" <= character <= "9":
+            run = run + mark + character
+            mark = ""
+            figures += 1 if figures or character != "0" else 0
+            told = figures if character != "0" else told
+        elif run and not mark and character in ".,":
+            mark = character
+        elif run:
+            power = "" if mark else _power_at(text, at)
+            past = at + len(power)
+            read = read_number(run + power) if told >= taxonomy.IDENTIFIER_WORD_FIGURES else None
+            if read is not None:
+                found += [(at - len(mark) - len(run), at - len(mark), abs(read.value), told)]
+            run, mark, figures, told = "", "", 0, 0
+    return found
+
+
+def _shape_of(line: str) -> str:
+    """A line of a report with `#` for every number in it, its figures and the points and commas among them (`_LINES_OF_THE_RUN`)."""
+    shape = ""
+    of_a_number = False
+    for at, character in enumerate(line):
+        if "0" <= character <= "9":
+            shape = shape if of_a_number else f"{shape}#"
+            of_a_number = True
+        elif not (of_a_number and character in ".," and "0" <= line[at + 1:at + 2] <= "9"):
+            shape = f"{shape}{character}"
+            of_a_number = False
+    return shape
+
+
+def _of_the_run(line: str, start: int, end: int, names: "frozenset[str]") -> bool:
+    """Whether a number of the twin's report, from ``start`` to ``end`` of its line, tells how the twin was made and nothing of a patient (the outside reviews of 0.1.1).
+
+    ONLY ON ONE OF THE REPORT'S OWN LINES, READ WHOLE: the seed, the counts of
+    rows, cells and values (`_LINES_OF_THE_RUN`); and the count behind a
+    spelling of the table (`_COUNTS_BEHIND_A_VALUE`), where the spelling itself
+    counts. As long as a few words beside the number were enough, `The contact
+    number is 2125550142 of this patient.` was read as a count. And the
+    figures of a column's own name (``names``), in the quotes the report
+    writes it in: the twin's first line holds them too. ANY OTHER NUMBER
+    COUNTS, whatever line it stands on: a report may be an older one, or
+    changed. Takes the same time whatever the line's length. No I/O.
+    """
+    if len(line) <= _LINE_OF_THE_RUN_MOST:
+        if _shape_of(line) in _LINES_OF_THE_RUN:
+            return True
+        for ahead in _COUNTS_BEHIND_A_VALUE:
+            if line[:4] == "    " and line[max(0, start - len(ahead)):start] == ahead and line[end:] in _COUNTS_BEHIND_A_VALUE[ahead]:
+                return True
+    left = [at for at in range(start - 1, max(-1, start - _NAME_WITHIN), -1) if line[at] == "'"][:3] if names else []
+    right = [at for at in range(end, min(len(line), end + _NAME_WITHIN)) if line[at] == "'"][:3] if left else []
+    return any(line[first + 1:last] in names for first in left for last in right)
+
+
+def _numbers_said(report: str, names: "tuple[str, ...]") -> "dict[float, int]":
+    """The long numbers (`_long_numbers_at`) that a twin's report says of the table's values, each with how many figures it has: all but those that say how the twin was made (`_of_the_run`); ``names``, the table's columns."""
+    shown = [parsing.visible(f"{name}") for name in names]
+    figured = frozenset(name for name in shown if _long_numbers_at(name))
+    found: "dict[float, int]" = {}
+    for line in _pieces(report, "\n"):
+        for start, end, size, figures in _long_numbers_at(line):
+            if not _of_the_run(line, start, end, figured):
+                found[size] = max(figures, found[size]) if size in found else figures
+    return found
+
+
+# The letters and marks that stand around a number in a part of a text and are none of it (`_long_numbers_of`).
+_AROUND_A_NUMBER = ".,;:!?()[]{}<>\"'`*|/\\-+_#=&abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+# THE PLACES OF ANY COLUMN (`_places_in`, plan P4-D760): the first three figures of each state's postal codes, from and to, as the
+# postal service gives them out (its public list), so that `OR 25000`, `CT 10234` or `ID 20231` is no state's.
+_AREAS_OF_A_STATE = {
+    "AL": ((350, 369),), "AK": ((995, 999),), "AZ": ((850, 865),), "AR": ((716, 729),), "CA": ((900, 961),), "CO": ((800, 816),),
+    "CT": ((60, 69),), "DE": ((197, 199),), "DC": ((200, 205), (569, 569)), "FL": ((320, 349),), "GA": ((300, 319), (398, 399)),
+    "HI": ((967, 968),), "ID": ((832, 838),), "IL": ((600, 629),), "IN": ((460, 479),), "IA": ((500, 528),), "KS": ((660, 679),),
+    "KY": ((400, 427),), "LA": ((700, 714),), "ME": ((39, 49),), "MD": ((206, 219),), "MA": ((10, 27), (55, 55)), "MI": ((480, 499),),
+    "MN": ((550, 567),), "MS": ((386, 397),), "MO": ((630, 658),), "MT": ((590, 599),), "NE": ((680, 693),), "NV": ((889, 898),),
+    "NH": ((30, 38),), "NJ": ((70, 89),), "NM": ((870, 884),), "NY": ((5, 5), (63, 63), (100, 149)), "NC": ((270, 289),),
+    "ND": ((580, 588),), "OH": ((430, 459),), "OK": ((730, 749),), "OR": ((970, 979),), "PA": ((150, 196),), "RI": ((28, 29),),
+    "SC": ((290, 299),), "SD": ((570, 577),), "TN": ((370, 385),), "TX": ((733, 733), (750, 799), (885, 885)), "UT": ((840, 847),),
+    "VT": ((50, 59),), "VA": ((201, 201), (220, 246)), "WA": ((980, 994),), "WV": ((247, 268),), "WI": ((530, 549),),
+    "WY": ((820, 831),), "PR": ((6, 7), (9, 9)), "VI": ((8, 8),), "GU": ((969, 969),), "AS": ((967, 967),), "MP": ((969, 969),),
+    # ...and the forces' mail abroad (`APO AE 09012`).
+    "AA": ((340, 340),), "AE": ((90, 98),), "AP": ((962, 966),),
+}
+# ...each state by its name (`Oldford, Minnesota 55801`), and the letters that are a word of a sentence too, a state's in capitals or
+# in a text without any.
+_STATES_BY_NAME = {
+    "alabama": "AL", "alaska": "AK", "arizona": "AZ", "arkansas": "AR", "california": "CA", "colorado": "CO", "connecticut": "CT",
+    "delaware": "DE", "district of columbia": "DC", "florida": "FL", "georgia": "GA", "hawaii": "HI", "idaho": "ID", "illinois": "IL",
+    "indiana": "IN", "iowa": "IA", "kansas": "KS", "kentucky": "KY", "louisiana": "LA", "maine": "ME", "maryland": "MD",
+    "massachusetts": "MA", "michigan": "MI", "minnesota": "MN", "mississippi": "MS", "missouri": "MO", "montana": "MT",
+    "nebraska": "NE", "nevada": "NV", "new hampshire": "NH", "new jersey": "NJ", "new mexico": "NM", "new york": "NY",
+    "north carolina": "NC", "north dakota": "ND", "ohio": "OH", "oklahoma": "OK", "oregon": "OR", "pennsylvania": "PA",
+    "puerto rico": "PR", "rhode island": "RI", "south carolina": "SC", "south dakota": "SD", "tennessee": "TN", "texas": "TX",
+    "utah": "UT", "vermont": "VT", "virginia": "VA", "washington": "WA", "west virginia": "WV", "wisconsin": "WI", "wyoming": "WY",
+}
+_STATES_NAMES = frozenset(_STATES_BY_NAME)
+_STATES_THAT_ARE_WORDS = frozenset({"OR", "IN", "ME", "AS", "HI", "OK", "OH", "ID"})
+# ...and those that are an abbreviation of medicine or of a hospital's accounts too: calcium, an operating room, an arterial line, a
+# scan, a treatment, no charge (`_letters_say_so`). `MN`, `NY` or `WI` are none.
+_STATES_IN_MEDICINE = _STATES_THAT_ARE_WORDS | frozenset({
+    "AL", "AP", "AR", "CA", "CO", "CT", "DC", "DE", "FL", "GA", "GU", "IA", "IL", "LA", "MA", "MD", "MI", "MO", "MP", "MS", "MT", "NC", "ND",
+    "NE", "NM", "NV", "PA", "PR", "SC", "SD", "TN", "TX", "UT", "VA", "VI", "VT",
+})
+# ...and any state's right against a number (`MN55801`), a key's as often, marked in small letters (`_placed`).
+_AGAINST_A_NUMBER = frozenset(_small_word(letters) for letters in _AREAS_OF_A_STATE)
+# The words before a number that say which number it is (the product's own that say no postal code among them), and those behind one
+# that say what it counts or measures: no postal code. A word without a vowel is an abbreviation and no town's (`_may_be_a_town`).
+_SAYS_WHICH_NUMBER = frozenset({
+    "id", "ids", "no", "nr", "nos", "nbr", "num", "number", "numbers", "study", "trial", "protocol", "grant", "site", "patient", "pt",
+    "subject", "participant", "person", "case", "record", "chart", "file", "visit", "encounter", "admission", "order", "accession",
+    "acc", "specimen", "sample", "lot", "batch", "serial", "sn", "model", "device", "kit", "tube", "vial", "ref", "reference",
+    "catalog", "catalogue", "claim", "invoice", "bill", "policy", "licence", "license", "account", "acct", "room", "rm", "bed", "ward",
+    "tel", "telephone", "phone", "fax", "ext", "extension", "pager", "code", "codes", "icd9", "icd10", "nda", "snomed", "rxnorm",
+    "form", "version", "test", "box", "unit", "suite", "ste", "apt", "apartment", "floor", "fl", "hwy", "highway", "route", "rte", "rt",
+    "item", "items", "sku", "part", "product", "payer", "payor", "plan", "group", "member", "provider", "npi", "dept", "department",
+}) | taxonomy.NO_ZIP_NAME_WORDS
+_SAYS_AN_AMOUNT = frozenset({
+    "unit", "units", "u", "iu", "ius", "miu", "ku", "usp", "mg", "mcg", "ug", "\u00b5g", "\u03bcg", "g", "gm", "kg", "ng", "pg", "ml",
+    "mls", "l", "dl", "ul", "\u00b5l", "\u03bcl", "cc", "mm", "mm3", "cm", "km", "feet", "miles", "metres", "meters", "mmol", "umol",
+    "nmol", "pmol", "mol", "meq", "mosm", "cells", "copies", "colonies", "cfu", "platelets", "leucocytes", "leukocytes", "wbc", "rbc",
+    "plt", "plts", "hpf", "lpf", "steps", "beats", "bpm", "percent", "seconds", "sec", "minutes", "min", "mins", "hours", "hrs", "days", "weeks",
+    "months", "years", "yrs", "patients", "people", "participants", "subjects", "tablets", "tabs", "capsules", "drops", "puffs",
+    "dollars", "usd", "eur", "euros", "gbp", "cents", "kcal", "calories", "gy", "cgy", "mci", "mbq", "bq", "bp", "kb", "reads",
+})
+# The words that close a street's name behind a house's number, those a number follows (`PO Box 123`), and the short ones whose
+# point ends no sentence (`12 Mill Rd. Oldford`, `St. Oldford`).
+_STREETS = frozenset({
+    "st", "street", "ave", "av", "avenue", "rd", "road", "ln", "lane", "blvd", "boulevard", "dr", "drive", "way", "ct", "court",
+    "pl", "place", "plz", "plaza", "ter", "terr", "terrace", "pkwy", "parkway", "cir", "circle", "cres", "crescent", "trl", "trail",
+    "loop", "sq", "square", "pike", "aly", "alley", "hwy", "highway", "fwy", "freeway", "expy", "expressway", "xing", "crossing", "cove",
+    "ridge", "rdg", "row", "hill", "landing", "lndg",
+})
+# ...of them those that are a word of medicine too: a scan, a slow release, under the skin, a drain in place. They close a street's
+# name for sure only behind a number that opens the text, a part of it or, behind one of these words, an address (`_opens_a_line`)...
+_STREETS_IN_MEDICINE = frozenset({"st", "dr", "ct", "sq", "pl", "way", "place", "drive", "loop", "trail", "circle", "square", "ridge", "row", "hill", "landing"})
+_LEADS_TO_AN_ADDRESS = frozenset({
+    "at", "to", "from", "near", "is", "address", "addr", "home", "house", "residence", "lives", "living", "resides", "located", "location",
+})
+# ...and not where the number counts or gives a medicine's strength (`64 slice CT`, `2 veins CT`, `40 syringe SQ`); nor does any behind
+# the words of `_BEFORE_NO_STREET` (`2 drains in place`).
+_COUNTED = frozenset({
+    "syringe", "syringes", "prefilled", "vial", "vials", "tablet", "tab", "capsule", "ampule", "injection", "inj",
+    "view", "views", "vw", "vws", "slice", "slices", "phase", "phases", "lead", "leads", "level", "levels", "channel", "channels", "way",
+    "ways", "vessel", "vessels", "vein", "veins", "artery", "arteries", "lumen", "core", "cores", "site", "sites", "stent", "stents",
+    "drain", "drains", "screw", "screws", "lesion", "lesions", "visit", "visits", "time", "times", "second", "minute", "hour", "hr", "day",
+    "week", "month", "year", "fr", "ga", "gauge", "x", "%", "fold", "or", "and", "to", "of", "with", "without",
+})
+_BEFORE_NO_STREET = frozenset({
+    "in", "the", "an", "of", "to", "by", "at", "and", "or", "for", "on", "with", "this", "that", "any", "no", "each", "per", "all",
+    "same", "his", "her", "their", "my", "our", "own",
+})
+# A post box by the word before it (`PO Box 12`, `RR 2 Box 40`): `GLOVES BOX 100` is none.
+_BOXES = frozenset({"po", "p.o", "o", "office", "rr", "rural", "route", "rte", "rt", "hc", "star", "psc", "cmr", "unit"})
+# How surely a street's line stands before a number (`_behind_a_street`).
+_NO_STREET, _MAYBE_A_STREET, _A_STREET = 0, 1, 2
+_SHORT_WORDS = _STREETS | frozenset({"n", "s", "e", "w", "ne", "nw", "se", "sw", "apt", "ste", "fl", "mt", "ft", "no", "po", "p.o", "u.s"})
+_LONG_STREETS = frozenset({"street", "avenue", "road", "lane", "boulevard", "drive", "way", "court", "place", "terrace", "parkway",
+                           "circle", "crescent", "trail", "loop", "square", "plaza", "pike", "alley", "highway", "freeway", "expressway",
+                           "crossing", "cove"})
+# How many characters are read before a number, how many words a street's name has at most, how many may stand between it and the
+# code, and how many a town's.
+_READ_BEFORE = 100
+_STREETS_NAME = 5
+_BEHIND_A_STREET = 8
+_TOWNS_NAME = 3
+# Two numbers of one figure alone are nobody's postal code: they are typed for none. Of a word with as many different numbers of another
+# length behind it as of five figures, and at least so many, they are measures (`Leucocytes, 9800`).
+_NO_CODES = frozenset({"00000", "99999"})
+MEASURES_LEAST = 3
+# Five figures, a hyphen and four are written by the makers of medicines too: so many different ones, and more than one in so many of
+# the column's, that open with an area no postal code has say that such codes stand there (`_fours_say_so`).
+STRAYS_LEAST = 2
+STRAYS_PARTS = 33
+# The marks that part the pieces of a line and may stand against a code (`Briarford-93171`, `Briarford/MN/55801`, a message's
+# `Briarford^MN^55801`), and every dash a machine or a person writes.
+_DASHES = "-\u2010\u2011\u2012\u2013\u2014\u2212"
+_PARTS_A_LINE = _DASHES + "/_~^*.)]"
+_BESIDE_ITS_END = ("/", "*", ".", ",", "_", "#", "-", "\u2013", "\u2014")
+# The words that may stand between one that says a postal code and the code (`zip code of residence is 93171`), and a country's letters
+# between a state's and its code (`MN, USA 55801`).
+_BEHIND_A_POSTAL_WORD = frozenset({
+    "code", "codes", "area", "areas", "number", "no", "is", "was", "now", "of", "in", "the", "home", "residence", "patient", "patients",
+    "address", "birth", "work", "new", "old", "current", "and", "or",
+    "for", "pt", "pts", "per", "on", "file", "listed", "given", "recorded", "reported", "as", "changed", "updated", "to", "last", "known",
+})
+_POSTAL_WORD_WITHIN = 6
+_COUNTRYS_LETTERS = frozenset({"us", "usa", "u.s", "u.s.a"})
+# What may stand between a latitude and its longitude besides marks, and what is read around the two.
+_BETWEEN_THE_TWO = frozenset({"n", "s", "e", "w", "lat", "latitude", "lon", "long", "lng", "longitude"} | {
+    "north", "south", "east", "west", "deg", "degs", "degree", "degrees"})
+# ...and what joins the two where one of those stands beside it, or a sign before the second (`lat 40.75113 and lon -73.98712`).
+_JOINS_THE_TWO = frozenset({"and", "by", "of", "x", "y"})
+_BETWEEN_MOST = 32
+_LATITUDE_MOST = 90.0
+_LONGITUDE_MOST = 180.0
+# How many columns a line of C4 names that this check could not tell about without the description (`_Real.untold`).
+_UNTOLD_NAMED = 5
+# How the second line of a report's head says which columns were drawn from the inside record, and how much of a report is read for it.
+_DRAWN_TITLE = "THIS TWIN WAS DRAWN FROM THE INSIDE RECORD"
+_DRAWN_SAID = " column(s) were drawn from it: "
+_REPORT_HEAD_MOST = 1_000_000
+# ...and the second line of one written of a twin made from the description alone (`rendering`).
+REPORT_TITLE = "synthtwin: your synthetic twin, and what it carries"
+
+
+def _report_beside(stem: str) -> str:
+    """What the report beside a twin is called, by the twin's own name without its ending: `visits-twin`, `visits-twin-report.txt`."""
+    return f"{stem}-report.txt"
+
+
+def _numbers_printed(twin_path: str, names: "tuple[str, ...]" = ()) -> "dict[float, int] | None":
+    """The long numbers that the report beside the twin says of the table's values (`_numbers_said`); None where no report stands there or it cannot be read. ``names``: the table's columns.
+
+    THE REPORT LEAVES WITH THE TWIN, and no check read it: version 0.1.0
+    printed there a column's largest value, which may be a telephone number
+    somebody typed, and the exact scores of one patient. Guarantees: reads
+    that one file at most, linear in its length; raises nothing.
+    """
+    text = _report_read(twin_path)
+    return None if text is None else _numbers_said(text, names)
+
+
+def _report_read(twin_path: str) -> "str | None":
+    """The report beside the twin (`_report_beside`); None where none stands there or it cannot be read."""
+    named = pathlib.Path(f"{twin_path}")
+    try:
+        checked = validate_local_path(f"{pathlib.Path(f'{named.parent}', _report_beside(f'{named.stem}'))}", purpose="twin's report")
+        if not os.path.isfile(f"{checked}"):
+            return None
+        return pathlib.Path(f"{checked}").read_text(encoding="utf-8", errors="replace")
+    except (OSError, ValueError):
+        return None
+
+
+def _drawn_from_the_record(twin_path: str, names: "tuple[str, ...]") -> "frozenset[str] | None":
+    """Of the table's columns, those that the report beside the twin says were drawn from the inside record, in the second line of its head (`cli._inside_report_head`); None where no report stands there, or where its declaration is not whole (`_drawn_listed`)."""
+    text = _report_read(twin_path)
+    if text is None:
+        return None
+    lines = _pieces(text[:_REPORT_HEAD_MOST], "\n")
+    if len(lines) > 1 and lines[1] == REPORT_TITLE:
+        return frozenset()
+    if len(lines) < 3 or lines[0][:len(_DRAWN_TITLE)] != _DRAWN_TITLE:
+        # ...an empty report, or one cut short, says nothing of how the twin was made (plan P4-D767): a line with none
+        # after it may be a part of one.
+        return None
+    return _drawn_listed(lines[1], names)
+
+
+def _drawn_listed(line: str, names: "tuple[str, ...]") -> "frozenset[str] | None":
+    """The columns that `These N column(s) were drawn from it: a, b.` lists; None where the line is not made, end to end, of N of the table's columns.
+
+    A REPORT CUT INSIDE A NAME WITH A POINT IN IT STILL ENDED WITH ONE (plan P4-D768): `lab.` of `lab.value, address` was a list of no
+    column of the table, and `address` passed for one made from the description alone. The list is read from its start, a
+    whole column's name at a time, and the number stated must be the number read. Where names with a comma let it be
+    read in several ways, every column of any of them counts as drawn, which only makes the check stricter."""
+    at = _place_of(line, _DRAWN_SAID)
+    stated = line[len("These "):at] if at > 0 and line[:len("These ")] == "These " else ""
+    if not stated or len(stated) > 6 or any(figure not in "0123456789" for figure in stated) or line[-1:] != ".":
+        return None
+    listed = line[at + len(_DRAWN_SAID):-1]
+    shown = [(f"{name}", parsing.visible(f"{name}")) for name in names]
+    # ...how many names were read up to a place, each with the columns of every way there.
+    reached: "dict[tuple[int, int], set[str]]" = {(0, 0): set()}
+    waiting = [(0, 0)]
+    whole: "set[str] | None" = None
+    while waiting:
+        waiting = sorted(waiting)
+        place, count = waiting[0]
+        waiting = waiting[1:]
+        for name, seen in shown:
+            after = place + len(seen)
+            if not seen or listed[place:after] != seen or count >= int(stated):
+                continue
+            ways = reached[(place, count)] | {name}
+            if after == len(listed):
+                whole = ways | (whole if whole is not None else set()) if count + 1 == int(stated) else whole
+            elif listed[after:after + 2] == ", ":
+                spot = (after + 2, count + 1)
+                if spot not in reached:
+                    reached[spot] = set()
+                    waiting += [spot]
+                reached[spot] |= ways
+    return None if whole is None else frozenset(whole)
+
+
+def _place_of(text: str, sought: str) -> int:
+    """Where a text first holds another; -1 where it does not."""
+    for at in range(len(text) - len(sought) + 1):
+        if text[at:at + len(sought)] == sought:
+            return at
+    return -1
+
+
+def _printed_of_few(read: _Cells, units: "list[int]", printed: "dict[float, int]", plain: "set[int]") -> "set[float]":
+    """Of the numbers the report prints (`_numbers_printed`), those that 1 to `RARE_HOLDERS_MOST` people have in a column of numbers: one of `EXACT_FIGURES` figures or more, and a telephone or a record number typed as a plain number among short ones (``plain``, `_long_numbers_among_short`)."""
+    holders: "dict[float, set[int]]" = {}
+    for row, value in enumerate(read.values):
+        if value is None or abs(value) not in printed:
+            continue
+        if printed[abs(value)] >= EXACT_FIGURES or read.digests[row] in plain:
+            people = holders[abs(value)] if abs(value) in holders else set()
+            holders[abs(value)] = people | {units[row]} if len(people) <= RARE_HOLDERS_MOST else people
+    return {value for value in holders if len(holders[value]) <= RARE_HOLDERS_MOST}
+
+
+def _of_an_address(character: str) -> bool:
+    """Whether a letter, a figure or a mark may stand in an e-mail address beside its `@`."""
+    return _holds_a_letter(character) or "0" <= character <= "9" or character in _ADDRESS_MARKS
+
+
+def _web_addresses(word: str) -> "set[str]":
+    """Every web address in a word in small letters, without `://` and `www.`: `https://a.org/x,https://b.org` holds `a.org/x` and `b.org`. Commas, semicolons, bars, quotes and brackets part two of them; what stands behind the last mark is kept whole as well, for an address may hold a comma."""
+    if not isinstance(word, str):
+        raise TypeError(_NOT_TEXT)
+    found: "set[str]" = set()
+    whole = f"{_small_word(word)}".replace("://", "www.")
+    if "www." in whole:
+        found |= {_pieces(whole, "www.")[-1]}
+    parted = word.replace(",", " ").replace(";", " ").replace("|", " ").replace("\"", " ").replace("'", " ").replace("<", " ").replace(">", " ")
+    parted = parted.replace("(", " ").replace(")", " ").replace("[", " ").replace("]", " ")
+    for part in parted.replace("https://", " www.").replace("http://", " www.").replace("://", " www.").split():
+        found |= {_small_word(address) for address in _pieces(part, "www.")[1:]}
+    return found - {""}
+
+
+def _contacts_in(text: str) -> "frozenset[str]":
+    """The e-mail addresses, web addresses and social security numbers that stand in a text, alone or among its words, in small letters (plan P4-D742).
+
+    NO CHECK READ THEM INSIDE A SENTENCE, in 0.1.0 neither: one real `send
+    results to maria.brisk@site.org` copied passed all five. An e-mail
+    address is letters, figures and `_ADDRESS_MARKS` on both sides of an `@`,
+    two letters or more behind its last point (no `5mg@8.30`); a web address a
+    word with `://` or `www.` in it, kept without them (`site.org/brisk`); a
+    social security number nine figures in groups of three, two and four
+    (`taxonomy.social_security_form`), kept as its figures. Guarantees:
+    linear; a fixed function of the text. Raises TypeError for a cell that is
+    not text. No I/O.
+    """
+    if not isinstance(text, str):
+        raise TypeError(_NOT_TEXT)
+    small = text.lower()
+    found: "set[str]" = set()
+    for at in range(len(small)) if "@" in small else ():
+        if small[at] != "@":
+            continue
+        start, end = at, at + 1
+        while start > 0 and _of_an_address(small[start - 1]):
+            start -= 1
+        while end < len(small) and _of_an_address(small[end]):
+            end += 1
+        while small[end - 1] in _ADDRESS_MARKS:
+            end -= 1
+        last = _pieces(small[at + 1:end], ".")[-1]
+        if start < at and len(last) > 1 and len(last) < end - at - 1 and not _figures_of(last):
+            found |= {small[start:end]}
+    for word in small.split() if "://" in small or "www." in small else ():
+        found |= _web_addresses(word)
+    if _figures_of(small) >= 9:
+        written = " " + small + " "
+        for at in range(1, len(written) - _SOCIAL_SECURITY_LONG):
+            number = written[at:at + _SOCIAL_SECURITY_LONG]
+            if number[3] != number[6] or _figures_of(number) != 9 or _figures_of(written[at - 1] + written[at + _SOCIAL_SECURITY_LONG]):
+                continue
+            if taxonomy.social_security_form(number) == "separated":
+                found |= {number[:3] + number[4:6] + number[7:]}
+    return frozenset(found)
+
+
+def _numbers_of_one(text: str) -> "frozenset[str]":
+    """The telephone numbers in a remark (`319-555-0142`, `(319) 555 0142`, `555-0142`) and its whole numbers of `taxonomy.IDENTIFIER_WORD_FIGURES` figures or more (a record's), each its figures alone (plan P4-D771).
+
+    NO DAY AND NO TIME (`3/14/2031 10:35`, `HR 100 2031-03-14`), which a
+    twin's remarks have of their own: a telephone's figures stand in groups of
+    three, three and four, whatever number follows them (`319-555-0142 98 F`),
+    or of three and four that a hyphen or a point joins. Guarantees: linear; a
+    fixed function of the text. Raises TypeError for a cell that is not text.
+    No I/O.
+    """
+    if not isinstance(text, str):
+        raise TypeError(_NOT_TEXT)
+    if _figures_of(text) < taxonomy.IDENTIFIER_WORD_FIGURES:
+        return frozenset()
+    found: "set[str]" = set()
+    groups: "list[str]" = []
+    joints: "list[str]" = []  # ...the marks before each group
+    gap = ""
+    for character in text + "x":
+        if "0" <= character <= "9":
+            if groups and not gap:
+                groups[len(groups) - 1] += character
+            else:
+                groups += [character]
+                joints += [gap]
+            gap = ""
+        elif groups and len(gap) < _FIGURE_GAP_MOST and character in _MARKS_OF_A_TELEPHONE:
+            gap += character
+        elif groups:
+            sizes = [len(group) for group in groups]
+            for at in range(len(groups)):
+                if sizes[at] >= taxonomy.IDENTIFIER_WORD_FIGURES:
+                    found |= {groups[at]}
+                elif sizes[at:at + 3] == [3, 3, 4]:
+                    found |= {groups[at] + groups[at + 1] + groups[at + 2]}
+                elif sizes[at:at + 2] == [3, 4] and joints[at + 1] in ("-", ".") and sizes[max(at - 1, 0):at] != [3]:
+                    found |= {groups[at] + groups[at + 1]}
+            groups, joints, gap = [], [], ""
+    return frozenset(found)
+
+
+def _numbers_told(texts: "list[str]", read: _Cells, units: "list[int]") -> "set[int]":
+    """Of a column of remarks, the telephones and the record numbers in them (`_numbers_of_one`) that 1 to `RARE_HOLDERS_MOST` people have, in whatever words, as digests."""
+    holders: "dict[int, set[int]]" = {}
+    for row, digest in enumerate(read.digests):
+        if not texts[row] or digest == _MISSING_DIGEST:
+            continue
+        for number in _numbers_of_one(texts[row]):
+            key = _digest("n" + number)
+            people = holders[key] if key in holders else set()
+            holders[key] = people | {units[row]} if len(people) <= RARE_HOLDERS_MOST else people
+    return {key for key in holders if len(holders[key]) <= RARE_HOLDERS_MOST}
+
+
+def _numbers_told_again(texts: "list[str]", held: "set[int]") -> int:
+    """How many of a column's twin cells hold one of ``held`` (`_numbers_told`), in whatever words."""
+    return sum(1 for text in texts if text and any(_digest("n" + number) in held for number in _numbers_of_one(text)))
+
+
+def _contacts_held(texts: "list[str]", read: _Cells, units: "list[int]", things: bool) -> "tuple[set[int], set[int]]":
+    """The contacts (`_contacts_in`) in a column's texts, as digests: those that 1 to `RARE_HOLDERS_MOST` people hold, in whatever words, and those that more do.
+
+    Who holds the ADDRESS is counted, not who holds the sentence: a
+    laboratory's mailbox stands in a hundred remarks of one patient each and
+    is nobody's. In a column of names of ``things`` or of codes a web address
+    is left out: a catalogue names its entries by them.
+    """
+    holders: "dict[int, set[int]]" = {}
+    memo: "dict[int, frozenset[int]]" = {}
+    for row, digest in enumerate(read.digests):
+        if not texts[row] or digest == _MISSING_DIGEST:
+            continue
+        if digest not in memo:
+            if len(memo) >= _MEMO_MOST:
+                memo = {}
+            memo[digest] = frozenset(
+                _digest("c" + contact) for contact in _contacts_in(texts[row]) if not things or "@" in contact or _all_figures(contact)
+            )
+        for contact in memo[digest]:
+            people = holders[contact] if contact in holders else set()
+            holders[contact] = people | {units[row]} if len(people) <= RARE_HOLDERS_MOST else people
+    few = {contact for contact in holders if len(holders[contact]) <= RARE_HOLDERS_MOST}
+    return few, set(holders) - few
+
+
+def _contacts_met(texts: "list[str]", read: _Cells, held: "set[int]") -> "dict[frozenset[int], int]":
+    """How many of a column's twin cells hold some of ``held``, in whatever words, by which of them (`_contacts_held`)."""
+    memo: "dict[int, frozenset[int]]" = {}
+    met: "dict[frozenset[int], int]" = {}
+    for row, digest in enumerate(read.digests):
+        if not texts[row] or digest == _MISSING_DIGEST:
+            continue
+        if digest not in memo:
+            if len(memo) >= _MEMO_MOST:
+                memo = {}
+            memo[digest] = frozenset(_digest("c" + contact) for contact in _contacts_in(texts[row])) & held
+        if memo[digest]:
+            met[memo[digest]] = met[memo[digest]] + 1 if memo[digest] in met else 1
+    return met
+
+
+def _told_texts(column: ColumnPlan, texts: "list[str]", read: _Cells, few: "set[int]") -> "set[int]":
+    """Of a column's texts of few people (``few``, digests), those that say who whatever column they stand in, as digests of a text: a name, a relative, a contact, a number that points to one person; a day too where they were typed among values. A plain word, rare here and common in the remarks (`hemolyzed`), says nothing of anybody.
+
+    In a column of texts a day alone, or a number of fewer than `_TOLD_FIGURES`
+    figures, is none: the twin's other remarks have days and numbers of their
+    own, and one of them is somebody's by chance.
+    """
+    found: "set[int]" = set()
+    judged: "set[int]" = set()
+    typed = bool(_among(column))
+    for row, digest in enumerate(read.digests):
+        if digest not in few or digest in judged or not texts[row]:
+            continue
+        judged |= {digest}
+        text = texts[row]
+        shown = _shown_by(text)
+        if typed:
+            says = _says_who(column, text) or _points_at_one(text) or shown == _SHOWS_A_DAY
+        else:
+            says = shown not in (_SHOWS_NOTHING, _SHOWS_A_NAME, _SHOWS_A_DAY) and (
+                not _figures_of(text) or _figures_of(text) >= _TOLD_FIGURES)
+        if says:
+            found |= {_digest("t" + parsing.folded(text))}
+    return found
+
+
+def _holds_addresses(cells: "list[str]") -> bool:
+    """Whether an identifier column is one of e-mail addresses, web addresses or social security numbers: one in ten of its values read is (`_contacts_in`)."""
+    values = _spread_values([cell for cell in cells if not parsing.is_missing_text(cell)])
+    return bool(values) and 10 * sum(1 for value in values if _contacts_in(value)) >= len(values)
+
+
+def _marks_of(text: str, named: bool) -> "frozenset[int]":
+    """What a text may tell of a person, as digests: itself, the addresses in it (`_contacts_in`) and, where asked (``named``), its names of two words or more and its numbers of `_TOLD_FIGURES` figures or more (`elements`)."""
+    found = {_digest("t" + parsing.folded(text))} | {_digest("c" + contact) for contact in _contacts_in(text)}
+    if named:
+        found |= {_digest("e" + element) for element in elements(text, False) if element[:1] != "#" or len(element) > _TOLD_FIGURES}
+    return frozenset(found)
+
+
+def _told_here(real: _Real, at: int, texts: "list[str]", read: _Cells) -> "dict[frozenset[int], int]":
+    """How many cells of the twin's column ``at`` hold what tells a person in ANOTHER column of the real table, by what they hold (the outside review of 0.1.1, item 2).
+
+    EACH COLUMN WAS HELD TO ITS OWN REAL TEXTS ALONE: one patient's `daughter
+    Maria Brisk called`, typed among the amounts, stood in the twin's remarks
+    and met nothing, and so did an e-mail address. Sought here are the texts
+    of few people that say who (`_told_texts`), the names and long numbers in
+    them, and the addresses few people have, those of a column of addresses
+    too. In a column of identifiers, whose names and numbers the twin makes
+    up and `_met_elsewhere` judges, only whole texts and addresses. What more
+    people hold over the whole table, and what this very column holds in the
+    real one, is left out afterwards, by a second reading, only where the twin
+    holds any (`_leave_held_out`).
+    """
+    told = [real.told[other] for other in real.told if other != at]
+    addresses = [real.contacts[other] for other in real.contacts if other != at]
+    keys = [real.identifier_sets[other] for other in real.addressed if other != at]
+    if not (told or addresses or keys):
+        return {}
+    named = real.plan.columns[at].kind != KIND_IDENTIFIER and any(inside for _whole, inside in told)
+    memo: "dict[str, frozenset[int]]" = {}
+    met: "dict[frozenset[int], int]" = {}
+    for text, digest in zip(texts, read.digests):
+        if not text or digest == _MISSING_DIGEST:
+            continue
+        if text not in memo:
+            if len(memo) >= _MEMO_MOST:
+                memo = {}
+            held = {
+                mark for mark in _marks_of(text, named)
+                if any(mark in whole or mark in inside for whole, inside in told) or any(mark in few for few in addresses)
+            }
+            if keys:
+                held |= {
+                    _digest("c" + contact) for contact in _contacts_in(text)
+                    if any(_digest("k" + opened + parsing.merged_key(contact)) in column for column in keys for opened in _OPENED)
+                }
+            memo[text] = frozenset(held)
+        if memo[text]:
+            met[memo[text]] = met[memo[text]] + 1 if memo[text] in met else 1
+    return met
+
+
+def _leave_held_out(table: reading.Table, real: _Real, twin: _Twin, units: "list[int]") -> None:
+    """Of what the twin's columns hold of other columns' texts, names and addresses (``twin.told``), and of their own addresses, what more than `RARE_HOLDERS_MOST` people hold over the whole real table left out; of the first also what that very column holds itself, which its own rules have judged. Read only where a twin holds any."""
+    people: "dict[int, set[int]]" = {
+        mark: set() for held in (twin.told, twin.contacts) for at in held for marks in held[at] for mark in marks
+    }
+    own: "dict[int, set[int]]" = {at: set() for at in twin.told}
+    for at in range(len(real.plan.columns)) if people else ():
+        if at == real.plan.person:
+            continue
+        column = real.plan.columns[at]
+        cells = reading.column_values(table, at)
+        texts = _texts_among(column, cells, _read_cells(column, cells, False))
+        memo: "dict[str, frozenset[int]]" = {}
+        for row, text in enumerate(texts):
+            if not text:
+                continue
+            if text not in memo:
+                if len(memo) >= _MEMO_MOST:
+                    memo = {}
+                memo[text] = frozenset(mark for mark in _marks_of(text, True) if mark in people)
+            for mark in memo[text]:
+                if len(people[mark]) <= RARE_HOLDERS_MOST:
+                    people[mark] |= {units[row]}
+                if at in own:
+                    own[at] |= {mark}
+    many = {mark for mark in people if len(people[mark]) > RARE_HOLDERS_MOST}
+    for at in list(twin.told):
+        left = {marks: twin.told[at][marks] for marks in twin.told[at] if marks - many - own[at]}
+        twin.told = {place: left if place == at else twin.told[place] for place in twin.told if left or place != at}
+    for at in list(twin.contacts):
+        left = {marks: twin.contacts[at][marks] for marks in twin.contacts[at] if marks - many}
+        twin.contacts = {place: left if place == at else twin.contacts[place] for place in twin.contacts if left or place != at}
+
+
+def _words_of(text: str) -> "list[str]":
+    """A remark's words in small letters, without the marks around them."""
+    if not isinstance(text, str):
+        raise TypeError(_NOT_TEXT)
+    return [word for word in [_small_word(part) for part in text.split()] if word]
+
+
+def _remarks_met(cells: "list[str]", read: _Cells, held: "set[int]") -> "tuple[dict[str, int], dict[int, int]]":
+    """The twin's remarks that equal a real one, each text with its cells, and how many of the twin's remarks have so many words."""
+    met: "dict[str, int]" = {}
+    long: "dict[int, int]" = {}
+    for cell, digest in zip(cells, read.digests):
+        if digest == _MISSING_DIGEST:
+            continue
+        _count_in(long, len(_words_of(cell)), 1)
+        if digest in held:
+            met[cell] = met[cell] + 1 if cell in met else 1
+    return met, long
+
+
+def _says_nobody(text: str) -> bool:
+    """Whether a remark says nothing that points to a person: no name, contact, age past 89, day or address (`_shown_by`, `taxonomy.passes_the_word_screen`), no number that does (`_points_at_one`)."""
+    return (_shown_by(text) == _SHOWS_NOTHING and taxonomy.passes_the_word_screen(text, False) and not _points_at_one(text)
+            and not _contacts_in(text))
+
+
+def _remarks_by_chance(table: reading.Table, real: _Real, twin: _Twin, units: "list[int]") -> None:
+    """Of the twin's remarks that equal a real one (``twin.remarks``), those that chance makes, no longer counted as copied (``twin.identifiers``) and kept apart (``twin.chance``).
+
+    A COLUMN OF REMARKS IS READ AS AN IDENTIFIER, for nearly each row holds
+    one patient's own words, and one cell that equals a real one refused the
+    twin. But short remarks made of words that everybody writes meet: two
+    halves of the real patients do so more often than a good twin, whose
+    remarks are made up from those very words, meets the real ones.
+
+    CHANCE MAKES ONLY a remark each of whose words more than
+    `RARE_HOLDERS_MOST` people write in the column, and that says nothing of
+    a person (`_says_nobody`): any other counts, one is enough. It is judged
+    by its number of words, for a remark of three words meets often and one
+    of twelve never: at each, up to what one half of the real people gives
+    against the other (`_allowed_rate`), and none where the halves never meet.
+    EVERY SPELLING OF A REMARK SPEAKS FOR IT, the real table's and the twin's
+    (the outside review of 0.1.1): `Dr Ai` is a person, be it written `dr ai`
+    in the twin, and a remark with `!` behind it is one more of the same.
+    Read only where a twin holds any. No I/O but the table's own reading.
+    """
+    for at in twin.remarks:
+        met, written = twin.remarks[at]
+        column = real.plan.columns[at]
+        cells = reading.column_values(table, at)
+        digests = _read_cells(column, cells, False).digests
+        sides: "list[set[int]]" = [set(), set()]
+        for row, digest in enumerate(digests):
+            if digest != _MISSING_DIGEST:
+                sides[real.halves[row]] |= {digest}
+        both = sides[0] & sides[1]
+        known = list(met)
+        texts = _read_cells(column, known, False).digests
+        # ...each of those remarks as the real table writes it and, one the twin holds, as the twin does.
+        spelled: "dict[int, set[str]]" = {digest: set() for digest in both | set(texts)}
+        for row, digest in enumerate(digests):
+            if digest in spelled:
+                spelled[digest] |= {cells[row]}
+        said: "dict[int, set[str]]" = {digest: set() for digest in texts}
+        for text, digest in zip(known, texts):
+            said[digest] |= {text}
+        # ...who writes each of them, and each of their words.
+        people: "dict[int, set[int]]" = {digest: set() for digest in spelled}
+        writers: "dict[str, set[int]]" = {
+            word: set() for held in (spelled, said) for digest in held for text in held[digest] for word in _words_of(text)
+        }
+        long = bytearray(len(cells))
+        for row, digest in enumerate(digests):
+            if digest == _MISSING_DIGEST:
+                continue
+            words = _words_of(cells[row])
+            long[row] = min(len(words), REMARK_WORDS_MOST)
+            if digest in people and len(people[digest]) <= RARE_HOLDERS_MOST:
+                people[digest] |= {units[row]}
+            for word in words:
+                if word in writers and len(writers[word]) <= RARE_HOLDERS_MOST:
+                    writers[word] |= {units[row]}
+        common = {word for word in writers if len(writers[word]) > RARE_HOLDERS_MOST}
+        ordinary = {
+            digest for digest in spelled
+            if 0 < len(people[digest]) <= RARE_HOLDERS_MOST and all(_says_nobody(text) for text in spelled[digest])
+            and all(_says_nobody(text) and set(_words_of(text)) <= common for text in (said[digest] if digest in said else ()))
+            and any(set(_words_of(text)) <= common for text in spelled[digest])
+        }
+        tallies: "dict[int, _Tally]" = {}
+        matched: "dict[int, int]" = {}
+        rows: "dict[int, int]" = {}
+        for row, digest in enumerate(digests):
+            if digest == _MISSING_DIGEST:
+                continue
+            tally = tallies[long[row]] if long[row] in tallies else _Tally()
+            tallies[long[row]] = tally
+            hit = 1 if digest in both and digest in ordinary else 0
+            if real.halves[row] == 0:
+                tally.first_total += 1
+                tally.first_in_second += hit
+            else:
+                tally.second_total += 1
+                tally.second_in_first += hit
+            _count_in(rows, units[row], 1)
+            _count_in(matched, units[row], hit)
+        design = _design_effect(matched, rows)
+        for words_long in written:
+            size = min(words_long, REMARK_WORDS_MOST)
+            if size in tallies:
+                tallies[size].twin_total += written[words_long]
+                tallies[size].design = design
+        cells_of: "dict[int, int]" = {}
+        for text, digest in zip(known, texts):
+            size = min(len(_words_of(text)), REMARK_WORDS_MOST)
+            if digest not in ordinary or size not in tallies:
+                continue
+            copies = met[text]
+            first, second = digest in sides[0], digest in sides[1]
+            tallies[size].twin_in_first += copies if first else 0
+            tallies[size].twin_in_second += copies if second else 0
+            tallies[size].twin_in_both += copies if first and second else 0
+            _count_in(cells_of, size, copies)
+        by_chance = 0
+        most = 0
+        for size in cells_of:
+            tally = tallies[size]
+            if not (tally.first_in_second + tally.second_in_first and tally.first_total and tally.second_total):
+                continue
+            rate, _fresh, allowed = _allowed_rate(tally, False)
+            most += int(allowed * tally.twin_total)
+            if rate <= allowed:
+                by_chance += cells_of[size]
+        twin.chance[at] = (by_chance, most)
+        twin.identifiers = [
+            (name, equal - by_chance if name == column.name else equal) for name, equal in twin.identifiers
+        ]
+
+
+def _in_words(column: ColumnPlan, cells: "list[str]") -> bool:
+    """Whether a column is read for two words that few people write near each other (`_pairs_of_few`): one of texts, or one of identifiers by its values alone, no key's name on it, half of whose values have `REMARK_WORDS` words with a letter or more: remarks, those that name somebody in every second row too, and no column of keys, telephones or names."""
+    if column.kind == KIND_TEXT:
+        return True
+    if column.kind != KIND_IDENTIFIER or named_as_an_identifier(column.name):
+        return False
+    present = [cell for cell in cells if not parsing.is_missing_text(cell)]
+    read = [present[at] for at in _spread_places(len(present), KIND_SAMPLE)]
+    long = sum(1 for cell in read if sum(1 for word in _name_parts(cell) if _holds_a_letter(word)) >= REMARK_WORDS)
+    return bool(read) and 2 * long >= len(read)
+
+
+def _a_whole_word(part: str) -> bool:
+    """Whether a part of a text is a word, the marks around it set aside (`_WORD_MARKS`): it opens with a letter and ends with another, and no figure stands in it (`MEADOW`, `O'NEILL`; not `A942871`, `B`)."""
+    if not isinstance(part, str):
+        raise TypeError(_NOT_TEXT)
+    bare = part.strip(_WORD_MARKS)
+    return (len(bare) > 1 and _holds_a_letter(bare[:1]) and _holds_a_letter(bare[-1:])
+            and not any("0" <= character <= "9" for character in bare))
+
+
+def _said_in_words(text: str) -> bool:
+    """Whether a record number's cell is a text in words and no key: it has a space inside, and one of its parts is a word (`4958 MEADOW LANE, BRIARFORD 93171`, `SCREW A942871`; not `P0001234-03`, `942 871 550`)."""
+    if not isinstance(text, str):
+        raise TypeError(_NOT_TEXT)
+    parts = text.split()
+    return len(parts) > 1 and any(_a_whole_word(part) for part in parts)
+
+
+def _words_joined(text: str) -> str:
+    """The words before the first long number of a text whose words marks part and no space does (`HIP-STEM` of `HIP-STEM-94287150`), in small letters; "" where it has a space, no such number, or no word before it. What stands against the number is the number's own letter (`A942871`)."""
+    if not isinstance(text, str):
+        raise TypeError(_NOT_TEXT)
+    at = _next_place(_noughts(text), 0, False)
+    if at <= 0 or len(text.split()) != 1:
+        return ""
+    said = word = ""
+    for character in text[:at]:
+        if _holds_a_letter(character) or "0" <= character <= "9" or character in "'\u2019":
+            word = word + character
+            continue
+        said = f"{said} {_small_word(word)}" if _a_whole_word(word) else said
+        word = ""
+    return said
+
+
+def _long_numbers_in(text: str, points: bool = True) -> "list[str]":
+    """The numbers in a text that the writer of the twin keeps off the real ones where words stand around them, read as it reads them (`_long_numbers_of`; plans P4-D758 and P4-D759)."""
+    if not isinstance(text, str):
+        raise TypeError(_NOT_TEXT)
+    return [number for part in text.split() for number in _long_numbers_of(part, points)]
+
+
+def _long_numbers_of(part: str, points: bool) -> "list[str]":
+    """The long numbers in one part of a text, no space inside.
+
+    A run of `inside_text.OPENING_RUN` figures or more, whatever letter or
+    mark stands beside it (`93171` in `93171-4009`, `942871` in `A942871`;
+    `inside_text._openings`); and with ``points`` a number with
+    `inside_text.FRACTION_RUN` figures or more behind its point, whole and
+    without its sign (`40.75113`, a latitude; `inside_text._fractions_in`):
+    the figures behind a point alone are anybody's by chance. Linear.
+    Raises TypeError for a part that is not text. No I/O.
+    """
+    if not isinstance(part, str):
+        raise TypeError(_NOT_TEXT)
+    found: "list[str]" = []
+    # ...the letters and the marks around it are no part of a number: a word leaves nothing.
+    held = part.strip(_AROUND_A_NUMBER)
+    if len(held) < inside_text.OPENING_RUN:
+        return found
+    start = point = -1
+    for at, character in enumerate(held + " "):
+        if "0" <= character <= "9":
+            start = at if start < 0 else start
+        elif character == "." and start >= 0 and point < 0 and "0" <= held[at + 1:at + 2] <= "9":
+            point = at
+        elif start >= 0:
+            whole = at if point < 0 else point
+            if whole - start >= inside_text.OPENING_RUN:
+                found += [held[start:whole]]
+            if points and point >= 0 and at - point > inside_text.FRACTION_RUN:
+                found += [held[start:at]]
+            start = point = -1
+    return found
+
+
+def _runs_held(cells: "list[str]") -> "set[int]":
+    """The long numbers (`_long_numbers_in`) that stand among the words of a column of record numbers (`_said_in_words`), as hashes; none for a column of keys (plan P4-D759).
+
+    A RECORD NUMBER'S CELL WAS COMPARED WHOLE. In a column of addresses or
+    of implants the street or the name was made up and the postal code or
+    the lot behind it was a real one, on 22,681 of 27,216 cells, wherever
+    eleven patients or more share it, and every check passed. Safe Harbor
+    lets out three figures of a postal code, and no serial number.
+
+    A number behind a point is read where the writer writes the column as
+    words (`inside_text.wordy`). Beside one word alone (`OAK 40.751`) it is
+    a key's, drawn figure by figure: 3,628 of 21,000 twin cells held a real
+    one where chance makes 3,650.
+
+    WORDS THAT MARKS PART ARE WORDS TOO (plan P4-D773): `HIP-STEM-94287150`
+    was a key, compared whole, and the same serial behind `KNEE-TRAY-` was
+    met by nothing, in every cell of a twin. Read so where the words are of
+    two kinds or more: behind one opening (`PAT-0012345`) the whole cell
+    says it already.
+    """
+    held: "set[int]" = set()
+    joined: "set[int]" = set()
+    kinds: "set[str]" = set()
+    points = inside_text.wordy(cells)
+    before = ""
+    for cell in cells:
+        if cell == before:
+            continue
+        before = cell
+        if _said_in_words(cell):
+            held |= {hash(run) for run in _long_numbers_in(cell, points)}
+            continue
+        words = _words_joined(cell)
+        if words:
+            kinds |= {words}
+            joined |= {hash(run) for run in _long_numbers_in(cell, False)}
+    return held | joined if len(kinds) > 1 else held
+
+
+def _runs_met(cells: "list[str]", held: "set[int]") -> "tuple[int, int, float, int]":
+    """How many of a twin column's cells hold a long number of the real column's words (``held``, `_runs_held`), however many people share it; how many different ones; and how many chance would make, in how many cells at most (`_by_chance`)."""
+    memo: "dict[str, list[int]]" = {}
+    met = 0
+    different: "set[int]" = set()
+    for cell in cells:
+        if cell not in memo:
+            if len(memo) >= _MEMO_MOST:
+                memo = {}
+            memo[cell] = [run for run in [hash(run) for run in _long_numbers_in(cell)] if run in held]
+        if memo[cell]:
+            met += 1
+            different |= set(memo[cell])
+    if not met:
+        return 0, 0, 0.0, 0
+    others: "dict[str, int]" = {}
+    for cell in cells:
+        for run in _long_numbers_in(cell):
+            if hash(run) not in held:
+                others[run] = others[run] + 1 if run in others else 1
+    return (met, len(different), *_by_chance(others, held, len(different), met))
+
+
+def _by_chance(others: "dict[str, int]", held: "set[int]", different: int, met: int) -> "tuple[float, int]":
+    """How many of a twin column's different numbers chance would make real ones (``held``, hashes), and in how many of its cells at most.
+
+    BY CHANCE: of the twin's ``others``, each with the cells it stands in,
+    the share that become a real one with their last figure changed, each of
+    nine ways, taken of all its different numbers, the ``different`` real
+    ones among them. Read of the others alone, so that numbers copied side
+    by side do not answer for each other.
+
+    AND NO REAL ONE STANDS MORE OFTEN THAN THE MADE-UP ONES DO: 81 real codes
+    were no more different ones than chance makes among 18,000 made up, but
+    they stood in 2,302 cells and those in one each. In cells, then: that
+    share of them all, `NOISE_ERRORS` standard errors of cells drawn number
+    by number, and the most that one made-up number stands in. (0.0, 0) where
+    there is no other number, or none that is near a real one.
+    """
+    changed = sum(1 for run in others for figure in "0123456789" if figure != run[-1:] and hash(run[:-1] + figure) in held)
+    if not changed:
+        return 0.0, 0
+    share = changed / (9 * len(others))
+    stand = sum(others[run] for run in others)
+    spread = math.sqrt(share * sum(others[run] * others[run] for run in others))
+    return share * (different + len(others)), int(share * (met + stand) + NOISE_ERRORS * spread) + max(others[run] for run in others)
+
+
+def _noughts(text: str) -> str:
+    """A text with each figure written as a nought, as long as it was."""
+    if not isinstance(text, str):
+        raise TypeError(_NOT_TEXT)
+    low = text.replace("1", "0").replace("2", "0").replace("3", "0").replace("4", "0").replace("5", "0")
+    return low.replace("6", "0").replace("7", "0").replace("8", "0").replace("9", "0")
+
+
+def _words_before(text: str) -> "tuple[list[str], list[str], list[str]]":
+    """The words of what stands before a number: each in small letters without its marks, the mark that closes it (a comma, a sentence's end or none), and each as it is written. A semicolon, a bar, a new line and the marks of a message's fields (`Briarford^MN`) close a word as a comma does."""
+    if not isinstance(text, str):
+        raise TypeError(_NOT_TEXT)
+    spaced = text.replace(",", ", ").replace(";", ", ").replace("|", ", ").replace("\n", ", ").replace(":", " ").replace("=", " ")
+    spaced = spaced.replace("^", ", ").replace("~", ", ").replace("\\", ", ").replace("_", " ").replace("#", " ")
+    spaced = spaced.replace("(", " ").replace(")", " ").replace("[", " ").replace("]", " ").replace('"', " ")
+    small: "list[str]" = []
+    closed: "list[str]" = []
+    written: "list[str]" = []
+    for word in spaced.split():
+        bare = f"{_small_word(word)}".rstrip(_DASHES)
+        if not bare:
+            if closed and "," in word:
+                closed[-1] = ","
+            continue
+        last = word[-1:]
+        small += [bare]
+        # ...a point ends a sentence, but behind an abbreviation (`Rd.`, `D.C.`).
+        ends = last in ".!?" and "." not in bare and (bare not in _SHORT_WORDS or bare in _LONG_STREETS)
+        closed += ["," if last == "," else "." if ends else ""]
+        written += [_unmarked(word)]
+    return small, closed, written
+
+
+def _unmarked(word: str) -> str:
+    """A word without the marks around it (`_WORD_MARKS`), as it is written."""
+    if not isinstance(word, str):
+        raise TypeError(_NOT_TEXT)
+    return word.strip(_WORD_MARKS)
+
+
+def _in_its_state(letters: str, code: str) -> bool:
+    """Whether a postal code is one of the state's with these letters, in capitals (`_AREAS_OF_A_STATE`)."""
+    area = int(code[:3])
+    return letters in _AREAS_OF_A_STATE and any(first <= area <= last for first, last in _AREAS_OF_A_STATE[letters])
+
+
+def _bare_letters(word: str) -> str:
+    """A word without its points and a dash at its end: `D.C` and `MN-` are a state's letters."""
+    if not isinstance(word, str):
+        raise TypeError(_NOT_TEXT)
+    return word.replace(".", "").rstrip(_DASHES)
+
+
+def _behind_a_street(small: "list[str]", closed: "list[str]") -> int:
+    """How surely a street's line stands before a number (`_words_before`; `_A_STREET`, `_MAYBE_A_STREET`, `_NO_STREET`): a house's number (`_a_houses_number`) and up to `_STREETS_NAME` words on a word that closes a street's name (`_STREETS`), or a highway's or a post box's (`_a_numbered_line`); then `_BEHIND_A_STREET` words at most, a town's, and no sentence's end.
+
+    MAYBE ONE where the closing word is medicine's too and the number stands
+    behind another word: `METHOTREXATE 25 PEN SQ 43547` is written as
+    `Northside Clinic 12 Mill Ct 93171` is.
+    """
+    found = _NO_STREET
+    for at in range(len(small) - 1, max(-1, len(small) - 2 - _BEHIND_A_STREET), -1):
+        if closed[at] == ".":
+            break
+        if small[at] in _STREETS:
+            for back in range(max(0, at - _STREETS_NAME), at):
+                if _a_houses_number(small, closed, back, at):
+                    sure = small[at] not in _STREETS_IN_MEDICINE or _opens_a_line(small, closed, back)
+                    found = max(found, _A_STREET if sure else _MAYBE_A_STREET)
+        if at > 0 and "0" <= small[at][:1] <= "9":
+            found = max(found, _a_numbered_line(small, closed, at))
+    return found
+
+
+def _opens_a_line(small: "list[str]", closed: "list[str]", at: int) -> bool:
+    """Whether the word at ``at`` opens a text, a part of it, or an address in a sentence (`lives at 12 Mill Ct`)."""
+    return at == 0 or closed[at - 1] != "" or small[at - 1] in _LEADS_TO_AN_ADDRESS
+
+
+def _numbers_a_house(word: str) -> bool:
+    """Whether a word in small letters is written as a house's number: figures, and a letter or a second number behind them or none (`12`, `12b`, `12-14`). Not `20mg`, `0.5` or `3d`."""
+    if not isinstance(word, str):
+        raise TypeError(_NOT_TEXT)
+    bare = word[:-1] if word[-1:] in ("a", "b", "c") else word
+    parts = bare.replace("/", "-").split("-")
+    return len(parts) < 3 and all(_all_figures(part) for part in parts)
+
+
+def _a_houses_number(small: "list[str]", closed: "list[str]", back: int, at: int) -> bool:
+    """Whether the word at ``back`` is a house's number before the street that the one at ``at`` closes: a name stands between (`12 Mill Road`), or it is an ordinal right before it (`3rd St`). Not a number that a comma closes, nor `2 drains in place`; and before a word of medicine none that counts or measures (`3 way`, `64 slice CT`, `5000 units SQ`, `3 D CT`)."""
+    if back + 1 == at:
+        return small[back][-2:] in ("st", "nd", "rd", "th") and _all_figures(small[back][:-2])
+    before = small[at - 1]
+    if not _numbers_a_house(small[back]) or closed[back] == "," or before in _BEFORE_NO_STREET:
+        return False
+    if small[at] not in _STREETS_IN_MEDICINE:
+        return True
+    behind = _pieces(small[back + 1], "/")[0]
+    if behind in ("a", "d", "g", "l", "u") or before == "a":
+        # ...a letter that is a unit or a dimension (`5000 U SQ`, `3 D CT`): a street's name before `St` alone (`40 D St`).
+        return small[at] == "st"
+    return not (behind in _COUNTED or behind in _SAYS_AN_AMOUNT or before in _SAYS_AN_AMOUNT or _all_figures(before))
+
+
+def _a_numbered_line(small: "list[str]", closed: "list[str]", at: int) -> int:
+    """How surely the number at ``at`` is a highway's or a post box's (`_behind_a_street`). Surely, behind `Highway` or `POB`, or behind a box after a post office's word or a route's number (`PO Box 12`, `RR 2 Box 40`). Behind `Route`, or a box that opens the text or a part of it with a town behind its number, surely where a comma closes the number or a house's stands before (`Box 12, Oldford`, `88 Route 6`), and maybe otherwise (`ROUTE 2 IV`, `BOX 12 GLOVES`). `GLOVES, BOX 100` is none."""
+    word = small[at - 1]
+    if word in ("hwy", "highway", "pob", "pobox"):
+        return _A_STREET
+    if word == "box":
+        if at > 1 and (small[at - 2] in _BOXES or (at > 2 and "0" <= small[at - 2][:1] <= "9" and small[at - 3] in _BOXES)):
+            return _A_STREET
+        if at + 1 == len(small) or not _opens_a_line(small, closed, at - 1):
+            return _NO_STREET
+    elif word not in ("route", "rte"):
+        return _NO_STREET
+    return _A_STREET if closed[at] == "," or (at > 1 and _numbers_a_house(small[at - 2])) else _MAYBE_A_STREET
+
+
+def _behind_a_states_name(small: "list[str]", code: str) -> str:
+    """The state's name right before five figures, with an equals sign before it where they are one of its postal codes (`Oldford, Minnesota 55801`) and a tilde where they are none (`Health Plan of Texas 43547`); '' for no state's name."""
+    name = found = ""
+    for word in small[:-4:-1]:
+        name = f"{word} {name}" if name else word
+        if name in _STATES_BY_NAME:
+            if _in_its_state(_STATES_BY_NAME[name], code):
+                return f"={name}"
+            found = f"~{name}"
+    return found
+
+
+def _behind_a_town(small: "list[str]", closed: "list[str]", name: str) -> bool:
+    """Whether a word that can be a town's and a comma stand before the state's ``name``, the last words before a number: `Oldford, Texas 75185`, not `Health Plan of Texas 75185`."""
+    at = len(small) - len(_pieces(name, " ")) - 1
+    return at >= 0 and closed[at] == "," and _may_be_a_town(small[at]) and not any("0" <= character <= "9" for character in small[at])
+
+
+def _states_letters(small: "list[str]", written: "list[str]", street: bool, low: bool) -> str:
+    """The two letters of a state right before a number, in capitals, or '' for none; ``street``: a street's line stands before them, ``low``: they are written small behind a capital.
+
+    None: letters behind a number (`97140 OR 97110`), but behind a street;
+    `or`, `in` and the like in small letters behind a capital; and `ID`
+    behind a word that says which number it is, or behind none.
+    """
+    capitals = f"{_bare_letters(written[-1])}".upper()
+    if capitals not in _AREAS_OF_A_STATE:
+        return ""
+    before = small[-2] if len(small) > 1 else ""
+    if capitals == "ID" and (not before or before in _SAYS_WHICH_NUMBER):
+        return ""
+    if street:
+        return capitals
+    if "0" <= before[:1] <= "9" or (capitals in _STATES_THAT_ARE_WORDS and low):
+        return ""
+    return capitals
+
+
+def _opens_a_street(after: str) -> bool:
+    """Whether what follows a number at the start of a cell makes it a house's (`12345 Meadow Lane`)."""
+    small, _closed, _written = _words_before(after[:_READ_BEFORE])
+    return any(word in _STREETS for word in small[:_STREETS_NAME])
+
+
+def _placed(before: str, code: str, after: str, named: bool) -> "str | None":
+    """How five figures stand in a text, what stands ``before`` them and ``after`` them given: '' where they stand as a postal code does, a comma and the word before them where only a word and a comma do (`_towns_say_so`), a hyphen and that word where only their last four do (`_fours_say_so`), a plus and the letters where a state's do and an exclamation mark and the letters where they are no code of that state, the letters small where they stand against the number, an equals sign or a tilde and the state's name in the same way (`_letters_say_so`), a question mark where what stands before may be a street's line (`_behind_a_street`), None where they do not (`_places_in`)."""
+    if not isinstance(before, str):
+        raise TypeError(_NOT_TEXT)
+    if code in _NO_CODES:
+        return None
+    # ...BEHIND THE CODE: its last four figures (`93171-4009`; not `12345-6`, a laboratory's code), no other figure, letter, share or
+    # fraction, and no word that says what the number counts (`25000 units`, `10000/mm3`).
+    four = len(after) > 4 and after[0] in _DASHES and _all_figures(after[1:5]) and not _goes_on(after[5:7])
+    rest = after[5:] if four else after
+    if _goes_on(rest[:2]) or rest[:1] in ("%", "$", "\u20ac", "\u00a3", "+"):
+        return None
+    # ...a mark and then a word or, behind a comma, a number right against it (`MN 55801/home`, `Oldford,MN,55801,1234`).
+    beside = rest[:1] in _BESIDE_ITS_END and parsing.trimmed(rest[1:2]) != ""
+    behind, _closed, _written = _words_before(rest[1:_BETWEEN_MOST]) if beside or not parsing.trimmed(rest[:1]) else ([], [], [])
+    if behind and _pieces(behind[0], "/")[0] in _SAYS_AN_AMOUNT:
+        return None
+    small, closed, written = _words_before(before[-_READ_BEFORE:])
+    if len(small) > 1 and small[-1] in _COUNTRYS_LETTERS and (small[-2] in _STATES_BY_NAME or f"{_bare_letters(written[-2])}".upper() in _AREAS_OF_A_STATE):
+        small, closed, written = small[:-1], closed[:-1], written[:-1]
+    stuck = parsing.trimmed(before[-1:])
+    # ...AGAINST THE CODE a letter, a figure or a mark: `MN55001`, `ZIP-93171` or `Briarford/MN/55001` is one by what stands before it;
+    # not `A93171`, `12-93171`, `$12500`, `0.12500`, nor what only may be one.
+    apart = stuck in ",;:=([|\"'"
+    loose = apart and not beside
+    if not small or (not apart and "0" <= small[-1][-1:] <= "9"):
+        # ...the whole cell, or its first number: a postal code by the column's name, and no house's number, or by its last four.
+        return None if not loose else "" if named and not _opens_a_street(rest) else "-" if four else None
+    said = small[-1]
+    if _says_a_postal_code(small) or (behind and behind[0] in POSTAL_WORDS):
+        return ""
+    parted = apart or stuck in _PARTS_A_LINE
+    named = named and parted
+    street = _behind_a_street(small, closed)
+    # ...a word written small though a capital stands before it: a thing's (`Hernia repair, inguinal`), seldom a town's.
+    low = written[-1] == said and before.lower() != before
+    shut, dashed = stuck in ("(", "["), parsing.trimmed(before)[-1:] in _DASHES
+    letters, state = _states_letters(small, written, street == _A_STREET, low), _behind_a_states_name(small, code)
+    within = letters != "" and _in_its_state(letters, code)
+    # ...TWO SIGNS OF AN ADDRESS IN ONE TEXT are no word of medicine: a state and one of its own codes, and a street's line before it,
+    # its last four behind it or, before a state's name, a town. The column's other texts have no say in it (`_letters_say_so`).
+    if (within and (street or four)) or (state[:1] == "=" and (street or four or _behind_a_town(small, closed, state[1:]))):
+        return ""
+    if letters and not parted:
+        # ...`MN55801`: a key opens so, too.
+        return f"{'+' if within else '!'}{_small_word(letters)}"
+    if within or state[:1] == "=":
+        return "" if named else f"+{letters}" if within else state
+    street = street if parted else _NO_STREET
+    if letters and not (named or street or four):
+        return f"!{letters}"
+    if said in _SAYS_WHICH_NUMBER or said in _SAYS_AN_AMOUNT:
+        return None
+    if named or street == _A_STREET or (street and four and code[:3] not in taxonomy.ZIP_AREAS_UNUSED):
+        return ""
+    if not loose:
+        return state or None
+    if street and not four:
+        # ...`METHOTREXATE 25 PEN SQ 43547` or `Northside Clinic 12 Mill Ct 93171`.
+        return None if code[:3] in taxonomy.ZIP_AREAS_UNUSED else f"?{said}"
+    if not (_may_be_a_town(said) or (four and (letters or code[:3] in taxonomy.ZIP_AREAS_UNUSED))):
+        return None
+    if four:
+        # ...a medicine's as well, and one with an area no postal code has, behind `INJ SQ` or any other word, says so of the others.
+        return f"-{said}"
+    # ...A WORD, A COMMA AND FIVE FIGURES, NOTHING ELSE: `Briarford, 93171` or `Lipid Panel, 80061`. What says a code or a count says it
+    # of itself alone, never of the column's others: brackets of its own, a hyphen before it, a word written small behind a capital, an
+    # area no postal code has, two noughts at the end.
+    if low or shut or dashed or code[:3] in taxonomy.ZIP_AREAS_UNUSED or code[3:] == "00" or len(said) < 3 or not _behind_a_comma(small, closed):
+        return state or None
+    return f",{state[1:] or said}"
+
+
+def _says_a_postal_code(small: "list[str]") -> bool:
+    """Whether the words before a number say that it is a postal code: `ZIP`, `post code`, `zip code of residence is`, or `zip codes 93171 and` before a second one."""
+    for back in range(1, min(len(small), _POSTAL_WORD_WITHIN) + 1):
+        word = small[-back]
+        if word in POSTAL_WORDS or _pieces(word, "-")[0] in POSTAL_WORDS or (word in ("code", "codes") and small[-back - 1:-back] == ["post"]):
+            return True
+        if word not in _BEHIND_A_POSTAL_WORD and not _five_figures(word):
+            return False
+    return False
+
+
+def _may_be_a_town(word: str) -> bool:
+    """Whether a word in small letters can be a town's or a sentence's own and no abbreviation (`WBC`, `PLT`): it has a vowel, or a letter beyond the plain ones."""
+    return any(character in "aeiouy" or character > "~" for character in word)
+
+
+def _goes_on(after: str) -> bool:
+    """Whether a number goes on behind its last figure: a figure or a letter stands against it, or a point, a dash, a stroke or another such mark and then a figure."""
+    first, second = after[:1], after[1:2]
+    if not first:
+        return False
+    if "0" <= first <= "9" or _holds_a_letter(first):
+        return True
+    return (first in _DASHES or first in "._#/*") and "0" <= second <= "9"
+
+
+def _behind_a_comma(small: "list[str]", closed: "list[str]") -> bool:
+    """Whether a number stands as a postal code does behind a town with a comma: `Briarford, 93171`, or up to `_TOWNS_NAME` words between the comma and the number (`12 Broadway, Old Briarford 93171`), words of letters alone."""
+    for back in range(1, min(len(small), _TOWNS_NAME + 1) + 1):
+        word = small[-back]
+        if back > 1 and closed[-back] == ",":
+            return True
+        if back > 1 and closed[-back] == ".":
+            return False
+        if len(word) < 2 or any("0" <= character <= "9" for character in word):
+            return False
+        if closed[-back] == ",":
+            return True
+    return False
+
+
+def _next_place(marks: str, start: int, point: bool) -> int:
+    """Where the next five noughts, or a point and four (``point``), stand from ``start`` on in a text of noughts (`_noughts`); -1 for none."""
+    if not isinstance(marks, str):
+        raise TypeError(_NOT_TEXT)
+    ahead = marks[start:]
+    at = ahead.find(".0000") if point else ahead.find("00000")
+    return start + at if at >= 0 else -1
+
+
+def _pairs_in(text: str) -> "list[str]":
+    """The pairs of coordinates a text writes: two numbers with four figures or more behind the point side by side, marks, a compass's letters or a coordinate's words alone between them, one within a latitude's reach and the other within a longitude's, whatever their order; each as its two numbers, without their signs. No pair: two that are alike, both within 1 of nought (two shares) or both ending in two noughts (results written to a width: `120.5000, 80.2500`), two that a stroke parts without a sign or a compass's letter (a pressure), and three or more side by side (a list of results)."""
+    if not isinstance(text, str):
+        raise TypeError(_NOT_TEXT)
+    marks = _noughts(text)
+    met: "list[tuple[int, int]]" = []
+    at = _next_place(marks, 0, True)
+    while at >= 0:
+        start, end = at, at + 5
+        while start > 0 and marks[start - 1] == "0":
+            start -= 1
+        while marks[end:end + 1] == "0":
+            end += 1
+        if 0 < at - start <= 3 and marks[end:end + 2] != ".0" and marks[max(0, start - 1):start] != ".":
+            met += [(start, end)]
+        at = _next_place(marks, end, True)
+    pairs: "list[str]" = []
+    first = 0
+    for place in range(1, len(met) + 1):
+        if place < len(met) and _side_by_side(text[met[place - 1][1]:met[place][0]]):
+            continue
+        if place - first == 2:
+            one, other = (text[start:end] for start, end in met[first:place])
+            parted = text[met[first][1]:met[first + 1][0]]
+            if _on_the_globe(one, other) and ("/" not in parted or parsing.trimmed(parted) != "/" or text[max(0, met[first][0] - 1):met[first][0]] == "-"):
+                pairs += [f"{one} {other}"]
+        first = place
+    return pairs
+
+
+def _side_by_side(between: str) -> bool:
+    """Whether nothing but marks, a compass's letters and a coordinate's words stands between two numbers (`_pairs_in`)."""
+    if not isinstance(between, str):
+        raise TypeError(_NOT_TEXT)
+    if len(between) > _BETWEEN_MOST:
+        return False
+    bare = between.replace(",", " ").replace(";", " ").replace(":", " ").replace("=", " ").replace("/", " ").replace("|", " ")
+    bare = bare.replace("(", " ").replace(")", " ").replace("[", " ").replace("]", " ").replace("\\", " ").replace("\u00b0", " ")
+    bare = bare.replace("+", " ").replace("_", " ").replace("&", " ").replace(".", " ").replace("\u00ba", " ")
+    bare = bare.replace('"', " ").replace("'", " ").replace("{", " ").replace("}", " ").replace("<", " ").replace(">", " ")
+    bare = bare.replace("-", " ").replace("\u2010", " ").replace("\u2011", " ").replace("\u2012", " ")
+    bare = bare.replace("\u2013", " ").replace("\u2014", " ").replace("\u2212", " ")
+    words = bare.lower().split()
+    if not all(word in _BETWEEN_THE_TWO or word in _JOINS_THE_TWO for word in words):
+        return False
+    joins = sum(1 for word in words if word in _JOINS_THE_TWO)
+    return not joins or joins < len(words) or between[-1:] in _DASHES
+
+
+def _on_the_globe(one: str, other: str) -> bool:
+    """Whether two numbers without their signs can be a latitude and a longitude, in either order (`_pairs_in`)."""
+    first, second = float(one), float(other)
+    if first == second or max(first, second) <= 1.0 or one[-2:] == other[-2:] == "00":
+        return False
+    return min(first, second) <= _LATITUDE_MOST and max(first, second) <= _LONGITUDE_MOST
+
+
+def _places_in(text: str, named: bool) -> "tuple[list[str], list[tuple[str, str]]]":
+    """The places a text writes that are smaller than a state: its postal codes and pairs of coordinates, and apart its five-figure numbers that the column has to speak of, each with a mark and the word before it (`_placed`; plan P4-D760).
+
+    THE FORM DECIDES, NEVER THE NUMBER ALONE: `25000 units`, `WBC 12500`,
+    `lot 94287` and `Study 20231` are written as no place is. Five figures by
+    themselves are a postal code (`_placed`) behind a street's line, behind
+    a state's two letters or its name where the state has such codes, behind
+    a word that says so (`ZIP 93171`), whatever mark stands between, or in a
+    column ``named`` for a place; a pair of coordinates is `_pairs_in`'s.
+    Linear in the text; what stands `_READ_BEFORE` characters before a number
+    is read once more for each. Raises TypeError for what is not text. No I/O.
+    """
+    marks = _noughts(text)
+    sure: "list[str]" = _pairs_in(text) if ".0000" in marks else []
+    towns: "list[tuple[str, str]]" = []
+    at = _next_place(marks, 0, False)
+    while at >= 0:
+        end = at + 5
+        while marks[end:end + 1] == "0":
+            end += 1
+        code, last = text[at:at + 5], text[at + 5:end]
+        if len(last) in (0, 4):
+            # ...a code and its last four without a hyphen (`MN 558014009`) only by what stands before it: nine figures are anybody's.
+            how = _placed(text[max(0, at - _READ_BEFORE):at], code, (f"-{last}" if last else "") + text[end:end + _READ_BEFORE], named and not last)
+            if how and not last:
+                towns += [(code, how)]
+            elif how == "":
+                sure += [code]
+        at = _next_place(marks, end, False)
+    return sure, towns
+
+
+def _named_for_a_place(name: str) -> bool:
+    """Whether a column's name says a place smaller than a state or its postal code (`taxonomy.named_as_a_place`, `POSTAL_WORDS`)."""
+    return taxonomy.named_as_a_place(name) or any(word in POSTAL_WORDS for word in taxonomy.name_words(name))
+
+
+def _places_held(
+    texts: "list[str]", named: bool, coded: bool = False, pairs_alone: bool = False, whole: bool = False
+) -> "tuple[set[int], set[int]]":
+    """The places a real column's texts write (`_places_in`), as hashes, however many people share them, and apart the numbers that may be postal codes and may be codes of another kind. Where the column is ``coded``, named for codes of another kind (`ndc`), none of those that open their cell with their last four behind them; with ``pairs_alone`` its pairs of coordinates and no code, and where its cells are compared ``whole``, so of each that is no text in words (`_said_in_words`).
+
+    ELEVEN PEOPLE FREE NO PLACE (plan P4-D760). HIPAA's Safe Harbor names the
+    street, the postal code beyond three figures and the geocode whatever
+    number of people live there; the description publishes every label that
+    eleven people share, whole, and no line of C4 spoke of 19,866 of 21,000
+    cells with a clinic's street and its real postal code. The answer to the
+    column's question frees none, nor does no question.
+
+    WHAT MAY BE ONE is `Briarford, 93171` beside `Lipid Panel, 80061`: the
+    form does not tell. Refused too, till the person says that the column
+    holds codes (`ColumnPlan.coded`; the caller's).
+    """
+    sure: "set[int]" = set()
+    seen: "dict[str, dict[str, set[str]]]" = {",": {}, "-": {}, "+": {}, "!": {}, "=": {}, "~": {}, "?": {}}
+    memo: "dict[str, bool]" = {}
+    for text in texts:
+        if len(text) < 5 or text in memo:
+            continue
+        if len(memo) >= _MEMO_MOST:
+            memo = {}
+        memo[text] = True
+        places, behind = (_pairs_in(text), []) if pairs_alone or (whole and not _said_in_words(text)) else _places_in(text, named)
+        sure |= {hash(place) for place in places}
+        for code, how in behind:
+            if how != "-" or not coded:
+                codes = seen[how[:1]]
+                # (in place: a copy a word made the time grow with the square of the words behind one code, plan P4-D770)
+                if code not in codes:
+                    codes[code] = set()
+                codes[code] |= {how[1:]}
+    # ...the column's other texts tell only where they are not places themselves.
+    shown = len(sure)
+    fours, among_others = _fours_say_so(set(seen["-"]), shown)
+    states, words = _letters_say_so(seen["+"], seen["!"], _STATES_IN_MEDICINE, shown)
+    apart, keys = _letters_say_so(seen["+"], seen["!"], _AGAINST_A_NUMBER, shown)
+    # ...a state's name before a comma, too, says whether the codes behind such names are theirs (`Health Plan of Texas, 43547`).
+    others = {**seen["~"], **{code: seen[","][code] for code in seen[","] if seen[","][code] & _STATES_NAMES}}
+    by_name, plans = _letters_say_so(seen["="], others, _STATES_NAMES, shown)
+    sure |= {hash(code) for code in fours | (states & apart) | by_name}
+    return sure, {hash(code) for code in among_others | words | keys | plans | set(seen["?"]) | _towns_say_so(texts, seen[","])} - sure
+
+
+def _towns_say_so(texts: "list[str]", towns: "dict[str, set[str]]") -> "set[str]":
+    """Of the five-figure numbers behind a word and a comma (``towns``, each with those words), the ones that may be postal codes: all but those behind a word that a measure stands behind, too (`Leucocytes, 12510` beside `Leucocytes, 9800`).
+
+    THE WORD'S OWN NUMBERS TELL, NEVER THE COLUMN'S: one address among a
+    hundred results is still one. A measure's word has behind it as many
+    different numbers of another length, of three figures or more, as of
+    five, and `MEASURES_LEAST` at least.
+    """
+    if not towns:
+        return set()
+    seen: "dict[str, set[str]]" = {word: set() for code in towns for word in towns[code]}
+    for text in _spread_values(texts):
+        for word, number in _numbers_behind_a_comma(text):
+            if word in seen and len(number) > 2:
+                seen[word] |= {number}
+    measures: "set[str]" = set()
+    for word in seen:
+        others = sum(1 for number in seen[word] if not _five_figures(number))
+        if others >= MEASURES_LEAST and 2 * others >= len(seen[word]):
+            measures |= {word}
+    return {code for code in towns if towns[code] - measures}
+
+
+def _letters_say_so(own: "dict[str, set[str]]", others: "dict[str, set[str]]", doubtful: "frozenset[str]", shown: int) -> "tuple[set[str], set[str]]":
+    """Of the five figures behind a state's two letters or its name, no other sign of an address beside them, that are one of its postal codes (``own``, each with the letters or the name), those that are, and those that may be a code of another kind; ``others``: the ones there that no code of that state is; ``doubtful``: the letters, or the names, that say another thing too; ``shown``: how many places the column's texts show by themselves.
+
+    THE LETTERS ARE WORDS OF MEDICINE, TOO (`_STATES_IN_MEDICINE`). `Panel,
+    CA 82310`, `MRI, MS 70551` and `Exam, OR 99213` are no address: no code
+    of those states opens so. `Echo, CA 93306` could be one, two in a hundred
+    are by chance. So are those behind an insurer's name, `Health Plan of
+    Texas 75185`, and any letters against a number, a scan's or an item's
+    own (`MN12345`). Where such letters, or such names, stand in the column
+    before `MEASURES_LEAST` different codes that are not their state's, and
+    before more of them than there are of theirs and of the column's places,
+    they say another thing there, and what follows them may be a postal code
+    or not. Everywhere else, and behind any other state's letters (`MN
+    55801`), it is one; so it is beside a second sign (`_placed`).
+    """
+    doubted = {code for code in own if not own[code] - doubtful}
+    strange = sum(1 for code in others if others[code] & doubtful)
+    if strange < MEASURES_LEAST or strange <= len(doubted) + shown:
+        return set(own), set()
+    return set(own) - doubted, doubted
+
+
+def _fours_say_so(fours: "set[str]", shown: int) -> "tuple[set[str], set[str]]":
+    """Of the five figures with four more behind a hyphen that nothing else shows to be a postal code (``fours``), those that are, and those that may be a medicine's product code as well; ``shown``: how many places the column's texts show by themselves.
+
+    A MEDICINE'S CODE IS WRITTEN SO, TOO (`00093-7146`), and many of its
+    makers' numbers open with an area no postal code has, which is none by
+    itself. Where they do, `STRAYS_LEAST` different ones and more than one in
+    `STRAYS_PARTS` of the column's, its places among them, the others may be
+    medicines' or not.
+    """
+    strays = {code for code in fours if code[:3] in taxonomy.ZIP_AREAS_UNUSED}
+    if len(strays) >= STRAYS_LEAST and STRAYS_PARTS * len(strays) > len(fours) + shown:
+        return set(), fours - strays
+    return fours - strays, set()
+
+
+def _five_figures(number: str) -> bool:
+    """Whether a number is written with five figures, or five, a hyphen and four."""
+    return _all_figures(number[:5]) and (len(number) == 5 or (len(number) == 10 and number[5] == "-" and _all_figures(number[6:])))
+
+
+def _numbers_behind_a_comma(text: str) -> "list[tuple[str, str]]":
+    """Each number of a text, however long, that stands behind a word and a comma as `_behind_a_comma` reads them, and that word."""
+    small, closed, written = _words_before(text)
+    return [
+        (small[at - 1], written[at]) for at in range(1, len(small))
+        if "0" <= written[at][:1] <= "9" and _behind_a_comma(small[max(0, at - _TOWNS_NAME - 1):at], closed[max(0, at - _TOWNS_NAME - 1):at])
+    ]
+
+
+def _places_met(
+    texts: "list[str]", held: "tuple[set[int], set[int]]", named: bool
+) -> "tuple[tuple[int, int, float, int], tuple[int, int, float, int]]":
+    """How many of a twin column's cells write a place of the real column (``held``, `_places_held`), however many people share it; how many different ones; and how many chance would make of its other postal codes, in how many cells at most (`_by_chance`). Then the same of the numbers that may be postal codes."""
+    memo: "dict[str, tuple[list[list[int]], list[str]]]" = {}
+    met = [0, 0]
+    different: "list[set[int]]" = [set(), set()]
+    # ...five figures make 100,000 different ones at most.
+    others: "dict[str, int]" = {}
+    for text in texts:
+        if len(text) < 5:
+            continue
+        if text not in memo:
+            if len(memo) >= _MEMO_MOST:
+                memo = {}
+            sure, behind = _places_in(text, named)
+            written = sure + [code for code, how in behind if how[:1] != "!"]
+            hashed = [hash(place) for place in written]
+            memo[text] = [[each for each in hashed if each in real] for real in held], [
+                place for place, each in zip(written, hashed) if len(place) == 5 and each not in held[0] and each not in held[1]
+            ]
+        real, made_up = memo[text]
+        for kind in range(2):
+            if real[kind]:
+                met[kind] += 1
+                different[kind] |= set(real[kind])
+        for place in made_up:
+            others[place] = others[place] + 1 if place in others else 1
+    first, second = (
+        (met[kind], len(different[kind]), *_by_chance(others, held[kind], len(different[kind]), met[kind])) if met[kind] else (0, 0, 0.0, 0)
+        for kind in range(2)
+    )
+    return first, second
+
+
+def _words_placed(text: str) -> "list[tuple[int, int, int]]":
+    """A text's words, capitals or none: the hash of each, its letters, and its place among the text's pieces, a word, a number, a run of white space or a mark each one (`inside_text.word_tokens`). Linear. Raises TypeError for what is not text. No I/O."""
+    found: "list[tuple[int, int, int]]" = []
+    at = 0
+    for part in f"{parsing.folded(text)}".split():
+        # ...a plain word, a stop or a comma behind it or none: nearly every piece of a remark.
+        rest = str(part).lstrip(_SMALL_LETTERS)
+        if len(rest) < 2 and rest in _ENDS_A_WORD:
+            if len(part) > len(rest):
+                word = part[:len(part) - len(rest)]
+                found += [(hash(word) & _MASK, len(word), at)]
+                at += 1
+            at += len(rest) + 1
+            continue
+        for kind, written in inside_text.word_tokens(part):
+            if kind == "w":
+                found += [(hash(written) & _MASK, len(written), at)]
+            at += 1
+        at += 1
+    return found
+
+
+def _two_words(one: int, other: int) -> int:
+    """Two words' hashes in one number, the same whichever comes first."""
+    return (one << 64) | other if one < other else (other << 64) | one
+
+
+def _rows_of_words(cells: "list[str]") -> "list[range]":
+    """The rows of a real column, `_ROWS_AT_ONCE` at a time: every one is read for its words (plan P4-D767)."""
+    rows = range(len(cells))
+    return [rows[start:start + _ROWS_AT_ONCE] for start in range(0, len(rows), _ROWS_AT_ONCE)]
+
+
+def _rows_of_each(cells: "list[str]", rows: range) -> "dict[str, int]":
+    """The different present cells of these rows, each with how many of them hold it."""
+    held: "dict[str, int]" = {}
+    for row in rows:
+        cell = cells[row]
+        if not parsing.is_missing_text(cell):
+            held[cell] = (held[cell] if cell in held else 0) + 1
+    return held
+
+
+def _some_people(known: "list[int]", more: "list[int]") -> "list[int]":
+    """The different people of two short lists, up to one more than `RARE_HOLDERS_MOST`: ``known`` itself, longer."""
+    for person in more:
+        if len(known) > RARE_HOLDERS_MOST:
+            break
+        if person not in known:
+            known += [person]
+    return known
+
+
+def _people_of_each(cells: "list[str]", units: "list[int]", rows: range) -> "dict[str, list[int]]":
+    """The different present cells of these rows, each with the people who have it (`_some_people`)."""
+    held: "dict[str, list[int]]" = {}
+    for row in rows:
+        cell = cells[row]
+        if not parsing.is_missing_text(cell):
+            held[cell] = _some_people(held[cell], [units[row]]) if cell in held else [units[row]]
+    return held
+
+
+def _often_written(cells: "list[str]") -> "set[int]":
+    """The places, among `_BESIDE_PLACES`, that the hashes give the words that stand in more than `RARE_HOLDERS_MOST` rows of a real column: every such word's, and another's where two words share a place. The rows are counted in fixed memory, however many words a column has: a byte a place, so up to 254; the people of each word are counted after (`_pairs_of_few`)."""
+    counted = bytearray(_BESIDE_PLACES)
+    most = min(RARE_HOLDERS_MOST, 254)
+    often: "set[int]" = set()
+    for rows in _rows_of_words(cells):
+        held = _rows_of_each(cells, rows)
+        for cell in held:
+            for word, _letters, _at in _words_placed(cell):
+                place = word & (_BESIDE_PLACES - 1)
+                if counted[place] <= most:
+                    counted[place] = min(counted[place] + held[cell], most + 1)
+                    often |= {place} if counted[place] > most else set()
+    return often
+
+
+def _pairs_near(words: "list[tuple[int, int, int]]", made: bool) -> "list[int]":
+    """Every two words of a text (`_words_placed`) that stand near each other, both of `BESIDE_LETTERS` letters or more, as the writer of the twin reads them (`inside_text.words_near`): in a real text two at most `inside_text.WORDS_NEAR` words apart; in one a twin ``made`` up, a word and the one before it, and past words of at most `inside_text.WORD_PASSED` letters the ones before those (`Maria J Brisk`, `Maria de la Brisk`), whatever marks stand between (`Maria ( J. ) Brisk`, plan P4-D770)."""
+    found: "list[int]" = []
+    if not made:
+        for last in range(1, len(words)):
+            for first in range(max(0, last - inside_text.WORDS_NEAR), last):
+                if words[first][1] >= BESIDE_LETTERS and words[last][1] >= BESIDE_LETTERS:
+                    found += [_two_words(words[first][0], words[last][0])]
+        return found
+    lately: "list[tuple[int, int]]" = []
+    for word, letters, _at in words:
+        if letters >= BESIDE_LETTERS:
+            found += [_two_words(one, word) for one, long in lately if long >= BESIDE_LETTERS]
+        lately = [(word, letters)] + (lately[:inside_text.WORDS_NEAR - 1] if letters <= inside_text.WORD_PASSED else [])
+    return found
+
+
+def _judged_whole(cells: "list[str]", coded: "dict[int, int]") -> "tuple[int, set[int]]":
+    """Which cells of a column of names of things (`ColumnPlan.things`) are no text of a person's own: how many words such a text has at least, and the names judged beside their codes, ``coded`` (`_things_held`).
+
+    `Barium Oxide` IS TWO WORDS OF MANY PEOPLE THAT FEW HAVE TOGETHER, as a
+    full name is, and an honest twin holds it. Where more than half of the
+    different values have fewer than `REMARK_WORDS` words, a cell of so few
+    is a name of the list. A LONGER ONE IS READ, a whole real one too: a
+    column of remarks that patients share, answered no person's, is one of
+    names of things here, and one patient's `asked quillon brisk today`
+    stands in it (plan P4-D755). A STATED LIMIT: `quillon brisk` alone, in a
+    column of names as short.
+    """
+    values = _spread_values(cells)
+    short = sum(1 for value in values if len(_words_placed(value)) < REMARK_WORDS)
+    return REMARK_WORDS if 2 * short > len(values) else 0, set(coded)
+
+
+def _pairs_written(
+    cells: "list[str]", often: "set[int]", least: int = 0, only: "set[int] | None" = None,
+) -> "dict[int, int] | None":
+    """The twin's words that stand near each other, two and two (`_pairs_near`), with how many times they do: only two that the real column may write in more than `RARE_HOLDERS_MOST` rows each (``often``, `_often_written`), so a made-up word costs nothing; only in cells of ``least`` words or more (`_judged_whole`); and of ``only`` where given. None where there are more than `BESIDE_SOUGHT_MOST` different ones (`_pairs_marked`)."""
+    found: "dict[int, int]" = {}
+    for start in range(0, len(cells), _ROWS_AT_ONCE):
+        held = _rows_of_each(cells, range(start, min(start + _ROWS_AT_ONCE, len(cells))))
+        for cell in held:
+            words = _words_placed(cell)
+            for pair in _pairs_near(words, True) if len(words) >= least else ():
+                if pair in found:
+                    found[pair] += held[cell]
+                elif _often_both(pair, often) and (only is None or pair in only):
+                    if len(found) >= BESIDE_SOUGHT_MOST and only is None:
+                        return None
+                    found[pair] = held[cell]
+    return found
+
+
+def _often_both(pair: int, often: "set[int]") -> bool:
+    """Whether the real column may write each of a pair's two words in more than `RARE_HOLDERS_MOST` rows (`_often_written`)."""
+    return (pair >> 64) & (_BESIDE_PLACES - 1) in often and pair & (_BESIDE_PLACES - 1) in often
+
+
+def _bit_of(pair: int) -> int:
+    """The place of a pair in a map of `_BESIDE_BITS` bits."""
+    mixed = ((pair >> 64) * _BESIDE_MIXED ^ (pair & _MASK)) & _MASK
+    return (mixed ^ (mixed >> 32)) & (_BESIDE_BITS - 1)
+
+
+def _pairs_marked(cells: "list[str]", often: "set[int]", least: int = 0) -> "tuple[bytearray, int]":
+    """The pairs of `_pairs_written`, however many, each marked in a map of `_BESIDE_BITS` bits, and how many bits stand.
+
+    WHY (plan P4-D768). The first million pairs filled the list, and the ones a twin wrote after them were sought by nothing: a
+    patient's name there left with the twin. The memory is fixed, 32 MB a column; two pairs with one bit cost a second look."""
+    marks = bytearray(_BESIDE_BITS >> 3)
+    standing = 0
+    for start in range(0, len(cells), _ROWS_AT_ONCE):
+        for cell in _rows_of_each(cells, range(start, min(start + _ROWS_AT_ONCE, len(cells)))):
+            words = _words_placed(cell)
+            for pair in _pairs_near(words, True) if len(words) >= least else ():
+                bit = _bit_of(pair)
+                if not marks[bit >> 3] & (1 << (bit & 7)) and _often_both(pair, often):
+                    marks[bit >> 3] |= 1 << (bit & 7)
+                    standing += 1
+    return marks, standing
+
+
+def _marked_of_few(table: reading.Table, real: _Real, twin: _Twin, units: "list[int]") -> "dict[int, set[int]]":
+    """Of each column with more pairs than are held at once (``twin.marked``), those that 1 to `RARE_HOLDERS_MOST` real people write near each other though more write each word, as `_pairs_of_few` finds them. A pair here may still be another with its bit; `_count_marked` tells.
+
+    ONE READING of the real column, a person's rows together, so that a pair costs one count and its time grows as the
+    rows do; past `_BESIDE_COUNTED_MOST` marked bits a share of the pairs at a time, `_BESIDE_SHARES_MOST` readings at
+    most however long the table is (plan P4-D769; a reading for each million grew faster than the rows)."""
+    sought: "dict[int, set[int]]" = {}
+    for at in list(twin.marked):
+        marks, standing = twin.marked[at]
+        often = real.often[at]
+        cells = reading.column_values(table, at)
+        rows = max(1, len(cells))
+        order = [each % rows for each in sorted([units[row] * rows + row for row in range(len(cells))])]
+        shares = min(_BESIDE_SHARES_MOST, 1 + standing // _BESIDE_COUNTED_MOST)
+        few: "set[int]" = set()
+        for share in range(shares):
+            people: "dict[int, int]" = {}
+            mine: "set[int]" = set()
+            owner = -1
+            for row in order + [-1]:
+                if row < 0 or units[row] != owner:
+                    for pair in mine:
+                        many = people[pair] if pair in people else 0
+                        if many <= RARE_HOLDERS_MOST:
+                            people[pair] = many + 1
+                    mine = set()
+                    if row < 0:
+                        break
+                    owner = units[row]
+                if parsing.is_missing_text(cells[row]):
+                    continue
+                for pair in _pairs_near(_words_placed(cells[row]), False):
+                    bit = _bit_of(pair)
+                    if marks[bit >> 3] & (1 << (bit & 7)) and bit % shares == share and _often_both(pair, often):
+                        mine |= {pair}
+            few |= {pair for pair in people if people[pair] <= RARE_HOLDERS_MOST}
+        few = _of_common_words(cells, units, few)
+        if few:
+            sought[at] = few
+    twin.marked = {}
+    return sought
+
+
+def _count_marked(table: reading.Table, real: _Real, twin: _Twin, sought: "dict[int, set[int]]") -> None:
+    """How many times the twin writes each pair of ``sought`` (`_marked_of_few`), read again from the twin itself, into ``twin.beside``."""
+    for at in sorted(sought):
+        cells = reading.column_values(table, at)
+        least, whole = real.named[at] if at in real.named else (0, set())
+        if whole:
+            digests = _read_cells(real.plan.columns[at], cells, False).digests
+            cells = ["" if digest in whole else cells[row] for row, digest in enumerate(digests)]
+        written = _pairs_written(cells, real.often[at], least, sought[at])
+        if written:
+            twin.beside = {**twin.beside, at: written}
+
+
+def _of_common_words(cells: "list[str]", units: "list[int]", few: "set[int]") -> "set[int]":
+    """The pairs of ``few`` whose two words each stand in more than `RARE_HOLDERS_MOST` people's texts."""
+    people: "dict[int, list[int]]" = {word: [] for pair in few for word in (pair >> 64, pair & _MASK)}
+    for rows in _rows_of_words(cells) if few else ():
+        held = _people_of_each(cells, units, rows)
+        for cell in held:
+            for word, _letters, _place in _words_placed(cell):
+                if word in people:
+                    people[word] = _some_people(people[word], held[cell])
+    return {pair for pair in few if len(people[pair >> 64]) > RARE_HOLDERS_MOST and len(people[pair & _MASK]) > RARE_HOLDERS_MOST}
+
+
+def _pairs_of_few(table: reading.Table, real: _Real, twin: _Twin, units: "list[int]") -> None:
+    """Of the twin's words that stand near each other (``twin.beside``), those left that 1 to `RARE_HOLDERS_MOST` real people write near each other in that column, whichever comes first, though more write each of the two (`_pairs_near`).
+
+    A PERSON'S NAME IS TWO WORDS, AND EACH OF THEM MAY BE MANY PEOPLE'S (plan
+    P4-D755). `Maria` stands in the remarks of forty patients and `Brisk` in
+    those of fifty, so a twin made of the words that many write holds both;
+    `Maria Brisk` stands in one patient's. The twins of version 0.1.0 wrote the
+    two side by side again, and the check, which held a remark to whole
+    remarks and to the names it can tell by a title or by a relative's word
+    before them, let them leave.
+
+    Two words no real person writes near each other are made up; a word that
+    few write is judged with the whole cell (`_details_held`,
+    `_remarks_by_chance`). Read only where a twin has a column of words. No
+    I/O but the table's own reading.
+    """
+    for at in list(twin.beside):
+        written = twin.beside[at]
+        cells = reading.column_values(table, at)
+        people: "dict[int, list[int]]" = {pair: [] for pair in written}
+        for rows in _rows_of_words(cells):
+            held = _people_of_each(cells, units, rows)
+            for cell in held:
+                for pair in _pairs_near(_words_placed(cell), False):
+                    if pair in people:
+                        people[pair] = _some_people(people[pair], held[cell])
+        few = {pair for pair in people if 0 < len(people[pair]) <= RARE_HOLDERS_MOST}
+        left = {pair: written[pair] for pair in _of_common_words(cells, units, few)}
+        twin.beside = {place: left if place == at else twin.beside[place] for place in twin.beside if left or place != at}
+
+
+def _things_held(column: ColumnPlan, cells: "list[str]", read: _Cells, units: "list[int]") -> _Things:
+    """What a column of names of things (`ColumnPlan.things`) still holds of persons (lane CHECK, plan P4-D681).
+
+    What stays as in any text column (`_details_held`, `_held_elements`): a
+    contact, a long number, a relative's or a titled person's name is sought
+    whoever holds it, and a whole cell counts where 1 to `RARE_HOLDERS_MOST`
+    people hold it. What the person's answer changes: a value that looks
+    like a name by its form alone is a thing's and is not counted (initials
+    are, where the whole cell is a name written so); and one that holds a
+    common given name or a day is sought only where few people hold it.
+    """
+    shown: "dict[str, tuple[str, int]]" = {}
+    holders: "dict[int, set[int]]" = {}
+    for row in range(len(cells)):
+        digest = read.digests[row]
+        if digest == _MISSING_DIGEST:
+            continue
+        cell = cells[row]
+        if cell not in shown:
+            what = _shown_by(cell)
+            coded = (what == _SHOWS_FIGURES and (
+                _one_words_length(cell) in column.code_lengths or _form_of(cell) in column.code_forms
+            )) or (what == _SHOWS_A_DAY and column.pairs and _two_numbers(cell) is not None)
+            if what == _SHOWS_INITIALS and not taxonomy.a_persons_name(cell):
+                what = _SHOWS_A_NAME
+            shown[cell] = (_SHOWS_NOTHING if coded else what, digest)
+        if shown[cell][0] in (_SHOWS_NOTHING, _SHOWS_A_NAME):
+            continue
+        if digest not in holders:
+            holders[digest] = set()
+        if len(holders[digest]) <= RARE_HOLDERS_MOST:
+            holders[digest] |= {units[row]}
+    few = {digest for digest in holders if len(holders[digest]) <= RARE_HOLDERS_MOST}
+    rare: "set[int]" = set()
+    days: "dict[int, int]" = {}
+    fractions: "dict[int, int]" = {}
+    dated: "dict[int, set[int]]" = {}
+    worded: "dict[int, set[int]]" = {}
+    sought: "set[int]" = set()
+    memo: "dict[str, frozenset[int]]" = {}
+    named = 0
+    given = 0
+    for cell in shown:
+        what, digest = shown[cell]
+        named += 1 if what in _SHOWN_NAMES else 0
+        given += 1 if what == _SHOWS_A_GIVEN_NAME else 0
+        if what in (_SHOWS_NOTHING, _SHOWS_A_NAME):
+            continue
+        words = cell
+        apart = _dates_set_apart(cell) if what == _SHOWS_A_DAY else None
+        if apart is not None:
+            said = _dated_words(apart)
+            people = worded[said] if said in worded else set()
+            worded[said] = people | holders[digest] if len(people) <= RARE_HOLDERS_MOST else people
+        if what == _SHOWS_A_DAY and digest in few:
+            if apart is not None:
+                # ...a date is no part of the numbers beside it (`03/14/2031 18 G`): it is judged as a date.
+                key = _dated_key(apart, 0)
+                dated[key] = dated[key] | holders[digest] if key in dated else holders[digest]
+                words = apart[0]
+            elif _a_fraction_alone(cell):
+                fractions[digest] = _figured_words(cell)
+            else:
+                days[digest] = _figured_words(cell)
+        elif digest in few:
+            rare |= {digest}
+        if what in (_SHOWS_A_DETAIL, _SHOWS_FIGURES) or (what in (_SHOWS_A_GIVEN_NAME, _SHOWS_A_DAY) and digest in few):
+            sought |= _element_digests(words, True, memo, True)
+    common = {said for said in worded if len(worded[said]) > RARE_HOLDERS_MOST}
+    return _Things(rare, days, fractions, dated, common, sought, named, given)
+
+
+def _figured_words(text: str) -> int:
+    """The words of a text that hold a figure, each with the word before it and the one after, as one number: what the names of one code write alike whatever else tells them apart (`SEP 3 FRAG; (LEFT SIDE)`, `Sep 3 frag; (right side)`)."""
+    if not isinstance(text, str):
+        raise TypeError(_NOT_TEXT)
+    words = [_small_word(word) for word in text.split()]
+    figured = [any("0" <= character <= "9" for character in word) for word in words]
+    kept = ""
+    for at in range(len(words)):
+        if any(figured[max(at - 1, 0): at + 2]):
+            kept = kept + (" " + words[at])
+    return _digest("d" + kept)
+
+
+def _dated_words(apart: "tuple[str, str, int]") -> int:
+    """A text with a date (`_dates_set_apart`) without it, as one number: its words, and where its dates stand."""
+    return _digest(parsing.folded(apart[0]) + apart[1])
+
+
+def _dated_key(apart: "tuple[str, str, int]", weeks: int) -> int:
+    """A text with a date (`_dates_set_apart`) as one number, the date moved by ``weeks`` weeks."""
+    return hash((_dated_words(apart), apart[2] + 7 * weeks))
+
+
+def _dated_met(
+    cells: "list[str]", units: "list[int]", held: "dict[int, set[int]]", common: "set[int]", by: str = "weeks"
+) -> "tuple[tuple[int, int], tuple[int, int]]":
+    """WHAT CHANCE MAKES OF TEXTS WITH A DATE (lane CHECK, plan P4-D688): how many of the twin's texts with a date, each counted once a person, are one of ``held`` (`_Things.dated`), and how many are with their dates moved by one to `TEXT_WEEKS_MOVED` weeks (``by``: weeks, months or years), back and on, over all those moves; first of the texts whose words many people share (``common``), then of the others.
+
+    A twin that writes `Drain placed 03/14/2031, left side` with a made-up
+    date meets a real one as often as it does with the date a week or three
+    away; a twin that copies real texts meets them on their own dates alone.
+    APART, for a hundred chance matches of a sentence every patient has would
+    hide the one whose words are a single patient's. AND A PATIENT SEEN EVERY
+    WEEK, whose texts, copied, are met again a week away, hides nothing: a
+    moved text that only the people who hold the unmoved one hold is no
+    chance and is not counted.
+    """
+    apart: "dict[str, tuple[str, str, int] | None]" = {}
+    seen: "set[int]" = set()
+    nobody: "set[int]" = set()
+    met = [0, 0]
+    moved = [0, 0]
+    for row in range(len(cells)):
+        cell = cells[row]
+        if cell not in apart:
+            if len(apart) >= _MEMO_MOST:
+                apart = {}
+            apart[cell] = None if parsing.is_missing_text(cell) else _dates_set_apart(cell)
+        dated = apart[cell]
+        if dated is None:
+            continue
+        key = _dated_key(dated, 0)
+        once = hash((units[row], key))
+        if once in seen:
+            continue
+        seen |= {once}
+        said = _dated_words(dated)
+        which = 0 if said in common else 1
+        people = held[key] if key in held else nobody
+        met[which] += 1 if people else 0
+        for day in _days_moved(dated[2], by):
+            away = hash((said, day))
+            moved[which] += 1 if away in held and held[away] - people else 0
+    return (met[0], moved[0]), (met[1], moved[1])
+
+
+def _calendars(weeks: int, same_day: int) -> int:
+    """How many moved texts met a real one (`_dated_met`): by the weeks, or by the same day of other months or years where these met `CALENDAR_TIMES` as many and more, as dates of one calendar do and others do not. The larger of three counts, taken always, let nine of one real patient's weekly texts go."""
+    return same_day if same_day >= CALENDAR_TIMES * (weeks + 2) else weeks
+
+
+def _own_values(keys: "list[int]", values: "list[int]", units: "list[int]") -> "set[int]":
+    """The values of one column that are another's own, as names are their codes' in a list, both given as digests: each the value of more than half of some key's rows, on rows of two people or more; none at all where the two columns do not go together so (lane CHECK, plan P4-D681).
+
+    They do where each key two people or more hold stands beside one value in
+    19 of 20 of its rows, such rows half of the rows or more. A value on
+    nearly every row goes with any key, so a column where two rows in two
+    hold the same value as often as not says nothing. A remark typed where
+    a code's name should stand is no key's own value, NOR IS ONE BESIDE A
+    CODE ONE PERSON ALONE HOLDS: that the others' codes have their names says
+    nothing of it (the review of 0.1.1, item 4). A column of more than
+    `_MEMO_MOST` different keys, or of one in two rows, is no list of codes.
+    """
+    if len(set(keys)) > min(_MEMO_MOST, len(keys) // 2):
+        return set()
+    rows: "dict[int, dict[int, int]]" = {}
+    whole: "dict[int, int]" = {}
+    first: "dict[int, int]" = {}
+    shared: "set[int]" = set()
+    every = 0
+    for key, value, unit in zip(keys, values, units):
+        if key == _MISSING_DIGEST or value == _MISSING_DIGEST:
+            continue
+        every += 1
+        # ...the key and the pair, each with the first person who holds it, and those a second person holds.
+        for one in (key, hash((key, value))):
+            if one not in first:
+                first[one] = unit
+            elif first[one] != unit:
+                shared |= {one}
+        if key not in rows:
+            rows[key] = {}
+        _count_in(rows[key], value, 1)
+        _count_in(whole, value, 1)
+    size = {key: sum(rows[key][value] for value in rows[key]) for key in rows}
+    read = sum(size[key] for key in rows if key in shared)
+    same = sum(max(rows[key][value] for value in rows[key]) for key in rows if key in shared)
+    alike = sum(whole[value] * whole[value] for value in whole)
+    if 2 * read < every or 20 * same < 19 * read or 2 * alike > every * every:
+        return set()
+    return {
+        value for key in rows for value in rows[key]
+        if 2 * rows[key][value] > size[key] and hash((key, value)) in shared
+    }
+
+
+def _element_digests(
+    cell: str, held: bool, memo: "dict[str, frozenset[int]]", things: bool = False
+) -> "frozenset[int]":
     """A cell's identifier elements (`elements`) as digests, a memo for repeated cells."""
     if cell in memo:
         return memo[cell]
-    found = frozenset(_digest("e" + element) for element in elements(cell, held))
+    found = frozenset(_digest("e" + element) for element in elements(cell, held, things))
     if len(memo) < _MEMO_MOST:
         memo[cell] = found
     return found
@@ -1454,7 +5618,9 @@ def _whole_years(value: float) -> int:
 
 
 def _combination_part(column: ColumnPlan, read: _Cells) -> "list[int] | None":
-    """C5's part of a column: a label or a column of numbers of few levels as written, an age's whole year, a place's first three characters; None for no part."""
+    """C5's part of a column: a label or a column of numbers of few levels as written, an age's whole year, a place's first three characters; None for no part, and for a column that says nothing of the person (`ColumnPlan.fact`)."""
+    if not column.fact:
+        return None
     if column.kind == KIND_LABEL:
         return read.digests
     if column.kind == KIND_NUMBER and column.age:
@@ -1469,9 +5635,135 @@ def _combination_part(column: ColumnPlan, read: _Cells) -> "list[int] | None":
     return None
 
 
+def _people_read(units: "list[int]", people: int) -> "list[list[int]]":
+    """The rows of about `ALIKE_PEOPLE` people of two rows or more, at most `ALIKE_ROWS` each, chosen by a fixed mix of their number: what `_alike` reads."""
+    cut = (ALIKE_PEOPLE << 32) // max(people, 1)
+    rows: "dict[int, list[int]]" = {unit: [] for unit in range(people) if _mix(unit ^ _ALIKE_SALT) >> 32 < cut}
+    for row in range(len(units)):
+        if units[row] in rows and len(rows[units[row]]) < ALIKE_ROWS:
+            rows[units[row]] += [row]
+    return [rows[unit] for unit in rows if len(rows[unit]) > 1]
+
+
+def _numbered(digests: "list[int]", units: "list[int] | None") -> "list[int]":
+    """Each row's key as a number, in the order the column first holds them, -1 for no value; no number at all where a key is two people's (``units``, each row's person): such a column numbers no person's stays."""
+    numbers: "dict[int, int]" = {}
+    owners: "list[int]" = []
+    out: "list[int]" = []
+    for row in range(len(digests)):
+        digest = digests[row]
+        if digest == _MISSING_DIGEST:
+            out += [-1]
+            continue
+        if digest not in numbers:
+            numbers[digest] = len(numbers)
+            owners += [units[row] if units is not None else 0]
+        elif units is not None and owners[numbers[digest]] != units[row]:
+            return []
+        out += [numbers[digest]]
+    return out
+
+
+def _but_the_words(digests: "list[int]", cells: "list[str]", absent: "frozenset[str]") -> "list[int]":
+    """A column's digests, a cell that is one of the words ``absent`` (`_words_for_nothing`) read as no value."""
+    if not absent:
+        return digests
+    return [_MISSING_DIGEST if parsing.folded(cell) in absent else digest for digest, cell in zip(digests, cells)]
+
+
+def _alike(digests: "list[int]", people: "list[list[int]]") -> bool:
+    """Whether a column says something of the person: two rows of one person are more alike in it than two rows of two people are, by `OF_THE_PERSON_SHARE` of the way to always (lane CHECK, plan P4-D686).
+
+    An age, a gender, a ward or an insurance stays with a person from row to
+    row; the name, the unit and the normal range of a laboratory test, or a
+    diagnosis and its name, go with the test and the diagnosis. MEASURED on
+    nine public and invented tables: facts of a person or of a stay .30 to
+    1.0, columns of a catalogue .21 or less. Each person read weighs one.
+    """
+    if not people:
+        return True
+    same = 0.0
+    shares: "dict[int, float]" = {}
+    for rows in people:
+        held: "dict[int, int]" = {}
+        for row in rows:
+            _count_in(held, digests[row], 1)
+        size = len(rows)
+        same += sum(held[value] * (held[value] - 1) for value in held) / (size * (size - 1))
+        for value in held:
+            shares[value] = (shares[value] if value in shares else 0.0) + held[value] / size
+    chance = math.fsum((shares[value] / len(people)) * (shares[value] / len(people)) for value in shares)
+    return (same / len(people) - chance) * 1000 >= OF_THE_PERSON_SHARE * (1.0 - chance)
+
+
+def _rows_repeat(digests: "list[int]") -> bool:
+    """Whether a table's rows repeat: at most three different rows in four, read on the digests of one residue in eight (so at an eighth of the memory)."""
+    read = [digest for digest in digests if digest & 7 == 0]
+    return 4 * len(set(read)) <= 3 * len(read)
+
+
+def _open_values(
+    column: ColumnPlan, digests: "list[int]", units: "list[int]", halves: bytearray
+) -> "tuple[set[int], set[int], set[int]]":
+    """The values of a column each half holds and that name nobody: every one of a column the person released, else the ones more than `RARE_HOLDERS_MOST` people hold ("no value" is read as any other); and, last, those of them held by one person more than that and no other.
+
+    ...which are open to a twin's row and not to a real one: a row's own
+    person is no other person who holds its value. Read as if they were, the
+    real rows were open more often than the rows of a second real sample, and
+    perfect twins of a table of results of two decimals failed.
+    """
+    edge: "set[int]" = set()
+    if column.released:
+        named: "set[int]" = set(digests)
+    else:
+        rows: "dict[int, int]" = {}
+        for digest in digests:
+            rows[digest] = rows[digest] + 1 if digest in rows else 1
+        people: "dict[int, set[int]]" = {digest: set() for digest in rows if rows[digest] > RARE_HOLDERS_MOST}
+        for row in range(len(digests)):
+            digest = digests[row]
+            if digest in people and len(people[digest]) <= RARE_HOLDERS_MOST + 1:
+                people[digest] |= {units[row]}
+        named = {digest for digest in people if len(people[digest]) > RARE_HOLDERS_MOST}
+        edge = {digest for digest in named if len(people[digest]) == RARE_HOLDERS_MOST + 1}
+    first = {digest for digest, half in zip(digests, halves) if half == 0 and digest in named}
+    second = {digest for digest, half in zip(digests, halves) if half == 1 and digest in named}
+    return first, second, edge
+
+
+def _fold_open(side: _Side, digests: "list[int]", first: "set[int]", second: "set[int]") -> None:
+    """Each row's two flags (`_Side.open_to`) with one more column's values read: a row stays open to a half while every value of it is one of that half's open ones."""
+    if not side.open_to:
+        side.open_to = (bytearray(b"\x01") * side.rows, bytearray(b"\x01") * side.rows)
+    side.open_to = (
+        bytearray(1 if flag and digest in first else 0 for flag, digest in zip(side.open_to[0], digests)),
+        bytearray(1 if flag and digest in second else 0 for flag, digest in zip(side.open_to[1], digests)),
+    )
+
+
 def _held_words(digests: "list[int] | bytearray") -> bytearray:
     """A walk's running digests as words (a list made words, words kept as they are)."""
     return digests if isinstance(digests, bytearray) else _words_held(digests)
+
+
+def _items_held(digests: "list[int]") -> "tuple[bytes, bytes, bytes]":
+    """A column's digests cut to 24 bits, 0 for no value, a run of bytes for each eight of them: three bytes a row, so C3's whole lists may read every column. Two different values in 16 million meet, and a whole list only where all of its values do."""
+    cut = [0 if digest == _MISSING_DIGEST else digest % 0xFFFFFF + 1 for digest in digests]
+    return bytes(item & 255 for item in cut), bytes(item >> 8 & 255 for item in cut), bytes(item >> 16 for item in cut)
+
+
+def _items_listed(held: "tuple[bytes, bytes, bytes]") -> "list[int]":
+    """Every row's item of a column held so (`_items_held`), in row order."""
+    return [low | middle << 8 | high << 16 for low, middle, high in zip(held[0], held[1], held[2])]
+
+
+def _item_numbers(held: "tuple[bytes, bytes, bytes]", values: "list[float | None]") -> "dict[int, float]":
+    """The number each item of a column of numbers or dates stands for (`_items_held`)."""
+    found: "dict[int, float]" = {}
+    for item, value in zip(_items_listed(held), values):
+        if value is not None and item not in found:
+            found[item] = value
+    return found
 
 
 def _side_held(side: _Side) -> None:
@@ -1480,6 +5772,8 @@ def _side_held(side: _Side) -> None:
     side.reading_digest = _held_words(side.reading_digest)
     side.date_digest = _held_words(side.date_digest)
     side.combination = _held_words(side.combination)
+    side.fine = _held_words(side.fine)
+    side.unnumbered = _held_words(side.unnumbered)
 
 
 def _take_common(side: _Side, column: ColumnPlan, read: _Cells) -> None:
@@ -1497,35 +5791,60 @@ def _take_common(side: _Side, column: ColumnPlan, read: _Cells) -> None:
     if part is not None:
         side.combination = _fold_in(_words_listed(side.combination), part)
         side.combined += 1
+        if column.kind == KIND_NUMBER:
+            side.numbered += [_words_held(part)]
+            side.behind += [_numbers_behind(column, part, read)]
+        else:
+            side.unnumbered = _fold_in(_words_listed(side.unnumbered) if side.unnumbered else [0] * side.rows, part)
+    if column.fine:
+        side.fine = _fold_in(_words_listed(side.fine) if side.fined else [0] * side.rows, read.digests)
+        side.fined += 1
 
 
-def _walk_real(table: reading.Table, plan: "Plan | None", person: str, seed: int) -> "tuple[_Side, _Real]":
-    """The real table's walk, group by group: its plan (given or read), its halves and every set the checks look up."""
+def _walk_real(
+    table: reading.Table, plan: "Plan | None", person: str, seed: int, printed: "dict[float, int] | None" = None,
+    described: "frozenset[str] | None" = None, persons: "tuple[str, ...]" = (), absent: "frozenset[str]" = frozenset(),
+) -> "tuple[_Side, _Real]":
+    """The real table's walk, group by group: its plan (given or read), its halves and every set the checks look up; ``printed``, the long numbers of the report beside the twin (`_numbers_printed`); ``described``, the columns its description holds as record numbers (`_held_as_numbers`)."""
     names = table.column_names
     side = _new_side(table.n_rows)
     person_at = _person_place(table, person, plan)
     people = table.n_rows
     if person_at >= 0:
-        people = _number_people(side, reading.column_values(table, person_at))
+        people = _number_people(side, reading.column_values(table, person_at), absent)
+        people = _join_people(side, table, person_at, persons, people, absent)
+        side.nobody = _nobody(side.unit, side.nobody)
     halves = bytearray(_half_of(seed, unit) for unit in side.unit)
     real = _Real(
         Plan((), person_at, plan.source if plan is not None else "read"), halves, people, {}, {}, {}, {}, {}, {}, False,
-        {},
+        {}, whose=side.whose,
     )
     columns: "list[ColumnPlan]" = []
+    many_hold: "set[int]" = set()
+    # ...some people of several rows, and, of A TABLE THAT LISTS ROWS ABOUT EACH PERSON, the same: its columns that
+    # say nothing of the person are no part of C5.
+    several = _people_read(side.unit, people) if people < side.rows else []
+    day_like: "dict[int, tuple[list[int], dict[int, int], dict[int, int]]]" = {}
+    listed = several if side.rows >= LISTED_ROWS_LEAST * people else []
     for start, end in reading.column_groups(table):
         for at in range(start, end):
             cells = reading.column_values(table, at)
             given = plan.columns[at] if plan is not None else ColumnPlan(names[at])
             if at == person_at:
                 given = dataclasses.replace(given, kind=KIND_IDENTIFIER)
-            column = _kind_of(given, cells)
+            column = _kind_of(given, cells, side.unit if person_at >= 0 else None)
             read = _read_cells(column, cells, column.kind == KIND_IDENTIFIER and column.place)
             if column.kind == KIND_DATE and read.clocked == 0:
                 # ...a date column whose real cells hold no clock is read
                 # at its calendar day in the twin too (`ColumnPlan.days`);
                 # its real cells already are.
                 column = dataclasses.replace(column, days=True)
+            if (listed and column.kind in (KIND_LABEL, KIND_NUMBER) and not column.age
+                    and _combination_part(column, read) is not None and not _alike(read.digests, listed)):
+                column = dataclasses.replace(column, fact=False)
+            elif (several and column.kind == KIND_NUMBER and not (column.age or column.coded)
+                    and _combination_part(column, read) is None and _alike(read.digests, several)):
+                column = dataclasses.replace(column, fine=True)
             _take_common(side, column, read)
             if column.kind == KIND_NUMBER and read.numbers and read.many_decimals * 2 >= read.numbers:
                 real.chance_free = True
@@ -1545,13 +5864,143 @@ def _walk_real(table: reading.Table, plan: "Plan | None", person: str, seed: int
             if column.kind == KIND_IDENTIFIER:
                 real.placeholder_sets[at] = _placeholders(cells, None if at == person_at else side.unit)
                 real.identifier_sets[at] = set(digest for digest in read.digests if digest != _MISSING_DIGEST)
-            if column.kind == KIND_TEXT:
+                if column.released and not named_as_an_identifier(column.name):
+                    real.identifier_sets[at] -= _names_nobody(cells, side.unit)
+                elif column.released and person_at >= 0 and _named_as_a_number_alone(column.name):
+                    real.shared_sets[at] = _shared_numbers(cells, side.unit)
+                    real.identifier_sets[at] -= real.shared_sets[at]
+                elif column.sentences and person_at >= 0:
+                    real.shared_sets[at] = _shared_remarks(cells, read.digests, side.unit)
+                    real.identifier_sets[at] -= real.shared_sets[at]
+                _keep_names(real, at, column.name, cells, side.unit)
+                if several and at != person_at and len(side.stays) < STAY_COLUMNS_MOST:
+                    stays = _numbered(_but_the_words(read.digests, cells, absent), side.unit)
+                    if people < len(set(stays)) and 10 * len(set(stays)) <= 9 * side.rows:
+                        side.stays += [stays]
+                        real.stays_at += [at]
+            held = given.kind == KIND_IDENTIFIER or (described is not None and column.name in described)
+            if held or described is None:
+                # ...THE LONG NUMBERS AMONG THE WORDS OF A COLUMN ANSWERED AN IDENTIFIER, OR DESCRIBED AS RECORD NUMBERS
+                # WHATEVER WAS ANSWERED (plan P4-D759): `keep` left the postal codes of addresses out of this look. Not of
+                # one this check alone reads as an identifier: a remark's `25000 units` is a dose the twin may write.
+                runs = _runs_held(cells)
+                if runs and (given.kind == KIND_IDENTIFIER or described is not None):
+                    real.runs[at] = runs
+                elif runs:
+                    real.untold += [column.name]
+            if several and column.kind != KIND_IDENTIFIER:
+                # ...EVERY COLUMN THAT CAN HOLD A PATIENT'S HISTORY, not one of them (the review of 0.1.1, item 8): it
+                # changes within a person, and its different values make more lists than the table has people.
+                different = len(set(read.digests))
+                if (different > 60 or 1 << different > people) and not _alike(read.digests, several):
+                    side.items += [_items_held(read.digests)]
+                    real.items_at += [at]
+                    if column.kind in (KIND_NUMBER, KIND_DATE) and different <= _MEMO_MOST:
+                        real.item_numbers[at] = _item_numbers(side.items[-1], read.values)
+            if column.things:
+                things = _things_held(column, cells, read, side.unit)
+                real.detail_sets[at] = things.rare
+                real.element_sets[at] = things.sought
+                if things.named:
+                    real.things += [(column.name, things.named, things.given)]
+                if things.dated:
+                    real.dated_sets[at] = (things.dated, things.common)
+                if things.days or things.fractions:
+                    day_like[at] = (read.digests, things.days, things.fractions)
+            elif column.kind == KIND_TEXT or (column.released and column.kind == KIND_LABEL):
+                # ...a list of labels too where the person released it and it names some persons (`_released_kind`).
                 every_detail, rare_details = _details_held(cells, read, side.unit)
                 real.detail_sets[at] = rare_details
                 real.element_sets[at] = _held_elements(cells, read, every_detail)
+            if at != person_at and _in_words(column, cells):
+                real.often[at] = _often_written(cells)
+                if column.things:
+                    real.named[at] = _judged_whole(cells, {**things.days, **things.fractions})
+            texts = _texts_among(column, cells, read)
+            if at not in real.runs or not inside_text.wordy(cells):
+                # ...A PLACE IS FREED BY NO ANSWER AND NO NUMBER OF PEOPLE (plan P4-D760). In a column of record numbers every
+                # long number among words is looked for already, but no number behind a point where a cell has a word or two. A
+                # key without words is compared whole, there and in a column this check alone reads so, but one named for a place
+                # or one whose shared values are left out of that: a part of a made-up `CT06123-2031` is a real one's by chance.
+                named = _named_for_a_place(column.name)
+                whole = column.kind == KIND_IDENTIFIER and not (named or column.released or column.sentences)
+                sure, perhaps = _places_held(texts, named, taxonomy.named_as_no_zip(column.name), held, whole)
+                # ...THE ANSWER `code` FREES WHAT THE FORM CANNOT TELL, and nothing else.
+                perhaps = set() if given.coded else perhaps
+                if sure or perhaps:
+                    real.places[at] = (sure, perhaps)
+            plain = _long_numbers_among_short(column, cells, read, side.unit)
+            if plain:
+                real.typed_sets[at] = {_typed_key(cells[row]) for row, digest in enumerate(read.digests) if digest in plain}
+            if printed and column.kind == KIND_NUMBER and not column.coded:
+                real.printed |= _printed_of_few(read, side.unit, printed, plain)
+            if _among(column) or (column.kind in (KIND_NUMBER, KIND_DATE, KIND_LABEL) and at not in real.element_sets):
+                notes = _notes_held(column, texts, read, side.unit)
+                if notes[0] or plain:
+                    real.notes[at] = (notes[0] | plain, notes[1])
+                    real.ordinary[at] = _ordinary_sizes(column, texts, read)
+                    real.told[at] = (_told_texts(column, texts, read, notes[0]), notes[1])
+            remarks = column.remarks or column.sentences
+            if column.kind != KIND_IDENTIFIER or remarks:
+                # ...IN REMARKS NEARLY EACH ITS OWN TOO: a whole one copied is met there, one's address in other words was not.
+                # NOR IN THOSE NOBODY WAS ASKED ABOUT (plan P4-D771): the one line said of them was that no whole remark is equal.
+                few, many = _contacts_held(texts, read, side.unit, column.things or column.coded)
+                many_hold |= many
+                if few:
+                    real.contacts[at] = few
+            elif at != person_at and _holds_addresses(cells):
+                real.addressed += [at]
+            old = _old_ages_met(texts, read, None) if column.kind != KIND_IDENTIFIER or column.released or remarks else {}
+            if old:
+                real.old_ages[at] = frozenset(old)
+            numbered = _numbers_told(texts, read, side.unit) if remarks else set()
+            if numbered:
+                real.long_numbers[at] = numbered
+            if column.kind != KIND_IDENTIFIER and at in real.detail_sets and (real.detail_sets[at] or real.element_sets[at]):
+                real.told[at] = (_told_texts(column, texts, read, real.detail_sets[at]), real.element_sets[at])
             columns += [column]
     real.plan = Plan(tuple(columns), person_at, real.plan.source)
+    # ...an address many people hold in one column is nobody's in another.
+    real.contacts = {at: real.contacts[at] - many_hold for at in real.contacts if not real.contacts[at] <= many_hold}
+    _own_numbers(table, real, columns, side.unit)
+    repeat = not real.chance_free and _rows_repeat(_words_listed(side.row_digest))
     _side_held(side)
+    for other in range(len(columns)) if day_like else ():
+        # ...`Laceration 2/3 of the depth` and `Radiologic examination, MAR 3 view` read as a month and a day. In a remark
+        # that is a date of the patient's; in the name a list gives its code it is the list's own words. Where each code
+        # has its one name, a name that two people hold beside its code is freed, a side or a case apart
+        # (`_figured_words`); where each name has its one code, a fraction alone.
+        listing = columns[other].kind in (KIND_LABEL, KIND_TEXT) or (columns[other].coded and columns[other].kind == KIND_NUMBER)
+        if not (columns[other].released and listing):
+            continue
+        beside = _read_cells(columns[other], reading.column_values(table, other), False).digests
+        for at in day_like:
+            names_read, days, fractions = day_like[at]
+            if other == at or not (days or fractions):
+                continue
+            written = {**days, **fractions}
+            own = _own_values(beside, [written[name] if name in written else name for name in names_read], side.unit)
+            if own:
+                days = {name: days[name] for name in days if days[name] not in own}
+                fractions = {name: fractions[name] for name in fractions if fractions[name] not in own}
+            elif fractions:
+                pairs = [hash((name, code)) for name, code in zip(names_read, beside)]
+                own = _own_values(names_read, pairs, side.unit)
+                told = {name for name, pair in zip(names_read, pairs) if pair in own}
+                fractions = {name: fractions[name] for name in fractions if name not in told}
+            day_like[at] = (names_read, days, fractions)
+    for at in day_like:
+        real.detail_sets[at] |= set(day_like[at][1]) | set(day_like[at][2])
+    if repeat:
+        # ...THE ROWS OF THIS TABLE REPEAT: C1 has to know which of them are made of a list's entries (`_check_rows`),
+        # so its columns are read once more, against what each half holds of them.
+        for start, end in reading.column_groups(table):
+            for at in range(start, end):
+                if columns[at].kind != KIND_IDENTIFIER:
+                    digests = _read_cells(columns[at], reading.column_values(table, at), False).digests
+                    first, second, edge = _open_values(columns[at], digests, side.unit, halves)
+                    real.open_sets[at] = (first, second)
+                    _fold_open(side, digests, first - edge, second - edge)
     return side, real
 
 
@@ -1561,7 +6010,10 @@ def _walk_twin(table: reading.Table, real: _Real, chosen: "list[int]") -> "tuple
     side = _new_side(table.n_rows)
     people = table.n_rows
     if plan.person >= 0:
-        people = _number_people(side, reading.column_values(table, plan.person))
+        people = _number_people(side, reading.column_values(table, plan.person), real.whose.absent)
+        people = _join_the_twin(side, table, real.whose, people)
+        # ...one list in C3 all the same: what stands there may be one real patient's.
+        side.nobody = -1
     found = _Twin(people, [], [], [], [], [], [], [])
     for start, end in reading.column_groups(table):
         for at in range(start, end):
@@ -1569,24 +6021,70 @@ def _walk_twin(table: reading.Table, real: _Real, chosen: "list[int]") -> "tuple
             cells = reading.column_values(table, at)
             read = _read_cells(column, cells, column.kind == KIND_IDENTIFIER and column.place)
             _take_common(side, column, read)
+            if at in real.open_sets:
+                _fold_open(side, read.digests, *real.open_sets[at])
             if column.kind == KIND_NUMBER and column.age:
                 over = sum(1 for value in read.values if value is not None and value > AGE_TOP)
                 found.ages += [(column.name, over)]
             if column.kind == KIND_DATE:
                 rare = real.date_rare[at]
                 tally = dataclasses.replace(real.date_fresh[at])
+                crowded = _crowded_days(read, side.unit)
                 for row in range(len(read.digests)):
                     digest = read.digests[row]
                     if digest != _MISSING_DIGEST:
-                        # ...its spelling or its calendar day (`_fresh_dates`).
+                        # ...its spelling or its calendar day (`_fresh_dates`); a crowd's day is read once, below.
                         day = read.days[row]
-                        first = digest in rare[0] or day in rare[0]
-                        second = digest in rare[1] or day in rare[1]
+                        first = digest not in crowded and (digest in rare[0] or day in rare[0])
+                        second = digest not in crowded and (digest in rare[1] or day in rare[1])
                         tally.twin_total += 1
                         tally.twin_in_first += 1 if first else 0
                         tally.twin_in_second += 1 if second else 0
                         tally.twin_in_both += 1 if first and second else 0
                 found.dates += [(column.name, tally)]
+                if crowded:
+                    found.crowds[at] = (len(crowded), *_crowded_met(read, crowded, rare))
+            if at in real.items_at:
+                side.items += [_items_held(read.digests)]
+            if at in real.stays_at:
+                side.stays += [_numbered(_but_the_words(read.digests, cells, real.whose.absent), None)]
+            texts = _texts_among(column, cells, read)
+            if any(texts):
+                met = _met_elsewhere(texts, real, at)
+                if met[0] or met[1]:
+                    found.elsewhere[at] = met
+            if at in real.contacts:
+                mine = _contacts_met(texts, read, real.contacts[at])
+                if mine:
+                    found.contacts[at] = mine
+            if at != plan.person:
+                beside = _told_here(real, at, texts, read)
+                if beside:
+                    found.told[at] = beside
+            if at in real.often:
+                least, whole = real.named[at] if at in real.named else (0, set())
+                asked = ["" if digest in whole else cells[row] for row, digest in enumerate(read.digests)] if whole else cells
+                pairs = _pairs_written(asked, real.often[at], least)
+                if pairs is None:
+                    found.marked[at] = _pairs_marked(asked, real.often[at], least)
+                elif pairs:
+                    found.beside[at] = pairs
+            if at in real.old_ages:
+                aged = _old_ages_met(texts, read, real.old_ages[at])
+                if aged:
+                    found.old_ages[at] = sum(aged[age] for age in aged)
+            if at in real.long_numbers:
+                numbered = _numbers_told_again(texts, real.long_numbers[at])
+                if numbered:
+                    found.long_numbers[at] = numbered
+            if at in real.notes:
+                rare_notes, said_in_them = real.notes[at]
+                sizes = real.ordinary[at]
+                copied = sum(1 for row, digest in enumerate(read.digests) if digest in rare_notes and (
+                    texts[row] or read.values[row] is None or _size_of(read.values[row]) not in sizes))
+                retold = _cells_meeting(texts, read, said_in_them)
+                if copied or retold:
+                    found.notes[at] = (copied, retold)
             if column.kind == KIND_IDENTIFIER:
                 held = real.identifier_sets[at]
                 kept = real.placeholder_sets[at] if at in real.placeholder_sets else set()
@@ -1595,13 +6093,32 @@ def _walk_twin(table: reading.Table, real: _Real, chosen: "list[int]") -> "tuple
                 equal = sum(1 for row in range(len(read.digests)) if read.digests[row] != _MISSING_DIGEST
                             and read.digests[row] in held and not (kept and cells[row] in kept))
                 found.identifiers += [(column.name, equal)]
+                if equal and column.remarks:
+                    found.remarks[at] = _remarks_met(cells, read, held)
                 if kept:
                     found.placeholders += [(column.name, sum(1 for cell in cells if cell in kept))]
-            if column.kind == KIND_TEXT:
+                if at in real.shared_sets and real.shared_sets[at]:
+                    found.shared += [(column.name, sum(1 for digest in read.digests if digest in real.shared_sets[at]))]
+            if at in real.runs:
+                found.runs[at] = _runs_met(cells, real.runs[at])
+            if at in real.places:
+                found.places[at] = _places_met(texts, real.places[at], _named_for_a_place(column.name))
+            if at in real.detail_sets:
                 held = real.detail_sets[at]
                 equal = sum(1 for digest in read.digests if digest != _MISSING_DIGEST and digest in held)
                 found.details += [(column.name, equal)]
                 found.elements += [(column.name, _cells_meeting(cells, read, real.element_sets[at]))]
+            if at in real.dated_sets:
+                shared, others = _dated_met(cells, side.unit, *real.dated_sets[at])
+                for by in ("months", "years"):
+                    # ...DATES OF ONE CALENDAR, the first of a month or every 7 January, have none a week away: moved to
+                    # the same day of another month or year too, and what meets so is what chance makes, but only where
+                    # a calendar shows (`_calendars`; the review of 0.1.1, item 11).
+                    if shared[0] > _dated_allowed(shared[1]) or others[0] > _dated_allowed(others[1]):
+                        again = _dated_met(cells, side.unit, *real.dated_sets[at], by)
+                        shared = (shared[0], _calendars(shared[1], again[0][1]))
+                        others = (others[0], _calendars(others[1], again[1][1]))
+                found.dated += [(column.name, True, *shared), (column.name, False, *others)]
             if column.kind in (KIND_NUMBER, KIND_DATE):
                 units = real.columns_units[at]
                 found.numbers += [[_encoded(read.values[row], units) for row in chosen]]
@@ -1650,15 +6167,23 @@ def _allowed_rate(tally: _Tally, strict: bool) -> "tuple[float, float, float]":
     if strict:
         variance = first * (1.0 - first) / tally.first_total + second * (1.0 - second) / tally.second_total
         return twin, fresh, fresh + NOISE_ERRORS * math.sqrt(variance * tally.design)
-    smooth_first = (tally.first_in_second + 0.5) / (tally.first_total + 1)
-    smooth_second = (tally.second_in_first + 0.5) / (tally.second_total + 1)
+    of_the_twin, of_the_first, of_the_second = _chance_spread(tally)
+    variance = of_the_twin + of_the_first + of_the_second
+    return twin, fresh, fresh + 1.0 / MARGIN_ROWS + NOISE_ERRORS * math.sqrt(variance * tally.design)
+
+
+def _chance_spread(tally: _Tally) -> "tuple[float, float, float]":
+    """The variance chance gives the twin's rate, the first half's and the second's, over independent rows (`_allowed_rate`, not strict)."""
+    smooth_first = (tally.first_in_second + 0.5 * tally.block) / (tally.first_total + 1)
+    smooth_second = (tally.second_in_first + 0.5 * tally.block) / (tally.second_total + 1)
     shares = smooth_first * (1.0 - smooth_first) + smooth_second * (1.0 - smooth_second)
     both = tally.twin_in_both / tally.twin_total
     together = both - (tally.twin_in_first / tally.twin_total) * (tally.twin_in_second / tally.twin_total)
-    variance = (shares + 2.0 * max(together, 0.0)) / tally.twin_total
-    variance = variance + smooth_first * (1.0 - smooth_first) / tally.first_total
-    variance = variance + smooth_second * (1.0 - smooth_second) / tally.second_total
-    return twin, fresh, fresh + 1.0 / MARGIN_ROWS + NOISE_ERRORS * math.sqrt(variance * tally.design)
+    return (
+        (shares + 2.0 * max(together, 0.0)) / tally.twin_total,
+        smooth_first * (1.0 - smooth_first) / tally.first_total,
+        smooth_second * (1.0 - smooth_second) / tally.second_total,
+    )
 
 
 def _ten_thousandths(rate: float) -> str:
@@ -1681,9 +6206,12 @@ def _matches_said(noun: str, matched: str, tally: _Tally, rate: float) -> str:
     )
 
 
-def _rate_check(noun: str, matched: str, tally: _Tally, strict: bool) -> "tuple[bool, tuple[str, ...]]":
-    """Whether a tally passes its rate rule, and its two lines: the twin's count and rate, and the fresh rate beside the allowance."""
+def _rate_check(
+    noun: str, matched: str, tally: _Tally, strict: bool, more: float = 0.0
+) -> "tuple[bool, tuple[str, ...]]":
+    """Whether a tally passes its rate rule, ``more`` added to the allowance, and its two lines: the twin's count and rate, and the fresh rate beside the allowance."""
     twin, fresh, allowed = _allowed_rate(tally, strict)
+    allowed = allowed + more
     lines = (
         _matches_said(noun, matched, tally, twin),
         f"A fresh half of the real table against the other: {_ten_thousandths(fresh)} per 10,000; "
@@ -1705,13 +6233,36 @@ def _halves_sets(digests: "list[int] | bytearray", halves: bytearray, rows: "lis
 
 
 def _check_rows(real_side: _Side, real: _Real, twin_side: _Side) -> Check:
-    """C1: twin rows equal to a real row, against each half's rows equal to the other's."""
+    """C1: twin rows equal to a real row, against each half's rows equal to the other's.
+
+    A ROW THAT IS AN ENTRY OF A LIST (lane CHECK, plan P4-D684). A twin draws
+    its codes from the real table's own list; a second real sample brings
+    codes the first has not. So of a table whose row is a code and its name
+    every twin row equals a real one and only the fresh rows whose code the
+    other half holds do, and a twin that copies nobody failed. Where the
+    rows repeat, the rows OPEN to a half are read (`_open_values`: every
+    value of them one that half holds, in a column the person released or
+    held by more than `RARE_HOLDERS_MOST` people): where half of the fresh
+    rows or more are open and `ENTRY_SHARE` of those equal a row of the
+    other half, an equal row says nothing of anybody: "not measured".
+    Elsewhere the allowance is widened by what the twin's larger share of
+    open rows makes by itself: that share over the fresh one, times how
+    often an open fresh row equals a row (read at its lower side). Either
+    way the rows that are NOT open are judged by themselves too: a copied
+    row with a value few people share in a column nobody released is open to
+    no half, widens nothing and is hidden by none of the others. No table of
+    measurements repeats its rows, so its rule is the one before.
+    """
     if all(column.kind == KIND_IDENTIFIER for column in real.plan.columns):
         return Check("C1", "exact row copy", False, True, ("Every column is an identifier, which C4 reads.",))
     every = list(range(real_side.rows))
     first, second = _halves_sets(real_side.row_digest, real.halves, every)
     tally = _Tally()
+    opened = bool(real_side.open_to and twin_side.open_to)
+    # ...of either half: the fresh and the twin rows open to it, and those of them equal to a row of it.
+    fresh_open, fresh_equal, twin_open, twin_equal = [0, 0], [0, 0], [0, 0], [0, 0]
     matched: "dict[int, int]" = {}
+    apart: "dict[int, int]" = {}
     read: "dict[int, int]" = {}
     for row in every:
         digest = _word(real_side.row_digest, row)
@@ -1722,10 +6273,17 @@ def _check_rows(real_side: _Side, real: _Real, twin_side: _Side) -> Check:
         else:
             tally.second_total += 1
             tally.second_in_first += 1 if hit else 0
+        if opened and real_side.open_to[1 - real.halves[row]][row]:
+            fresh_open[1 - real.halves[row]] += 1
+            fresh_equal[1 - real.halves[row]] += 1 if hit else 0
+        elif opened and hit:
+            _count_in(apart, real_side.unit[row], 1)
         _count_in(read, real_side.unit[row], 1)
         _count_in(matched, real_side.unit[row], 1 if hit else 0)
     tally.design = _design_effect(matched, read)
     either = 0
+    both_open = 0
+    at = 0
     for digest in _words_listed(twin_side.row_digest):
         tally.twin_total += 1
         inside_first = digest in first
@@ -1734,14 +6292,52 @@ def _check_rows(real_side: _Side, real: _Real, twin_side: _Side) -> Check:
         tally.twin_in_second += 1 if inside_second else 0
         tally.twin_in_both += 1 if inside_first and inside_second else 0
         either += 1 if inside_first or inside_second else 0
-    passed, lines = _rate_check("rows", "an equal row", tally, real.chance_free)
+        if opened:
+            for half, inside in ((0, inside_first), (1, inside_second)):
+                twin_open[half] += twin_side.open_to[half][at]
+                twin_equal[half] += 1 if inside and twin_side.open_to[half][at] else 0
+            both_open += 1 if inside_first and inside_second and (twin_side.open_to[0][at] or twin_side.open_to[1][at]) else 0
+        at += 1
     head = f"{either} of {twin_side.rows} twin rows equal a real row on every column but the identifiers."
+    fresh = tally.first_total + tally.second_total
+    shut = dataclasses.replace(
+        tally, twin_in_first=tally.twin_in_first - twin_equal[0], twin_in_second=tally.twin_in_second - twin_equal[1],
+        twin_in_both=tally.twin_in_both - both_open, first_in_second=tally.first_in_second - fresh_equal[1],
+        second_in_first=tally.second_in_first - fresh_equal[0], design=_design_effect(apart, read),
+    )
+    held, said_apart = _rate_check("rows", "an equal row holding a value few people share", shut, False)
+    if opened and not held:
+        return Check("C1", "exact row copy", True, False, tuple([head] + list(said_apart)))
+    if 2 * sum(fresh_open) >= fresh and sum(fresh_equal) * 1000 >= ENTRY_SHARE * max(sum(fresh_open), 1):
+        said = (f"Not measured: a row of this table is an entry of a list, as a code and its name are. "
+                f"{sum(fresh_equal)} of the {sum(fresh_open)} fresh rows made of values the other half holds are whole "
+                "rows of it, so an equal row says nothing of anybody.")
+        return Check("C1", "exact row copy", False, True, (head, said))
+    more = _open_rows_more(tally, fresh_open, fresh_equal, twin_open)
+    passed, lines = _rate_check("rows", "an equal row", tally, real.chance_free, more)
     rule = (
         "A column of numbers is written with more than two decimals: no allowance beyond chance."
         if real.chance_free
         else "Allowance: 1 row in 10,000 and three standard errors over chance."
     )
-    return Check("C1", "exact row copy", True, passed, tuple([head] + list(lines) + [rule]))
+    said_more = [f"The allowance holds {_ten_thousandths(more)} per 10,000 for the twin's larger share of rows made of "
+                 "values every half holds."] if more > 0.0 else []
+    return Check("C1", "exact row copy", True, passed, tuple([head] + list(lines) + said_more + [rule]))
+
+
+def _open_rows_more(
+    tally: _Tally, fresh_open: "list[int]", fresh_equal: "list[int]", twin_open: "list[int]"
+) -> float:
+    """What a twin's larger share of open rows adds to C1's allowance (`_check_rows`): over the halves, that share past the fresh one times how often an open fresh row equals a row, `NOISE_ERRORS` standard errors under what was read."""
+    more = 0.0
+    for half, total in ((0, tally.second_total), (1, tally.first_total)):
+        if not fresh_open[half] or not tally.twin_total:
+            continue
+        equal = fresh_equal[half] / fresh_open[half]
+        low = equal - NOISE_ERRORS * math.sqrt(equal * (1.0 - equal) * tally.design / fresh_open[half])
+        larger = twin_open[half] / tally.twin_total - fresh_open[half] / total
+        more += max(low, 0.0) * max(larger, 0.0)
+    return more
 
 
 def _patients(side: _Side, words: "list[int] | bytearray", present: bytearray) -> "dict[int, int]":
@@ -1751,6 +6347,7 @@ def _patients(side: _Side, words: "list[int] | bytearray", present: bytearray) -
     twin person holding a real person's whole history twice, or with
     some visits repeated, holds the same set as the real person; the
     sorted list read before kept the repeats, and C3 counted no copy.
+    The real rows that name nobody, more than any one patient has, are nobody's set (`_Side.nobody`, plan P4-D772).
     """
     rows_of: "dict[int, list[int]]" = {}
     shown: "set[int]" = set()
@@ -1766,7 +6363,7 @@ def _patients(side: _Side, words: "list[int] | bytearray", present: bytearray) -
     return {
         unit: hash(tuple(sorted(set(rows_of[unit]))))
         for unit in rows_of
-        if len(rows_of[unit]) >= PATIENT_ROWS_LEAST and unit in shown
+        if len(rows_of[unit]) >= PATIENT_ROWS_LEAST and unit in shown and unit != side.nobody
     }
 
 
@@ -1824,7 +6421,8 @@ def _dealt_again(real_side: _Side, readings: bool, sets: "list[set[int]]", seed:
             rows_of[unit] = [row]
         if present[row]:
             shown |= {unit}
-    units = [unit for unit in sorted(rows_of) if len(rows_of[unit]) >= PATIENT_ROWS_LEAST and unit in shown]
+    units = [unit for unit in sorted(rows_of)
+             if len(rows_of[unit]) >= PATIENT_ROWS_LEAST and unit in shown and unit != real_side.nobody]
     pool = [digests[row] for unit in units for row in rows_of[unit]]
     matched = 0
     dealt = 0
@@ -1844,10 +6442,10 @@ def _dealt_again(real_side: _Side, readings: bool, sets: "list[set[int]]", seed:
     return matched, dealt
 
 
-def _chance_count_at_most(expected: float) -> int:
-    """The most matches a count with this expectation reaches by chance: the least whole number a Poisson count of that mean passes with a probability no greater than `_CHANCE_TAIL`, the one-sided tail past `NOISE_ERRORS` standard errors -- its terms summed in turn and read against their whole sum (no exponential function), or, past a mean of `_CHANCE_POISSON_MOST`, the normal law's `NOISE_ERRORS` standard errors over the mean. Raises nothing."""
+def _chance_count_at_most(expected: float, tail: float = _CHANCE_TAIL) -> int:
+    """The most matches a count with this expectation reaches by chance: the least whole number a Poisson count of that mean passes with a probability no greater than ``tail``, or `_CHANCE_TAIL`, the one-sided tail past `NOISE_ERRORS` standard errors -- its terms summed in turn and read against their whole sum (no exponential function), or, past a mean of `_CHANCE_POISSON_MOST`, the normal law's `NOISE_ERRORS` standard errors over the mean. Raises nothing."""
     if expected > _CHANCE_POISSON_MOST:
-        return int(expected + NOISE_ERRORS * math.sqrt(expected)) + 1
+        return int(expected + (NOISE_ERRORS if tail >= _CHANCE_TAIL else NOISE_ERRORS + 1.0) * math.sqrt(expected)) + 1
     terms = [1.0]
     while len(terms) < _CHANCE_TERMS_MOST and (len(terms) <= expected or terms[-1] > terms[0] * 1e-18):
         terms += [terms[-1] * expected / len(terms)]
@@ -1855,12 +6453,181 @@ def _chance_count_at_most(expected: float) -> int:
     below = 0.0
     for count in range(len(terms)):
         below = below + terms[count]
-        if 1.0 - below / whole <= _CHANCE_TAIL:
+        if 1.0 - below / whole <= tail:
             return count
     return len(terms)
 
 
-def _patient_rate_check(holding: str, tally: _Tally, chance: "tuple[int, int]") -> "tuple[bool, tuple[str, ...]]":
+def _courses(units: "list[int]", columns: "list[list[float | None]]", read: "set[int]") -> "dict[int, tuple[int, float, float]]":
+    """Of each person or stay ``read``, their dates in ``columns`` taken together: the course; the first date; and how uncommon the course is.
+
+    A ROW IS ONE THING, the tuple of its days over all the columns, counted
+    from the person's first date: the course is a digest of the set of their
+    rows, as their whole dates are (`_patients`). Taken date by date, the same
+    days paired another way were one course, and a real patient's pairs passed
+    (the outside reading of 0.1.1). How uncommon: the doublings of its steps
+    from one row to the next, each by the share of all steps like it, and of
+    its length by the share of people with as many rows. One pass over the
+    rows; each person's own are put in order.
+    """
+    rows_of: "dict[int, set[tuple[float, ...]]]" = {unit: set() for unit in read}
+    for row, unit in enumerate(units):
+        if unit in rows_of:
+            days = [column[row] for column in columns]
+            rows_of[unit] |= {tuple(_NO_DAY if day is None else day for day in days)}
+    ordered: "dict[int, tuple[float, list[tuple[float, ...]]]]" = {}
+    steps: "dict[tuple[float, ...], int]" = {}
+    for unit in rows_of:
+        first = min((day for held in rows_of[unit] for day in held if day != _NO_DAY), default=_NO_DAY)
+        if first != _NO_DAY:
+            course = sorted(tuple(day if day == _NO_DAY else day - first for day in held) for held in rows_of[unit])
+            ordered[unit] = (first, course)
+            for before, after in zip(course, course[1:]):
+                step = _step(before, after)
+                steps[step] = steps[step] + 1 if step in steps else 1
+    long: "dict[int, int]" = {}
+    for unit in ordered:
+        _count_in(long, len(ordered[unit][1]), 1)
+    every = sum(steps[step] for step in steps)
+    uncommon = {step: _doublings(steps[step] / every) for step in steps}
+    found: "dict[int, tuple[int, float, float]]" = {}
+    for unit in ordered:
+        first, course = ordered[unit]
+        found[unit] = (hash(tuple(course)), first, _doublings(long[len(course)] / len(ordered)) + math.fsum(
+            uncommon[_step(before, after)] for before, after in zip(course, course[1:])))
+    return found
+
+
+def _step(before: "tuple[float, ...]", after: "tuple[float, ...]") -> "tuple[float, ...]":
+    """What lies between two rows of a person's dates, column by column; between a date and none, or none and none, `_NO_DAY`."""
+    return tuple(_NO_DAY if _NO_DAY in (one, other) else other - one for one, other in zip(before, after))
+
+
+def _a_week_on(courses: "dict[int, tuple[int, float, float]]") -> "tuple[dict[int, tuple[int, int, float]], int]":
+    """C3'S YARDSTICK FOR VISITS A WEEK APART (plan P4-D748), read from the real patients' ``courses`` (`_courses`): of each course, how often one of its patients, as they are or moved by whole weeks, has another's dates; how many of these meetings are gone once that one patient is taken out; and how uncommon the course is. Last, how often that was asked of all.
+
+    A COURSE OF FIVE WEEKS BEGUN ON THE SAME MONDAY gives two patients the
+    same dates by chance. The table's rows dealt again among its patients
+    (`_dealt_again`) break the week that makes it likely and meet none, two
+    halves are too few pairs to show it, and dates taken one by one
+    (`_lists_of_one`) call it one person's own: an honest twin with one such
+    patient was refused. A week on, the same patients meet others as often
+    as chance has it. They are moved by 1 to `SET_WEEKS_MOVED` weeks back and
+    on, as far as the first and the last course begun. ONLY REAL PATIENTS ARE
+    MOVED: nothing the twin holds widens what it is allowed. In step with the
+    rows; no I/O.
+    """
+    begun: "dict[int, dict[float, int]]" = {}
+    uncommon: "dict[int, float]" = {}
+    for unit in courses:
+        course, first, uncommon[course] = courses[unit]
+        if course not in begun:
+            begun[course] = {}
+        begun[course][first] = begun[course][first] + 1 if first in begun[course] else 1
+    earliest = min((courses[unit][1] for unit in courses), default=0.0)
+    latest = max((courses[unit][1] for unit in courses), default=0.0)
+    met = {course: 0 for course in begun}
+    own: "dict[int, int]" = {}
+    asked = 0
+    for unit in courses:
+        course, first, _uncommon = courses[unit]
+        asked += 1
+        own[unit] = 1 if begun[course][first] > 1 else 0
+        for weeks in range(1, SET_WEEKS_MOVED + 1):
+            for moved in (first - weeks * 7 * _SECONDS_A_DAY, first + weeks * 7 * _SECONDS_A_DAY):
+                if earliest <= moved <= latest:
+                    asked += 1
+                    own[unit] += 1 if moved in begun[course] else 0
+        met[course] += own[unit]
+    # ...each meeting is counted from both sides: a patient with half of a course's has a part in every one.
+    alone = {course: 0 for course in begun}
+    for unit in courses:
+        course = courses[unit][0]
+        alone[course] += own[unit] if 2 * own[unit] == met[course] else 0
+    return {course: (met[course], alone[course], uncommon[course]) for course in begun}, asked
+
+
+def _chance_a_week_on(equal: "list[int]", twins: int, moved: "tuple[dict[int, tuple[int, int, float]], int]", doubted: bool = True) -> bool:
+    """Whether the twin's sets of dates that are a real patient's (``equal``, the course of each) are no more than chance makes of ``twins`` patients (``moved``, `_a_week_on`).
+
+    EACH COURSE ANSWERS FOR ITSELF: as many of the twin's patients as that
+    very course, as it is and moved by whole weeks, met another real patient
+    of it, and by chance. A pooled count let one patient's irregular course
+    pass on an unrelated routine's allowance (the outside reading of 0.1.1).
+    And all together, the courses that met another least first, so that many
+    copies are not one allowed each. Asked where the first yardsticks doubt
+    the twin (``doubted``).
+
+    A COURSE THAT NEVER MET ANOTHER, as one that a single patient has, is
+    always asked for: among patients who share a routine's dates the one whose
+    visits are their own moves no rate. It is allowed what the real table
+    shows of such courses and nothing of any routine: each real patient is
+    taken out in turn, and how often that one then met a course that never met
+    another is how often a fresh patient does. Where the real table shows
+    none, none is allowed and one copied patient refuses the twin. The most
+    uncommon first, so that the patient with the most visits is not hidden
+    among those with six: up to each, the meetings on courses as uncommon or
+    more, or the part of all of them that falls there by the shares of the
+    courses' steps, whichever is larger. MEASURED on invented clinics whose
+    visits are missed now and then, where a fresh patient does fall on a
+    course that one real patient has: of 168 second samples 29 were refused
+    where none was allowed in any case; so, one to six in 100 of a clinic's,
+    and one copied patient in 37 to 71 of 100.
+    """
+    found, asked = moved
+    each = twins / max(asked, 1)
+    held: "dict[int, int]" = {}
+    for course in equal:
+        _count_in(held, course, 1)
+    often = {course: found[course][0] for course in found if found[course][0]}
+    tail = SET_TAIL / max(len(often), 1)
+    if any(held[course] > _chance_count_at_most((found[course][0] + 1) * each, tail) for course in held if doubted or course not in often):
+        return False
+    alone = sum(found[course][1] for course in found)
+    lone = {course: _halvings(found[course][2]) for course in found if course not in often}
+    whole = math.fsum(lone[course] for course in lone)
+    if not _no_more_than(
+        [(-found[course][2], held[course]) for course in held if course in lone],
+        [
+            _one_more([(-found[course][2], float(found[course][1])) for course in found if found[course][1]]),
+            [(-found[course][2], (alone + 1) * lone[course] / whole) for course in lone] if whole > 0.0 else [],
+        ] if alone else [], each, SET_TAIL,
+    ):
+        return False
+    return not doubted or _no_more_than(
+        [(float(often[course]), held[course]) for course in held if course in often],
+        [_one_more([(float(often[course]), float(often[course])) for course in often])], each, tail,
+    )
+
+
+def _one_more(met: "list[tuple[float, float]]") -> "list[tuple[float, float]]":
+    """The meetings ``met``, each at its place in an order, read one meeting high from the first on; none where there is none."""
+    return [(min(place for place, _count in met), 1.0), *met] if met else []
+
+
+def _no_more_than(held: "list[tuple[float, int]]", met: "list[list[tuple[float, float]]]", each: float, tail: float) -> bool:
+    """Whether the twin's patients (``held``, each course's place in an order and its patients) are, up to every place, no more than chance makes (``tail``, `_chance_count_at_most`) of the real patients' meetings up to there: the most that any reading of them (``met``) gives, each meeting worth ``each`` of the twin's. All are put in order."""
+    ordered = sorted(held)
+    readings = [sorted(reading_) for reading_ in met]
+    reached = [0] * len(readings)
+    counted = [0.0] * len(readings)
+    mine = 0
+    for place in range(len(ordered)):
+        mine += ordered[place][1]
+        for one, meetings in enumerate(readings):
+            while reached[one] < len(meetings) and meetings[reached[one]][0] <= ordered[place][0]:
+                counted[one] += meetings[reached[one]][1]
+                reached[one] += 1
+        most = max(counted, default=0.0)
+        last = place + 1 == len(ordered) or ordered[place + 1][0] > ordered[place][0]
+        if last and mine > _chance_count_at_most(most * each, tail):
+            return False
+    return True
+
+
+def _patient_rate_check(
+    holding: str, tally: _Tally, chance: "tuple[int, int]", noun: str = "patients"
+) -> "tuple[bool, tuple[str, ...]]":
     """C3's rule: the STRICT allowance of the fresh halves (`_allowed_rate`), or, where it is wider and the real table's own rows dealt again among its patients (`_dealt_again`) met a real patient's set at all, the most matches a twin of its size reaches by chance at that yardstick's rate read one match high (its count plus one over the pseudo-patients dealt: a rate read from a few matches is read at its upper side; `_chance_count_at_most`); its two lines. Where the dealt rows met no real patient's set, the halves' strict allowance stands: no chance copy was seen, so none is allowed."""
     twin, fresh, allowed = _allowed_rate(tally, True)
     matched, dealt = chance
@@ -1869,7 +6636,7 @@ def _patient_rate_check(holding: str, tally: _Tally, chance: "tuple[int, int]") 
         expected = (matched + 1) / dealt * tally.twin_total
         allowed = max(allowed, _chance_count_at_most(expected) / tally.twin_total)
     lines = (
-        _matches_said("patients", holding, tally, twin),
+        _matches_said(noun, holding, tally, twin),
         f"A fresh half of the real table against the other: {_ten_thousandths(fresh)} per 10,000; the real "
         f"table's own rows dealt again among its patients: {_ten_thousandths(shuffled)} per 10,000; allowed up to "
         f"{_ten_thousandths(allowed)} per 10,000.",
@@ -1877,14 +6644,370 @@ def _patient_rate_check(holding: str, tally: _Tally, chance: "tuple[int, int]") 
     return twin <= allowed, lines
 
 
+def _lists(units: "list[int]", items: "list[int]") -> "dict[int, tuple[int, int]]":
+    """Each patient's, or stay's, whole list of `LIST_ITEMS_LEAST` different items or more: how many items it holds and the digest of them taken as a set. An item of 0 is no value (`_items_held`)."""
+    held: "dict[int, set[int]]" = {}
+    for unit, item in zip(units, items):
+        if unit >= 0 and item:
+            if unit in held:
+                held[unit] |= {item}
+            else:
+                held[unit] = {item}
+    return {
+        unit: (len(held[unit]), hash(tuple(sorted(held[unit])))) for unit in held if len(held[unit]) >= LIST_ITEMS_LEAST
+    }
+
+
+def _people_listed(held: "dict[int, tuple[int, int]]", units: "list[int]", people: "list[int]") -> "dict[int, int]":
+    """Whose each list of `_lists` is."""
+    person: "dict[int, int]" = {}
+    for row in range(len(units)):
+        if units[row] in held:
+            person[units[row]] = people[row]
+    return person
+
+
+def _who_holds(held: "dict[int, tuple[int, int]]", person: "dict[int, int]") -> "tuple[dict[int, set[int]], dict[int, int]]":
+    """Of each different list of `_lists`: the people who hold it, counted no further than one past `RARE_HOLDERS_MOST`, and how many patients, or stays, do."""
+    holders: "dict[int, set[int]]" = {}
+    block: "dict[int, int]" = {}
+    for unit in held:
+        signature = held[unit][1]
+        if signature not in holders:
+            holders[signature] = set()
+        if len(holders[signature]) <= RARE_HOLDERS_MOST:
+            holders[signature] |= {person[unit]}
+        _count_in(block, signature, 1)
+    return holders, block
+
+
+def _doublings(share: float) -> float:
+    """How surprising a value is that this share of people hold, in doublings, to a tenth of one: 1 for one person in two, 10 for one in a thousand."""
+    part, whole = math.frexp(share)
+    return 2.0 - 2.0 * part - whole
+
+
+def _halvings(steps: float) -> float:
+    """One halved so many times: the share `_doublings` reads as so many."""
+    whole = int(steps)
+    return math.ldexp(1.0 - (steps - whole) / 2.0, -whole)
+
+
+def _lists_that_count(
+    steps: "tuple[list[int], list[int], list[int]]", own: "dict[int, set[int]]", held_by: "dict[int, int]",
+    person: "dict[int, int]", asked: "set[int]", numbers: "dict[int, float]",
+) -> "set[int]":
+    """Of the patients or stays ``asked``, those whose list says no more than how many rows they have, or where these begin: two people of one first row and as many rows hold one list (`_lists_of_one`).
+
+    A COLUMN COUNTS, AND THE LIST DOES, each read by itself (the reading of
+    area E of 0.1.1, item 1): where 999 patients held the codes 1 to 5 in
+    turn, the twenty codes one patient alone held were freed with theirs.
+    From one on: half of the lists or more are the commonest values of all
+    down to some place, and so is this one, no more than two values longer
+    than another person's. From wherever it begins, as the hours of a stay
+    are: `COUNTED_NEXT` of the values are followed on the person's rows by
+    the one that mostly follows them, and every one of this list's is, as on
+    another person's rows. THE LONGEST STAY goes on where no other does, and
+    a twin's may be as long: numbers a step apart from end to end (``numbers``,
+    by item), that begin as another person's do, count too. ``steps``, for
+    each value a list has not yet: whose it is, the value on the row before,
+    and the value.
+    """
+    evenly = {unit for unit in asked if _evenly_spaced([numbers[item] for item in own[unit] if item in numbers], len(own[unit]))}
+    commonest = sorted((-held_by[item], item) for item in held_by)
+    place = {commonest[at][1]: at for at in range(len(commonest))}
+    longest: "dict[int, int]" = {}
+    nested: "set[int]" = set()
+    for unit in own:
+        if max(place[item] for item in own[unit]) < len(own[unit]):
+            nested |= {unit}
+            longest[person[unit]] = max(longest[person[unit]] if person[unit] in longest else 0, len(own[unit]))
+    if 2 * len(nested) < len(own):
+        nested = set()
+    ordered = sorted(longest[one] for one in longest)[-2:]
+    counting: "set[int]" = set()
+    for unit in nested & asked:
+        others = ordered[:1] if longest[person[unit]] == ordered[-1] else ordered
+        if unit in evenly or (len(ordered) == 2 and others[-1] >= len(own[unit]) - (LIST_ITEMS_LEAST - 1)):
+            counting |= {unit}
+    usual: "dict[int, int]" = {}
+    votes: "dict[int, int]" = {}
+    for before, item in zip(steps[1], steps[2]):
+        # ...the value that follows on most of the rows, found by a running vote.
+        if before not in votes or votes[before] == 0:
+            usual[before] = item
+            votes[before] = 1
+        else:
+            votes[before] += 1 if usual[before] == item else -1
+    maker: "dict[int, int]" = {}
+    twice: "set[int]" = set()
+    foretold = -len(usual)
+    for unit, before, item in zip(*steps):
+        if usual[before] == item:
+            foretold += 1
+            if before not in maker:
+                maker[before] = person[unit]
+            elif maker[before] != person[unit]:
+                twice |= {before}
+    followed = len(steps[0]) - len(usual)
+    if followed < 4 * len(usual) or not foretold * 1000 >= COUNTED_NEXT * followed > 0:
+        return counting
+    broken: "set[int]" = set()
+    begun: "set[int]" = set()
+    for unit, before, item in zip(*steps):
+        if unit in asked:
+            if (usual[before] != item or before not in twice) and not (unit in evenly and unit in begun):
+                broken |= {unit}
+            begun |= {unit}
+    return counting | (asked - broken)
+
+
+def _evenly_spaced(values: "list[float]", wanted: int) -> bool:
+    """Whether these are as many numbers as ``wanted``, each as far from the next as the first two are."""
+    ordered = sorted(values)
+    if len(ordered) != wanted or wanted < 2:
+        return False
+    step = ordered[1] - ordered[0]
+    return all(abs(ordered[at + 1] - ordered[at] - step) <= 1e-9 * abs(step) for at in range(wanted - 1))
+
+
+def _lists_of_one(
+    units: "list[int]", items: "list[int]", held: "dict[int, tuple[int, int]]", person: "dict[int, int]",
+    holders: "dict[int, set[int]]", sought: "set[int]", numbers: "dict[int, float]",
+) -> "set[int]":
+    """Of the real lists ``sought`` (their digests, `_lists`), those no other person would come to by chance (lane CHECK, plan P4-D687).
+
+    WHAT CHANCE MAKES is read from the other people's own lists. Each is a
+    beginning: every value it lacks is written in at the share of people who
+    hold that value, every value it has too many left out one time in two;
+    and one beginning is empty. The usual diagnoses of an operation, or its
+    medicines, are a step or two from many such beginnings; a person's own
+    history is many rare steps from all of them. A list is one person's own
+    where, over all the lists one person holds, fewer than `LIST_CHANCE`
+    like it would be met so. MEASURED on thirteen public and invented
+    tables, every column, twenty second samples each of the same people: of
+    some 5,700 lists chance made in two people the median is met a thousand
+    times over; no more than one second sample in twenty held a list read
+    as one person's own, but on one table (seven), whose pairs of people
+    with one long list stand in the source itself. Of real people's own
+    lists of diagnoses, billing codes and readings nearly all lie under it.
+    AND WHAT A PERSON OF AS MANY ROWS HAS (`_by_as_many_rows`, plan P4-D772): with one patient of four hundred laboratory rows among
+    patients of ten, every honest twin was refused, for that patient's list and the twin's longest one's both held every test.
+
+    ``held``: each patient's or stay's list; ``person``: whose it is;
+    ``holders``: the people who hold each. At most `LISTS_ASKED_MOST` lists
+    are asked, the most improbable first. None is that only counts a person's
+    rows (`_lists_that_count`). Passes over the rows made only where a twin
+    holds a list one real person holds.
+    """
+    source = {held[unit][1]: unit for unit in held if held[unit][1] in sought}
+    own: "dict[int, set[int]]" = {}
+    held_by: "dict[int, int]" = {}
+    last: "dict[int, int]" = {}
+    whose: "list[int]" = []
+    before: "list[int]" = []
+    new: "list[int]" = []
+    for unit, item in zip(units, items):
+        if unit in held and item:
+            if unit not in own:
+                own[unit] = set()
+            if item not in own[unit]:
+                own[unit] |= {item}
+                _count_in(held_by, item, 1)
+                if unit in last:
+                    whose += [unit]
+                    before += [last[unit]]
+                    new += [item]
+            last[unit] = item
+    counting = _lists_that_count((whose, before, new), own, held_by, person, {source[said] for said in source}, numbers)
+    source = {said: source[said] for said in source if source[said] not in counting}
+    if not source:
+        return set()
+    step = {item: _doublings(held_by[item] / len(own)) for item in held_by}
+    whole = {said: math.fsum(step[item] for item in own[source[said]]) for said in source}
+    asked = {said for _whole, said in sorted((-whole[said], said) for said in source)[:LISTS_ASKED_MOST]}
+    most = LIST_CHANCE / max(1, sum(1 for said in holders if len(holders[said]) == 1))
+    likely = _by_as_many_rows(units, items, {source[said]: person[source[said]] for said in asked}, person, own)
+    chance = {said: len(own) * _halvings(whole[said]) + likely[source[said]] for said in asked}
+    beside: "dict[int, set[int]]" = {}
+    for said in asked:
+        for item in own[source[said]]:
+            if item not in beside:
+                beside[item] = set()
+            beside[item] |= {said}
+    for unit in held:
+        shared: "dict[int, float]" = {}
+        for item in own[unit]:
+            for said in beside[item] if item in beside else ():
+                # ...the step no longer needed, and the half no longer paid for an item too many.
+                shared[said] = (shared[said] if said in shared else 0.0) + step[item] + 1.0
+        for said in shared:
+            if person[unit] not in holders[said]:
+                chance[said] += _halvings(whole[said] + held[unit][0] - shared[said])
+                if chance[said] >= most:
+                    for item in own[source[said]]:
+                        beside[item] -= {said}
+    return {said for said in asked if chance[said] < most}
+
+
+def _by_as_many_rows(
+    units: "list[int]", items: "list[int]", asked: "dict[int, int]", person: "dict[int, int]", own: "dict[int, set[int]]",
+) -> "dict[int, float]":
+    """Of each patient's, or stay's, list ``asked`` (whose it is), how likely just that list is for a person of as many rows, each drawn from the OTHER people's rows (plan P4-D772): that every one falls on a value of the list, and that none of its values is left without one.
+
+    A value nobody else has is never drawn, so a list with one is as much one person's own as before; and every common value left out
+    makes it as many times less likely as there are rows. ``person``, whose each list is; ``own``, each one's values. One pass."""
+    rows: "dict[int, int]" = {}
+    every: "dict[int, int]" = {}
+    theirs: "dict[int, dict[int, int]]" = {asked[unit]: {} for unit in asked}
+    for unit, item in zip(units, items):
+        if item:
+            _count_in(every, item, 1)
+            if unit in person and person[unit] in theirs:
+                _count_in(theirs[person[unit]], item, 1)
+                _count_in(rows, unit, 1)
+    whole = sum(every[item] for item in every)
+    likely: "dict[int, float]" = {}
+    for unit in asked:
+        mine = theirs[asked[unit]]
+        drawn = {item: every[item] - (mine[item] if item in mine else 0) for item in own[unit]}
+        within = sum(drawn[item] for item in drawn)
+        found = _times_itself(within / max(1, whole - sum(mine[item] for item in mine)), rows[unit])
+        for item in drawn:
+            found = found * (1.0 - _times_itself(1.0 - drawn[item] / max(1, within), rows[unit]))
+        likely[unit] = found
+    return likely
+
+
+def _as_anyone_has(units: "list[int]", words: "list[int]", asked: "set[int]") -> "set[int]":
+    """Of the patients ``asked``, those whose days a person of as many rows would come to (`_by_as_many_rows`, plan P4-D772): every day of the year, of one number with thousands of rows. Such days are no course of visits."""
+    own: "dict[int, set[int]]" = {unit: set() for unit in asked}
+    for unit, word in zip(units, words):
+        if unit in own and word:
+            own[unit] |= {word}
+    whose = {unit: unit for unit in asked}
+    likely = _by_as_many_rows(units, words, whose, whose, own)
+    return {unit for unit in asked if likely[unit] >= LIST_CHANCE}
+
+
+def _times_itself(share: float, times: int) -> float:
+    """A share multiplied by itself so many times, by products alone."""
+    out = 1.0
+    while times > 0:
+        out = out * share if times % 2 else out
+        share = share * share
+        times = times // 2
+    return out
+
+
+def _check_lists(
+    noun: str, name: str, real: "tuple[list[int], list[int], list[int]]", twin: "tuple[list[int], list[int], list[int]]",
+    numbers: "dict[int, float]", dated: bool = False,
+) -> "tuple[bool, tuple[str, ...]]":
+    """C3's whole lists (lane CHECK, plan P4-D687): twin patients, or stays (``noun``), whose list of different values of the column ``name`` is a real one's; whether they pass, and the lines (none where no list is long enough on either side).
+
+    C3 read each row's numbers together and its dates together, so a table
+    of codes -- a patient, a stay, a diagnosis and its name -- had no check
+    that asked whether a patient's whole list was copied, and neither had
+    one column of readings beside another drawn anew. ``real`` is each real
+    row's patient or stay, its item and its person; ``twin`` each twin row's.
+    A list more than `RARE_HOLDERS_MOST` people hold is a routine and copies
+    nobody.
+
+    THE YARDSTICK is how many real patients' lists another real person holds
+    too: all the pairs of the real table, which one split of it in halves
+    meets or misses by luck. Lists of `LIST_ITEMS_SHORT` items or fewer are
+    read apart from the longer, each with one in `MARGIN_ROWS` more and
+    `NOISE_ERRORS` standard errors, the people who share a list counted as one
+    block, one pair more than were seen. A TWIN MAY FALL MORE OFTEN ON LISTS
+    FEW REAL PEOPLE HOLD and copy nobody: of an eye chart's dozen lines a real
+    patient reads neighbouring ones, the twin's jump a line. So how many of
+    its own patients share such a list with another of them is a yardstick
+    too, and the larger holds: a copied list, one twin patient's, moves
+    neither. AND NO TWIN MAY HOLD a list that is
+    one real person's own (`_lists_of_one`), but as many as chance makes where
+    two real people share such a one.
+    """
+    units, items, people = real
+    held = _lists(units, items)
+    person = _people_listed(held, units, people)
+    holders, block = _who_holds(held, person)
+    made = _lists(twin[0], twin[1])
+    owners, blocks = _who_holds(made, _people_listed(made, twin[0], twin[2]))
+    if not held or not made:
+        return True, ()
+    shared = {signature for signature in holders if 2 <= len(holders[signature]) <= RARE_HOLDERS_MOST}
+    again = {signature for signature in owners if len(owners[signature]) > 1
+             and not (signature in holders and len(holders[signature]) > RARE_HOLDERS_MOST)}
+    met = [made[unit] for unit in made if made[unit][1] in holders and len(holders[made[unit][1]]) <= RARE_HOLDERS_MOST]
+    passed = True
+    lines: "list[str]" = []
+    for long_ in (False, True):
+        mine = [held[unit][1] for unit in held if (held[unit][0] > LIST_ITEMS_SHORT) == long_]
+        theirs = [made[unit][1] for unit in made if (made[unit][0] > LIST_ITEMS_SHORT) == long_]
+        if not mine or not theirs:
+            continue
+        noise = 1 / len(theirs) + 1 / len(mine)
+        allowed = 0.0
+        fresh: "list[int]" = []
+        for lists, counted, whose in ((shared & set(mine), block, mine), (again & set(theirs), blocks, theirs)):
+            fresh += [sum(counted[signature] for signature in lists)]
+            spread = (4 + sum(counted[signature] * counted[signature] for signature in lists)) / len(whose)
+            allowed = max(allowed, fresh[-1] / len(whose) + 1.0 / MARGIN_ROWS + NOISE_ERRORS * math.sqrt(spread * noise))
+        equal = sum(1 for size, _signature in met if (size > LIST_ITEMS_SHORT) == long_)
+        passed = passed and equal / len(theirs) <= allowed
+        size_said = f"more than {LIST_ITEMS_SHORT}" if long_ else f"{LIST_ITEMS_LEAST} to {LIST_ITEMS_SHORT}"
+        lines += [
+            f"On whole lists of {size_said} different values of {name}: {equal} of the twin's {len(theirs)} {noun} hold a "
+            f"real one's ({_ten_thousandths(equal / len(theirs))} per 10,000); {fresh[0]} of the real table's {len(mine)} "
+            f"hold another person's ({_ten_thousandths(fresh[0] / len(mine))} per 10,000), and {fresh[1]} of the twin's "
+            f"another of its own ({_ten_thousandths(fresh[1] / len(theirs))} per 10,000); allowed up to "
+            f"{_ten_thousandths(allowed)} per 10,000."
+        ]
+    single = {signature for _size, signature in met if len(holders[signature]) == 1}
+    alone = _lists_of_one(units, items, held, person, holders, single, numbers) if single else set()
+    copied = sum(1 for _size, signature in met if signature in alone)
+    most = 0
+    if copied:
+        both = {signature for signature in shared if len(holders[signature]) == 2}
+        pairs = len(_lists_of_one(units, items, held, person, holders, both, numbers)) if both else 0
+        most = _chance_count_at_most(2.0 * (pairs + 1) * len(made) / len(held)) if pairs else 0
+        if dated and copied > most:
+            # ...a column of dates: the same lists a week on, before the twin is refused (`_a_week_on`). None with a text in it.
+            dated_rows = [(unit, numbers[item]) for unit, item in zip(units, items) if item in numbers]
+            texts = {unit for unit, item in zip(units, items) if item and item not in numbers}
+            courses = _courses([unit for unit, _day in dated_rows], [[day for _unit, day in dated_rows]], set(held) - texts)
+            course_of = {held[unit][1]: courses[unit][0] for unit in courses}
+            if all(signature in course_of for signature in alone) and _chance_a_week_on(
+                [course_of[signature] for _size, signature in met if signature in alone], len(made), _a_week_on(courses)
+            ):
+                most = copied
+    lines += [
+        f"On whole lists of {LIST_ITEMS_LEAST} different values of {name} or more: {copied} of the twin's {noun} hold a list "
+        f"that is one real person's own, which no other person would come to by chance; allowed up to {most}."
+    ]
+    if passed and copied <= most:
+        return True, (
+            f"On whole lists of {name}: {len(met)} of the twin's {len(made)} {noun} hold a real one's, and "
+            f"{sum(block[signature] for signature in shared)} of the real table's {len(held)} another person's; no more "
+            "than chance makes.",
+        )
+    return False, tuple(lines)
+
+
 def _check_patients(real_side: _Side, real: _Real, twin_side: _Side, seed: int = DEFAULT_SEED) -> Check:
-    """C3: twin patients holding a real patient's readings, or dates, against each half's patients against the other's, and against the real table's own rows dealt again among its patients (`_dealt_again`, release 37)."""
+    """C3: twin patients holding a real patient's readings, or dates, against each half's patients against the other's, and against the real table's own rows dealt again among its patients (`_dealt_again`, release 37); and twin patients, and stays, holding a real one's whole list of values of one column, each column that changes within a person by itself (`_check_lists`)."""
     if real.plan.person < 0:
         return Check("C3", "patient copy", False, True, ("No person column: the rows are the people, and C1 and C2 read them.",))
     lines: "list[str]" = []
     passed = True
     measured = False
+    numbers = [column for column in real.plan.columns if column.kind == KIND_NUMBER]
     for readings, what in ((True, "readings"), (False, "dates")):
+        if readings and real.items_at and numbers and all(column.coded for column in numbers):
+            # ...`250.01` answered a code is a diagnosis: such a table holds no reading, and its whole lists are read below.
+            lines += ["On readings: every column of numbers was answered a code; read as whole lists below."]
+            continue
         tally, sets = _patient_tally(real_side, real, twin_side, readings)
         if tally.first_total == 0 or tally.second_total == 0 or tally.twin_total == 0:
             lines += [f"On {what}: no patient of {PATIENT_ROWS_LEAST} rows or more holds any; not measured."]
@@ -1892,16 +7015,178 @@ def _check_patients(real_side: _Side, real: _Real, twin_side: _Side, seed: int =
         measured = True
         one, said = _patient_rate_check(f"a patient holding the same {what}", tally,
                                         _dealt_again(real_side, readings, sets, seed))
+        weeks: "list[str]" = []
+        if not readings and tally.twin_in_first + tally.twin_in_second:
+            real.sets_doubted = True
+            if real.courses:
+                moved = _a_week_on(real.courses)
+                dates = _patients(real_side, _words_listed(real_side.date_digest), real_side.date_present)
+                twins = _patients(twin_side, _words_listed(twin_side.date_digest), twin_side.date_present)
+                met_again = {twins[unit] for unit in twins}
+                usual = _as_anyone_has(real_side.unit, _words_listed(real_side.date_digest), {
+                    unit for unit in real.courses if dates[unit] in met_again and not moved[0][real.courses[unit][0]][0]})
+                course_of = {dates[unit]: real.courses[unit][0] for unit in real.courses if unit not in usual}
+                one = _chance_a_week_on([course_of[twins[unit]] for unit in twins if twins[unit] in course_of], len(twins), moved, not one)
+                met = sum(moved[0][course][0] for course in moved[0])
+                weeks += [
+                    f"Visits may stand a week apart, so each real patient's dates were held to the others' as they are and moved by 1 to "
+                    f"{SET_WEEKS_MOVED} weeks: {_ten_thousandths(met / max(moved[1], 1))} per 10,000 were another real patient's. "
+                    f"Read so, each course of visits by itself, the twin has {'no more' if one else 'more'} than chance gives."
+                ]
         passed = passed and one
-        lines += [f"On {what}: {line}" for line in said]
+        lines += [f"On {what}: {line}" for line in [*said, *weeks]]
     if measured:
-        lines += ["Allowance: what chance gives, read on the real table's own rows dealt again among its patients "
-                  "and on its halves; none where neither meets a real patient's set."]
+        lines += ["Allowance: what chance gives, read on the real table's two halves and on its own rows dealt again among its "
+                  "patients; for dates that are above both, on its patients' own dates moved by whole weeks. None where the "
+                  "comparisons asked meet no real patient's set."]
+    # ...THE REAL ROWS THAT NAME NOBODY, WHERE THEY ARE MORE THAN ANY ONE PATIENT HAS, ARE NOBODY'S LIST (plan P4-D772). They are many
+    # patients', counted as one everywhere else; together they hold every value a column has, and so do the twin's: an honest twin was
+    # refused for that one list. The twin's own stay one list: one real patient's course may stand there.
+    keyed = [("patients", [-1 if unit == real_side.nobody else unit for unit in real_side.unit], twin_side.unit)]
+    for at in range(len(real.stays_at)):
+        stay = real.plan.columns[real.stays_at[at]].name
+        keyed += [(f"stays ({stay})", real_side.stays[at], twin_side.stays[at])]
+    for at in range(len(real.items_at)):
+        items = _items_listed(real_side.items[at])
+        made = _items_listed(twin_side.items[at])
+        for noun, mine, theirs in keyed:
+            one, listed = _check_lists(
+                noun, real.plan.columns[real.items_at[at]].name, (mine, items, real_side.unit), (theirs, made, twin_side.unit),
+                real.item_numbers[real.items_at[at]] if real.items_at[at] in real.item_numbers else {},
+                real.plan.columns[real.items_at[at]].kind == KIND_DATE,
+            )
+            passed = passed and one
+            measured = measured or bool(listed)
+            lines += list(listed)
     return Check("C3", "patient copy", measured, passed, tuple(lines))
 
 
-def _check_identifiers(real: _Real, twin: _Twin) -> Check:
-    """C4: identifier cells, text cells holding a person's details and ages past the top code (none allowed), and rare real dates (a rate rule each)."""
+def _dated_allowed(moved: int) -> int:
+    """The most texts with a date a twin may share with the real table by chance (`_dated_met`): none where no moved one met a real text, else what chance reaches at their average read one match high, as C3 reads its own (`_chance_count_at_most`)."""
+    return _chance_count_at_most((moved + 1) / (2 * TEXT_WEEKS_MOVED)) if moved else 0
+
+
+def _moved_check(tally: _Tally, moved: "list[_Tally]") -> "tuple[bool, tuple[str, ...]]":
+    """Whether a date column passes against its fresh halves read nine times (`_dates_moved`), and the line that says so.
+
+    The rule of one split (`_allowed_rate`), its fresh rate, its spread and
+    its design effect each the mean of the nine readings; the fresh halves'
+    own part of the spread falls with them, counted twice, as two people who
+    meet are counted from both sides. MEASURED on nine invented tables of
+    40,000 rows, twenty perfect twins each: refused at one split 41 times in
+    180, on two of the tables nearly always; with this second look once. Of
+    twins with one date of death in five copied from real patients 168 in 180
+    are refused, as many as at one split; of three in ten, every one.
+    """
+    twin = (tally.twin_in_first + tally.twin_in_second) / tally.twin_total
+    fresh = 0.0
+    spread = 0.0
+    design = 0.0
+    for one in moved:
+        read = dataclasses.replace(
+            one, twin_total=tally.twin_total, twin_in_first=tally.twin_in_first, twin_in_second=tally.twin_in_second,
+            twin_in_both=tally.twin_in_both,
+        )
+        of_the_twin, of_the_first, of_the_second = _chance_spread(read)
+        fresh += (one.first_in_second / one.first_total + one.second_in_first / one.second_total) / len(moved)
+        spread += (of_the_twin + 2.0 * (of_the_first + of_the_second) / len(moved)) / len(moved)
+        design += one.design / len(moved)
+    allowed = fresh + 1.0 / MARGIN_ROWS + NOISE_ERRORS * math.sqrt(spread * design)
+    line = (
+        f"One split rests on few people's dates, so the fresh halves are read {len(moved)} times, their own dates moved by "
+        f"up to {WEEKS_MOVED} weeks: {_ten_thousandths(fresh)} per 10,000 on average; allowed up to "
+        f"{_ten_thousandths(allowed)} per 10,000."
+    )
+    return twin <= allowed, (line,)
+
+
+def _met_by_chance(changed: int, ways: int) -> int:
+    """The most names or numbers of another column a twin's column may hold by chance (`_met_elsewhere`): none where none was met with its last letter or figure changed, else what chance reaches at their average over the ``ways``, read one match high."""
+    return _chance_count_at_most((changed + 1) / ways) if changed else 0
+
+
+def _place_said(column: ColumnPlan) -> str:
+    """How a line of C4 names the column a name, a number or a text of a person was met in."""
+    if _among(column):
+        return f"Column {column.name}, the texts among its {_among(column)}"
+    return f"{'Identifier' if column.kind == KIND_IDENTIFIER else 'Text'} column {column.name}"
+
+
+def _allowed_undrawn(real: _Real, at: int, found: "tuple[int, int, float, int]") -> "tuple[bool, str]":
+    """Whether what a twin's column holds of the real long numbers or places (``found``: `_runs_met`, `_places_met`) is what it may hold, and the words that end the line's sentence with how much that is: none, but what chance makes where the report beside the twin says that the column was made from the description alone (`_drawn_from_the_record`)."""
+    cells, different, by_chance, most = found
+    if not by_chance or real.drawn is None or real.plan.columns[at].name in real.drawn:
+        return not cells, ". None is allowed, however many people share it." if cells else "."
+    allowed = _chance_count_at_most(by_chance)
+    return different <= allowed and cells <= most, (
+        f"; this column was made from the description alone, and chance would make {by_chance:.2f}; allowed up to {allowed}, in "
+        f"{most} cells at most."
+    )
+
+
+def _places_refused(real: _Real, twin: _Twin, kind: int) -> "tuple[str, ...]":
+    """The columns in which the twin holds more real places (``kind`` 0) or numbers that may be one (1) than it may (`_allowed_undrawn`)."""
+    return tuple(real.plan.columns[at].name for at in sorted(twin.places) if not _allowed_undrawn(real, at, twin.places[at][kind])[0])
+
+
+def _noted(real: _Real, twin: _Twin) -> "tuple[str, ...]":
+    """The columns of numbers, dates, times or labels in which C4 refuses a text of a few real people, or another column's name or number beyond chance (plan P4-D741)."""
+    places = set(twin.notes) | {
+        at for at in twin.contacts if _among(real.plan.columns[at]) or real.plan.columns[at].kind in (KIND_NUMBER, KIND_DATE, KIND_LABEL)
+    }
+    for at in twin.elsewhere:
+        named, numbered, moved, _renamed = twin.elsewhere[at]
+        column = real.plan.columns[at]
+        if (_among(column) or column.kind in (KIND_NUMBER, KIND_DATE, KIND_LABEL)) and (named or len(numbered) > _met_by_chance(moved, 9)):
+            places |= {at}
+    return tuple(real.plan.columns[at].name for at in sorted(places))
+
+
+def _in_doubt(real: _Real, twin: _Twin, settled: "frozenset[str]") -> "list[int]":
+    """The places of the columns C4 fails that a second look at the real table may say more of (`_look_again`): a date column whose twin passes no single split's allowance, and a column nobody answered about (``settled``: the ones somebody did) that is an identifier or a text by its cells alone."""
+    counted = {name for name, equal in twin.identifiers + twin.details + twin.elements if equal}
+    dates = [tally for _name, tally in twin.dates]
+    doubted: "list[int]" = []
+    for at in range(len(real.plan.columns)):
+        column = real.plan.columns[at]
+        if column.kind == KIND_DATE:
+            mine, _fresh, allowed = _allowed_rate(dates[0], False)
+            dates = dates[1:]
+            doubted += [at] if mine > allowed else []
+        elif (column.name in counted and column.name not in settled and at != real.plan.person
+                and not named_as_an_identifier(column.name)):
+            doubted += [at]
+    return doubted
+
+
+def _look_again(table: reading.Table, real: _Real, units: "list[int]", places: "list[int]") -> "tuple[tuple[str, ...], tuple[str, ...]]":
+    """The real table's columns at ``places`` (`_in_doubt`) read once more, so a twin that passes costs nothing more: a date column's fresh halves nine times (`_dates_moved`, kept in ``real``); returned, the names of the others whose values read as names of things (`_released_kind`) and hold nothing else of a person but a day (`_things_held`): the ones an answer would free; and apart, where no value looks like a name, those that hold other words nobody spoke of, remarks (`ColumnPlan.sentences`, whatever they say) or `drain, left, placed 3/4/2031`: answered a code, a number stands in the place of each that few people share."""
+    unanswered: "list[str]" = []
+    remarked: "list[str]" = []
+    for at in places:
+        column = real.plan.columns[at]
+        cells = reading.column_values(table, at)
+        if column.kind == KIND_DATE:
+            real.date_moved[at] = _dates_moved(_read_cells(column, cells, False), units, real.halves)
+            continue
+        if column.sentences:
+            remarked += [column.name]
+            continue
+        present = [cell for cell in cells if not parsing.is_missing_text(cell)]
+        asked = _released_kind(ColumnPlan(column.name), present, cells, units if real.plan.person >= 0 else None)
+        if asked is not None and asked.things:
+            held = _things_held(asked, cells, _read_cells(asked, cells, False), units)
+            if held.rare or held.sought:
+                continue
+            if held.named:
+                unanswered += [column.name]
+            else:
+                remarked += [column.name]
+    return tuple(unanswered), tuple(remarked)
+
+
+def _check_identifiers(real: _Real, twin: _Twin, reported: bool = True) -> Check:
+    """C4: identifier cells, text cells holding a person's details and ages past the top code (none allowed), rare real dates (a rate rule each), and the numbers of the report beside the twin (``reported``: one stands there)."""
     lines: "list[str]" = []
     passed = True
     measured = False
@@ -1909,11 +7194,82 @@ def _check_identifiers(real: _Real, twin: _Twin) -> Check:
         measured = True
         passed = passed and equal == 0
         lines += [f"Identifier column {name}: {equal} twin cells equal a real one."]
+    for at in sorted(twin.runs):
+        # ...of the numbers among a record number's words, none, however many people share one (`_runs_held`). The twin that
+        # the description makes alone knows none of them and may meet one by chance (`_runs_met`): so many are allowed, and
+        # only where the report beside it says that this column was made so.
+        cells, different = twin.runs[at][:2]
+        fits, how_many = _allowed_undrawn(real, at, twin.runs[at])
+        measured = True
+        passed = passed and fits
+        lines += [
+            f"{_place_said(real.plan.columns[at])}: {cells} twin cells hold a long number that stands among the words of a real cell, "
+            f"such as a postal code, a lot, a serial number or a latitude ({different} different ones){how_many}" + (
+                "" if fits else
+                " Describe the table again and make the twin again with this version. If this line comes back, take these numbers out "
+                "of the column in a copy of your table, and make the twin from that copy.")
+        ]
+    for at in sorted(twin.places):
+        # ...A PLACE SMALLER THAN A STATE, none either, whatever was answered (`_places_held`; plan P4-D760).
+        cells, different = twin.places[at][0][:2]
+        fits, how_many = _allowed_undrawn(real, at, twin.places[at][0])
+        measured = True
+        passed = passed and fits
+        if cells:
+            lines += [
+                f"{_place_said(real.plan.columns[at])}: {cells} twin cells hold a real postal code or a real pair of coordinates of this "
+                f"column ({different} different ones){how_many}" + (
+                    "" if fits else
+                    " A place smaller than a state is an identifier (HIPAA's Safe Harbor). Say that this column is one (--identifier), "
+                    "or take the column, or the codes in it, out of a copy of your table; then describe it and make the twin again.")
+            ]
+        # ...AND FIVE FIGURES THAT MAY BE A POSTAL CODE OR A CODE OF ANOTHER KIND: refused, and said as no more than that.
+        placed = not fits
+        cells, different = twin.places[at][1][:2]
+        fits, how_many = _allowed_undrawn(real, at, twin.places[at][1])
+        passed = passed and fits
+        if cells:
+            lines += [
+                f"{_place_said(real.plan.columns[at])}: {cells} twin cells hold five figures of this column that may be a real postal code "
+                f"({different} different ones){how_many}" + (
+                    "" if fits else " The line above says what to do." if placed else
+                    " They are written as a postal code is behind its town, and codes of operations, tests and medicines are written so, "
+                    "too. If they are such codes, say that this column holds codes (--code). If they are postal codes, say that it is an "
+                    "identifier (--identifier), or take the column, or the postal codes in it, out of a copy of your table. Then make the "
+                    "twin again.")
+            ]
+    if real.untold:
+        # ...the columns nobody answered about are record numbers or not by the description alone (`_held_as_numbers`).
+        columns = ""
+        for name in real.untold[:_UNTOLD_NAMED]:
+            columns = columns + ", " + name if columns else name
+        more = f" and {len(real.untold) - _UNTOLD_NAMED} more" if len(real.untold) > _UNTOLD_NAMED else ""
+        lines += [
+            f"This check was run without the table's description, so it is not known whether column(s) {columns}{more} were held as "
+            f"record numbers. Long numbers stand among their words, such as a lot, and the twin was searched for postal codes and "
+            f"coordinates alone."
+        ]
+    for at in sorted(twin.chance):
+        by_chance, most = twin.chance[at]
+        lines += [
+            f"Identifier column {real.plan.columns[at].name}: {by_chance} more equal a remark of 1 to {RARE_HOLDERS_MOST} real people "
+            f"by chance: every word of it is one that many people write, it says nothing of a person, and at each number of words "
+            f"they are no more than one half of the real people gives against the other (allowed up to {most} in all)."
+        ]
     for name, kept in twin.placeholders:
         # ...apart, and judged by no bound: a placeholder more than `RARE_HOLDERS_MOST` people share names nobody.
         lines += [f"Identifier column {name}: {kept} twin cells hold a placeholder (a minus sign and at most "
                   f"{PLACEHOLDER_FIGURES} figures) that more than {RARE_HOLDERS_MOST} people share in the real "
                   f"column; it names no person and is not counted above."]
+    unasked = {column.name for column in real.plan.columns if column.sentences}
+    for name, kept in twin.shared:
+        if name in unasked:
+            lines += [f"Identifier column {name}: {kept} twin cells hold a remark that more than {RARE_HOLDERS_MOST} real people "
+                      f"share and that says nothing of a person; it is not counted above."]
+            continue
+        lines += [f"Identifier column {name}: {kept} twin cells hold a number that more than {RARE_HOLDERS_MOST} real people "
+                  f"share, as a visit's, a site's or a bed's is, or one that carries such a count on; you answered that it names "
+                  f"no person, and it is not counted above."]
     for name, equal in twin.details:
         measured = True
         passed = passed and equal == 0
@@ -1925,65 +7281,833 @@ def _check_identifiers(real: _Real, twin: _Twin) -> Check:
         lines += [
             f"Text column {name}: {met} twin cells hold a name or a number of a real cell holding a person's details."
         ]
+    for at in sorted(twin.notes):
+        measured = True
+        passed = False
+        copied, retold = twin.notes[at]
+        lines += [
+            f"{_place_said(real.plan.columns[at])}: {copied} twin cells hold a text that 1 to {RARE_HOLDERS_MOST} real people "
+            f"have, and {retold} a name or a number out of one; none is allowed."
+        ]
+    for at in sorted(twin.contacts):
+        measured = True
+        passed = False
+        lines += [
+            f"{_place_said(real.plan.columns[at])}: {sum(twin.contacts[at][marks] for marks in twin.contacts[at])} twin cells hold an "
+            f"e-mail address, a web address or a social security number that 1 to {RARE_HOLDERS_MOST} real people have; none is allowed."
+        ]
+    for at in sorted(twin.told):
+        measured = True
+        passed = False
+        lines += [
+            f"{_place_said(real.plan.columns[at])}: {sum(twin.told[at][marks] for marks in twin.told[at])} twin cells hold a text, a "
+            f"name, a number or an address that 1 to {RARE_HOLDERS_MOST} real people have in another column; none is allowed."
+        ]
+    for at in sorted(twin.beside):
+        measured = True
+        passed = False
+        lines += [
+            f"{_place_said(real.plan.columns[at])}: {sum(twin.beside[at][pair] for pair in twin.beside[at])} times two words stand near each "
+            f"other in the twin that only 1 to {RARE_HOLDERS_MOST} real people write near each other, though more people write each of them "
+            f"({len(twin.beside[at])} different pairs), as a person's given name and family name do; none is allowed. Make the twin again "
+            f"with this version."
+        ]
+    for at in sorted(twin.old_ages):
+        measured = True
+        passed = False
+        lines += [
+            f"{_place_said(real.plan.columns[at])}: {twin.old_ages[at]} twin cells say an exact age above {AGE_TOP - 1}, as only an age is "
+            f"said (95 years old, aged 95), or a year of birth that shows one (born in 1926); none is allowed, however many people have "
+            f"it. Describe the table again and answer that this column holds ages."
+        ]
+    for at in sorted(twin.long_numbers):
+        measured = True
+        passed = False
+        lines += [
+            f"{_place_said(real.plan.columns[at])}: {twin.long_numbers[at]} twin cells hold a telephone number, or a whole number of "
+            f"{taxonomy.IDENTIFIER_WORD_FIGURES} figures or more, that 1 to {RARE_HOLDERS_MOST} real people have; none is allowed. Make "
+            f"the twin again with this version."
+        ]
+    if real.printed:
+        measured = True
+        passed = False
+        lines += [
+            f"The report beside the twin: {len(real.printed)} numbers it prints are ones that 1 to {RARE_HOLDERS_MOST} real people have (of "
+            f"{EXACT_FIGURES} figures or more, or a long number typed among short ones); none is allowed, for the report leaves with the "
+            f"twin. Make the twin again with this version."
+        ]
+    for at in sorted(twin.elsewhere):
+        named, numbered, moved, renamed = twin.elsewhere[at]
+        what = _place_said(real.plan.columns[at])
+        if named:
+            allowed = _met_by_chance(renamed, 25)
+            passed = passed and len(named) <= allowed
+            lines += [
+                f"{what}: {sum(named[digest] for digest in named)} twin cells hold a person's whole name that "
+                "stands in another column of the real table; " + (
+                    f"{len(named)} different ones, and with the last letter changed {renamed / 25:.2f} do on average, by "
+                    f"chance; allowed up to {allowed}." if renamed else "none is allowed.")
+            ]
+        if numbered:
+            allowed = _met_by_chance(moved, 9)
+            passed = passed and len(numbered) <= allowed
+            lines += [
+                f"{what}: {len(numbered)} different whole numbers of the twin stand in an identifier column of "
+                f"the real table{' or, long ones, among the short numbers of another column' if real.typed_sets else ''}; with their last figure changed {moved / 9:.2f} do on average, by chance; allowed up to "
+                f"{allowed}."
+            ]
     for name, over in twin.ages:
         measured = True
         passed = passed and over == 0
         lines += [f"Age column {name}: {over} twin cells past {AGE_TOP}."]
-    for name, tally in twin.dates:
+    for name, shared, met, moved in twin.dated:
+        measured = True
+        allowed = _dated_allowed(moved)
+        passed = passed and met <= allowed
+        lines += [
+            f"Text column {name}: {met} twin texts with a date, in words {'many' if shared else 'few'} people share, equal a "
+            f"real one 1 to {RARE_HOLDERS_MOST} people hold; with their date moved by 1 to {TEXT_WEEKS_MOVED} weeks, or "
+            f"months or years where more do, {moved / (2 * TEXT_WEEKS_MOVED):.2f} do on average, by chance; allowed up to "
+            f"{allowed}."
+        ]
+    places = [at for at in range(len(real.plan.columns)) if real.plan.columns[at].kind == KIND_DATE]
+    for at, (name, tally) in zip(places, twin.dates):
         if tally.first_total == 0 or tally.second_total == 0 or tally.twin_total == 0:
             lines += [f"Date column {name}: no present date on one side; not measured."]
             continue
         measured = True
         one, said = _rate_check("cells", "a date 1 to 10 people hold", tally, False)
+        if not one and at in real.date_moved:
+            one, again = _moved_check(tally, real.date_moved[at])
+            said = said + again
         passed = passed and one
         lines += [f"Date column {name}: {line}" for line in said]
+        shared_days, met, moved = twin.crowds[at] if at in twin.crowds else (0, 0, 0)
+        if met:
+            # ...one neighbour in a dozen weeks is no measure of chance: none is allowed there.
+            allowed = _chance_count_at_most((moved + 1) / TEXT_WEEKS_MOVED) if moved > 1 else 0
+            passed = passed and met <= allowed
+            lines += [
+                f"Date column {name}: {met} of the {shared_days} days that {CROWDED_PEOPLE} or more of the twin's people "
+                f"share are a day 1 to {RARE_HOLDERS_MOST} real people hold, each counted once; moved by 1 to "
+                f"{TEXT_WEEKS_MOVED} weeks {moved / TEXT_WEEKS_MOVED:.2f} do on average, by chance; allowed up to {allowed}."
+            ]
     if not measured:
         lines += ["No identifier, age, text or date column was read."]
+    if not reported:
+        lines += ["No report stands beside the twin (its name with -report.txt), so none was read. If one leaves with the twin, put it there and check again."]
     return Check("C4", "identifiers and dates", measured, passed, tuple(lines))
 
 
-def _check_combinations(real_side: _Side, real: _Real, twin_side: _Side) -> Check:
-    """C5: twin rows holding a combination one real row holds, against each half's rows holding one the other half holds once."""
-    if real_side.combined == 0:
-        return Check("C5", "rare combination", False, True, ("No label, age, place or few-valued number column was read.",))
+def _once_a_person(units: "list[int]", digests: "list[int]") -> "tuple[list[int], list[int]]":
+    """Every different combination a person holds, once: its person and its digest."""
+    seen: "set[int]" = set()
+    who: "list[int]" = []
+    what: "list[int]" = []
+    for unit, digest in zip(units, digests):
+        once = hash((unit, digest))
+        if once not in seen:
+            seen |= {once}
+            who += [unit]
+            what += [digest]
+    return who, what
+
+
+def _combination_tally(
+    real: "tuple[list[int], list[int]]", twin: "list[int]", seed: int, shared: "frozenset[int]" = frozenset(),
+    left_out: "frozenset[int]" = frozenset(),
+) -> _Tally:
+    """C5's counts at the split of the people under ``seed``: ``real``, each combination's person and digest, and ``twin``, each twin one's digest, against the combinations one person of a half holds, but for those of ``shared``; no real person's combination of ``left_out`` is counted for a fresh one."""
     counts: "list[dict[int, int]]" = [{}, {}]
-    whole: "dict[int, int]" = {}
-    combined = _words_listed(real_side.combination)
-    for row in range(real_side.rows):
-        digest = combined[row]
-        held = counts[real.halves[row]]
-        held[digest] = 2 if digest in held else 1
-        whole[digest] = 2 if digest in whole else 1
+    halves = bytearray(_half_of(seed, unit) for unit in real[0])
+    for unit, digest, half in zip(real[0], real[1], halves):
+        held = counts[half]
+        held[digest] = unit if (digest not in held or held[digest] == unit) and digest not in shared else _SEVERAL
     tally = _Tally()
     matched: "dict[int, int]" = {}
     read: "dict[int, int]" = {}
-    for row in range(real_side.rows):
-        digest = combined[row]
-        other = counts[1 - real.halves[row]]
-        hit = digest in other and other[digest] == 1
-        if real.halves[row] == 0:
+    for unit, digest, half in zip(real[0], real[1], halves):
+        if digest in left_out:
+            continue
+        other = counts[1 - half]
+        hit = digest in other and other[digest] != _SEVERAL
+        if half == 0:
             tally.first_total += 1
             tally.first_in_second += 1 if hit else 0
         else:
             tally.second_total += 1
             tally.second_in_first += 1 if hit else 0
-        _count_in(read, real_side.unit[row], 1)
-        _count_in(matched, real_side.unit[row], 1 if hit else 0)
+        _count_in(read, unit, 1)
+        _count_in(matched, unit, 1 if hit else 0)
+    # ...a person's combinations meet another's together: so many at once, weighed by how many each person holds.
+    tally.block = sum(read[unit] * read[unit] for unit in read) / max(len(real[0]), 1)
     tally.design = _design_effect(matched, read)
-    unique = sum(1 for digest in whole if whole[digest] == 1)
-    holding = 0
-    del combined
-    for digest in _words_listed(twin_side.combination):
+    if sum(1 for unit in matched if matched[unit]) <= RARE_HOLDERS_MOST:
+        tally.design = max(tally.design, tally.block)
+    for digest in twin:
         tally.twin_total += 1
-        unique_first = digest in counts[0] and counts[0][digest] == 1
-        unique_second = digest in counts[1] and counts[1][digest] == 1
+        unique_first = digest in counts[0] and counts[0][digest] != _SEVERAL
+        unique_second = digest in counts[1] and counts[1][digest] != _SEVERAL
         tally.twin_in_first += 1 if unique_first else 0
         tally.twin_in_second += 1 if unique_second else 0
         tally.twin_in_both += 1 if unique_first and unique_second else 0
-        holding += 1 if digest in whole and whole[digest] == 1 else 0
-    passed, lines = _rate_check("rows", "a combination one row of the half holds", tally, False)
+    return tally
+
+
+def _numbers_behind(column: ColumnPlan, part: "list[int]", read: _Cells) -> "dict[int, float]":
+    """The number behind each digest of a column of numbers' part of the combinations (`_combination_part`), an age in whole years."""
+    return {digest: float(_whole_years(value)) if column.age else value for digest, value in zip(part, read.values) if value is not None}
+
+
+def _combination_parts(table: reading.Table, plan: Plan) -> "tuple[list[list[int]], list[dict[int, float]]]":
+    """Each column's part of C5's combinations, a digest a row, in the order the walk folds them in (`_take_common`); and of a column of numbers the number behind each digest, an age in whole years."""
+    parts: "list[list[int]]" = []
+    numbers: "list[dict[int, float]]" = []
+    for start, end in reading.column_groups(table):
+        for at in range(start, end):
+            column = plan.columns[at]
+            if column.fact:
+                place = column.kind == KIND_IDENTIFIER and column.place
+                read = _read_cells(column, reading.column_values(table, at), place)
+                part = _combination_part(column, read)
+                if part is not None:
+                    parts += [part]
+                    numbers += [_numbers_behind(column, part, read) if column.kind == KIND_NUMBER else {}]
+    return parts, numbers
+
+
+def _people_in_order(units: "list[int]", part: "list[int]", numbers: "dict[int, float]") -> "list[tuple[int, int]]":
+    """A column's numbers (``numbers``, by the digest that ``part`` has on a row) from the lowest up: each one's digest and how many people have it or a lower one, a person once a number."""
+    people: "dict[int, int]" = {}
+    for digest in _once_a_person(units, part)[1]:
+        if digest in numbers:
+            _count_in(people, digest, 1)
+    found: "list[tuple[int, int]]" = []
+    for _number, digest in sorted((numbers[digest], digest) for digest in people):
+        found += [(digest, people[digest] + (found[-1][1] if found else 0))]
+    return found
+
+
+def _as_the_twin_writes(
+    real: "tuple[list[list[int]], list[dict[int, float]]]", twin: "tuple[list[list[int]], list[dict[int, float]]]",
+    units: "tuple[list[int], list[int]]",
+) -> "tuple[list[list[int]], bool]":
+    """Each column's part of the real rows' combinations (`_combination_parts`), a number that the twin writes nowhere read as the one that stands at its place among the twin's people, those of either table (``units``) put in the order of their numbers.
+
+    A TWIN WRITES THE AGES OF A FEW PEOPLE TOGETHER. MEASURED on an invented
+    clinic of 1,150 patients: the product's own twin wrote 42 for the 139
+    younger than 49, and `42, F, fistula`, two real people's as written, stood
+    on 58 of its people as it should, for 46 real ones are meant. (The nearest
+    number it writes was read before: 49 for the 41 of 46 to 48.) A COLUMN IS
+    READ SO ONLY WHERE such numbers stand on one real row in
+    `UNWRITTEN_ONE_IN` at most: a twin that writes a single person's age on
+    everybody would make that person's facts everybody's. The second value
+    says whether every column that holds such numbers was read so: where one
+    was not, the twin's people beside a combination have that one age as well
+    and tell nothing (`_check_combinations`). One pass over the rows, and the
+    different numbers of the column put in order.
+    """
+    found: "list[list[int]]" = []
+    known = True
+    for part, numbers, others, written in zip(real[0], real[1], twin[0], twin[1]):
+        moved = sum(1 for digest in part if digest in numbers and digest not in written)
+        if not moved or not written or moved * UNWRITTEN_ONE_IN > len(part):
+            found += [part]
+            known = known and not moved
+            continue
+        ours, theirs = _people_in_order(units[0], part, numbers), _people_in_order(units[1], others, written)
+        read: "dict[int, int]" = {}
+        below = at = 0
+        for digest, upto in ours:
+            while theirs[at][1] * 2 * ours[-1][1] <= (below + upto) * theirs[-1][1]:
+                at += 1
+            below = upto
+            if digest not in written:
+                read[digest] = theirs[at][0]
+        found += [[read[digest] if digest in read else digest for digest in part]]
+    return found, known
+
+
+def _facts_counted(
+    real: "tuple[bytes | bytearray | list[int], list[list[int]]]",
+    twin: "tuple[bytes | bytearray | list[int], list[list[int]]]",
+    entries: "tuple[list[int], list[int]]",
+) -> "tuple[dict[int, int], list[list[int]], list[dict[int, int]]]":
+    """Of the real people's combinations whose every fact the twin writes: how many people hold each; its facts, one list a column in the same order; and how many of the twin's people have each fact, a column at a time.
+
+    ``real`` and ``twin`` are each row's combination and each column's part of
+    it; ``entries`` the combinations of the real people and of the twin's, one
+    a person and combination.
+    """
+    held: "list[dict[int, int]]" = [{}, {}]
+    row_of: "list[dict[int, int]]" = [{}, {}]
+    for side, table in enumerate((real, twin)):
+        for digest in entries[side]:
+            _count_in(held[side], digest, 1)
+        for row, digest in enumerate(_words_listed(table[0])):
+            row_of[side][digest] = row
+    theirs: "list[dict[int, int]]" = []
+    for part in twin[1]:
+        theirs += [{}]
+        for digest in held[1]:
+            _count_in(theirs[-1], part[row_of[1][digest]], held[1][digest])
+    kept = {digest: held[0][digest] for digest in held[0]
+            if all(part[row_of[0][digest]] in counts for part, counts in zip(real[1], theirs))}
+    return kept, [[part[row_of[0][digest]] for digest in kept] for part in real[1]], theirs
+
+
+def _dealt_apart(
+    counted: "tuple[dict[int, int], list[list[int]], list[dict[int, int]]]", entries: "tuple[list[int], list[int]]"
+) -> "dict[int, float]":
+    """How often each combination of the real people would stand among a twin's were its facts (``counted``, `_facts_counted`) dealt among its people apart from one another: the product of the shares its facts have, each the SMALLER of its shares in the two tables; 0 where the twin writes one of the facts nowhere.
+
+    THE SMALLER, for a real person's facts copied onto many of the twin's make
+    each of these facts common there, and so gave their own copies leave (the
+    outside reading of 0.1.1: one person's on 16,000 of 20,000). A twin
+    writes no rare age and no rare ward: a fact's share in the real table is
+    read among the people whose every fact the twin writes.
+    """
+    kept, facts, theirs = counted
+    every = sum(kept[digest] for digest in kept)
+    shares = [1.0] * len(kept)
+    for column, other in zip(facts, theirs):
+        ours: "dict[int, int]" = {}
+        for fact, digest in zip(column, kept):
+            _count_in(ours, fact, kept[digest])
+        shares = [share * min(ours[fact] / every, other[fact] / len(entries[1])) for share, fact in zip(shares, column)]
+    found = {digest: 0.0 for digest in entries[0]}
+    for digest, share in zip(kept, shares):
+        found[digest] = share
+    return found
+
+
+def _weighed(counted: "tuple[dict[int, int], list[list[int]], list[dict[int, int]]]") -> "dict[int, float]":
+    """What each real person counts for, by their combination, where every fact is to be as frequent among them as among the twin's people (``counted``, `_facts_counted`): each column's shares set right in turn, `WEIGHED_ROUNDS` times over."""
+    kept, facts, theirs = counted
+    weights = [float(kept[digest]) for digest in kept]
+    for _round in range(WEIGHED_ROUNDS):
+        for column, other in zip(facts, theirs):
+            held: "dict[int, float]" = {}
+            for fact, weight in zip(column, weights):
+                held[fact] = held[fact] + weight if fact in held else weight
+            weights = [weight * other[fact] / held[fact] for fact, weight in zip(column, weights)]
+    return {digest: weight / kept[digest] for digest, weight in zip(kept, weights)}
+
+
+def _met_as_weighed(real: "tuple[list[int], list[int]]", weights: "dict[int, float]", seed: int, shared: "frozenset[int]") -> float:
+    """How many times as often a fresh half holds a combination that one person of the other holds (but one of ``shared``) once its people count as they are ``weights`` (`_weighed`), over `COMBINATION_SPLITS` splits: 1 at least, so that this look is never the narrower one, and `RARE_HOLDERS_MOST` meetings are read beside them that count once, for a few people's weights say little."""
+    hits = weighed = 0.0
+    for split in range(COMBINATION_SPLITS):
+        held: "list[dict[int, int]]" = [{}, {}]
+        halves = bytearray(_half_of(seed + split, unit) for unit in real[0])
+        for unit, digest, half in zip(real[0], real[1], halves):
+            known = held[half]
+            known[digest] = unit if digest not in known or known[digest] == unit else _SEVERAL
+        for digest, half in zip(real[1], halves):
+            if digest in weights and digest not in shared and digest in held[1 - half] and held[1 - half][digest] != _SEVERAL:
+                hits += 1.0
+                weighed += weights[digest]
+    every = [weights[digest] for digest in real[1] if digest in weights]
+    return max((weighed * len(every) / math.fsum(every) + RARE_HOLDERS_MOST) / (hits + RARE_HOLDERS_MOST), 1.0) if hits else 1.0
+
+
+def _nobody_holds(real: "tuple[list[int], list[int]]", twin: "list[int]", apart: "dict[int, float]") -> "tuple[float, float, float]":
+    """How often combinations are ones that no real person holds: the twin's; a real person's, but for that person, among those whose every fact the twin writes; and those that facts dealt apart (``apart``, `_dealt_apart`) would make. A copy is one somebody holds, so copies lower the first and add to none."""
+    people: "dict[int, int]" = {}
+    for unit, digest in zip(real[0], real[1]):
+        people[digest] = unit if digest not in people or people[digest] == unit else _SEVERAL
+    written = [digest for digest in real[1] if apart[digest] > 0.0]
+    if not twin or not written:
+        return 0.0, 0.0, 0.0
+    return (
+        sum(1 for digest in twin if digest not in people) / len(twin),
+        sum(1 for digest in written if people[digest] != _SEVERAL) / len(written),
+        max(1.0 - math.fsum(apart[digest] for digest in people), 0.0),
+    )
+
+
+def _mixed_share(ours: float, real_ones: float, dealt: float) -> float:
+    """How freely a twin mixes its people's facts, 0 to 1, from the three rates of `_nobody_holds`: where the twin's stands between a real person's and that of facts dealt apart."""
+    return min(max((ours - real_ones) / (dealt - real_ones), 0.0), 1.0) if dealt > real_ones else 0.0
+
+
+def _dealt_on_one(real: "tuple[list[int], list[int]]", apart: "dict[int, float]", seed: int) -> float:
+    """How often facts dealt apart (``apart``) would make a combination that one person alone of a half holds, at the split under ``seed``; both halves summed, as every rate here is (`_allowed_rate`)."""
+    held: "list[dict[int, int]]" = [{}, {}]
+    for unit, digest in zip(real[0], real[1]):
+        known = held[_half_of(seed, unit)]
+        known[digest] = unit if digest not in known or known[digest] == unit else _SEVERAL
+    return math.fsum(apart[digest] for known in held for digest in known if known[digest] != _SEVERAL)
+
+
+def _by_others(entries: "tuple[list[int], list[int]]", key: "dict[int, int]", wanted: "frozenset[int]", holders: "frozenset[int]") -> "dict[int, int]":
+    """Of each combination ``wanted``, how many of the ``entries`` (one a person and combination: its person, its digest) that have its ``key`` are of people who do not hold it (``holders``: who holds any of them)."""
+    asked = {key[digest] for digest in wanted}
+    every: "dict[int, int]" = {}
+    own: "dict[int, int]" = {}
+    for unit, digest in zip(entries[0], entries[1]):
+        if key[digest] in asked:
+            _count_in(every, key[digest], 1)
+            if unit in holders:
+                _count_in(own, hash((unit, key[digest])), 1)
+    theirs: "dict[int, int]" = {}
+    for unit, digest in zip(entries[0], entries[1]):
+        if digest in wanted:
+            _count_in(theirs, digest, own[hash((unit, key[digest]))])
+    return {digest: every[key[digest]] - theirs[digest] for digest in wanted}
+
+
+def _told_by(
+    rows: "tuple[bytes | bytearray | list[int], list[list[int]]]", entries: "tuple[list[int], list[int]]", wanted: "frozenset[int]"
+) -> "list[dict[int, float]]":
+    """A fact at a time, on how many people each combination ``wanted`` would stand by those who hold every fact of it BUT THAT ONE, were it as frequent among them as among all others: where 33 hold `86, M, fistula`, some 25 hold `86, F, fistula`, for there are three women to four men.
+
+    WHO HOLDS THE COMBINATION IS LEFT OUT WITH ALL THEIR ROWS, for a copied
+    person's own visits differ in one fact as well: a hundred copies of one
+    patient, seen with a catheter and with a fistula, stood beside themselves.
+
+    ``rows`` is each row's combination and each column's part of it (as
+    `_facts_counted`), ``entries`` the people and their combinations, one
+    entry each. Four passes a column.
+    """
+    row_of = {digest: row for row, digest in enumerate(_words_listed(rows[0]))}
+    holders = frozenset(unit for unit, digest in zip(entries[0], entries[1]) if digest in wanted)
+    whole = {digest: 0 for digest in entries[1]}
+    others = _by_others(entries, whole, wanted, holders)
+    for at, part in enumerate(rows[1]):
+        whole = {digest: whole[digest] ^ hash((at, part[row_of[digest]])) for digest in whole}
+    found: "list[dict[int, float]]" = []
+    for at, part in enumerate(rows[1]):
+        fact = {digest: part[row_of[digest]] for digest in whole}
+        with_it = _by_others(entries, fact, wanted, holders)
+        but_it = _by_others(entries, {digest: whole[digest] ^ hash((at, fact[digest])) for digest in whole}, wanted, holders)
+        neither = {digest: others[digest] - with_it[digest] - but_it[digest] for digest in wanted}
+        found += [{digest: but_it[digest] * with_it[digest] / neither[digest] if neither[digest] > 0 else 0.0 for digest in wanted}]
+    return found
+
+
+def _all_but_one(
+    twin: "tuple[bytes | bytearray | list[int], list[list[int]]]", theirs: "tuple[list[int], list[int]]",
+    real: "tuple[bytes | bytearray | list[int], list[list[int]]]", mine: "tuple[list[int], list[int]]",
+    kept: "dict[int, int]", wanted: "frozenset[int]",
+) -> "dict[int, float]":
+    """On how many of the twin's people each combination ``wanted`` would stand as far as those tell who hold every fact of it BUT ONE (`_told_by`), in the twin (``twin`` and ``theirs``: its rows and its people) and in the real table as it was read (``real`` and ``mine``; ``kept``: how many real people hold each).
+
+    WHY. The product's own twin writes some facts more often than the real
+    table, and their few real holders' combinations with them. MEASURED on an
+    invented clinic of planned visits: 14 real children came at 20 months and
+    141 of its own, so what six real ones held stood on 54, and nobody was
+    copied. A COPY HAS NO SUCH PEOPLE BESIDE IT: sixty of one person's facts
+    add no man to sixty women.
+
+    A FACT TELLS ONLY AS FAR AS THE REAL TABLE JOINS IT WITH THE REST. Where
+    two facts seldom meet, as the breast and an age of thirty months, those
+    who hold one of them are many, and at their word one real child's facts
+    on sixty of 20,000 passed. So what a fact tells of the twin counts for
+    the part that the real holders are of what it tells of the real table,
+    and never for more than itself. A combination may be rare by luck too: one
+    child held one of which each of its facts told seven to fourteen, and a
+    good twin wrote it for 56. Where even the least that any of its facts
+    tells there is more than hold it, and chance leaves so few of so many,
+    that number is taken for theirs; of the forty-five that a late month and
+    the breast tell of, chance does not leave one.
+
+    AND THE FACT THAT TELLS THE SECOND MOST IS READ: one person's facts with
+    the gender drawn anew have such people beside them by the gender alone.
+    """
+    ours, others = _told_by(real, mine, wanted), _told_by(twin, theirs, wanted)
+    found: "dict[int, float]" = {}
+    for digest in wanted:
+        here, there = [one[digest] for one in others], [one[digest] for one in ours]
+        usual = float(kept[digest])
+        if usual < min(there) <= _chance_count_at_most(usual + 1.0, MIXED_ONE_TAIL):
+            usual = min(there)
+        tells = sorted(told * min((usual + 1.0) / (first + 1.0), 1.0) for told, first in zip(here, there))
+        found[digest] = tells[-2] if len(tells) > 1 else 0.0
+    return found
+
+
+def _mixed_freely(
+    mine: "tuple[list[int], list[int]]", theirs: "list[int]", apart: "dict[int, float]", weights: "dict[int, float]",
+    made: "dict[int, tuple[float, float, float, float]]", seed: int,
+) -> "tuple[bool, str]":
+    """C5's look at a twin whose rate of combinations is too high: whether so many are what its own mixing of the facts makes (plan P4-D749).
+
+    WHY. A combination few real people hold can be one of common facts that
+    seldom meet: an age of eight months beside a bottle, where feeding goes
+    with the age. A twin that ties the two less writes it for many people, by
+    its own common facts. MEASURED on two invented clinics of repeated visits:
+    every honest twin was refused, 190 per 10,000 for 31 in a fresh half; the
+    twin's own facts dealt apart give 200.
+
+    HOW FREELY A TWIN MIXES IS READ, NOT SUPPOSED: by how often its people
+    hold a combination that NO real person holds, between how often a real one
+    holds one nobody else does (nothing mixed) and the rate of facts dealt
+    apart (all mixed). NOTHING THAT WAS COPIED ADDS TO WHAT IS ALLOWED: a copy
+    is a combination somebody holds, and no fact counts there for more than
+    its share in the real table (`_dealt_apart`). Three
+    things are then asked, the first two on the average of
+    `COMBINATION_SPLITS` splits. (1) All together the twin's people hold such
+    combinations no more often than a fresh half's and `MIXED_ALL_TIMES`
+    times what so much mixing makes. (2) Those its facts, dealt apart, would
+    make in fewer than one person are counted alone, against a fresh half's:
+    no mixing makes them. (3) On NO ONE combination of
+    1 to `RARE_HOLDERS_MOST` real people do more of the twin's stand than
+    chance puts there with nobody copied (``made``, `_most_uncopied`). As long
+    as it was only asked whether the twin mixes, one person in twenty mixed
+    freely hid one real person's facts on thirty of 5,000 (outside reading
+    H); as long as the twin's own shares were taken, one real person's facts
+    on four in five of its people passed (outside reading I).
+
+    A TWIN WRITES NO RARE AGE AND NO RARE WARD, so its people are more alike
+    than the real ones and meet a real one more often by that alone. The fresh
+    halves are therefore read here on the real people whose every fact the
+    twin writes. MEASURED on an invented table of 2,000 patients: a twin that
+    copied nobody met 1.6 times as often as a fresh half of them all. Its own
+    people's likeness was the yardstick before, and each real person's facts
+    copied onto four of its people made it wider.
+
+    WHERE PEOPLE HAVE SEVERAL ROWS each of them also counts as often as the
+    twin writes their facts (`_weighed`, `_met_as_weighed`; ``weights``, none
+    elsewhere): copies of many people leave the share of each fact what it
+    was. MEASURED on an invented table of 3,000 patients: the product's own
+    twin, with more middle ages and usual wards, met 787 per 10,000 where 750
+    were allowed; six such twins in ten were refused without it. Chance's part
+    in what is allowed grows with it in the first question, where the twins of
+    a clinic of planned visits needed it, and not in the second. In a table of
+    one row a person no good twin did, and there the look stays the narrower
+    one.
+
+    WHAT IT CANNOT SEE is a copy that stays under those bounds: a few facts
+    of few values on a few people are what chance gives as well.
+    """
+    ours, real_ones, dealt = _nobody_holds(mine, theirs, apart)
+    of_one = math.fsum(_dealt_on_one(mine, apart, seed + split) for split in range(COMBINATION_SPLITS)) / COMBINATION_SPLITS
+    mixed = _mixed_share(ours, real_ones, dealt)
+    left_out = frozenset(digest for digest in apart if apart[digest] == 0.0)
+    rates = [
+        _allowed_rate(_combination_tally(mine, theirs, seed + split, frozenset(), left_out), False) for split in range(COMBINATION_SPLITS)
+    ]
+    twin, fresh, allowed = (math.fsum(rate[at] for rate in rates) / len(rates) for at in range(3))
+    alike = _met_as_weighed(mine, weights, seed, frozenset())
+    most = alike * allowed + max(MIXED_ALL_TIMES * mixed * (of_one - alike * fresh), 0.0)
+    shared = frozenset(digest for digest in apart if apart[digest] * len(theirs) >= 1.0)
+    few = [
+        _allowed_rate(_combination_tally(mine, theirs, seed + split, shared, left_out), False) for split in range(COMBINATION_SPLITS)
+    ]
+    few_twin, few_fresh, few_allowed = (math.fsum(rate[at] for rate in few) / len(few) for at in range(3))
+    few_allowed += (_met_as_weighed(mine, weights, seed, shared) - 1.0) * few_fresh
+    above = _above_the_mixing(mine[1], theirs, made)
+    return twin <= most and few_twin <= few_allowed and not above, (
+        "Read once more, for a twin that mixes its people's facts more freely than the real table, or writes some of them more often, meets more "
+        f"such combinations by that alone. Its people hold one that no real person holds at {_ten_thousandths(ours)} per 10,000 "
+        f"(copies lower that), a real person one that nobody else holds at {_ten_thousandths(real_ones)}, facts dealt "
+        f"apart at {_ten_thousandths(dealt)}: {round(1000 * mixed)} in 1,000 are mixed so. A fresh half meets one person's of the "
+        f"other half at {_ten_thousandths(fresh)}, and {round(100 * alike) / 100} times as often once each of its people counts as often as the "
+        "twin writes their facts. So the "
+        f"twin's people may hold one of one person at up to {_ten_thousandths(most)}, and do at {_ten_thousandths(twin)}. Those "
+        f"that facts dealt apart would make in fewer than one person: the twin's {_ten_thousandths(few_twin)}, a fresh half's "
+        f"{_ten_thousandths(few_fresh)}, allowed up to {_ten_thousandths(few_allowed)}. Combinations of 1 to "
+        f"{RARE_HOLDERS_MOST} real people on more of the twin's people than so much mixing, those who hold every fact but one, and chance give: {above}; none allowed."
+    )
+
+
+def _most_beside(few: int, share: float, tail: float) -> int:
+    """On how many of a twin's people a combination that ``few`` real people hold may stand, both drawn from the same patients: of so many people together no more than ``few`` are then real ones with a chance above ``tail``, where ``share`` of all people are."""
+    chances = [1.0] + [0.0] * few
+    drawn = 0
+    while math.fsum(chances) > tail:
+        chances = [chances[at] * (1.0 - share) + (chances[at - 1] * share if at else 0.0) for at in range(few + 1)]
+        drawn += 1
+    return drawn - 1 - few
+
+
+def _on_too_many(mine: "list[int]", theirs: "list[int]", made: "dict[int, tuple[float, float, float, float]]") -> "tuple[int, int]":
+    """Of the combinations that 1 to `RARE_HOLDERS_MOST` real people hold (``mine``, one entry a person), how many stand on more of the twin's people (``theirs``) than a second sample of the same patients gives any of them (`_most_beside`, `MIXED_ONE_TAIL` over all of them) and, on the second look, than chance puts there with nobody copied (``made``, `_most_uncopied`; empty on the first); and the most people one stands on.
+
+    WHERE MOST PEOPLE'S FACTS ARE THEIR OWN the rate of such combinations is
+    high by chance, and one real person's on 200 of 3,000 moved it by less
+    than its spread.
+    """
+    people: "dict[int, int]" = {}
+    for digest in mine:
+        _count_in(people, digest, 1)
+    held: "dict[int, int]" = {}
+    for digest in theirs:
+        if digest in people and people[digest] <= RARE_HOLDERS_MOST:
+            _count_in(held, digest, 1)
+    if not held:
+        return 0, 0
+    few = sum(1 for digest in people if people[digest] <= RARE_HOLDERS_MOST)
+    share = len(mine) / (len(mine) + len(theirs))
+    most = [_most_beside(count, share, MIXED_ONE_TAIL / few) for count in range(1, RARE_HOLDERS_MOST + 1)]
+    over = [
+        held[digest] for digest in held if held[digest] > most[people[digest] - 1] and (
+            digest not in made or held[digest] > _most_uncopied(made[digest], MIXED_ONE_TAIL / few))
+    ]
+    return len(over), max(over, default=0)
+
+
+def _made_uncopied(
+    mine: "list[int]", theirs: "list[int]", counted: "tuple[dict[int, int], list[list[int]], list[dict[int, int]]]",
+    apart: "dict[int, float]", mixed: float,
+) -> "dict[int, tuple[float, float, float, float]]":
+    """What tells on how many of the twin's people (``theirs``) a combination stands with nobody copied, for each that they share with the real people (``mine``, one entry a person), in four numbers (`_most_uncopied`).
+
+    As many as hold it among as many real people, and `MIXED_ONE_TIMES` times
+    those that mixing a share ``mixed`` of its people's facts makes
+    (``apart``, `_dealt_apart`). Where the reading of the ages gives it to
+    more than `RARE_HOLDERS_MOST` real people: the share they are of those who
+    hold its scarcest fact, taken of the twin's people who do, and as many
+    mixed; and that share (``counted``, `_facts_counted`). And what those tell
+    who hold every fact of it but one, 0 until they are asked
+    (`_with_those_beside`).
+    """
+    kept, facts, written = counted
+    shares, among = [0.0] * len(kept), [0] * len(kept)
+    for column, other in zip(facts, written):
+        ours: "dict[int, int]" = {}
+        for fact, digest in zip(column, kept):
+            _count_in(ours, fact, kept[digest])
+        here = [kept[digest] / ours[fact] for fact, digest in zip(column, kept)]
+        among = [other[fact] if now > most else held for fact, now, most, held in zip(column, here, shares, among)]
+        shares = [max(now, most) for now, most in zip(here, shares)]
+    found: "dict[int, tuple[float, float, float, float]]" = {}
+    shared = frozenset(theirs)
+    for digest, share, held in zip(kept, shares, among):
+        if digest in shared:
+            mixing = MIXED_ONE_TIMES * mixed * apart[digest] * len(theirs)
+            expected = kept[digest] * len(theirs) / len(mine) + mixing
+            found[digest] = (expected, share * held + mixing, share, 0.0) if kept[digest] > RARE_HOLDERS_MOST else (expected, expected, 0.0, 0.0)
+    return found
+
+
+def _most_uncopied(made: "tuple[float, float, float, float]", tail: float) -> int:
+    """The most of the twin's people that chance (``tail``) puts on a combination with nobody copied, by the four numbers of `_made_uncopied`: where as many are expected as real people hold it, or, where that is more, as those beside it tell.
+
+    WHERE A RARE COMBINATION IS READ AS ONE OF MANY REAL PEOPLE
+    (`_as_the_twin_writes`) those of the twin's who hold it are some of the
+    people it writes that age for, and their number spreads less than a count
+    of its own. MEASURED on an invented clinic of 1,200 patients: sixty copies
+    of one of the youngest gave the twin's youngest the copied age, and the
+    youngest real people were read as of that age, 35 of them with the other
+    facts. As a count of its own 66 were allowed, and the copies passed; as a
+    part of the sixty 47 are.
+    """
+    expected, given, share, told = made
+    narrower = given + (_chance_count_at_most(given, tail) - given) * math.sqrt(1.0 - share)
+    return max(min(_chance_count_at_most(expected, tail), int(narrower) + 1), _chance_count_at_most(told, tail))
+
+
+def _crowded_at_their_place(real_side: _Side, twin_side: _Side) -> "tuple[int, int]":
+    """`_on_too_many` asked, on the first look, of the real people with every number that the twin writes nowhere read at its place (`_as_the_twin_writes`): nothing where it writes them all.
+
+    WHY. A twin writes one age for its few youngest people, and nobody real
+    need be exactly that old with a real patient's ward and insurer. MEASURED
+    on an invented table of 2,000 patients: one of the youngest ones' facts
+    beside that age on sixty of the twin's passed in 31 of 36 twins, for as
+    written they are nobody's. The walks keep what this needs, two words a
+    row where one column holds numbers.
+    """
+    if len(real_side.behind) != len(twin_side.behind) or not any(
+            digest not in written for behind, written in zip(real_side.behind, twin_side.behind) for digest in behind):
+        return 0, 0
+    parts = [[_words_listed(part) for part in side.numbered] for side in (real_side, twin_side)]
+    read = (_as_the_twin_writes((parts[0], real_side.behind), (parts[1], twin_side.behind), (real_side.unit, twin_side.unit))[0], parts[1])
+    people: "list[list[int]]" = []
+    for side, numbered in zip((real_side, twin_side), read):
+        folded = _words_listed(side.unnumbered) if side.unnumbered else [0] * side.rows
+        for part in numbered:
+            folded = _fold_in(folded, part)
+        people += [_once_a_person(side.unit, folded)[1]]
+    return _on_too_many(people[0], people[1], {})
+
+
+def _with_those_beside(
+    made: "dict[int, tuple[float, float, float, float]]",
+    twin: "tuple[bytes | bytearray | list[int], list[list[int]]]", theirs: "tuple[list[int], list[int]]",
+    real: "tuple[bytes | bytearray | list[int], list[list[int]]]", mine: "tuple[list[int], list[int]]",
+) -> "dict[int, tuple[float, float, float, float]]":
+    """The numbers of `_made_uncopied` (``made``) with the last filled in for each combination that stands on more of the twin's people than is allowed without it: `BESIDE_TIMES` times as many as those tell who hold every fact of it but one (`_all_but_one`, with its ``twin``, ``theirs``, ``real`` and ``mine``)."""
+    held: "dict[int, int]" = {}
+    for digest in theirs[1]:
+        if digest in made:
+            _count_in(held, digest, 1)
+    wanted = frozenset(digest for digest in held if held[digest] > _most_uncopied(made[digest], MIXED_ONE_TAIL))
+    if not wanted:
+        return made
+    kept: "dict[int, int]" = {}
+    for digest in mine[1]:
+        if digest in wanted:
+            _count_in(kept, digest, 1)
+    beside = _all_but_one(twin, theirs, real, mine, kept, wanted)
+    return {digest: (*made[digest][:3], BESIDE_TIMES * beside[digest]) if digest in wanted else made[digest] for digest in made}
+
+
+def _above_the_mixing(mine: "list[int]", theirs: "list[int]", made: "dict[int, tuple[float, float, float, float]]") -> int:
+    """How many of the combinations that 1 to `RARE_HOLDERS_MOST` real people hold (``mine``, one entry a person) stand on more of the twin's people (``theirs``) than chance (`MIXED_ONE_TAIL`) puts there with nobody copied (``made``, `_most_uncopied`)."""
+    held: "dict[int, int]" = {}
+    for digest in theirs:
+        _count_in(held, digest, 1)
+    people: "dict[int, int]" = {}
+    for digest in mine:
+        if digest in made:
+            _count_in(people, digest, 1)
+    return sum(1 for digest in people if people[digest] <= RARE_HOLDERS_MOST and held[digest] > 1 and held[digest] > _most_uncopied(made[digest], MIXED_ONE_TAIL))
+
+
+def _whole_facts(real_side: _Side, twin_side: _Side) -> "tuple[bool, str]":
+    """C5's second count: twin people who hold EVERY fact of one real person, the numbers of many values that stay with a person among them (a weight, a score: `ColumnPlan.fine`), against what chance makes (lane CHECK, plan P4-D686).
+
+    An age, a gender and a ward are another person's by chance in one person
+    of fifty, and that hides a few copied ones; with the weight beside them
+    they are hardly ever. How many chance makes is read on the real table: its
+    pairs of people alike in the columns of few values, times how often two of
+    its people agree on the rest, or its pairs alike in both where they are
+    more (the rest may follow from the first). MEASURED on a public table of
+    1,200 patients: 2.5 expected so, 3 held by either good twin of it.
+    """
+    real_parts = (_words_listed(real_side.combination), _words_listed(real_side.fine))
+    twin_parts = (_words_listed(twin_side.combination), _words_listed(twin_side.fine))
+    part = {hash(both): both for both in zip(real_parts[0], real_parts[1])}
+    people, whole = _once_a_person(real_side.unit, [hash(both) for both in zip(real_parts[0], real_parts[1])])
+    theirs = _once_a_person(twin_side.unit, [hash(both) for both in zip(twin_parts[0], twin_parts[1])])[1]
+    holder: "dict[int, int]" = {}
+    for unit, digest in zip(people, whole):
+        holder[digest] = _SEVERAL if digest in holder else unit
+    met = sum(1 for digest in theirs if digest in holder and holder[digest] != _SEVERAL)
+    pairs = max(_people_alike(people, [0] * len(people)), 1)
+    few = _people_alike(people, [part[digest][0] for digest in whole])
+    fine = _people_alike(people, [part[digest][1] for digest in whole])
+    chance = max(float(_people_alike(people, whole)), few * fine / pairs)
+    expected = 2.0 * chance * len(theirs) / len(whole)
+    allowed = _chance_count_at_most(expected)
+    return met <= allowed, (
+        f"With the {real_side.fined} column(s) of numbers of many values that stay with a person beside them: {met} of the "
+        f"twin's {len(theirs)} people's combinations are all of one real person's; chance makes about {expected:.2f}; "
+        f"allowed up to {allowed}."
+    )
+
+
+def _people_alike(units: "list[int]", digests: "list[int]") -> int:
+    """How many pairs of entries hold one digest and are two different people's."""
+    every: "dict[int, int]" = {}
+    own: "dict[int, int]" = {}
+    for unit, digest in zip(units, digests):
+        _count_in(every, digest, 1)
+        _count_in(own, hash((unit, digest)), 1)
+    alike = sum(every[digest] * (every[digest] - 1) for digest in every)
+    return (alike - sum(own[one] * (own[one] - 1) for one in own)) // 2
+
+
+def _check_combinations(
+    real_side: _Side,
+    real: _Real,
+    twin_side: _Side,
+    seed: int = DEFAULT_SEED,
+    parts: "tuple[tuple[list[list[int]], list[dict[int, float]]], tuple[list[list[int]], list[dict[int, float]]]] | None" = None,
+) -> Check:
+    """C5: twin people holding a combination one real person holds, against each half's people holding one that one person of the other half holds.
+
+    COUNTED BY PEOPLE, NOT BY ROWS, AND ON WHAT SAYS SOMETHING OF THEM (lane
+    CHECK, plan P4-D686). A combination one person holds on twenty rows is as
+    much theirs as one held on a single row, and was not counted; now it is,
+    once a person on either side, for a person's rows meet another's all
+    together and their number is no more evidence than one. The entry of a
+    laboratory's catalogue (a code, a name, a unit, a range and a flag) is
+    nobody's, and was counted: `haemoglobin, G/DL, 13.5-16.9, H`, two real
+    rows, 193 of the twin's. In a table of `LISTED_ROWS_LEAST` rows a person
+    or more only an age, a place and the columns `_alike` finds are read; in
+    any other every label is, as before.
+
+    A SECOND COUNT, where people have several rows, reads every fact of a
+    person at once (`_whole_facts`).
+
+    A SECOND LOOK where people have several rows and the one split fails the
+    twin: two people alike meet in several combinations at once or in none,
+    so one split may meet nobody by luck. The twin's rate, the fresh one and
+    the allowance are then each the average over `COMBINATION_SPLITS` splits
+    of the people, as C2's are.
+
+    NO ONE COMBINATION that few real people hold may stand on many of the
+    twin's (`_on_too_many`): asked beside the rate, which one person's facts
+    on a few of the twin's people hardly move, of the real people as written
+    and with the ages at their place (`_crowded_at_their_place`), and once
+    more in the second look below.
+
+    A TWIN THAT MIXES THE FACTS MORE FREELY, leaves the rare ones out, writes
+    the ages of a few people together or some facts more often is looked at
+    once more, where ``parts`` holds each column's part of the real rows'
+    combinations and of the twin's (`_mixed_freely`, `_as_the_twin_writes`,
+    `_all_but_one`): `run_checks` reads them only where the twin is refused
+    without them.
+    """
+    aside = sum(1 for column in real.plan.columns if not column.fact)
+    if real_side.combined == 0:
+        said = "No label, age, place or few-valued number column was read."
+        if aside:
+            said = (f"None of the {aside} column(s) of few values says anything of the person: each goes with what its "
+                    "row is about, as a test's name and unit do.")
+        return Check("C5", "rare combination", False, True, (said,))
+    repeated = real.people < real_side.rows
+    # ...asked first, for what it holds is gone before the rest is read; the second look asks it once more, against its own bounds.
+    at_place = _crowded_at_their_place(real_side, twin_side) if parts is None else (0, 0)
+    combined = _words_listed(real_side.combination)
+    mine = _once_a_person(real_side.unit, combined) if repeated else (real_side.unit, combined)
+    whole: "dict[int, int]" = {}
+    for unit, digest in zip(mine[0], mine[1]):
+        whole[digest] = unit if digest not in whole or whole[digest] == unit else _SEVERAL
+    alone = {digest for digest in whole if whole[digest] != _SEVERAL}
+    del combined, whole
+    written = _words_listed(twin_side.combination)
+    holding = sum(1 for digest in written if digest in alone)
+    theirs = _once_a_person(twin_side.unit, written) if repeated else (twin_side.unit, written)
+    del written
+    noun = "people's combinations" if repeated else "rows"
+    passed, lines = _rate_check(noun, "a combination one person of the half holds", _combination_tally(mine, theirs[1], seed), False)
+    if repeated and not passed:
+        rates = [_allowed_rate(_combination_tally(mine, theirs[1], seed + split), False) for split in range(COMBINATION_SPLITS)]
+        twin, fresh, allowed = (math.fsum(rate[at] for rate in rates) / len(rates) for at in range(3))
+        passed = twin <= allowed
+        lines = (
+            *lines,
+            f"One split may meet nobody by luck, so the real table is split in two by person {COMBINATION_SPLITS} ways: on "
+            f"average the twin's {_ten_thousandths(twin)} per 10,000 against a fresh half's {_ten_thousandths(fresh)}; allowed "
+            f"up to {_ten_thousandths(allowed)}.",
+        )
+    crowded, most = max(_on_too_many(mine[1], theirs[1], {}), at_place)
+    if parts is not None:
+        # ...the real people's combinations as the twin writes them; where too many stand on one it is asked of those the real table writes as well.
+        real_ones = mine[1]
+        as_written, known = _as_the_twin_writes(parts[0], parts[1], (real_side.unit, twin_side.unit))
+        folded = [0] * real_side.rows
+        for part in as_written:
+            folded = _fold_in(folded, part)
+        folded = _words_listed(_held_words(folded))
+        mine = _once_a_person(real_side.unit, folded) if repeated else (real_side.unit, folded)
+        counted = _facts_counted((folded, as_written), (twin_side.combination, parts[1][0]), (mine[1], theirs[1]))
+        apart = _dealt_apart(counted, (mine[1], theirs[1]))
+        made = _made_uncopied(mine[1], theirs[1], counted, apart, _mixed_share(*_nobody_holds(mine, theirs[1], apart)))
+        if known:
+            made = _with_those_beside(made, (twin_side.combination, parts[1][0]), theirs, (folded, as_written), mine)
+        if not passed:
+            passed, said = _mixed_freely(mine, theirs[1], apart, _weighed(counted) if repeated else {}, made, seed)
+            lines = (*lines, said)
+        crowded, most = max(_on_too_many(people, theirs[1], made) for people in (real_ones, mine[1]))
+    if crowded:
+        passed = False
+        lines = (
+            *lines,
+            f"{crowded} combination(s) of 1 to {RARE_HOLDERS_MOST} real people stand on more of the twin's people than a second "
+            f"sample of the same patients gives any (up to {most} people); none allowed.",
+        )
+    if repeated and real_side.fined:
+        one, said = _whole_facts(real_side, twin_side)
+        passed = passed and one
+        lines = (*lines, said)
+    left = f" ({aside} more say nothing of the person and are not read)" if aside else ""
     head = (
-        f"{unique} combinations of {real_side.combined} columns are held by one real row; "
+        f"{len(alone)} combinations of {real_side.combined} columns{left} are held by one real person; "
         f"{holding} twin rows hold one of them."
     )
     return Check("C5", "rare combination", True, passed, tuple([head] + list(lines)))
@@ -1994,24 +8118,6 @@ def _row_codes(side: _Side, row: int) -> "tuple[list[int], list[int]]":
     numbers = [low[row] | (high[row] << 8) for low, high in side.numbers]
     labels = [codes[row] for codes in side.labels]
     return numbers, labels
-
-
-def _distance(numbers: "list[int]", labels: "list[int]", side: _Side, row: int) -> float:
-    """The squared distance of a row's codes to a real row: standard units squared, one a mismatch."""
-    total = 0
-    mismatches = 0
-    for at in range(len(numbers)):
-        pair = side.numbers[at]
-        value = pair[0][row] | (pair[1][row] << 8)
-        mine = numbers[at]
-        if value == _NO_VALUE or mine == _NO_VALUE:
-            mismatches += 0 if value == mine else 1
-        else:
-            gap = value - mine
-            total += gap * gap
-    for at in range(len(labels)):
-        mismatches += 0 if side.labels[at][row] == labels[at] else 1
-    return total / (_SCALE * _SCALE) + mismatches
 
 
 @dataclasses.dataclass(frozen=True)
@@ -2096,27 +8202,49 @@ class _Query:
     half: int
 
 
+def _nearer(query: _Query, side: _Side, rows: "list[int]", least: int) -> int:
+    """The least squared distance of a query's codes to any of these real rows, or ``least`` where none is nearer: standard units squared times `_MISMATCH`, one `_MISMATCH` a mismatch.
+
+    The labels of every row are read first, a column at a time, and a row
+    already as far as ``least`` is read no further: a sum of squares and
+    mismatches only grows, so the least is the one every row read whole gives.
+    """
+    apart = [0] * len(rows)
+    for codes, mine in zip(side.labels, query.labels):
+        apart = [so_far if codes[row] == mine else so_far + _MISMATCH for so_far, row in zip(apart, rows)]
+    for row, far in zip(rows, apart):
+        if far >= least:
+            continue
+        for (low, high), mine in zip(side.numbers, query.numbers):
+            value = low[row] | (high[row] << 8)
+            if value == mine:
+                continue
+            if value == _NO_VALUE or mine == _NO_VALUE:
+                far += _MISMATCH
+            else:
+                far += (value - mine) * (value - mine)
+            if far >= least:
+                break
+        least = min(least, far)
+    return least
+
+
 def _nearest(side: _Side, probes: "list[_Probe]", halves: bytearray, queries: "list[_Query]") -> "list[float]":
     """Each query's squared distance to its nearest real row of the half it names, over every probe's window."""
-    best = [_NONE_FOUND] * len(queries)
+    best = [_FAR] * len(queries)
     for probe in probes:
         keys = _all_keys(probe, side)
-        ordered: "list[list[int]]" = []
-        order: "list[list[int]]" = []
-        for half in (0, 1):
-            pairs = sorted((keys[row], row) for row in range(side.rows) if halves[row] == half)
-            ordered += [[pair[0] for pair in pairs]]
-            order += [[pair[1] for pair in pairs]]
-            del pairs
+        ordered = [
+            sorted((keys[row] << _ROW_BITS) + row for row in range(side.rows) if halves[row] == half) for half in (0, 1)
+        ]
         for at in range(len(queries)):
             query = queries[at]
             key = keys[query.own] if query.own >= 0 else _key(probe, query.numbers, query.labels)
-            place = _first_at_least(ordered[query.half], key)
-            for row in order[query.half][max(place - PROBE_WINDOW, 0): place + PROBE_WINDOW]:
-                gap = _distance(query.numbers, query.labels, side, row)
-                if best[at] == _NONE_FOUND or gap < best[at]:
-                    best[at] = gap
-    return best
+            near = ordered[query.half]
+            place = _first_at_least(near, key << _ROW_BITS)
+            rows = [pair & _ROW_MASK for pair in near[max(place - PROBE_WINDOW, 0): place + PROBE_WINDOW]]
+            best[at] = _nearer(query, side, rows, best[at])
+    return [_NONE_FOUND if least == _FAR else least / _MISMATCH for least in best]
 
 
 def _point(ordered: "list[float]", thousandths: int) -> float:
@@ -2212,6 +8340,12 @@ def _check_distances(
     width = len(real_side.numbers) + len(real_side.labels)
     if width == 0 or not chosen or real_side.rows < 2:
         return Check("C2", "nearest-record distance", False, True, ("No column of numbers, dates or labels was read.",))
+    if width < DISTANCE_COLUMNS_LEAST:
+        # ...ONE COLUMN IS NOT A ROW (lane CHECK, plan P4-D685): a twin's value lies on a real one wherever the real
+        # table's values repeat, and a table of diagnosis codes failed for holding real codes.
+        said = (f"Only {width} column of numbers, dates or labels was read. One value alone lies on a real one by "
+                f"nature: nearness means something from {DISTANCE_COLUMNS_LEAST} columns.")
+        return Check("C2", "nearest-record distance", False, True, (said,))
     readings: "list[list[tuple[float, float, float, float, float]]]" = []
     counted = (0, 0)
     for split in range(DISTANCE_SPLITS):
@@ -2268,8 +8402,10 @@ def _split_reading(
     for row in _chosen_rows(real_side.rows, QUERY_ROWS, seed, 3):
         numbers, labels = _row_codes(real_side, row)
         real_queries += [_Query(numbers, labels, row, 1 - halves[row])]
-    twin_best = _nearest(real_side, probes, halves, twin_queries)
-    real_best = _nearest(real_side, probes, halves, real_queries)
+    # ...the twin's rows and the real ones sought together: the real rows are put in order once a probe.
+    best = _nearest(real_side, probes, halves, twin_queries + real_queries)
+    twin_best = best[:len(twin_queries)]
+    real_best = best[len(twin_queries):]
     twin_gaps = sorted(math.sqrt(gap / width) for gap in twin_best if gap != _NONE_FOUND)
     real_found = [at for at in range(len(real_best)) if real_best[at] != _NONE_FOUND]
     real_gaps = [math.sqrt(real_best[at] / width) for at in real_found]
@@ -2373,6 +8509,94 @@ def sheet_described(description: str) -> str:
 QUESTIONS_SUFFIX = "-questions.json"
 
 
+def _answers_beside(real_path: str, questions: str) -> "tuple[dict[str, object], asking.Answers] | None":
+    """The questions file beside the real table, or the one ``questions`` names, and the answers it holds; None where it is not there, is not synthtwin's own, names another table or cannot be read (`place_names_answered`, `answers_about`)."""
+    beside = pathlib.Path(f"{real_path}")
+    target = f"{questions}" if questions else f"{pathlib.Path(f'{beside.parent}', f'{beside.stem}{QUESTIONS_SUFFIX}')}"
+    document = _own_file(target)
+    if document is None or "table" not in document or document["table"] != beside.name:
+        return None
+    try:
+        return document, asking.answers_in(document, target)
+    except ValueError:
+        return None
+
+
+# The role a description gives a column of record numbers (`contract.ROLE_IDENTIFIER`).
+_HELD_ROLE = "identifier"
+
+
+def _held_as_numbers(description: str, names: "list[str]") -> "frozenset[str] | None":
+    """The columns the table's description holds as record numbers, whatever the person answered of them (plan P4-D759); None where no description of this table is there: none given, one that cannot be read, or one that does not name each of its columns (``names``)."""
+    described = _own_file(description) if description else None
+    blocks = described["columns"] if described is not None and "columns" in described else None
+    roles: "dict[str, str]" = {}
+    for block in blocks if isinstance(blocks, list) else []:
+        if isinstance(block, dict) and "name" in block and "role" in block:
+            roles[f"{block['name']}"] = f"{block['role']}"
+    if any(name not in roles for name in names):
+        return None
+    return frozenset(name for name in names if roles[name] == _HELD_ROLE)
+
+
+@dataclasses.dataclass(frozen=True)
+class Answered:
+    """What a questions file says of a table's columns: those that name no person (``released``), of them the ones that hold codes (``coded``) and the ones that hold measurements (``measured``), those that number a person or a record (``identifiers``), those that hold dates (``dated``), and every one it answers (``said``)."""
+
+    released: "frozenset[str]" = frozenset()
+    coded: "frozenset[str]" = frozenset()
+    measured: "frozenset[str]" = frozenset()
+    identifiers: "frozenset[str]" = frozenset()
+    said: "frozenset[str]" = frozenset()
+    dated: "frozenset[str]" = frozenset()
+
+
+def answers_about(real_path: str, questions: str, description: str, bound: "tuple[int, int]") -> Answered:
+    """The person's answers about this very table's columns, for C4 to weigh against their values (lane CHECK, plan P4-D680).
+
+    RELEASED: a column answered a code, a measurement or Safe Harbor `no`,
+    and never an identifier or Safe Harbor `yes`; and the column that names
+    the kinds of a keyed measurement (`Heart Rate` beside its value), which
+    the question of the value named and the person confirmed: the questions
+    file keeps the value's column, the description beside it, written by the
+    same run, the kinds' (`keyed`). Only from a file BOUND TO THIS VERY
+    TABLE (``bound``, its size and fingerprint, as `place_names_answered`
+    holds a key-named column): a file about another table, or about this one
+    before it changed, frees nothing, and one that binds nothing frees
+    nothing here.
+
+    IDENTIFIERS: a column answered an identifier, by a file bound to this
+    table or to none. Its name may not say so (`stay_no`), and read by its
+    name and its cells it was a column of numbers: a real number standing in
+    the twin was not counted, and as the numbers differ in a twin they hid a
+    copied row from C1 and a copied patient from C3.
+
+    Guarantees: reads those two files at most, writes nothing, raises
+    nothing; returns column names, never a value of the table.
+    """
+    read = _answers_beside(real_path, questions)
+    if read is None:
+        return Answered()
+    document, answers = read
+    binding = _binding_of(document)
+    identifiers = frozenset(answers.identifiers)
+    if binding is None:
+        return Answered(identifiers=identifiers, said=identifiers)
+    if binding != bound:
+        return Answered()
+    released = frozenset(answers.codes) | frozenset(answers.measurements) | frozenset(answers.safe_harbor_no)
+    described = _own_file(description) if answers.values_keyed and description else None
+    blocks = described["columns"] if described is not None and "columns" in described else None
+    for block in blocks if isinstance(blocks, list) else []:
+        if isinstance(block, dict) and "keyed" in block and "name" in block and block["keyed"] in answers.values_keyed:
+            released |= {f"{block['name']}"}
+    held = identifiers | frozenset(answers.safe_harbor_yes)
+    return Answered(
+        released - held, frozenset(answers.codes) - held, frozenset(answers.measurements) - held, identifiers,
+        released | held, frozenset(answers.date_columns) - held,
+    )
+
+
 def place_names_answered(
     real_path: str, names: "list[str]", questions: str = "", bound: "tuple[int, int] | None" = None,
 ) -> "tuple[str, ...]":
@@ -2416,20 +8640,10 @@ def place_names_answered(
     held to the same rules. Guarantees: reads that one file, writes
     nothing, raises nothing.
     """
-    beside = pathlib.Path(f"{real_path}")
-    target = f"{pathlib.Path(f'{beside.parent}', f'{beside.stem}{QUESTIONS_SUFFIX}')}"
-    if questions:
-        target = f"{questions}"
-    try:
-        checked = validate_local_path(target, purpose="questions file")
-        if not os.path.isfile(f"{checked}"):
-            return ()
-        document = json.loads(pathlib.Path(f"{checked}").read_text(encoding="utf-8"))
-        if not isinstance(document, dict) or "table" not in document or document["table"] != beside.name:
-            return ()
-        answers = asking.answers_in(document, target)
-    except (OSError, ValueError, UnicodeDecodeError):
+    read = _answers_beside(real_path, questions)
+    if read is None:
         return ()
+    document, answers = read
     publishing = set(answers.codes) | set(answers.measurements) | set(answers.safe_harbor_no)
     holding = set(answers.identifiers) | set(answers.safe_harbor_yes)
     binding = _binding_of(document)
@@ -2536,6 +8750,22 @@ def _own_file(path: str) -> "dict[str, object] | None":
     return document
 
 
+def answered_otherwise(questions: str, columns: "tuple[str, ...]", answer: str = asking.ANSWER_IDENTIFIER) -> "tuple[str, ...]":
+    """Those of ``columns`` about which the questions file holds an answer that ``answer``, typed as `--identifier` or `--code`, is refused against (plan P4-D760).
+
+    The command that the check teaches has to work as it is typed: a column
+    answered `keep` in an earlier run is not made an identifier by the
+    option alone (`asking.typed_against_answered`: nothing is written then),
+    so the person changes the answer first. Guarantees: reads that file at
+    most, writes nothing, raises nothing; returns names out of ``columns``,
+    in their order, and () where the file is not there or cannot be read.
+    """
+    typed = tuple((name, answer) for name in columns)
+    against = asking.typed_against_answered(_own_file(questions), typed)
+    said = {name for name, _typed, _given in against}
+    return tuple(name for name in columns if name in said)
+
+
 def person_answered(questions: str, description: str, table_name: str) -> str:
     """The person column the twin of a table was built with, read from the files `synthtwin twin` left in its folder (lane TOOLS).
 
@@ -2563,6 +8793,21 @@ def person_answered(questions: str, description: str, table_name: str) -> str:
         return f"{persons[0]}"
     answer, column = asking.rows_per_person_answer(document)
     return f"{column}" if answer and column else ""
+
+
+def persons_answered(questions: str, description: str, table_name: str) -> "tuple[str, ...]":
+    """Every person column the twin of a table was built with (`person_answered`: the same two files, trusted the same way): those its description's settings name and the answer to who each row is about; () where neither says (plan P4-D763). Returns column NAMES; reads two files at most, writes and raises nothing."""
+    document = _own_file(questions)
+    if document is None or "table" not in document or document["table"] != table_name:
+        return ()
+    described = _own_file(description)
+    settings = described["settings"] if described is not None and "settings" in described else None
+    persons = settings["person_columns"] if isinstance(settings, dict) and "person_columns" in settings else None
+    found = [f"{name}" for name in persons if isinstance(name, str) and name] if isinstance(persons, list) else []
+    answer, column = asking.rows_per_person_answer(document)
+    if answer and column and column not in found:
+        found += [f"{column}"]
+    return tuple(found)
 
 
 def ages_capped_open(questions: str, description: str, table_name: str) -> "tuple[str, ...]":
@@ -2631,6 +8876,7 @@ def run_checks(
     twin_path: str,
     *,
     person: str = "",
+    persons: "tuple[str, ...]" = (),
     identifiers: "tuple[str, ...]" = (),
     not_identifiers: "tuple[str, ...]" = (),
     seed: int = DEFAULT_SEED,
@@ -2638,14 +8884,21 @@ def run_checks(
     first_row: str = reading.FIRST_ROW_NAMES,
     small_tables_refused: bool = True,
     questions: str = "",
+    description: str = "",
     sheet: str = "",
     workbook_cells: int = 0,
     sheet_number: int = 0,
+    built_with: "tuple[str, ...]" = (),
 ) -> Outcome:
     """The five checks of a twin against its real table.
 
     ``person`` names the person column (else the first column named as a
-    key or a person whose keys repeat is read as one); ``identifiers``
+    key or a person whose keys repeat is read as one); ``persons``, where
+    it holds more than one column, are all those the twin was built with,
+    and the one that joins the most rows is taken (`_widest_person`, plan
+    P4-D763), rows that share a number of any of the patient's columns being
+    one person (`_join_people`, plan P4-D767); ``built_with``, the same
+    columns where ``person`` was typed and stands; ``identifiers``
     and ``not_identifiers`` are the person's answers about columns;
     ``plan``, where given, is a reading a caller already holds
     (`plan_from_roles`), and the three before it are then not read.
@@ -2687,7 +8940,11 @@ def run_checks(
         names[name] = KIND_IDENTIFIER
     for name in not_identifiers:
         names[name] = ROLE_NOT_IDENTIFIER
+    settled = frozenset(names)
     real_table = _read(real_path, first_row, sheet, workbook_cells, sheet_number)
+    absent = _words_for_nothing(real_table, (person, *persons, *built_with), description)
+    if plan is None and len(persons) > 1:
+        person = _widest_person(real_table, persons, absent) or person
     # A COLUMN NAMED AS A PLACE THAT THE PERSON ANSWERED A CODE IS NO PLACE
     # (lane ZOO-Y, plan P4-D517): the questions file beside the real table
     # holds the person's answers, so a first run of the checks reads them
@@ -2708,25 +8965,42 @@ def run_checks(
             for place in range(len(real_table.column_names)):
                 if real_table.column_names[place] == name:
                     at = place
-            if not taxonomy.named_as_a_place(name) and (at < 0 or not _few_valued(reading.column_values(real_table, at))):
+            cells = reading.column_values(real_table, at) if at >= 0 else []
+            if not taxonomy.named_as_a_place(name) and (at < 0 or not _few_valued(cells)):
                 continue
             if name not in names:
                 names[name] = ROLE_NOT_IDENTIFIER
-    if plan is None and names:
-        plan = plan_from_roles(real_table.column_names, names, person)
-        plan = Plan(plan.columns, plan.person if person else -2, "answered")
-    if plan is not None and plan.person == -2:
-        found = _person_place(real_table, "", None)
-        plan = Plan(plan.columns, found, plan.source)
-        if found >= 0:
-            columns = list(plan.columns)
-            columns[found] = dataclasses.replace(columns[found], kind=KIND_IDENTIFIER)
-            plan = Plan(tuple(columns), found, plan.source)
+        # ...AND EVERY OTHER ANSWER ABOUT THIS VERY TABLE (`answers_about`, plan P4-D680), an answer typed with this
+        # run standing before it.
+        answered = answers_about(real_path, questions, description, (real_table.file_bytes, real_table.fingerprint))
+        typed = settled
+        settled = settled | answered.said
+        for name in real_table.column_names:
+            if name in answered.identifiers and name not in names:
+                names[name] = KIND_IDENTIFIER
+        if names or answered.released or answered.dated:
+            found = _person_place(real_table, person, None)
+            columns = [
+                dataclasses.replace(column, released=column.name in answered.released and column.name not in typed,
+                                    coded=column.name in answered.coded and column.name not in typed,
+                                    measured=column.name in answered.measured and column.name not in typed,
+                                    dated=column.name in answered.dated and column.name not in typed)
+                for column in plan_from_roles(real_table.column_names, names).columns
+            ]
+            if found >= 0:
+                columns[found] = ColumnPlan(columns[found].name, KIND_IDENTIFIER)
+            plan = Plan(tuple(columns), found, "answered")
     if plan is not None and len(plan.columns) != len(real_table.column_names):
         raise errors.ProfileError("The plan given does not name every column of the real table, one for one.")
     if small_tables_refused and real_table.n_rows < parsing.TABLE_ROW_FLOOR:
         raise _under_the_floor()
-    real_side, real = _walk_real(real_table, plan, person, seed)
+    printed = _numbers_printed(twin_path, tuple(real_table.column_names))
+    real_side, real = _walk_real(
+        real_table, plan, person, seed, printed, _held_as_numbers(description, real_table.column_names), persons or built_with,
+        absent,
+    )
+    if real.runs or real.places:
+        real.drawn = _drawn_from_the_record(twin_path, tuple(real_table.column_names))
     # The real table's held columns go before the twin is read: what the
     # checks keep of it is its digests and codes (`_Side`, `_Real`).
     real_names = real_table.column_names
@@ -2747,17 +9021,98 @@ def run_checks(
     chosen = _chosen_rows(twin_table.n_rows, QUERY_ROWS, seed, 2)
     twin_side, twin = _walk_twin(twin_table, real, chosen)
     del twin_table
+    doubted = _in_doubt(real, twin, settled)
+    unanswered: "tuple[str, ...]" = ()
+    remarked: "tuple[str, ...]" = ()
+    if doubted or twin.elsewhere or twin.told or twin.contacts or twin.remarks or twin.beside or twin.marked:
+        real_table = _read(real_path, first_row, sheet, workbook_cells, sheet_number)
+        unanswered, remarked = _look_again(real_table, real, real_side.unit, doubted)
+        _leave_common_out(real_table, real, twin, real_side.unit)
+        _leave_held_out(real_table, real, twin, real_side.unit)
+        _remarks_by_chance(real_table, real, twin, real_side.unit)
+        _pairs_of_few(real_table, real, twin, real_side.unit)
+        sought = _marked_of_few(real_table, real, twin, real_side.unit)
+        del real_table
+        if sought:
+            _count_marked(_read(twin_path, reading.FIRST_ROW_NAMES, sheet, workbook_cells), real, twin, sought)
+    counted = {name for name, equal in twin.identifiers + twin.details + twin.elements if equal}
+    persons = tuple(
+        column.name for column in real.plan.columns
+        if column.released and column.kind == KIND_IDENTIFIER and column.name in counted
+    )
+    combinations = _check_combinations(real_side, real, twin_side, seed)
+    if not combinations.passed:
+        # ...both tables' columns are read again for the look at a twin that mixes its people's facts more freely.
+        real_table = _read(real_path, first_row, sheet, workbook_cells, sheet_number)
+        real_parts = _combination_parts(real_table, real.plan)
+        del real_table
+        twin_table = _read(twin_path, reading.FIRST_ROW_NAMES, sheet, workbook_cells)
+        twin_parts = _combination_parts(twin_table, real.plan)
+        del twin_table
+        combinations = _check_combinations(real_side, real, twin_side, seed, (real_parts, twin_parts))
+        del real_parts, twin_parts
+    patients = _check_patients(real_side, real, twin_side, seed)
+    if real.sets_doubted:
+        real_table = _read(real_path, first_row, sheet, workbook_cells, sheet_number)
+        real.courses = _courses(
+            real_side.unit,
+            [_read_cells(real.plan.columns[at], reading.column_values(real_table, at), False).values
+             for at in range(len(real.plan.columns)) if real.plan.columns[at].kind == KIND_DATE],
+            set(_patients(real_side, real_side.date_digest, real_side.date_present)),
+        )
+        del real_table
+        patients = _check_patients(real_side, real, twin_side, seed)
     checks = (
         _check_rows(real_side, real, twin_side),
         _check_distances(real_side, real, twin_side, twin, chosen, seed),
-        _check_patients(real_side, real, twin_side, seed),
-        _check_identifiers(real, twin),
-        _check_combinations(real_side, real, twin_side),
+        patients,
+        _check_identifiers(real, twin, printed is not None),
+        combinations,
     )
     person_column = real_names[real.plan.person] if real.plan.person >= 0 else ""
     kinds = tuple(column.kind for column in real.plan.columns)
+    placed = _places_refused(real, twin, 0)
     return Outcome(
-        checks, real_side.rows, twin_side.rows, real.people, twin.people, person_column, kinds, seed
+        checks, real_side.rows, twin_side.rows, real.people, twin.people, person_column, kinds, seed,
+        tuple(real.things), unanswered, persons, _noted(real, twin), remarked,
+        placed, tuple(name for name in _places_refused(real, twin, 1) if name not in placed),
+        _rows_apart(real_side.unit, twin_side.unit),
+    )
+
+
+def _rows_apart(real: "list[int]", twin: "list[int]") -> "tuple[int, int, int]":
+    """How far the twin's people are from the real ones in their numbers of rows (each row's person given): of a hundred people at least how many would have to gain or lose rows -- the largest difference between the two shares of people with at most so many rows -- and the number of rows half of the people have at most, real and twin.
+
+    WHY (plan P4-D772, part 7). A twin of 2,100 patients of ten visits came out with patients of 17, 8 and 7, every check passed, and nothing on the screen said so. A fixed function of the two; raises nothing. No I/O."""
+    sizes: "list[list[int]]" = []
+    for units in (real, twin):
+        rows: "dict[int, int]" = {}
+        for unit in units:
+            _count_in(rows, unit, 1)
+        sizes += [sorted(rows[unit] for unit in rows)]
+    if not sizes[0] or not sizes[1]:
+        return 0, 0, 0
+    most = 0.0
+    passed = [0, 0]
+    for size in sorted({*sizes[0], *sizes[1]}):
+        for at in (0, 1):
+            while passed[at] < len(sizes[at]) and sizes[at][passed[at]] <= size:
+                passed[at] += 1
+        most = max(most, abs(passed[0] / len(sizes[0]) - passed[1] / len(sizes[1])))
+    return int(100.0 * most), sizes[0][(len(sizes[0]) - 1) // 2], sizes[1][(len(sizes[1]) - 1) // 2]
+
+
+def rows_said(outcome: Outcome) -> str:
+    """The sentence on the twin's rows a person, where they are far from the real table's (`ROWS_APART_SAID`); '' where they are not. It is no verdict: the checks ask whether the twin gives a person away. A fixed function of the outcome; counts, never a value. No I/O."""
+    share, real, twin = outcome.rows_apart
+    if share < ROWS_APART_SAID:
+        return ""
+    return (
+        f"Rows a person: half of the real people have {real} row(s) or fewer, half of the twin's {twin}, and at least {share} of 100 "
+        "people of the twin would have to gain or lose rows to be as the real ones are. No check refuses a twin for that, but a "
+        "count of visits a person, or a model with several rows a person, comes out differently on this one. Look at the answers "
+        "that say which column is the patient's number and which a stay's, and make the twin again; if this line comes back, tell "
+        "the project."
     )
 
 
@@ -2766,6 +9121,40 @@ def _under_the_floor() -> errors.ProfileError:
         f"The real table is under the table floor: synthtwin makes and checks twins of tables of at least "
         f"{parsing.TABLE_ROW_FLOOR:,} rows that hold a value and, where one person has several rows, at least "
         f"{parsing.TABLE_PEOPLE_FLOOR:,} people. Nothing was checked."
+    )
+
+
+def things_said(outcome: Outcome, most: int = 0) -> str:
+    """The one line that names the columns whose names were taken as names of things on the person's answer, and asks for one more look (lane CHECK, plan P4-D681); before it, the columns of numbers, dates, times or labels in which the twin holds a text of a few real people, and what to do (plan P4-D741); '' where there is neither.
+
+    ``most`` columns are named, then how many more; 0 names every one.
+    Guarantees: a fixed function of the two; column names and counts, never
+    a value. No I/O.
+    """
+    noted = ""
+    for name in outcome.noted[:most] if most else outcome.noted:
+        noted = noted + ", " + name if noted else name
+    if noted:
+        more = len(outcome.noted) - most if most and len(outcome.noted) > most else 0
+        noted = (
+            f"Look at column(s) {noted}{f' and {more} more' if more else ''}: among the numbers, dates, times or labels the twin "
+            "holds a text that only a few real people have (a name, a telephone, an address, a record number, a note, a rare word). Version "
+            "0.1.0 wrote such texts: make the twin again with this version. If this line comes back, empty such texts in a copy "
+            "of your table and make the twin from that copy."
+        )
+    named = ""
+    shown = outcome.things[:most] if most else outcome.things
+    for name, alike, given in shown:
+        held = f"{name} ({alike} different value(s) look like a name"
+        held = held + (f", {given} with a common given name)" if given else ")")
+        named = named + ", " + held if named else held
+    if not named:
+        return noted
+    if len(shown) < len(outcome.things):
+        named = f"{named} and {len(outcome.things) - len(shown)} more"
+    return (noted + " " if noted else "") + (
+        f"You answered that these columns name no person: {named}. The checks read them as names of things. Look once "
+        "more before the twin leaves."
     )
 
 
@@ -2784,6 +9173,7 @@ def report_lines(outcome: Outcome) -> "tuple[str, ...]":
         "The twin checked against the real table, inside the protected computer.",
         f"Real table: {outcome.real_rows} rows, {outcome.real_people} people{person}. "
         f"Twin: {outcome.twin_rows} rows, {outcome.twin_people} people.",
+        *([rows_said(outcome)] if rows_said(outcome) else []),
         f"Columns read as: {kinds}.",
         f"The fresh halves: the real table split in two by person under seed {outcome.seed}.",
     ]
@@ -2797,6 +9187,9 @@ def report_lines(outcome: Outcome) -> "tuple[str, ...]":
     for check in outcome.checks:
         if not check.passed:
             failed = failed + (", " if failed else "") + check.code
+    look = things_said(outcome)
+    if look:
+        lines += [look]
     if failed:
         lines += [f"VERDICT: FAIL ({failed}). The twin is not released."]
     else:

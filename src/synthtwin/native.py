@@ -2153,6 +2153,26 @@ def form_of(value: object, width: int) -> "NativeForm | None":
     )
 
 
+def index_problem(form: NativeForm, names: "tuple[str, ...]") -> str:
+    """What is wrong with the names a table's index carries, or '' where each is a column of the table, named once.
+
+    The twin's own record of its index holds these names (`pandas_block`),
+    and the producer keeps only names of the table's columns, so any other
+    text was put there by hand. The answer never quotes it. A fixed
+    function of its arguments; no I/O.
+    """
+    if form.index is None:
+        return ""
+    seen: "set[str]" = set()
+    for name in form.index.columns:
+        if name not in names:
+            return "an index naming something that is no column of the table"
+        if name in seen:
+            return "an index naming one column twice"
+        seen |= {name}
+    return ""
+
+
 def _code_order(code: str) -> "tuple[int, float, str]":
     """Value labels in the order of their codes: numbers by value, then texts."""
     found = exact_double(code)

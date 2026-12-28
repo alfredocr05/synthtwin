@@ -131,14 +131,14 @@ class Persons:
 
 
 def persons_in(cells: "list[str]") -> Persons:
-    """Each different key of a column (trimmed; an empty cell is no person), its first row and its rows. No I/O."""
+    """Each different key of a column (trimmed; an empty cell and a word for no number are no person), its first row and its rows. No I/O."""
     seen: "dict[str, int]" = {}
     keys: "list[str]" = []
     first: "list[int]" = []
     rows: "list[int]" = []
     for row in range(len(cells)):
         key = _bare(cells[row])
-        if not key:
+        if not key or (key not in seen and parsing.is_missing_text(key)):
             continue
         if key in seen:
             rows[seen[key]] += 1

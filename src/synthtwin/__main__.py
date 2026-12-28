@@ -28,7 +28,7 @@ if sys.version_info < (3, 11):
     sys.exit(
         "synthtwin needs Python 3.11 or later, and this is Python "
         + "%d.%d.%d" % tuple(sys.version_info)[:3]
-        + ". Install a newer Python (see 'Before you start' in README.md), "
+        + ". Install a newer Python (see 'Before you start' in docs/MANUAL.md), "
         "then run the install script again from the synthtwin folder -- "
         "sh scripts/install.sh on a Mac or Linux, scripts\\install.bat on "
         "Windows."

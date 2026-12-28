@@ -241,9 +241,9 @@ def test_a_line_is_read_as_typed_where_a_column_name_holds_a_key_code(monkeypatc
 
 
 def test_the_answers_are_numbered_from_one_and_none_is_marked(tmp_path: pathlib.Path) -> None:
-    """The patient question of an encounters extract: its answers are [1], [2] and [3] -- the question's two and the
-    typed "not sure" that keeps it hidden, the owner's ruling of 2026-12-14 -- never an old fixed number; no answer is
-    marked as the one Enter gives; and the last line says the numbers to type.
+    """The patient question of an encounters extract: its answers are [1] to [4] -- the question's two, the typed "not
+    sure" that keeps it hidden, the owner's ruling of 2026-12-14, and the number of a stay -- never an old fixed
+    number; no answer is marked as the one Enter gives; and the last line says the numbers to type.
 
     MUTANT: `cli._key_shown` giving each answer's old fixed number (`identifier` is [3]).
     """
@@ -252,9 +252,9 @@ def test_the_answers_are_numbered_from_one_and_none_is_marked(tmp_path: pathlib.
     assert result.verdict in ("no-miss", "missed"), said[-3000:]
     asked = flow._section(said, "Column 1 of 1: 'patient_nbr'")
     assert "[1] no, not the patient" in asked and "[2] yes, the patient or participant" in asked, asked
-    assert "[3] neither, or you are not sure" in asked, asked
+    assert "[3] neither, or you are not sure" in asked and "[4] the number of a stay" in asked, asked
     assert "Enter ->" not in asked and "(the default)" not in asked, asked
-    assert "To answer, type the number of the answer that fits: 1, 2 or 3." in _flat(asked), asked
+    assert "To answer, type the number of the answer that fits: 1, 2, 3 or 4." in _flat(asked), asked
 
 
 def test_the_number_shown_beside_an_answer_is_the_answer_typed(monkeypatch: pytest.MonkeyPatch) -> None:
