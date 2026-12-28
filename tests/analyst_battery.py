@@ -1691,6 +1691,9 @@ def describe(folder: pathlib.Path, stem: str, text: str, person: str = "", typed
     return kpi_shapes.describe(folder, stem, text)
 
 
+DRAWN_INSIDE = "THIS TWIN WAS DRAWN FROM THE INSIDE RECORD"
+
+
 def generate(described: object, seed: int) -> "tuple[str, str]":
     """The product's twin of a description at one seed, as `synthtwin generate` writes it, and its report.
 
@@ -1699,7 +1702,11 @@ def generate(described: object, seed: int) -> "tuple[str, str]":
     (`ChainDescribed`) by the library path it always took.
     """
     if isinstance(described, twin_routes.Described):
-        return twin_routes.generate(described, seed)
+        text, report = twin_routes.generate(described, seed)
+        # ...a draw that stops leaves a twin of the description alone, and every relation read here would be that one's.
+        if described.route == "S" and not described.below_floor and not report.startswith(DRAWN_INSIDE):
+            raise AnalysisError("twin", "the twin was not drawn from the inside record")
+        return text, report
     from synthtwin import generation, rendering
 
     loaded = described.loaded  # type: ignore[attr-defined]

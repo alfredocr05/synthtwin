@@ -8,15 +8,24 @@ critical-care stay on the hours all read nothing (0 of 9 runs each); and
 the accounts table's subscriber, the patient exactly where the
 relationship is `Self`, was never the twin's patient (0 of 9).
 
+AND THE IDENTITY SHIPPED (lane SAME, plan decisions P4-D664 and P4-D665): release 0.1.0 kept the rule in its record and
+held it back from the twin, whose subscriber column lost its count of different values with it (15,348 for 13,850 on
+the accounts table of 20,000 rows). The rows outside the rule now share what its rows leave: as many different numbers,
+as many cells of each form; and a number that may be another person's real one is copied nowhere.
+
 Machine-free: invented tables of a few thousand rows, drawn here from a
 seed, read by the zones' own functions.
 """
 
+import dataclasses
 import datetime
 import math
 import random
+import types
 
-from synthtwin import inside_dates, inside_relations
+import pytest
+
+from synthtwin import cli, generation, inside_dates, inside_relations, inside_text, parsing, twinstore
 
 EPOCH = datetime.datetime(2022, 3, 1, 7, 30)
 SERVICES = ("GEN", "ORTHO", "CARD")
@@ -185,7 +194,7 @@ def test_a_record_number_equal_to_another_on_some_levels_is_held_in_the_twin() -
     rules = inside_relations.identities_of({"patient": table["patient"], "subscriber": table["subscriber"],
                                             "staff": table["staff"]}, {"relationship": table["relationship"]})
     assert rules == [{"column": "subscriber", "equals": "patient", "by": "relationship", "levels": ["Self"]}]
-    twin = {"patient": [f"X{row:09d}" for row in range(3000)], "subscriber": [f"Y{row:07d}" for row in range(3000)],
+    twin = {"patient": [f"X{row:07d}" for row in range(3000)], "subscriber": [f"Y{row:07d}" for row in range(3000)],
             "relationship": list(table["relationship"])}
     written = inside_relations.identities_held(rules, twin)
     assert list(written) == ["subscriber"]
@@ -193,6 +202,290 @@ def test_a_record_number_equal_to_another_on_some_levels_is_held_in_the_twin() -
         own = twin["relationship"][row] == "Self"
         assert (written["subscriber"][row] == twin["patient"][row]) is own
     assert all(cell[:1] in ("X", "Y") for cell in written["subscriber"])
+
+
+def _made_up(cells: "list[str]", letter: str, draw: random.Random) -> "list[str]":
+    """A column as the description's twin writes it: as many different made-up numbers of the same length, each on as
+    many rows, on rows of their own."""
+    width = len(cells[0]) - len(letter)
+    figures = draw.sample(range(10 ** (width - 1), 10 ** width), len(set(cells)))
+    name = {cell: f"{letter}{figures[at]}" for at, cell in enumerate(sorted(set(cells)))}
+    out = [name[cell] for cell in cells]
+    draw.shuffle(out)
+    return out
+
+
+def _families(rows: int, seed: int) -> "tuple[dict[str, list[str]], dict[str, list[str]]]":
+    """Accounts of 4,000 patients and a twin of them as drawn: the subscriber is the patient on the `Self` rows; on the
+    others, three times in ten another patient of the table, else a person outside it."""
+    draw = random.Random(f"families-{seed}")
+    patients = [f"P{number}" for number in draw.sample(range(1000000, 9999999), 4000)]
+    people = [f"P{number}" for number in draw.sample(range(1000000, 9999999), 1500)]
+    real: "dict[str, list[str]]" = {"patient": [], "subscriber": [], "relationship": []}
+    for _row in range(rows):
+        patient = draw.choice(patients)
+        relation = draw.choices(("Self", "Spouse", "Child"), (0.6, 0.25, 0.15))[0]
+        other = draw.choice(patients if draw.random() < 0.3 else people)
+        while other == patient:
+            other = draw.choice(people)
+        real["patient"] += [patient]
+        real["relationship"] += [relation]
+        real["subscriber"] += [patient if relation == "Self" else other]
+    twin = {"patient": _made_up(real["patient"], "X", draw), "subscriber": _made_up(real["subscriber"], "Y", draw),
+            "relationship": draw.sample(real["relationship"], rows)}
+    return real, twin
+
+
+def _share_on(cells: "list[str]", others: "list[str]") -> float:
+    """Of the rows where a column does not equal another, the share whose number stands on a row where it does."""
+    under = {cell for cell, other in zip(cells, others) if cell == other}
+    outside = [cell for cell, other in zip(cells, others) if cell != other]
+    return sum(1 for cell in outside if cell in under) / len(outside)
+
+
+def test_the_rows_outside_an_identity_share_the_numbers_its_rows_leave() -> None:
+    """With the rule held, the column holds as many different numbers as it did (the count the description publishes),
+    on the outside rows a number of the rule's rows as often as in the real table, and no outside row meets the rule by
+    accident; no number is made (mutants: every number of the outside rows left to stand, `asked` as many as they
+    hold; the share `among` not read)."""
+    real, twin = _families(8000, 1)
+    rules = inside_relations.identities_of({"patient": real["patient"], "subscriber": real["subscriber"]},
+                                           {"relationship": real["relationship"]}, ("patient",))
+    assert [rule["levels"] for rule in rules] == [["Self"]]
+    written = inside_relations.identities_held(rules, twin)["subscriber"]
+    for row in range(8000):
+        assert (written[row] == twin["patient"][row]) is (twin["relationship"][row] == "Self"), row
+    assert len(set(written)) == len(set(twin["subscriber"])) == len(set(real["subscriber"]))
+    assert abs(_share_on(written, twin["patient"]) - _share_on(real["subscriber"], real["patient"])) < 0.03
+    assert set(written) <= set(twin["patient"]) | set(twin["subscriber"])
+
+
+def _held_twin(columns: "dict[str, list[str]]") -> "generation.Twin":
+    return generation.Twin(names=tuple(columns), write_header=True, n_rows=len(next(iter(columns.values()))), columns=(),
+                           rows=(), outcomes=(), deviations=(), approximations=(), remarks=(), words_drawn=0, seed=0,
+                           held_columns=tuple(twinstore.held_column(cells) for cells in columns.values()))
+
+
+def _record_of(rules: "list[dict[str, object]]", real: "list[str]") -> "dict[str, object]":
+    """A record holding some identities and the filter of the subscriber's real values few people hold."""
+    entry = inside_text.rare_values_entry(real, [], None, 11)
+    return {"zones": {inside_relations.IDENTITIES: {"version": 1, "rules": rules},
+                      inside_text.RARE_ZONE: inside_text.rare_zone_of({"subscriber": entry})}}
+
+
+def _finished(twin: "generation.Twin", record: "dict[str, object]", cleared: bool = True) -> "list[list[str]]":
+    """The twin's columns with the record's identities held, the numbers they copy cleared first as `cli._twin_drawn`
+    clears them."""
+    if cleared:
+        twin = cli._identities_cleared(twin, record)
+    twin = cli._identities_held(twin, types.SimpleNamespace(columns=()), record)
+    assert twin.held_columns is not None
+    return [twinstore.column_cells(column) for column in twin.held_columns]
+
+
+def test_an_identity_keeps_the_forms_and_the_count_of_its_column() -> None:
+    """A subscriber of another insurer is written `Q-12345`: the outside rows take the cells of that form the rule's
+    rows give up, so each form stands on as many rows as before. The twin's `Self` rows bring 13 patients fewer than
+    the real ones, and the other insurer's numbers are all in use: rows sharing one take a made-up one, no real number.
+    And a patient whose made-up number is longer than any the column writes is not copied: the column stands as drawn
+    (mutants: the forms given up not dealt; the count not made up; the longer number written)."""
+    real, twin = _families(6000, 2)
+    draw = random.Random(8)
+    column = [cell if relation == "Self" else f"Q-{cell[2:]}"
+              for cell, relation in zip(real["subscriber"], real["relationship"])]
+    rules = inside_relations.identities_of({"patient": real["patient"], "subscriber": column},
+                                           {"relationship": real["relationship"]}, ("patient",))
+    drawn = _made_up([cell for cell in column if cell[0] == "P"], "Y", draw) + _made_up(
+        [cell for cell in column if cell[0] == "Q"], "R-", draw)
+    draw.shuffle(drawn)
+    twin["subscriber"] = drawn
+    patient, written, _relation = _finished(_held_twin(twin), _record_of(rules, column))
+    for row in range(6000):
+        assert written[row][:2] == "R-" if twin["relationship"][row] != "Self" else written[row] == patient[row], row
+    assert len(set(written)) == len(set(drawn)) == len(set(column))
+    made = set(written) - set(patient) - set(drawn)
+    assert made and not made & set(column) and {len(cell) for cell in made} == {len(column[0])}
+    longer = dict(twin, patient=[f"{cell}00" for cell in twin["patient"]])
+    assert inside_relations.identities_held(rules, longer) == {}
+
+
+def test_two_columns_of_few_numbers_meet_on_the_rule_s_rows_alone() -> None:
+    """The clinician who closes a case is the one who opened it where nobody took it over: 60 clinicians on both
+    columns. On the rows of a take-over the twin's two are two people, as in the real table, though both columns hold
+    the same 60 (mutant: the accidents left, one row in thirty)."""
+    draw = random.Random(4)
+    staff = [f"C{number}" for number in draw.sample(range(1000, 9999), 60)]
+    real: "dict[str, list[str]]" = {"opened": [], "closed": [], "taken_over": []}
+    for _row in range(6000):
+        opened = draw.choices(staff, [1.0 / (3 + at) for at in range(60)])[0]
+        over = draw.random() < 0.2
+        real["opened"] += [opened]
+        real["taken_over"] += ["Yes" if over else "No"]
+        real["closed"] += [draw.choice([each for each in staff if each != opened]) if over else opened]
+    rules = inside_relations.identities_of({"opened": real["opened"], "closed": real["closed"]},
+                                           {"taken_over": real["taken_over"]})
+    twin = {"opened": _made_up(real["opened"], "X", draw), "closed": _made_up(real["closed"], "Y", draw),
+            "taken_over": draw.sample(real["taken_over"], 6000)}
+    written = inside_relations.identities_held(rules, twin)["closed"]
+    for row in range(6000):
+        assert (written[row] == twin["opened"][row]) is (twin["taken_over"][row] == "No"), row
+    assert set(written) == set(twin["opened"])
+
+
+@pytest.mark.parametrize("weights, over, apart", [((), 0.0, 1000), ((37.0, 3.0), 0.05, 100),
+                                                  ((0.6, *[0.4 / 89] * 89), 0.1, 0), ((0.9, *[0.1 / 89] * 89), 0.3, 0),
+                                                  ((0.8, 0.1, 0.1), 0.5, 0)])
+def test_no_row_outside_a_rule_meets_it_however_few_the_numbers_are(weights: "tuple[float, ...]", over: float,
+                                                                    apart: int) -> None:
+    """Who opened and who closed 20,000 cases, one clinician far ahead of the others. The table of the outside review of
+    version 0.1.1 (item 2): two clinicians, 18,500 cases of the first and 1,500 of the second in both columns, 500
+    handed over each way. Then two of whom one opens 37 in 40; one of 90 who opens six, and nine, in ten; three, half
+    the cases handed over. On every row of a hand-over the twin's two are two people, on every other row one, as in the
+    real table. And each clinician closes as many cases as the column gave that place, but in the first table: the twin
+    does not know that the second hands over more, so the second must close what the first opened, under 1,000 cases
+    (in the second table a few, by chance).
+
+    MUTANTS: a row that meets the rule offered 64 others and left so (version 0.1.1 before this mend: 858 of 1,000);
+    the rows that face a number not counted before it is given (`inside_relations._kept_apart`); the rows given to the
+    commonest number for the commonest, not to the room each has (`_room_dealt`; 6 of 10: 634 cases move)."""
+    draw = random.Random(f"few-{over}")
+    staff = [f"C{4000 + at}" for at in range(len(weights))]
+    real: "dict[str, list[str]]" = {"opened": draw.choices(staff, weights, k=20000) if weights else [], "closed": [],
+                                    "over": []}
+    for opened in real["opened"]:
+        handed = draw.random() < over
+        closed = opened
+        while handed and closed == opened:
+            closed = draw.choices(staff, weights)[0]
+        real["closed"] += [closed]
+        real["over"] += ["Yes" if handed else "No"]
+    for opened, closed, cases in (("C1", "C1", 18000), ("C2", "C2", 1000), ("C1", "C2", 500), ("C2", "C1", 500)):
+        for name, cell in (("opened", opened), ("closed", closed), ("over", "No" if opened == closed else "Yes")):
+            real[name] += [cell] * cases if not weights else []
+    rules = inside_relations.identities_of({"opened": real["opened"], "closed": real["closed"]}, {"over": real["over"]})
+    twin = {"opened": _made_up(real["opened"], "X", draw), "closed": _made_up(real["closed"], "Y", draw),
+            "over": draw.sample(real["over"], 20000)}
+    written = inside_relations.identities_held(rules, twin)["closed"]
+    assert all((written[row] == twin["opened"][row]) is (twin["over"][row] == "No") for row in range(20000))
+    assert inside_relations.identity_broken(rules[0], dict(twin, closed=written)) == 0
+    held = [sorted((cells.count(each) for each in set(cells)), reverse=True) for cells in (twin["closed"], written)]
+    assert len(held[0]) == len(held[1])
+    assert sum(abs(x - y) for x, y in zip(*held)) // 2 <= apart, held
+
+
+def test_a_rule_that_cannot_be_held_is_given_up_and_said() -> None:
+    """A column whose twin holds one number alone cannot differ from another on any row that number faces: it stands as
+    it was drawn, and the twin says on how many rows the rule does not hold, in the column's own block of the report;
+    said once, however often the rules are held; nothing is said where the rule holds.
+
+    MUTANT: nothing said (version 0.1.1 before this mend)."""
+    rows = 400
+    rule: "dict[str, object]" = {"column": "closed", "equals": "opened", "by": "over", "levels": ["No"], "among": 1.0}
+    record = {"zones": {inside_relations.IDENTITIES: {"version": 1, "rules": [rule]}}}
+    over = ["Yes" if row % 4 == 0 else "No" for row in range(rows)]
+    for closed, broken in ((["C7"] * rows, 100), (["C7", "C8"] * (rows // 2), 0)):
+        twin = _held_twin({"opened": ["C7"] * rows, "closed": closed, "over": over})
+        twin = dataclasses.replace(twin, outcomes=tuple(generation.ColumnOutcome(
+            name, at, "identifier", "", "", "", rows, 0, 1, 1, 0, 0, (), ()) for at, name in enumerate(twin.names)))
+        for _again in range(2):
+            twin = cli._identities_held(twin, types.SimpleNamespace(columns=()), record)
+        assert twin.held_columns is not None
+        written = twinstore.column_cells(twin.held_columns[1])
+        for remarks in (twin.remarks, twin.outcomes[1].remarks):
+            assert [each.held for each in remarks] == (
+                [f"{broken} of 400 rows, read beside the column 'opened'"] if broken else [])
+        assert twin.outcomes[0].remarks == twin.outcomes[2].remarks == ()
+        assert (written == closed) if broken else all((cell == "C7") is (level == "No")
+                                                      for cell, level in zip(written, over))
+
+
+def test_a_number_that_may_be_another_person_s_real_one_is_copied_nowhere() -> None:
+    """HIPAA first. The twin's patient P5550123 is made up, and a real subscriber of the table, on one row, holds that
+    number. It is written again on all the patient's rows before it is copied, so the rule holds and the real number
+    stands nowhere; and where nothing cleared it, the rule's step itself does not write it (mutants: the numbers not
+    cleared, the rows of P5550123 lose the rule; the step's own refusal left out, the real number is written)."""
+    rows = 400
+    patients = [f"P{5550000 + row // 2}" for row in range(rows)]
+    real = [f"P{7000000 + row}" for row in range(rows - 1)] + ["P5550123"]
+    record = _record_of([{"column": "subscriber", "equals": "patient", "by": "relationship", "levels": ["Self"]}], real)
+    twin = _held_twin({"patient": patients, "subscriber": [f"P{8000000 + row}" for row in range(rows)],
+                       "relationship": ["Self" if row % 3 else "Child" for row in range(rows)]})
+    patient, subscriber, relation = _finished(twin, record)
+    assert "P5550123" not in patient + subscriber
+    assert [row for row in range(rows) if patient[row] != patients[row]] == [246, 247] and patient[246] == patient[247]
+    assert len(set(patient)) == len(set(patients)) and len(patient[246]) == 8
+    assert all((subscriber[row] == patient[row]) is (relation[row] == "Self") for row in range(rows))
+    _patient, uncleared, _relation = _finished(twin, record, cleared=False)
+    assert "P5550123" not in uncleared
+    assert [row for row in range(rows) if relation[row] == "Self" and uncleared[row] != patients[row]] == [
+        row for row in (246, 247) if relation[row] == "Self"]
+
+
+def _people(cells: "list[str]") -> "set[str]":
+    return {parsing.merged_key(cell) for cell in cells}
+
+
+def test_a_number_made_up_is_no_other_patient_written_without_its_noughts() -> None:
+    """`001233` and `1233` are one patient wherever a column is read as numbers, and wherever the program counts
+    people: the number that takes the place of `001234` is neither, nor `001232` beside `0001232`. And a patient the twin
+    writes two ways, `0055001` and `55001`, stays one: such a number is not written again, and the subscriber's column
+    does not take it (mutants: the numbers in use held as spelled alone, 1,999 patients for 2,000; one of two spellings
+    written again, 2,001)."""
+    patients = [f"{700000 + 3 * row}" for row in range(1996)] + ["001234", "1233", "0001232", "0055001"]
+    rows = 20_000
+    column = [patients[row % 2000] for row in range(rows)]
+    for row in range(1999, rows, 4000):
+        column[row] = "55001"
+    kinds = ["Self" if row < 16_000 else "Child" for row in range(rows)]
+    for held_real in ("001234", "0055001"):
+        record = _record_of([{"column": "subscriber", "equals": "patient", "by": "relationship", "levels": ["Self"]}],
+                            [f"{9000000 + row}" for row in range(rows - 1)] + [held_real])
+        others = [cell.replace(cell.lstrip("0")[0], "8", 1) for cell in column]
+        twin = _held_twin({"patient": column, "subscriber": others, "relationship": kinds})
+        patient, subscriber, _relation = _finished(twin, record)
+        assert len(_people(patient)) == 2000 and len(set(patient)) == 2001
+        assert ("001234" in patient) is (held_real != "001234") and held_real not in subscriber
+        wrong = [row for row in range(rows) if kinds[row] == "Self" and subscriber[row] != patient[row]]
+        assert {column[row] for row in wrong} == ({held_real} if held_real == "0055001" else set())
+
+
+def test_a_number_made_for_a_lost_one_is_nobody_s_and_costs_one_look() -> None:
+    """The rule's rows bring 200 patients, the outside rows share two numbers, and the column held up to 1,000 more: each
+    is made up, a person of its own however the others are written, and 1,000 cost four times what 250 cost (mutants:
+    the numbers in use held as spelled alone, `004999` made beside `0004999`; a number made not held as in use, `004988`
+    and then `0004988`; every walk begun at its start again)."""
+    rows = 20_000
+    record = _record_of([], ["9000001"])
+    asked: "list[int]" = []
+    for lost in (250, 500, 1000):
+        theirs = [f"{4801 + 2 * (row // 2 % 200):07d}" for row in range(rows)]
+        written = [theirs[row] if row % 2 else ("005000", "0004990")[row // 2 % 2] for row in range(rows)]
+        before = [f"{600000 + row % (202 + lost)}" for row in range(rows)]
+        calls = [0]
+        folded = parsing.folded
+
+        def counted(text: str) -> str:
+            calls[0] += 1
+            return folded(text)
+
+        with pytest.MonkeyPatch.context() as patched:
+            patched.setattr(parsing, "folded", counted)
+            cli._count_made_up(record, "subscriber", before, written, theirs)
+        assert len(set(written)) == len(set(before)) == len(_people(written)) == 202 + lost
+        asked += [calls[0]]
+    assert asked[2] <= 4 * asked[0], asked
+
+
+def test_an_identity_never_writes_the_column_the_rows_are_read_by() -> None:
+    """A stay's number, by which the twin's rows are held together, is not written from a second number of the same
+    stay (mutant: the rule taken as it stands)."""
+    rule = {"column": "stay", "equals": "account", "by": "", "levels": []}
+    twin = types.SimpleNamespace(names=("account", "stay"), held_columns=((), ()))
+    zones = {inside_relations.IDENTITIES: {"version": 1, "rules": [rule]}}
+    assert cli._identity_rules(twin, {"zones": zones}) == [rule]
+    for relations in ({"person": "stay"}, {"person": "account", "outer": {"column": "stay", "census": {"counts": [[1, 9]]}},
+                                           "columns": []}):
+        assert cli._identity_rules(twin, {"zones": dict(zones, relations=relations)}) == []
 
 
 def test_no_identity_where_two_numbers_meet_by_chance_only() -> None:
@@ -228,16 +521,20 @@ def test_a_random_effect_s_shape_is_read_at_its_own_shares() -> None:
 def test_the_accounts_twin_holds_its_identity_only_where_the_switch_is_on(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
     """Through the commands on the battery's accounts table (the floors lowered in place for a quick run): the record
     holds the subscriber's identity with the patient on the `Self` rows whatever the switch; drawn with the switch on,
-    every `Self` row's subscriber is its twin patient and no other row's is; off, as shipped, none is (mutant: the
-    switch not read)."""
+    as shipped, every `Self` row's subscriber is its twin patient, no other row's is, the column holds as many different
+    numbers as the description publishes and the tool's own check misses nothing; off, none is (mutants: the switch not
+    read; the rule held before the rare values are written again; `inside_relations._identity_written` leaving the
+    outside rows as drawn)."""
     import csv
     import io
+    import json
     import pathlib
 
     import reliability_battery as B
     import reliability_tables as T
-    from synthtwin import cli, inside, installation, parsing
+    from synthtwin import inside, installation, parsing
 
+    shipped = cli._IDENTITIES_SHIPPED
     monkeypatch.setattr(parsing, "TABLE_ROW_FLOOR", 2000)
     monkeypatch.setattr(parsing, "TABLE_PEOPLE_FLOOR", 100)
     for switched in (False, True):
@@ -257,6 +554,12 @@ def test_the_accounts_twin_holds_its_identity_only_where_the_switch_is_on(tmp_pa
         other = [row["subscriber_id"] == row["patient_id"] for row in rows if row["relationship"] != "Self"]
         assert own and other and not any(other)
         assert all(own) if switched else not any(own)
+        described = json.loads(pathlib.Path(folder, "out", "accounts-profile.json").read_text(encoding="utf-8"))
+        published = {column["name"]: column for column in described["columns"]}["subscriber_id"]["n_distinct"]
+        assert len({row["subscriber_id"] for row in rows}) == published
+        code, said = B.command(["validate", f"{pathlib.Path(folder, 'out', 'accounts-profile.json')}"], True)
+        assert code == 0, said
+    assert shipped
 
 
 def _confounded(rows: int, seed: int) -> "dict[str, list[str]]":

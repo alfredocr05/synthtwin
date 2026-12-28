@@ -511,3 +511,70 @@ def test_a_number_skewed_only_by_its_trends_is_read_on_its_linear_scale() -> Non
     twin = _apply(made, _shuffled_within_column(real, ("sbp", "event"), 13))
     assert abs(_first_two_correlation(twin) - _first_two_correlation(real)) < 0.03, (
         _first_two_correlation(twin), _first_two_correlation(real))
+
+
+def _of_patients(columns: "dict[str, list[str]]", name: str) -> "list[float]":
+    """Each patient's mean of a number, the patients in the order the rows bring them."""
+    sums: "dict[str, list[float]]" = {}
+    for key, cell in zip(columns[PERSON], columns[name]):
+        held = sums.setdefault(key, [0.0, 0.0])
+        held[0] += float(cell)
+        held[1] += 1.0
+    return [total / count for total, count in sums.values()]
+
+
+def test_two_numbers_that_rise_together_take_nothing_from_a_pressure_and_a_weight() -> None:
+    """Plan P4-D732. A study week and the months since enrolment rise together with every visit, each with a slope tied to
+    its own level: with a slope and another number's level taken as unrelated, no draw has that table of correlations, and
+    every one of them was shrunk until one did, the pressure's with the weight too (in 0.1.0 as well: an invented table's
+    age against pressure .575 came out at .35)."""
+    r = random.Random(4)
+    real = _visits(1000, 17, slope_sd=0.2)
+    real["weight"], real["week"], real["months"] = [], [], []
+    start: "dict[str, tuple[int, float, float, int]]" = {}
+    for key, date, visit, pressure in zip(real[PERSON], real["visit_date"], real["visit"], real["sbp"]):
+        moment = I.moment_of(date)
+        assert moment is not None
+        day = int(moment.seconds // 86400)
+        if key not in start:
+            start[key] = (day, 80.0 + 0.55 * (float(pressure) - 138.0) + r.gauss(0.0, 8.0), r.gauss(0.0, 0.05), r.randrange(0, 400))
+        opened, weight, gaining, late = start[key]
+        real["weight"] += [f"{weight + gaining * int(visit) + r.gauss(0.0, 1.0):.1f}"]
+        # ...a patient enrolled later is seen more often: the weeks' levels and their slopes go together.
+        week = (day - opened) / 7.0 * (1.0 + late / 400.0) + late / 10.0
+        real["week"] += [f"{week:.1f}"]
+        real["months"] += [f"{week / 4.345 + r.gauss(0.0, 0.05):.2f}"]
+    made = I.zone_from_columns(real, PERSON, (PERSON,))
+    assert made is not None
+    names = [entry["column"] for entry in made["numbers"]]
+    assert {"sbp", "weight", "week", "months"} <= set(names)
+    twin = _apply(made, _shuffled_within_column(real, ("sbp", "weight", "week", "months", "event"), 13))
+    truth = statistics.correlation(_of_patients(real, "sbp"), _of_patients(real, "weight"))
+    kept = statistics.correlation(_of_patients(twin, "sbp"), _of_patients(twin, "weight"))
+    assert truth > 0.45
+    # Break: `_slopes_with_levels` left out of `_numbers_dealt`.
+    assert kept > 0.85 * truth, (kept, truth)
+
+
+def test_a_possible_table_of_levels_and_slopes_stands_as_it_is() -> None:
+    """The table of the levels and the slopes is changed only where no draw has it, and never in its levels."""
+    levels = [[1.0, 0.575, 0.02, 0.02], [0.575, 1.0, 0.03, 0.03], [0.02, 0.03, 1.0, 0.99], [0.02, 0.03, 0.99, 1.0]]
+
+    def joint(own: "list[float]") -> "list[list[float]]":
+        size = len(own)
+        out = [[1.0 if a == b else 0.0 for b in range(2 * size)] for a in range(2 * size)]
+        for a in range(size):
+            out[a][size + a] = out[size + a][a] = own[a]
+            for b in range(size):
+                out[a][b] = levels[a][b]
+        return out
+
+    possible, impossible = joint([0.0, -0.3, 0.05, 0.05]), joint([0.0, -0.3, 0.8, 0.8])
+    assert I.cholesky(possible, 1e-9) is not None and I.cholesky(impossible, 1e-9) is None
+    assert I._slopes_with_levels(possible) is possible
+    assert I.positive_correlation(impossible)[0][1] < 0.5
+    mended = I._slopes_with_levels(impossible)
+    kept = I.positive_correlation(mended)
+    assert kept == mended
+    assert [[kept[a][b] for b in range(4)] for a in range(4)] == levels
+    assert [round(kept[a][4 + a], 9) for a in range(4)] == [0.0, -0.3, 0.8, 0.8]

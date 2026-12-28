@@ -389,11 +389,13 @@ CASES: "dict[str, tuple[object, ...]]" = {
     # An answer that changes how the file is READ gives the file's own
     # column names to different columns, so a declaration made by name
     # lands on one the person was not looking at. It names the question,
-    # the columns, and the two runs to do it in.
+    # the columns, the two runs to do it in, and the option that is the
+    # shortest way there (plan P4-D746).
     "answers_change_the_reading_and_name_columns": (
         "/data/clinic-questions.json",
         [asking.FIRST_ROW_SUBJECT],
         ["dose"],
+        "--first-row names",
     ),
     # Said BEFORE anything is written, where a link or a name of the
     # person's own stands where the questions file goes (review item
@@ -489,6 +491,8 @@ CASES: "dict[str, tuple[object, ...]]" = {
     # ...and `--date-column` (landing R2c, question Q6): a column fewer than
     # half of whose values read as dates, said and not refused.
     "the_dates_declaration_did_not_reach": ("visit_date", "free_text"),
+    # ...and one that reads as dates and is hidden: the reason it is, never that it does not read so (plan P4-D653).
+    "the_dates_declared_are_hidden": ("visit_date", "too few people share some of them"),
     # Also not a refusal: an ANSWER to a question can create the pair
     # the flags refuse, and the answer is the newer statement, so the
     # comma declaration is dropped rather than the run stopped. It

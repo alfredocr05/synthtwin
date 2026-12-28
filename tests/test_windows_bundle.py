@@ -767,7 +767,7 @@ _HOW_TO_NEEDED = (
     # The first run was owed until it happened; version 0.1.0's release commit says when it did, and that the
     # unpinned folder is not among that version's files.
     "Its first green run was on 2026-11-22 (run 45084859899); STATE names it.",
-    "so it is not among the files of version 0.1.0, the first release",
+    "so it is not among the files of version 0.1.1, the latest release",
     "**Only the twin, `my-table-twin.csv` in `my-table-synthtwin`, with its report `my-table-twin-report.txt`, and "
     "only after your institution's approval.**",
     "**What it writes.** synthtwin writes beside the table the person names",
@@ -900,8 +900,8 @@ def test_the_recovery_without_command_prompt_runs_the_check_first() -> None:
     """
     page = (REPO / "docs" / "windows-install.md").read_text(encoding="utf-8")
     line = (
-        "& 'C:\\synthtwin-0.1.0-win\\python\\python.exe' -I -B "
-        "'C:\\synthtwin-0.1.0-win\\scripts\\check_folder.py' --start 'C:\\synthtwin-0.1.0-win'"
+        "& 'C:\\synthtwin-0.1.1-win\\python\\python.exe' -I -B "
+        "'C:\\synthtwin-0.1.1-win\\scripts\\check_folder.py' --start 'C:\\synthtwin-0.1.1-win'"
     )
     assert line in page
     assert not re.search(r"python\.exe'?\s+-I -B -X utf8 -m synthtwin", page), "a line starts synthtwin unchecked"

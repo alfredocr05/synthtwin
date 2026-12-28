@@ -250,6 +250,8 @@ def measure() -> "tuple[dict[str, object], dict[str, object]]":
 
 
 def main() -> int:
+    # This program's child comes here too, and describes its table under the two rules the guard below turns off.
+    kpi_rules.the_small_table_refusal_off()
     parser = argparse.ArgumentParser()
     parser.add_argument("action", nargs="?", default="")
     parser.add_argument("rest", nargs="*")

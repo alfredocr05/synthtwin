@@ -19,8 +19,9 @@ import io
 import json
 import pathlib
 import random
+import typing
 
-from synthtwin import cli, inside, installation, parsing
+from synthtwin import cli, contract, inside, installation, parsing
 
 ROWS = 20_000
 PEOPLE = 1_250
@@ -217,6 +218,12 @@ def run(folder: pathlib.Path, shape: "tuple[list[str], list[list[str]], dict[str
     return {"exits": exits, "answers": answers, "header": header, "real": rows, "twin": twin, "spec": spec,
             "profile": json.loads((out / "sweep-profile.json").read_text(encoding="utf-8")),
             "report": (out / "sweep-twin-report.txt").read_text(encoding="utf-8")}
+
+
+def twin_drawn(path: str, record: object, seed: int) -> "typing.Any":
+    """The finished twin of the description `run` left at ``path``, drawn beside ``record`` (None: from the description
+    alone)."""
+    return cli._twin_drawn(path, contract.load_profile(path), record, seed)[0]
 
 
 def rare_cells(result: "dict[str, object]", column: str) -> "tuple[int, int, int]":
