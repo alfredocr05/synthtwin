@@ -53,7 +53,9 @@ CONTRACT = REPOSITORY / "docs" / "spec" / "profile-contract-v6.md"
 METHOD = REPOSITORY / "docs" / "spec" / "generation-method-v1.md"
 PLAN = REPOSITORY / "docs" / "plans" / "phase-4-columns.md"
 CHANGES = REPOSITORY / "CHANGELOG.md"
-STATE = REPOSITORY / "docs" / "STATE.md"
+# The page of record as it stood at 0.1.0, closed: the facts these tests
+# hold were written there, and `docs/STATE.md` is one page since 0.1.1.
+STATE = REPOSITORY / "docs" / "plans" / "state-record-0.1.0.md"
 
 FLOOR = 11
 
