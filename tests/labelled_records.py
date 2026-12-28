@@ -45,6 +45,8 @@ import random
 import re
 import time
 
+import kpi_rules
+
 SEED = 20261109
 ROWS = 20_000
 ROWS_A_PERSON = 20
@@ -601,7 +603,7 @@ def measure(folder: pathlib.Path, item: str, rows: int = ROWS, answered: bool = 
         while rounds < ANSWER_ROUNDS_AT_MOST and _answered_truthfully(folder):
             rounds += 1
             last = _counted(folder, cells, _one_round(folder, source, rows,
-                                                     extra + ["--answers", f"{folder / 't-questions.json'}"]))
+                                                     extra + kpi_rules.answers_back(folder / "t-questions.json")))
         seen["answered"] = dict(last, rounds=rounds)
     return seen
 

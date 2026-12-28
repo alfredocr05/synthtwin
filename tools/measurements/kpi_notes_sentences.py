@@ -81,7 +81,7 @@ kpi_rules.guard_this_tree()
 import notes_sentences_forms as forms  # noqa: E402
 
 ROWS = 20000
-ITEMS = pathlib.Path(tempfile.gettempdir()) / "synthtwin-kpi" / "kpi_notes_sentences-items.txt"
+ITEMS = kpi_rules.kept_folder() / "kpi_notes_sentences-items.txt"
 SUMS = ("sentences_shown", "sentences_shown_few_people", "twin_cells_real", "questions_not_put", "controls_moved",
         "identifier_refused", "validate_sentence_misses", "neighbour_values_shown", "neighbour_twin_cells_real")
 # The zoo's columns of notes: the notes kind's text column and the reports'
