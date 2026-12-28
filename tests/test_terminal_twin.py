@@ -314,8 +314,8 @@ def ran(tmp_path_factory: pytest.TempPathFactory) -> "dict[str, typing.Any]":
 def journey_measures(root: pathlib.Path) -> "dict[str, int]":
     """`K-S8-01`: from a folder holding only a battery table to a validated twin.
 
-    * `install_commands`: the one install command of README's install
-      block (lane TI's scripts), counted as lane TI counts it;
+    * `install_commands`: the one install command of docs/TECHNICAL.md's
+      install block (lane TI's scripts), counted as lane TI counts it;
     * `run_commands`: the command lines the journey typed: B alone, one
       `synthtwin twin t.csv` in a folder that held only the table, whose
       validate step reached its end with no obligation missed and wrote

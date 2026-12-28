@@ -524,13 +524,13 @@ def test_the_internal_setting_holds_no_floor_in_its_name() -> None:
 
 
 def test_no_user_facing_page_names_the_internal_setting() -> None:
-    """README, INSTALL and SECURITY say only what holds now (task point 4).
+    """README, TECHNICAL, INSTALL and SECURITY say only what holds now (task point 4).
 
     The mutant is SECURITY.md's sentence naming `cli.main`'s keyword,
     which told a reader the library call that lowers the floor.
     """
     root = _REPO
-    for page in ("README.md", "INSTALL.md", "SECURITY.md"):
+    for page in ("README.md", "docs/TECHNICAL.md", "INSTALL.md", "SECURITY.md"):
         path = root / page
         if not path.exists():
             continue
@@ -614,12 +614,18 @@ def test_rebuilding_at_eleven_may_withhold_a_level_the_old_twin_named(
 
 
 def test_the_counts_the_floor_does_not_govern_are_named_in_the_readme() -> None:
-    """Codex's item 3: cells counted by kind are published whatever size."""
-    readme = " ".join(
-        (_REPO / "README.md").read_text(encoding="utf-8").split()
+    """Codex's item 3: cells counted by kind are published whatever size.
+
+    docs/TECHNICAL.md names them (README.md did until 2026-12-28); neither
+    page may say that every count is held to the floor.
+    """
+    for page in ("README.md", "docs/TECHNICAL.md"):
+        text = " ".join((_REPO / page).read_text(encoding="utf-8").split())
+        assert "every count those files carry covers at least eleven rows" not in text, page
+    technical = " ".join(
+        (_REPO / "docs" / "TECHNICAL.md").read_text(encoding="utf-8").split()
     )
-    assert "every count those files carry covers at least eleven rows" not in readme
-    assert "the counts of cells by kind above are not governed by it" in readme
+    assert "the counts of cells by kind above are not governed by it" in technical
 
 
 # The bridge before this round: the first value under 11 moved, whatever

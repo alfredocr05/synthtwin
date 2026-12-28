@@ -170,7 +170,7 @@ def test_each_named_route_does_what_the_sentence_says() -> None:
 
 
 def test_the_sentence_says_it_decides_nothing() -> None:
-    """The README's ratified rule, kept in the sentence itself.
+    """docs/TECHNICAL.md's ratified rule, kept in the sentence itself.
 
     No rule of this package may decide the identifier role from a
     column's values (P1-R6-F8). This sentence proposes and says so.

@@ -141,9 +141,9 @@ fi
 if [ ! -f "$lock" ] || [ ! -f "$here/scripts/check_bundle.py" ]; then
     if [ -f "$here/pyproject.toml" ] && [ -d "$here/src/synthtwin" ]; then
         stop "this is synthtwin's source folder, not a bundle, and synthtwin is \
-installed only from its bundle. README.md in this folder says where to get it, \
-under 'Then get the synthtwin bundle'; unzip the bundle and run this script \
-again from its folder."
+installed only from its bundle. docs/TECHNICAL.md in this folder says where to \
+get it, under 'Then get the synthtwin bundle'; unzip the bundle and run this \
+script again from its folder."
     fi
     stop "this folder is not a whole synthtwin bundle: requirements-install.lock \
 or scripts/check_bundle.py is missing from $here. Download the synthtwin bundle \

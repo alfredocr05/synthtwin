@@ -176,6 +176,11 @@ SURFACES = (
     "CLAUDE.md",
     "AGENTS.md",
     "README.md",
+    # The technical description: the text README.md held until the owner's
+    # ruling of 2026-12-28, for IT staff, statisticians and reviewers.
+    # README.md is the physician's page since. Every ban here walks both; a
+    # statement only a technical reader needs is asked of this one.
+    "docs/TECHNICAL.md",
     "SECURITY.md",
     "CHANGELOG.md",
     "CONTRIBUTING.md",
@@ -253,6 +258,7 @@ DEFENCE_SURFACES = SURFACES + (
     # both outside every ban -- while STATE.md itself asserts that the
     # seventh family guards this rule.
     "docs/STATE.md",
+    "docs/plans/state-record-0.1.0.md",
     "STATUS.md",
     "docs/plans/phase-2-generator.md",
     "docs/plans/phase-3-product.md",
@@ -308,8 +314,9 @@ RETIRED_CLAIMS = (
 # folder and the memory -- reads no table and writes none of the files a
 # run is made of, so "three commands, run one after the other" stays the
 # true count of the run and a walkthrough of the run need not run it. It
-# is still named where a person installs the tool: README's "Installing"
-# and the command's own help (tests/test_terminal_install.py).
+# is still named where a person installs the tool: "Installing" in
+# docs/TECHNICAL.md and the command's own help
+# (tests/test_terminal_install.py).
 NOT_A_STEP_OF_THE_RUN = {
     "doctor": "checks this computer before a run; reads no table, writes no file of the run",
     # Lane TT (plan P4-D460): the whole run in one command, which runs the
@@ -651,8 +658,10 @@ QUALIFIED_MARKS = (
 # The surfaces that must carry the whole qualified claim. Every surface
 # in SURFACES is banned from the categorical form; these additionally
 # have to state the true one, because each is somewhere a person decides
-# whether to trust the twin or to move a file: the charter, the front
-# page, the security document, the package's own docstring, the command
+# whether to trust the twin or to move a file: the charter, the technical
+# description (the front page until 2026-12-28, which now says it in plain
+# words: `FRONT_PAGE_PLAIN_MARKS`), the security document, the package's
+# own docstring, the command
 # a person runs with no arguments, the summary printed on every
 # profiling run, and the report written beside every twin. The last one
 # matters most and is easiest to forget -- it is the only one of these
@@ -660,7 +669,7 @@ QUALIFIED_MARKS = (
 # receives a twin from a colleague is guaranteed to have.
 CLAIM_BEARING = (
     "CLAUDE.md",
-    "README.md",
+    "docs/TECHNICAL.md",
     "SECURITY.md",
     "src/synthtwin/__init__.py",
     "src/synthtwin/cli.py",
@@ -680,6 +689,30 @@ CLAIM_BEARING = (
     # the protected computer, so it carries the whole qualified claim and,
     # through `STRUCTURE_BEARING`, the whole structure statement.
     "docs/MANUAL.md",
+)
+
+# THE FRONT PAGE SAYS IT IN PLAIN WORDS (the owner's ruling of 2026-12-28).
+# README.md is written for a physician with no code knowledge, so the four
+# marks above stand in full in docs/TECHNICAL.md and in the manual. The
+# front page is held to what a person needs before sharing a twin or
+# believing a number of it. Reword a sentence there and here together.
+FRONT_PAGE_PLAIN_MARKS = (
+    (
+        "the result you report always comes from the real table",
+        "that a reported result comes from the real table",
+    ),
+    (
+        "only two files are meant to leave the protected computer",
+        "which files may leave the protected computer",
+    ),
+    (
+        "no program can promise perfect protection",
+        "that no protection is promised to be perfect",
+    ),
+    (
+        "your institution decides whether it may leave",
+        "who decides whether the twin may leave",
+    ),
 )
 
 # -- the second family: what the twin carries, and what is built ------
@@ -864,12 +897,14 @@ STRUCTURE_BEARING = CLAIM_BEARING + ("src/synthtwin/generation.py",)
 
 # Where the wording `RETIRED_STRUCTURE_CLAIMS` replaced may not stand
 # (lane DOCS): every surface that has to state the truth, and the pages a
-# person meets beside them -- the package's own description, the two
+# person meets beside them -- the front page, the package's own
+# description, the two
 # Windows guides (the manual is in `STRUCTURE_BEARING`). Every other surface in `SURFACES` is
 # left out on purpose: the change log records what each batch said when
 # it said it, and the specifications and plans are sealed governing documents
 # whose own amendments say what moved.
 STRUCTURE_RETIRED_SURFACES = STRUCTURE_BEARING + (
+    "README.md",
     "pyproject.toml",
     "docs/windows-install.md",
     "scripts/windows/INSTALL-WINDOWS.txt",
@@ -880,7 +915,7 @@ STRUCTURE_RETIRED_SURFACES = STRUCTURE_BEARING + (
 # front page came to describe an installed command as a future phase.
 COMMAND_BEARING = (
     "CLAUDE.md",
-    "README.md",
+    "docs/TECHNICAL.md",
     "src/synthtwin/__init__.py",
     "src/synthtwin/cli.py",
 )
@@ -905,21 +940,22 @@ COMMAND_BEARING = (
 # commit, so a phase that advances cannot leave one surface behind.
 # `CLAUDE.md` names the phase that is RUNNING, which is Phase 4 again:
 # the owner reopened it on 2026-09-12 and `docs/STATE.md` is its plan of
-# record. `README.md` names where a reader stands, which is that Phase 4
-# with Phase 5 waiting on it. MOVED AGAIN 2026-09-14 at stage 2's close.
+# record. `docs/TECHNICAL.md` names where a reader stands, which is that
+# Phase 4 with Phase 5 waiting on it (`README.md` did until 2026-12-28).
+# MOVED AGAIN 2026-09-14 at stage 2's close.
 PHASE_STATEMENTS = (
     ("CLAUDE.md", "the current phase is phase 4, reopened 2026-09-12"),
-    ("README.md", "status: early (phase 4 reopened 2026-09-12; phase 5 waits on it)"),
+    ("docs/TECHNICAL.md", "status: early (phase 4 reopened 2026-09-12; phase 5 waits on it)"),
 )
 
 # Where the dependency count is stated, and what it must name. The
-# accepted forms differ because the front page counts DIRECT
+# accepted forms differ because the technical description counts DIRECT
 # dependencies in the sentence a contributor reads and the security
 # document counts runtime dependencies in the sentence an auditor
 # reads; both are the same four libraries (plan P4-D410), and both must
 # name them.
 DEPENDENCY_BEARING = (
-    "README.md",
+    "docs/TECHNICAL.md",
     "SECURITY.md",
     "pyproject.toml",
 )
@@ -929,7 +965,8 @@ DEPENDENCY_COUNT_FORMS = (
 )
 DEPENDENCY_NAMES = ("pandas", "numpy", "pyarrow", "scipy", "pyreadstat")
 
-# The front page tags every capability built or planned, and promises
+# The technical description tags every capability built or planned (as the
+# front page did, whose text it holds since 2026-12-28), and promises
 # in its own opening paragraph that it does. These are the tags that
 # have to be there for the promise to be kept: the three commands that
 # exist, tagged built; the capabilities that do not, tagged planned; and
@@ -1094,6 +1131,13 @@ def test_claim_bearing_surfaces_state_the_qualified_claim() -> None:
                     f"{relative} is missing {what_it_is} "
                     f"(expected one of {list(forms)})"
                 )
+    front = _text("README.md")
+    for mark, what_it_is in FRONT_PAGE_PLAIN_MARKS:
+        if mark not in front:
+            missing.append(
+                f"README.md is missing, in plain words, {what_it_is} "
+                f"(expected {mark!r})"
+            )
     assert not missing, (
         "These surfaces have to state the qualified claim of plan "
         "P2-D11 in full, and each is missing part of it:\n  "
@@ -1104,16 +1148,18 @@ def test_claim_bearing_surfaces_state_the_qualified_claim() -> None:
     )
 
 
-# THE RUN CLAIM, AND THE FOUR SURFACES THAT SHIP IT. Code developed on
+# THE RUN CLAIM, AND THE FIVE SURFACES THAT SHIP IT. Code developed on
 # the twin is MEANT to run unchanged on the real table; nothing here
 # guarantees that it will, because a step that depends on more than
 # the description publishes can succeed on the twin and fail on the
 # real table. The unqualified form -- code
 # written on the twin RUNS on your table -- is a promise, and these are
 # the surfaces a person reads before trusting it: the front page, the
-# package docstring, the command's help and the report beside the twin.
+# technical description, the package docstring, the command's help and
+# the report beside the twin.
 _RUN_CLAIM_SURFACES = (
     "README.md",
+    "docs/TECHNICAL.md",
     "src/synthtwin/__init__.py",
     "src/synthtwin/cli.py",
     "src/synthtwin/rendering.py",
@@ -1545,7 +1591,10 @@ def test_the_built_commands_are_named_where_a_person_looks() -> None:
 def test_the_front_page_separates_what_is_built_from_what_is_planned() -> (
     None
 ):
-    """The [built]/[planned] tagging the front page promises is real.
+    """The [built]/[planned] tagging the technical description promises is real.
+
+    The page is docs/TECHNICAL.md, which holds the front page's text since
+    2026-12-28; README.md, the physician's page, tags nothing.
 
     The page opens by telling a reader that every capability on it is
     tagged one way or the other, so that there is no ambiguity about
@@ -1556,14 +1605,14 @@ def test_the_front_page_separates_what_is_built_from_what_is_planned() -> (
     the two outputs that do not -- so neither group can be quietly
     emptied.
     """
-    text = _text("README.md")
+    text = _text("docs/TECHNICAL.md")
     missing = [
         f"{tag!r} -- {what_it_is}"
         for tag, what_it_is in FRONT_PAGE_TAGS
         if tag not in text
     ]
     assert not missing, (
-        "README.md promises that every capability on it is tagged "
+        "docs/TECHNICAL.md promises that every capability on it is tagged "
         "[built] or [planned], and these tags are missing or "
         "reworded:\n  "
         + "\n  ".join(missing)
@@ -3210,8 +3259,8 @@ def test_a_withdrawal_after_the_promise_still_cures_it() -> None:
 # failures, because nothing signals that a question was ever settled.
 #
 # The five are the surfaces a person meets the withholding on: the
-# charter an implementer works from, the front page's limits table, the
-# security document an institution weighs, the module that decides what
+# charter an implementer works from, the technical description's limits
+# table, the security document an institution weighs, the module that decides what
 # a report may say, and the module that writes the report a researcher
 # reads. The rendered report itself is held to the same statement by
 # `tests/test_ap313_stated_limit.py`, which reads the text a run
@@ -3220,7 +3269,7 @@ def test_a_withdrawal_after_the_promise_still_cures_it() -> None:
 # unreachable in the page.
 LIMIT_BEARING = (
     "CLAUDE.md",
-    "README.md",
+    "docs/TECHNICAL.md",
     "SECURITY.md",
     "src/synthtwin/quality.py",
     "src/synthtwin/validation.py",
@@ -3228,8 +3277,8 @@ LIMIT_BEARING = (
 
 # The four marks of the true statement. As with the other families, each
 # entry is a tuple of accepted phrasings so a surface may speak in its
-# own register -- the charter and the two modules in the normative one,
-# the front page and the security document in the one a person deciding
+# own register -- the charter and the two modules in the normative one, the
+# technical description and the security document in the one a person deciding
 # whether to use the tool reads.
 #
 # Why each mark and not only the last:
@@ -5272,8 +5321,8 @@ def test_no_surface_denies_what_the_description_keeps_of_your_words() -> None:
 # idea that their own word travels, which is the worse of the two
 # failures: the summary's retired sentence was at least visible.
 #
-# The six are the surfaces a person meets the decision on: the front
-# page they read before installing, the security document an institution
+# The six are the surfaces a person meets the decision on: the technical
+# description read before installing, the security document an institution
 # weighs, the contract that governs the format, the command line that
 # takes the word, the page printed beside the description, and the
 # producer that writes it.
@@ -5284,7 +5333,7 @@ def test_no_surface_denies_what_the_description_keeps_of_your_words() -> None:
 # P4-A1-R4-F2). That is residual R-P4-25's own shape, in the one place
 # a positive assertion is made rather than a negative scan.
 KEPT_BEARING = (
-    "README.md",
+    "docs/TECHNICAL.md",
     "SECURITY.md",
     str(
         fixtures.GOVERNING_CONTRACT.relative_to(
@@ -5298,8 +5347,8 @@ KEPT_BEARING = (
 
 # The marks of the true statement. Each entry is a tuple of accepted
 # phrasings, so a surface may speak in its own register -- the contract
-# and the producer normatively, the front page and the command line in
-# the words a researcher deciding what to type will read.
+# and the producer normatively, the technical description and the command
+# line in the words a researcher deciding what to type will read.
 _KEPT_MARKS = (
     (
         "that the word itself is written into the description",
@@ -6784,7 +6833,7 @@ def test_the_derivation_reads_the_producer_and_not_a_list() -> None:
 # sentence is the one that comes naturally to anybody describing a
 # synthetic twin, it is one clause away from every true sentence here
 # about privacy, and it is the sentence a review board stops on. The
-# charter and the front page now state the honest form; this keeps them
+# charter and the technical description state the honest form; this keeps them
 # stating it.
 #
 # WHY COMPOSITIONAL, LIKE THE FOURTH AND NOT LIKE THE FIRST. The claim
@@ -7590,6 +7639,20 @@ def test_the_family_headings_match_the_count_the_docstring_states() -> None:
         "these families have a banner and no test of their own, so the "
         f"banner is documentation rather than a guard: {empty}"
     )
+
+
+def test_the_state_page_stays_one_page() -> None:
+    """`docs/STATE.md` is read first by every session, so it stays short.
+
+    It grew to 3,814 lines and was cut, and grew again to 2,425 at 0.1.0:
+    a page of that length is not read, and its own rule about length had
+    nothing behind it. What a landing DID belongs in `CHANGELOG.md`; the
+    page as it stood is `docs/plans/state-record-0.1.0.md`.
+    """
+    page = pathlib.Path(__file__).resolve().parents[1] / "docs" / "STATE.md"
+    lines = page.read_text(encoding="utf-8").splitlines()
+    assert len(lines) <= 160, len(lines)
+    assert "holds it to 160 lines" in " ".join(lines), "the page states its own bound"
 
 
 def test_the_state_page_states_the_suite_size_it_was_written_against(

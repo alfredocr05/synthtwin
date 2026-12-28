@@ -1167,11 +1167,11 @@ def test_the_line_to_hide_a_column_read_as_categories_quotes_its_name(
     ], filled
 
 
-# -- the install scripts, README and CI -------------------------------------
+# -- the install scripts, docs/TECHNICAL.md and CI ---------------------------
 
 
 def test_the_install_scripts_keep_the_hash_checked_offline_procedure() -> None:
-    """Both scripts run README's two offline pip commands, flag for flag, and no other.
+    """Both scripts run docs/TECHNICAL.md's two offline pip commands, flag for flag, and no other.
 
     Plan P4-D416 (lane DEP-2; the owner's D3 of 2026-10-20): the offline
     bundle is the only way synthtwin is installed, so the branch that
@@ -1352,14 +1352,24 @@ def test_the_windows_script_is_a_batch_file_with_windows_line_endings() -> None:
 
 
 def test_the_readme_installs_as_written() -> None:
-    readme = (REPO / "README.md").read_text(encoding="utf-8")
+    # The page that teaches the install is docs/TECHNICAL.md, which holds the README's text since 2026-12-28.
+    readme = (REPO / "docs" / "TECHNICAL.md").read_text(encoding="utf-8")
+    # README.md, the physician's page, may not say what this page may not.
+    front = (REPO / "README.md").read_text(encoding="utf-8")
     assert "## Before you start" in readme and "## Installing" in readme
+    # The program's own messages send a person to two sections of the manual, and the manual has both.
+    main_module = (REPO / "src" / "synthtwin" / "__main__.py").read_text(encoding="utf-8")
+    for said in (main_module, cli._check_python((3, 10, 0)).line):
+        assert "(see 'Before you start' in docs/MANUAL.md)" in said and "README" not in said
+    assert "see section 3, 'Install', in docs/MANUAL.md" in cli._INSTALL_AGAIN
+    manual = (REPO / "docs" / "MANUAL.md").read_text(encoding="utf-8")
+    assert "\n## 2. Before you start\n" in manual and "\n## 3. Install\n" in manual
     install = readme[readme.index("## Installing") :]
     assert "sh scripts/install.sh\n" in install
     assert "scripts\\install.bat\n" in install
     assert "synthtwin doctor" in install and "never opens" in install
     assert "python -m synthtwin" in install
-    assert "Each one ends by printing the" not in readme
+    assert "Each one ends by printing the" not in readme and "Each one ends by printing the" not in front
     for flags in ("--no-index --find-links wheelhouse", "--require-hashes", "--no-deps"):
         assert flags in install
     # The run is taught with the environment switched on, so the plain
@@ -1373,8 +1383,8 @@ def test_the_readme_installs_as_written() -> None:
     assert "After the script, in the same window, and each time you open a new terminal window" in flowing
     assert "a package you installed into it yourself must be installed again" in flowing
     assert ".venv\\Scripts\\activate" in install
-    assert ".venv/bin/synthtwin" not in readme
-    # Command Prompt is where README sends a Windows user: the paragraph
+    assert ".venv/bin/synthtwin" not in readme and ".venv/bin/synthtwin" not in front
+    # Command Prompt is where that page sends a Windows user: the paragraph
     # says a quoted path is written in the double quotes both of Windows'
     # shells read, and how to retype a name written for PowerShell alone
     # (the skeptic, item 4; the Codex review, item 5; lane CIFIX1).
@@ -1426,7 +1436,7 @@ def test_the_package_ships_its_main_module() -> None:
 
 
 def _section(text: str, heading: str) -> str:
-    """One `## ` section of README, up to the next."""
+    """One `## ` section of docs/TECHNICAL.md, up to the next."""
     start = text.index(f"## {heading}\n")
     end = text.find("\n## ", start + 1)
     return text[start : end if end >= 0 else len(text)]
@@ -1440,7 +1450,7 @@ def _first_block(section: str) -> "list[str]":
 
 
 def journey_measures(readme: "str | None" = None) -> "dict[str, int]":
-    """K-S8-01: what README asks of a new user, from a folder to a validated twin.
+    """K-S8-01: what docs/TECHNICAL.md asks of a new user, from a folder to a validated twin.
 
     * `install_commands`: the lines of the first block of "Installing"
       that build the environment -- every line but getting the folder
@@ -1454,18 +1464,19 @@ def journey_measures(readme: "str | None" = None) -> "dict[str, int]":
       them to, or where the environment was left unstated, since it is
       then theirs to switch on too), the `synthtwin` lines of the first
       block of "What works today", and 1 more for the run `--answers`
-      repeats when README tells them to hand the questions file back
+      repeats when the page tells them to hand the questions file back
       (the Codex review of lane TI, item 12: a column that needs an
       answer is described twice);
-    * `hand_edited_files`: the files README tells the reader to write
+    * `hand_edited_files`: the files the page tells the reader to write
       answers into, counted by name in each paragraph that says so.
 
-    Read from README.md (or the text given), so a lane that changes what
-    a person does changes the number only by changing what README tells
+    Read from docs/TECHNICAL.md, which holds README.md's text since
+    2026-12-28 (or from the text given), so a lane that changes what a
+    person does changes the number only by changing what the page tells
     them.
     """
     if readme is None:
-        readme = (REPO / "README.md").read_text(encoding="utf-8")
+        readme = (REPO / "docs" / "TECHNICAL.md").read_text(encoding="utf-8")
     installing = _section(readme, "Installing")
     block = _first_block(installing)
     install = [
@@ -1527,7 +1538,8 @@ def install_measures(folder: pathlib.Path) -> "dict[str, int]":
       with `cli.main()` under the `__main__` guard, read from its syntax
       (the behaviour is `test_python_dash_m_synthtwin_prints_the_version`);
     * `scripts_keeping_hash_check`: the install scripts that run both of
-      README's offline pip commands flag for flag and end with doctor;
+      docs/TECHNICAL.md's offline pip commands flag for flag and end with
+      doctor;
     * `ci_systems_configured_to_run_the_scripts`: the systems of the
       tests job whose matrix reaches the install step -- the step names
       both scripts and its `if:` names a shard the matrix has. It counts
@@ -1603,7 +1615,7 @@ synthtwin validate my-table-profile.json
 
 
 def test_the_measures_read_what_they_say() -> None:
-    """Non-vacuity: the README journey reads today's numbers, and the base's.
+    """Non-vacuity: the journey of docs/TECHNICAL.md reads today's numbers, and the base's.
 
     Base 3d89303 reads 2 install commands (`pip install -e .` and the
     environment it needs and does not make) where the lane's README

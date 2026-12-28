@@ -1142,7 +1142,7 @@ def test_a_validate_run_draws_from_no_random_source(
     It is the runtime half of a pair. The static walk below asserts that
     no module of this package on the validate path IMPORTS a random
     source; this asserts that the path DRAWS from none, which is the
-    property V10 actually needs and the one `README.md` states.
+    property V10 actually needs and the one `docs/TECHNICAL.md` states.
     """
     description = _built(tmp_path, capsys)
     trapped = _trap_every_random_source(monkeypatch)
@@ -1243,7 +1243,7 @@ def test_the_validate_closure_of_a_fresh_interpreter_is_what_we_say_it_is(
     * `numpy.random` is PRESENT, which is the fact the old absolute
       denied. It is asserted rather than merely commented, so that the
       day it stops being true somebody is told: the narrowed sentences
-      in `cli.py`, `quality.py`, `README.md`, `CLAUDE.md` and V10 can
+      in `cli.py`, `quality.py`, `docs/TECHNICAL.md`, `CLAUDE.md` and V10 can
       then be raised back to the absolute they used to claim, and this
       test is where that news arrives.
     """
@@ -1284,7 +1284,7 @@ def test_the_validate_closure_of_a_fresh_interpreter_is_what_we_say_it_is(
         "a validate run no longer brings `numpy.random` into the "
         "process. That is BETTER than what this project promises, and "
         "it means the narrowed wording is now understating the "
-        "guarantee: `cli.py`, `quality.py`, `README.md`, `CLAUDE.md` "
+        "guarantee: `cli.py`, `quality.py`, `docs/TECHNICAL.md`, `CLAUDE.md` "
         "and V10 of the validation specification say a random source is "
         "in the process because pandas puts one there, and if it is not "
         "there any more they can say the absolute again. Raise them "

@@ -281,10 +281,25 @@ Stated here so that no reader has to discover them independently:
   twin's cells are held to a rule of their own: since version 0.1.1 no
   number with a decimal part and seven figures or more that fewer than
   eleven people hold is written in a twin from a stored mark (plan
-  P4-D654); a whole number is left as it is, since it cannot be told from
-  a code or a date in figures; and no text that fewer than eleven people
-  typed among a column's numbers, dates or times is written in a twin (plan
-  P4-D743; version 0.1.0 could write a remark of one patient as it stood).
+  P4-D654); a whole number is left as it is, since it cannot be told
+  from a code or a date in figures, but for one of seven figures or more
+  typed in a column of numbers of five figures or fewer -- a telephone
+  or a record's number in the wrong field -- which is written by its
+  size (plan P4-D747; version 0.1.0 wrote 52 of 340 such numbers of an
+  invented trial into its twins); no text that fewer than eleven people
+  typed among a column's numbers, dates or times is written in a twin
+  (plan P4-D743; version 0.1.0 could write a remark of one patient as it
+  stood); and no number that points to fewer than eleven people inside a
+  remark or a label in words (plan P4-D745), nor an age of 90 or more in
+  a remark, where it is typed in one of the ways the tool reads (plans
+  P4-D745 and P4-D768 to P4-D771 name them and what they leave: a number
+  right behind a bed, a room, a dose or a measure is taken for that
+  thing's, one before a group of people for a count). A rare number
+  stays there where it says nothing of one person: a small one among
+  others as rare, a day where every one beside it is somebody's, a time
+  where one in three of those around it is, and the last four figures of
+  a telephone where the numbers beside it are. The report that leaves
+  with the twin prints none of the long numbers either.
   A DATE ladder and a CLOCK
   ladder were different and were measured the same way: every rung of
   either lands on a real value, so those roles published eleven of them.
@@ -464,7 +479,8 @@ Stated here so that no reader has to discover them independently:
   five twin-versus-real checks (`synthtwin check TABLE`, or `python -m
   synthtwin.twin_checks REAL TWIN`: exact row copies, nearest-record
   distance, patient copies, identifiers and rare dates, rare
-  combinations) read the twin against the real table on that computer.
+  combinations) read the twin, and since version 0.1.1 the report beside
+  it (plan P4-D748), against the real table on that computer.
   They are a separate step a person runs before the twin leaves, not
   part of `synthtwin twin`; the one word works in the Windows ready
   folder's window as in any install.
