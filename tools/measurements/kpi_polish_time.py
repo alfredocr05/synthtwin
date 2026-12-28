@@ -367,9 +367,15 @@ def main() -> int:
         found = run_step(sys.argv[2], int(sys.argv[3]), pathlib.Path(sys.argv[4]))
         print("STEP " + json.dumps(found), flush=True)
         return 0
+    # THE GUARD IN THE PARENT ALONE: a step's child is measured for what it imports, and the guard imports more.
+    for folder in ("src", "tests"):
+        sys.path.insert(0, str(ROOT / folder))
+    import kpi_rules
+
+    kpi_rules.guard_this_tree()
     value = measure()
     if "--kpi" in sys.argv:
-        print("KPI " + json.dumps({"id": "K-S6-13", "value": value, "detail": "the implied slope's and the polish's time and memory (lane MPg)"}, sort_keys=True))
+        kpi_rules.emit("K-S6-13", value, "the implied slope's and the polish's time and memory (lane MPg)")
     else:
         print(json.dumps(value, indent=1, sort_keys=True))
     return 0

@@ -18,6 +18,8 @@ import random
 import re
 import typing
 
+import kpi_rules
+
 
 def _score(low: int, high: int, code: str, share: float) -> "typing.Callable[[random.Random], str]":
     return lambda draw: f"{draw.randint(low, high)}" if draw.random() > share else code
@@ -462,7 +464,7 @@ def answered(
                 changed = True
             entry["your_answer"] = given
         questions.write_text(json.dumps(document, indent=2), encoding="utf-8", newline="\n")
-        code = quiet(main, ["profile", f"{source}", "--replace", "--answers", f"{questions}"])
+        code = quiet(main, ["profile", f"{source}", "--replace", *kpi_rules.answers_back(questions)])
         assert code in (0, 3), code
         if not changed:
             return

@@ -382,7 +382,7 @@ def main():
         print("whole real rows, oracle-arranged (not K-S6-05's stamp):", json.dumps(whole, sort_keys=True))
     for entry_id, value in records:
         if "--kpi" in sys.argv:
-            print("KPI " + json.dumps({"id": entry_id, "value": value, "detail": detail}, sort_keys=True))
+            kpi_rules.emit(entry_id, value, detail)
         else:
             print(entry_id, json.dumps(value, indent=1, sort_keys=True))
     return 0
