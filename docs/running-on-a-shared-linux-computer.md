@@ -98,8 +98,9 @@ unreachable` means it does not, and the offline way below is the one.
    For a later change, the project's automatic tests make it, install it from the public
    index on a Linux of system library 2.31 and Python 3.11.4, and keep
    it for 90 days as the download `synthtwin-public-index` on the test
-   run's page, with its SHA-256 written beside it (README, "Then get the
-   synthtwin bundle", says where). GitHub hands that download over
+   run's page, with its SHA-256 written beside it ("Then get the
+   synthtwin bundle" in the project's `docs/TECHNICAL.md` says where).
+   GitHub hands that download over
    zipped once more: unzip it first, on the computer you downloaded it
    to, and take the `synthtwin-<version>-public-index.zip` inside it.
    Bring that zip into a folder of yours that is kept, the way your
@@ -147,8 +148,8 @@ folder takes the same way.
 ### The offline way: the whole bundle, with no internet
 
 1. **Get the bundle for Linux**, `synthtwin-<version>-linux_x86_64.zip`
-   (the README says where), and its SHA-256, the line of letters and
-   figures published beside it.
+   (the project's `docs/TECHNICAL.md` says where), and its SHA-256, the
+   line of letters and figures published beside it.
 2. **Bring it into your folder** on the shared computer, the way your
    institution has files enter the protected area. Put it in a folder
    that is kept (your home folder or a project folder), never a scratch

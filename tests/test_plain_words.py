@@ -988,7 +988,7 @@ def test_the_line_that_starts_again_runs_as_printed_in_command_prompt(
 
     Lane CIFIX1: such a path was written in PowerShell's single quotes, which Command Prompt reads as letters, so the
     line reached the program there as three words, quote marks and all -- and Command Prompt is the window the
-    bundle opens where PowerShell is blocked, and the one README's install sends a Windows user to.
+    bundle opens where PowerShell is blocked, and the one docs/TECHNICAL.md's install sends a Windows user to.
 
     MUTANT: every quoted value in PowerShell's single quotes, as before -- Command Prompt reads other words: red.
     """

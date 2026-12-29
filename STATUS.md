@@ -1,6 +1,6 @@
 # synthtwin — where the project stands
 
-*Version 0.1.1, 2026-12-27. The work continues in
+*Version 0.1.1, 2027-01-04. The work continues in
 Phase 4, reopened on 2026-09-12; Phase 5 waits on it.*
 
 This page told the project's story phase by phase until 2026-09-14 and
@@ -23,8 +23,9 @@ code which runs on the twin runs on the table.
 
 ## Where to read the rest
 
-- **What synthtwin does, how to install it and what it does not do
-  yet:** `README.md`.
+- **What synthtwin is and how to start, in one plain page:** `README.md`.
+- **What it does, how to install it and what it does not do yet, for IT
+  staff, statisticians and reviewers:** `docs/TECHNICAL.md`.
 - **How to make a twin, step by step, and every known limit of version
   0.1.1 with the work planned for it:** `docs/MANUAL.md`, sections 9
   and 10.

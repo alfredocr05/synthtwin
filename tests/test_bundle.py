@@ -1058,7 +1058,7 @@ def test_install_sh_refuses_before_changing_anything(tmp_path: pathlib.Path) -> 
 
 @posix_only
 def test_install_sh_in_the_source_folder_says_it_is_not_a_bundle(tmp_path: pathlib.Path) -> None:
-    """Run from a copy of the repository, it points to README's bundle (the skeptic, item 10)."""
+    """Run from a copy of the repository, it points to docs/TECHNICAL.md's bundle (the skeptic, item 10)."""
     source = tmp_path / "synthtwin"
     (source / "scripts").mkdir(parents=True)
     (source / "src" / "synthtwin").mkdir(parents=True)
@@ -1070,7 +1070,9 @@ def test_install_sh_in_the_source_folder_says_it_is_not_a_bundle(tmp_path: pathl
     assert ran.returncode == 1, flowing
     assert "this is synthtwin's source folder, not a bundle" in flowing
     assert "'Then get the synthtwin bundle'" in flowing
-    readme = (REPO / "README.md").read_text(encoding="utf-8")
+    # ...by the page's own name, which holds that heading (README.md held it until 2026-12-28).
+    assert "docs/TECHNICAL.md in this folder says where to get it" in flowing
+    readme = (REPO / "docs" / "TECHNICAL.md").read_text(encoding="utf-8")
     assert "**Then get the synthtwin bundle" in readme
     assert not (source / ".venv").exists()
 
@@ -1341,13 +1343,13 @@ def test_windows_is_told_how_to_type_what_synthtwin_prints() -> None:
     spoken = " ".join(line[len("echo ") :] for line in closing.splitlines() if line.startswith("echo "))
     assert POWERSHELL in " ".join(spoken.split())
     # The verify's item 4: PowerShell doubles a single quote inside a name;
-    # Command Prompt takes it once. README says the same.
-    readme = " ".join((REPO / "README.md").read_text(encoding="utf-8").split())
+    # Command Prompt takes it once. docs/TECHNICAL.md says the same.
+    readme = " ".join((REPO / "docs" / "TECHNICAL.md").read_text(encoding="utf-8").split())
     assert "`synthtwin generate \"C:\\Users\\Ana Maria\\clinic-profile.json\"` works as printed in either window" in readme
     assert "where it printed `'Crohn''s $ score'`, type `\"Crohn's $ score\"`" in readme
     from synthtwin import cli
 
-    # ...each example as the quoting writes it: the README's path and `Crohn's disease` in double quotes, the
+    # ...each example as the quoting writes it: that page's path and `Crohn's disease` in double quotes, the
     # example of a name holding a mark in PowerShell's single quotes.
     assert cli._quoted_for_the_shell("C:\\Users\\Ana Maria\\clinic-profile.json", windows=True) == (
         "\"C:\\Users\\Ana Maria\\clinic-profile.json\""
@@ -1391,7 +1393,7 @@ def test_the_zip_has_the_name_readme_gives_it() -> None:
     """synthtwin-<version>-<platform>.zip, holding the folder of the same name (item 9)."""
     named = BUILD.bundle_name(pathlib.Path("dist/synthtwin-0.1.0-py3-none-any.whl"), "win_amd64")
     assert named == "synthtwin-0.1.0-win_amd64"
-    readme = (REPO / "README.md").read_text(encoding="utf-8")
+    readme = (REPO / "docs" / "TECHNICAL.md").read_text(encoding="utf-8")
     for platform in ("macos_arm64", "win_amd64", "linux_x86_64"):
         assert f"`synthtwin-<version>-{platform}.zip`" in readme, platform
     guide = " ".join((SCRIPTS / "INSTALL.txt").read_text(encoding="utf-8").split())
@@ -1486,7 +1488,7 @@ def bundle_job_problems(text: str) -> "list[str]":
         "tools/bundle/build_bundle.py",
         "scripts/check_bundle.py",
         "actions/upload-artifact@",
-        # The zip README names, synthtwin-<version>-<platform>.zip (item 9).
+        # The zip docs/TECHNICAL.md names, synthtwin-<version>-<platform>.zip (item 9).
         '--zip-into "$RUNNER_TEMP/zipped"',
         "zipped/synthtwin-*-${{ matrix.platform }}.zip",
         # The wheels macOS 12 takes, and none needing a newer macOS (item 3).
@@ -2280,18 +2282,22 @@ def test_a_small_package_job_short_of_its_purpose_is_red(mutate) -> None:
 SIMPLE = "sh scripts/install-from-public-index.sh"
 OFFLINE = "sh scripts/install.sh"
 ALLOWED = "allows downloads from the public Python index"
+# What no page may say of a place it cannot know.
+PLACE_CLAIMS = ("the protected area allows", "protected areas allow", "is allowed everywhere")
 
 
 def _install_parts() -> "dict[str, str]":
     page = (REPO / "docs" / "running-on-a-shared-linux-computer.md").read_text(encoding="utf-8")
     manual = (REPO / "docs" / "MANUAL.md").read_text(encoding="utf-8")
-    readme = (REPO / "README.md").read_text(encoding="utf-8")
+    technical = (REPO / "docs" / "TECHNICAL.md").read_text(encoding="utf-8")
     guide = (SCRIPTS / "INSTALL.txt").read_text(encoding="utf-8")
     return {
         "the page's summary": page[page.index("## 1. In short") : page.index("## 2. Before you start")],
         "the page's install": page[page.index("## 3. Install: two ways") : page.index("### An older Linux")],
         "the manual's quick start": manual[manual.index("## Quick start") : manual.index("4. **Check the computer")],
-        "README's Linux paragraph": readme[readme.index("**On Linux.**") : readme.index("**Then get the synthtwin")],
+        "docs/TECHNICAL.md's Linux paragraph": technical[
+            technical.index("**On Linux.**") : technical.index("**Then get the synthtwin")
+        ],
         "INSTALL.txt's Linux part": guide[guide.index("On Linux\n--------") : guide.index("If it stops\n")],
     }
 
@@ -2301,13 +2307,13 @@ def docs_order_problems(parts: "dict[str, str]") -> "list[str]":
     for name, part in parts.items():
         flowing = " ".join(part.split())
         simple, offline = flowing.find(SIMPLE), flowing.find(OFFLINE)
-        if name == "README's Linux paragraph":
+        if name == "docs/TECHNICAL.md's Linux paragraph":
             offline = flowing.find("the whole Linux bundle below installs with no internet")
         if not 0 <= simple < offline:
             problems += [f"{name} does not offer the small package before the whole bundle ({simple}, {offline})"]
         if ALLOWED not in flowing:
             problems += [f"{name} does not say the condition: '{ALLOWED}'"]
-        for claim in ("the protected area allows", "protected areas allow", "is allowed everywhere"):
+        for claim in PLACE_CLAIMS:
             if claim in flowing:
                 problems += [f"{name} claims a place allows downloads: {claim!r}"]
     install = " ".join(parts["the page's install"].split())
@@ -2318,17 +2324,20 @@ def docs_order_problems(parts: "dict[str, str]") -> "list[str]":
 
 def test_the_docs_offer_the_small_package_first_as_the_simple_way() -> None:
     assert docs_order_problems(_install_parts()) == []
+    # The physician's page teaches no install of its own, and claims nothing of a place either.
+    front = " ".join((REPO / "README.md").read_text(encoding="utf-8").split())
+    assert [claim for claim in PLACE_CLAIMS if claim in front] == []
     # The download the docs name is the one CI keeps, for as long as it keeps it.
     workflow = WORKFLOW.read_text(encoding="utf-8")
     assert f"          name: {SMALL_DOWNLOAD}\n" in workflow and "          retention-days: 90\n" in workflow
     page = " ".join((REPO / "docs" / "running-on-a-shared-linux-computer.md").read_text(encoding="utf-8").split())
-    readme = " ".join((REPO / "README.md").read_text(encoding="utf-8").split())
-    for text in (page, readme):
+    technical = " ".join((REPO / "docs" / "TECHNICAL.md").read_text(encoding="utf-8").split())
+    for text in (page, technical):
         assert f"for 90 days as the download `{SMALL_DOWNLOAD}`" in text or \
             f"for 90 days, as the download `{SMALL_DOWNLOAD}`" in text
     assert BUILD.bundle_name(pathlib.Path("dist/synthtwin-0.1.0-py3-none-any.whl"), "public-index") == \
         "synthtwin-0.1.0-public-index"
-    assert "`synthtwin-<version>-public-index.zip`" in page and "`synthtwin-<version>-public-index.zip`" in readme
+    assert "`synthtwin-<version>-public-index.zip`" in page and "`synthtwin-<version>-public-index.zip`" in technical
 
 
 @pytest.mark.parametrize("name, mutate", [
@@ -2337,8 +2346,9 @@ def test_the_docs_offer_the_small_package_first_as_the_simple_way() -> None:
     ("the manual's quick start", lambda part: part.replace(SIMPLE, "sh scripts/elsewhere.sh", 1)),
     ("INSTALL.txt's Linux part", lambda part: " ".join(part.split()).replace(ALLOWED, "can reach the internet")),
     ("the page's summary", lambda part: part.replace(SIMPLE, "the script")),
-    ("README's Linux paragraph", lambda part: part + " Every protected area allows downloads from the public "
-                                                     "Python index, so the protected area allows it."),
+    ("docs/TECHNICAL.md's Linux paragraph",
+     lambda part: part + " Every protected area allows downloads from the public "
+                         "Python index, so the protected area allows it."),
 ])
 def test_docs_offering_the_bundle_first_or_claiming_a_place_are_red(name: str, mutate) -> None:
     parts = _install_parts()

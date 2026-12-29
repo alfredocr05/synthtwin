@@ -21,7 +21,7 @@ installer), the download's name ends in `-unpinned`
 publisher's signatures alone, and such a folder is not meant for a real
 table, so it is not among the files of version 0.1.1, the latest
 release; on Windows that version installs from the offline bundle with
-a Python from python.org (the README's "Installing").
+a Python from python.org ("Installing" in `TECHNICAL.md`, beside this page).
 Its first green run was on 2026-11-22 (run 45084859899); STATE names it.
 Whoever looks after synthtwin for you downloads it and gives
 it to you with the SHA-256 the run prints: the first step of section 2

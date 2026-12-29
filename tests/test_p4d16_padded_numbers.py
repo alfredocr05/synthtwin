@@ -18,7 +18,7 @@ and a zip code fell through.
 WHAT IS PINNED HERE: the remark fires where a numeric column holds a
 padded cell; it stays silent on a column of plain measurements; it
 names a COUNT and not a value; and it says in as many words that
-nothing was assumed from it -- because the README's ratified rule is
+nothing was assumed from it -- because docs/TECHNICAL.md's ratified rule is
 that no rule may DECIDE the identifier role from a column's values, and
 this one proposes rather than decides.
 """
@@ -125,7 +125,7 @@ def test_the_remark_names_a_count_and_no_value() -> None:
 
 
 def test_it_decides_nothing_and_says_so() -> None:
-    """The README's ratified rule, kept in the sentence itself.
+    """docs/TECHNICAL.md's ratified rule, kept in the sentence itself.
 
     No rule may DECIDE the identifier role from a column's values. This
     one proposes: the column is described as numbers either way, which

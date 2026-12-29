@@ -372,12 +372,17 @@ def test_every_page_states_the_floor_python() -> None:
     Python >= 3.10 after the floor moved to 3.11 (plan P4-D410).
     """
     stated = {}
-    for name in ("README.md", "CONTRIBUTING.md", "SECURITY.md", "AGENTS.md", "CLAUDE.md"):
+    for name in (
+        "README.md", "docs/TECHNICAL.md", "CONTRIBUTING.md", "SECURITY.md", "AGENTS.md", "CLAUDE.md"
+    ):
         text = (REPO / name).read_text(encoding="utf-8")
         stated[name] = re.findall(r"Python >= (3\.\d+)", text) + re.findall(
             r"Python (3\.\d+) (?:or|and) later", text
         )
+        # The physician's page writes the range it runs on: `Python 3.11 to 3.14`.
+        stated[name] += re.findall(r"Python (3\.\d+) to 3\.\d+", text)
     assert stated["CONTRIBUTING.md"], "CONTRIBUTING.md no longer states the floor"
+    assert stated["README.md"], "README.md no longer says which Python is needed"
     for name, versions in sorted(stated.items()):
         assert set(versions) <= {FLOOR_PYTHON}, (name, versions)
 

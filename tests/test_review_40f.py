@@ -797,7 +797,7 @@ def test_the_person_question_s_code_answer_counts_in_patients_once_the_patient_i
 
 def test_the_last_block_names_every_made_up_column(tmp_path: pathlib.Path) -> None:
     """The second outside review's item 6: 41 columns of one reason were counted and 40 named, "and 1 more" naming
-    nobody, though the manual and README promise every made-up column named. Every one is named now.
+    nobody, though the manual and docs/TECHNICAL.md promise every made-up column named. Every one is named now.
 
     MUTANT: the 40-name cap back in `_made_up_columns_said`'s list -- the 41st column unnamed.
     """

@@ -45,10 +45,12 @@ RETIRED_PRIVATE_MODE_FORMS = (
 API_QUOTE_ALLOWANCE = {"SECURITY.md": ("not allowed for private repositories",)}
 
 # The surfaces that must now carry the flip vocabulary.
+# docs/TECHNICAL.md holds README.md's text since 2026-12-28; README.md, the
+# physician's page, is still walked for the retired forms above.
 FLIP_BEARING = (
     "AGENTS.md",
     "CLAUDE.md",
-    "README.md",
+    "docs/TECHNICAL.md",
     "SECURITY.md",
     "CONTRIBUTING.md",
 )

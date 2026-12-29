@@ -20,7 +20,8 @@ shipped obligation and is held to like one:
   is the same words on every description and every file.
 
 The two written surfaces a reader reaches before running anything --
-`SECURITY.md`'s residual risks and the README's limits table -- carry it
+`SECURITY.md`'s residual risks and `docs/TECHNICAL.md`'s limits table (the
+README's until 2026-12-28) -- carry it
 too, because a person deciding whether the tool is safe to use reads
 those and not a report they have not made yet.
 
@@ -30,7 +31,7 @@ back to the version that stated the rule and not its limit, by dropping
 the paragraph from the handling section: measured on the commit that
 adds this file, **3 of the 5 fail**, which is every test that reads a
 report. The other two read tracked files, so a monkeypatch cannot reach
-them; run against copies of `SECURITY.md` and `README.md` with those
+them; run against copies of `SECURITY.md` and that page with those
 sentences taken out, **both fail**, measured the same way.
 """
 
@@ -249,9 +250,9 @@ def test_security_names_it_as_a_residual_risk() -> None:
 
 def test_the_readme_limits_table_carries_a_row_for_it() -> None:
     """The limits table is where this project states a design bound."""
-    text = (REPOSITORY / "README.md").read_text(encoding="utf-8")
+    text = (REPOSITORY / "docs" / "TECHNICAL.md").read_text(encoding="utf-8")
     assert "## Honest limits" in text
     assert "protects the report, not the file" in text, (
-        "the README's limits table no longer carries the row for the "
+        "docs/TECHNICAL.md's limits table no longer carries the row for the "
         "defence the owner withdrew"
     )

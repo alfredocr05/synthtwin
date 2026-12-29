@@ -303,7 +303,7 @@ def test_the_vocabulary_is_twenty_one_members() -> None:
 def test_no_shipped_surface_still_counts_thirteen() -> None:
     """The counted re-seal the decision asks for, asserted."""
     root = pathlib.Path(__file__).resolve().parent.parent
-    for name in ("README.md", "SECURITY.md"):
+    for name in ("README.md", "docs/TECHNICAL.md", "SECURITY.md"):
         body = (root / name).read_text(encoding="utf-8")
         for line in body.split("\n"):
             if "thirteen" not in line:
