@@ -13,7 +13,9 @@ docstring names:
   longest numbers cut through a number is read at its leading numbers
   (`mL/min/1.73m2`, `x10^9/L`); a unit holding figures is a unit
   (`10*3/uL` beside `mmol/L`); units that each stand apart and each
-  write one way sit together (`kg` to one figure beside whole `lb`);
+  write one way sit together (`kg` to one figure beside whole `lb`); a
+  limit is the measurement it bounds, however it is written (`<5` beside
+  `5.3`, plan P4-D709);
 - (c) a decimal comma is inferred only where every condition holds (one
   comma a cell; the number part one number under the comma; 1, 2 or 4+
   figures after it; no point in the column), with the list VETO; the
@@ -251,6 +253,56 @@ def test_kilograms_beside_whole_pounds_are_read_and_a_noun_in_front_is_not() -> 
     assert sorted(suffix for _prefix, suffix in taxonomy._pairs_of(reading)) == [" kg", " lb"]
     notes = [f"{draw.gauss(50, 10):.1f} kg" for _row in range(240)] + ["note 3"] * 60
     assert _reading(notes) is None
+
+
+def _results(rows: int, seed: int) -> "list[str]":
+    """C-reactive protein as a laboratory writes it: under 5 as `<5`, every other result to one figure, a long high end."""
+    draw = random.Random(seed)
+    cells = []
+    for _row in range(rows):
+        value = 3.4 * 2.718281828 ** (1.05 * draw.gauss(0, 1))
+        cells += ["<5" if value < 5 else f"{value:.1f}"]
+    return cells
+
+
+def test_a_limit_is_read_beside_values_written_finer_and_a_noun_is_not() -> None:
+    """(b) `<5` beside `5.3` is one measurement (plan P4-D709): the limit is written whole, the values to one figure.
+
+    Red on the mutant without the rule (`_bounded` giving every wrapper
+    back): the column stayed labels whatever the person answered. `note 3`
+    beside limits and values is refused still: red on the mutant that
+    compares every form with the limits' own.
+    """
+    draw = random.Random(10)
+    values = [f"{draw.uniform(5, 190):.1f}" for _row in range(300)]
+    for limits in (["<5"] * 700, ["> 190"] * 700, ["<=5"] * 700, ["<5"] * 400 + [">190"] * 300):
+        reading = _reading(limits + values)
+        assert reading is not None, limits[0]
+        assert {prefix for prefix, _suffix in taxonomy._pairs_of(reading)} == {""} | {
+            "<" if limit[:2] == "<5" else limit[: len(limit) - len(limit.lstrip("<>= "))] for limit in limits}
+    assert _reading(["<5"] * 500 + ["note 3"] * 60 + values) is None
+    assert _reading(["note 3"] * 60 + values) is None
+    # ...a mark that is no limit keeps the overlap asked.
+    assert _reading(["$5"] * 700 + values) is None
+
+
+def test_the_high_results_of_a_column_of_limits_stand_in_its_twin(tmp_path: pathlib.Path) -> None:
+    """A result reported as `<5` or a number, answered `measurement`: its twin holds its high results at their share.
+
+    Red without the rule: labels, the high results pooled under the floor
+    and written as other levels.
+    """
+    cells = _results(2400, 11)
+    assert _profile(tmp_path, cells, "--measurement", "x") == 0
+    assert _block(tmp_path)["role"] == taxonomy.ROLE_AFFIXED
+    assert _run(["generate", f"{tmp_path / 't-profile.json'}", "--out-dir", f"{tmp_path}", "--replace", "--seed", "0"]) == 0
+    with open(tmp_path / "t-twin.csv", encoding="utf-8", newline="") as twin:
+        made = [row["x"] for row in csv.DictReader(twin)]
+    shares = [[sum(cell == "<5" for cell in table) / 2400, sum(cell != "<5" and float(cell) > 15 for cell in table) / 2400]
+              for table in (cells, made)]
+    assert shares[0][0] > 0.6 and shares[0][1] > 0.05
+    assert shares[1][0] == pytest.approx(shares[0][0], abs=0.01)
+    assert shares[1][1] == pytest.approx(shares[0][1], rel=0.15), shares
 
 
 # -- (c) the decimal comma inferred ------------------------------------------

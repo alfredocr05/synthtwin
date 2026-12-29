@@ -218,7 +218,7 @@ _SENTENCE_KEYS = ("detection_evidence", "remarks", "name", "negative_form", "gro
                   "quality_state", "structural_role", "role", "n_distinct_by_occurrences", "field_widths",
                   "missing_by_class", "missing_by_source", "numeric_styles", "layout_forms", "layout_prefixes",
                   "layout_exclusions", "shape_forms", "figure_openings")
-_VALUE_KEYS = ("percentiles", "percentiles_between", "mode", "mean", "top_coded_ends", "top_coded_band_values", "boundary",
+_VALUE_KEYS = ("percentiles", "percentiles_between", "mode", "mean", "top_coded_ends", "top_coded_band_values", "top_coded_common", "boundary",
                "values", "value")
 # A rung's own name (`p95`) is no value.
 _RUNG_NAME = re.compile(r"p\d\d")
@@ -405,13 +405,15 @@ def _words(scratch: pathlib.Path, value: "dict[str, object]", lines: "list[str]"
 
 
 def _people_by_age(rows: "list[list[str]]", ends: "object", subject: int = 0, age: int = 2,
-                   band: "object" = None) -> "list[tuple[int, str]]":
-    """Each row's whole age, the ends drawn as the description reads them (each band at the age it records, `top_coded_band_values`, where it records one; lane RX-1), and its person, in row order."""
+                   band: "object" = None, common: "object" = None) -> "list[tuple[int, str]]":
+    """Each row's whole age, the ends drawn as the description reads them (each band at the age it records, `top_coded_band_values`, where it records one; lane RX-1; between them the nearest of the ages it records there, `top_coded_common`, plan P4-D779, of two as near the lower for an even age), and its person, in row order."""
     found: "list[tuple[int, str]]" = []
     for row in rows:
         read = int(row[age])
         if isinstance(ends, list) and len(ends) == 2:
-            if isinstance(band, list) and len(band) == 2:
+            if isinstance(common, list) and common and ends[0] < read < ends[1]:
+                read = min(common, key=lambda one: (abs(one - read), one if read % 2 == 0 else -one))
+            elif isinstance(band, list) and len(band) == 2:
                 read = band[0] if read <= ends[0] else band[1] if read >= ends[1] else read
             else:
                 read = min(max(read, ends[0]), ends[1])
@@ -444,7 +446,7 @@ def _st2age(scratch: pathlib.Path, value: "dict[str, object]", lines: "list[str]
                                  chain.ChainSwitch("st2age", bytes(range(32)), rows_per_person=chain.ROWS_PERSON))
         classes = {entry["column"]: entry["class"] for entry in chained.grain["classes"]} if chained.grain else {}  # type: ignore[index]
         ends = block.get("top_coded_ends")
-        below = _below_floor(block, _people_by_age(rows, ends, band=block.get("top_coded_band_values")))
+        below = _below_floor(block, _people_by_age(rows, ends, band=block.get("top_coded_band_values"), common=block.get("top_coded_common")))
         # ...and the twin patients holding two ages or more, as the default
         # command writes them (the patient walk is lane GRb's, not on this line).
         twin = run["twin"]
@@ -526,7 +528,7 @@ def _draws(value: "dict[str, object]", lines: "list[str]", scratch: pathlib.Path
             print(lines[-1], flush=True)
             continue
         ends = block.get("top_coded_ends")
-        below += _below_floor(block, _people_by_age(rows, ends, 0, 1, block.get("top_coded_band_values")))
+        below += _below_floor(block, _people_by_age(rows, ends, 0, 1, block.get("top_coded_band_values"), block.get("top_coded_common")))
         if isinstance(ends, list):
             lows += [ends[0]]
             highs += [ends[1]]
@@ -646,7 +648,8 @@ def _pool(scratch: pathlib.Path, value: "dict[str, object]", lines: "list[str]")
         described = scratch / "codes-profile.json"
         # (the description's own bytes, which its loader writes again and compares)
         described.write_text(canonical.serialize(document), encoding="utf-8", newline="\n")
-        twin = generation.generate(contract.load_profile(str(described)), 0)
+        with kpi_rules.set_apart("a declared code answered `no`: no command writes such a description, its question being none"):
+            twin = generation.generate(contract.load_profile(str(described)), 0)
         in_block = json.dumps(block).count(f'"{rare}"')
         cells = sum(1 for cell in twin.columns[twin.names.index("kind")] if parsing.parse_number(cell) == parsing.parse_number(rare))
         value["pool_start_rare"] = int(value["pool_start_rare"]) + in_block + cells  # type: ignore[call-overload]

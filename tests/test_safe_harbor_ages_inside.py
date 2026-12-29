@@ -25,7 +25,7 @@ import pytest
 
 import age_address_shapes as shapes
 import test_safe_harbor_runs_inside as runs_cases
-from synthtwin import cli, generation
+from synthtwin import cli, generation, inside_text, taxonomy
 
 ROWS = 20000
 
@@ -83,6 +83,11 @@ def test_mutant_the_zone_reading_a_top_coded_label_column_writes_real_ages(
         tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _zone_reads_ages(monkeypatch)
     monkeypatch.setattr(generation, "kept_by_its_age_mark", lambda column: False)
+    # ...the second lock taken off too: since plan P4-D771 the step that writes reads `95y` in any column, and let 30 real ones
+    # through where the first lock alone was off.
+    monkeypatch.setattr(inside_text, "_says_90", lambda tokens, at: False)
+    monkeypatch.setattr(inside_text, "_may_come_out_old", lambda token: False)
+    monkeypatch.setattr(taxonomy, "old_ages_said", lambda *_given: [])
     over, real = _measured(tmp_path, "ages_in_cells", True)["age_letter"]
     assert real >= 100 and real * 10 >= over * 9, (over, real)
 

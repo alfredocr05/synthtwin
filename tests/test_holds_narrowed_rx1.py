@@ -367,19 +367,27 @@ def visits(tmp_path_factory: pytest.TempPathFactory) -> "dict[str, object]":
             "source": source}
 
 
+def _as_published(age: int, block: "dict[str, object]") -> int:
+    """A whole age as its block describes it: an end's band at the age it records, and between the ends the nearest of the ages it records there."""
+    low, high = block["top_coded_ends"]  # type: ignore[misc]
+    first, second = block["top_coded_band_values"]  # type: ignore[misc]
+    common = tuple(block["top_coded_common"])  # type: ignore[arg-type]
+    return int(first if age <= low else second if age >= high else taxonomy.the_nearest_common_age(age, common))
+
+
 def test_bands_through_the_commands_the_ends_are_written_at_their_people_s_mean_age(visits: "dict[str, object]") -> None:
-    """The age's two end bands are recorded with the ages they are written as, each the mean age of its band's rows, the first below the low end and the second above the high end and at most 90; the reading's linear slope on the age as published lies within a tenth of its slope on the age top-coded alone (the edges gave about twice it); the twin's age SD at least 0.85 of the real; the twin and the real table each validate with exit 0; no twin age past 90. Red where `taxonomy.ends_band_values` gives the ends back (each band at its edge, as on the base)."""
+    """The age's two ends are recorded with the ages they are written as: the low band the mean age of its rows, below the low end, and 36 people of 90 and over by themselves (plan P4-D779; before it the band from 74 on, 82 years old); the reading's linear slope on the age as published lies within a tenth of its slope on the age top-coded alone (the edges gave about twice it); the twin's age SD at least 0.85 of the real; the twin and the real table each validate with exit 0; no twin age past 90. Red where `taxonomy.ends_band_values` gives the ends back (each band at its edge, as on the base)."""
     block = visits["block"]
     rows = visits["rows"]
     twin = visits["twin"]
     assert isinstance(block, dict) and isinstance(rows, list) and isinstance(twin, list)
     low, high = block["top_coded_ends"]
     first, second = block["top_coded_band_values"]
-    assert 0 <= first < low and high < second <= 90, (low, high, first, second)
+    assert 0 <= first < low and high == second == 90, (low, high, first, second)
     ages = [min(int(row[1]), 90) for row in rows]
     lows = [age for age in ages if age <= low]
     assert first == (2 * sum(lows) + len(lows)) // (2 * len(lows))
-    published = [first if age <= low else second if age >= high else age for age in ages]
+    published = [_as_published(age, block) for age in ages]
     truth = _linear_slope([(float(age), float(row[3])) for age, row in zip(ages, rows)])
     as_published = _linear_slope([(float(age), float(row[3])) for age, row in zip(published, rows)])
     assert abs(as_published / truth - 1) < 0.1, (as_published, truth)
@@ -416,20 +424,17 @@ def test_bands_the_loader_reads_the_band_values_only_inside_their_bounds(visits:
 
 
 def test_bands_the_chain_reads_each_band_at_the_age_its_block_records(visits: "dict[str, object]") -> None:
-    """The chain's reader (`chain.described_cells`, as the table and patient layers read a column) reads every age at or below the low end as the first band value and every one at or above the high end as the second, as the description wrote them, so its recount agrees and the column takes part. Red where the chain reads the ends alone (each band at its edge: the recount then disagrees)."""
+    """The chain's reader (`chain.described_cells`, as the table and patient layers read a column) reads every age at or below the low end as the first band value, every one at or above the high end as the second and one between them that few people hold as the nearest of many people's, as the description wrote them, so its recount agrees and the column takes part. Red where the chain reads the ends alone (each band at its edge: the recount then disagrees)."""
     block = visits["block"]
     source = visits["source"]
     assert isinstance(block, dict) and isinstance(source, pathlib.Path)
-    low, high = block["top_coded_ends"]
-    first, second = block["top_coded_band_values"]
     table = reading.read_table(f"{source}", small_cell_floor=FLOOR)
     place = table.column_names.index("age")
     declared = {"code": False, "measurement": False, "decimal_comma": False}
     read = chain.described_cells(table, place, block, taxonomy.Settings(small_cell_floor=FLOOR), declared, "", False, 0)
     written = reading.column_values(table, place)
     for real, seen in zip(written, read):
-        age = min(int(real), 90)
-        assert seen == (f"{first}" if age <= low else f"{second}" if age >= high else f"{age}"), (real, seen)
+        assert seen == f"{_as_published(min(int(real), 90), block)}", (real, seen)
 
 
 def test_bands_the_floor_check_refuses_band_values_a_few_people_hold() -> None:

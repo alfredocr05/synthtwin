@@ -707,6 +707,23 @@ def is_missing_text(text: str) -> bool:
     return folded(text) in _FOLDED_MISSING_TEXTS
 
 
+def cells_that_name(cells: "list[str]", absent: "tuple[str, ...]" = ()) -> "list[str]":
+    """The cells of a column of numbers of people, each that says there is no number read as an empty one (plan P4-D772).
+
+    WHY. `NA`, the word a statistical program writes for an empty cell, stood for the patient's number on 3,000 rows of an
+    invented table of 24,000. The private record read it as nobody and the generator as one patient of 3,000 rows, so the
+    twin's rows were dealt again: patients of 17, 8 and 7 visits where every real one has ten, and `NA` on 17 rows.
+
+    A cell names nobody by the one vocabulary the people are counted by (`is_missing_text`, `profile.subject_keys`), or as
+    a word of ``absent``, folded (`--missing-value`). Guarantees: the same list where every cell names somebody or is
+    empty; else a new one of the same length. A fixed function of its arguments; raises TypeError for a cell that is not
+    text. No I/O.
+    """
+    words = {folded(word) for word in absent}
+    nobody = {cell for cell in set(cells) if cell and (is_missing_text(cell) or folded(cell) in words)}
+    return ["" if cell in nobody else cell for cell in cells] if nobody else cells
+
+
 def missing_text_matches(spelling: str, member: str) -> bool:
     """Whether one spelling names one member of the built-in vocabulary.
 

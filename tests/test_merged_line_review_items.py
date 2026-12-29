@@ -349,7 +349,8 @@ def _published_marks(marks: "tuple[str, ...]") -> "dict[str, object]":
     """The published block of one patient-fixed column whose rows' block records each of ``marks`` and whose
     patient table's own block records none (`patient_layer._blocks_as_published`)."""
     values = {"top_coded": 90, "top_category_pooled": 11, "top_category_people": ["pid"], "top_coded_words": True,
-              "top_coded_ends": [18, 89], "top_coded_year": 1937, "top_coded_bands": True}
+              "top_coded_ends": [18, 89], "top_coded_year": 1937, "top_coded_bands": True, "top_coded_band_values": [17, 90],
+              "top_coded_common": [18, 40, 60, 89]}
     row_block: "dict[str, object]" = {"name": "age_group", "position": 2, "role": "categorical"}
     for mark in marks:
         row_block[mark] = values[mark]
@@ -362,11 +363,11 @@ def _published_marks(marks: "tuple[str, ...]") -> "dict[str, object]":
 
 
 _EVERY_MARK = ("top_coded", "top_category_pooled", "top_category_people", "top_coded_words", "top_coded_ends",
-               "top_coded_year", "top_coded_bands")
+               "top_coded_year", "top_coded_bands", "top_coded_band_values", "top_coded_common")
 
 
 def test_every_set_of_the_rows_safe_harbor_marks_stands_on_the_published_block() -> None:
-    """The class behind item 5, generated: each of the 128 sets of the seven Safe Harbor marks a rows' block may
+    """The class behind item 5, generated: each of the 512 sets of the nine Safe Harbor marks a rows' block may
     record stands, every mark of it, on the published block of a patient-fixed column whose patient table records
     none."""
     for size in range(1 << len(_EVERY_MARK)):

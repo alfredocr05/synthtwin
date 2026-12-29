@@ -21,6 +21,8 @@ import importlib.util
 import pathlib
 import random
 
+import pytest
+
 from synthtwin import asking, parsing, profile, reading, taxonomy
 
 ROWS = 20_000
@@ -335,7 +337,7 @@ def test_w1_ages_capped_at_89_beside_a_declared_person_are_described_with_their_
     555.8 against 54.4). Now the age is described with its ends pooled in
     people (top code 90, nothing past 89), every published value and bin
     group held by 11 people or more, while `visit_code`, which nothing names
-    as an age, is held as before; answered `years`, the age is described the same; a column of `Age NN` with a value 8 people hold inside its two ends is described with its low band reaching it. Red where the widening, or the seeding of the first round, is withdrawn.
+    as an age, is held as before; answered `years`, the age is described the same; a column of `Age NN` with a value 8 people hold inside its two ends is described with that age as the nearest that many people hold (plan P4-D779) and, without that plan, with its low band reaching it. Red where the widening, or the seeding of the first round, is withdrawn.
     """
     rows = _capped_rows(20261112)
     path = tmp_path / "capped.csv"
@@ -349,7 +351,11 @@ def test_w1_ages_capped_at_89_beside_a_declared_person_are_described_with_their_
     # ...each band written at the mean age of its rows where the block records
     # it (`top_coded_band_values`, lane RX-1), else at its edge.
     first, second = age.get("top_coded_band_values", [low, high])  # type: ignore[misc]
-    values = [float(first if int(row[1]) <= low else second if int(row[1]) >= high else int(row[1])) for row in rows]
+    # ...and an age between them of few people the nearest of many people's
+    # (`top_coded_common`, plan P4-D779).
+    common = tuple(age["top_coded_common"])  # type: ignore[arg-type]
+    values = [float(first if int(row[1]) <= low else second if int(row[1]) >= high
+                    else taxonomy.the_nearest_common_age(int(row[1]), common)) for row in rows]
     people = [row[0] for row in rows]
     by_value: "dict[float, set[str]]" = {}
     for value, person in zip(values, people):
@@ -370,9 +376,17 @@ def test_w1_ages_capped_at_89_beside_a_declared_person_are_described_with_their_
     answered = _described(path, "sid", ages_counted_in={"age": 90})["age"]
     assert answered["role"] != taxonomy.ROLE_IDENTIFIER and answered["top_coded_ends"] == age["top_coded_ends"]
     # ...and a column of `Age NN` whose two ends each hold the floor's people
-    # but whose `Age 2` 8 people hold is described with its low band reaching
-    # it (W (4); held whole on the base): every published level 11 people's.
+    # but whose `Age 2` 8 people hold is described with that age as the
+    # nearest of many people's and both ends as they are (plan P4-D779); held
+    # whole on the base (W (4)), and without that plan with its low band
+    # reaching it: every published level 11 people's.
     noted = blocks["age_note"]
+    assert noted["role"] != taxonomy.ROLE_IDENTIFIER, noted["role"]
+    assert noted["top_coded_ends"] == [0, 90] and 2 not in noted["top_coded_common"], noted  # type: ignore[operator]
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(taxonomy, "ages_the_floor_holds", lambda *given, **named: None)
+        before = _described(path, "sid")
+    noted = before["age_note"]
     assert noted["role"] != taxonomy.ROLE_IDENTIFIER, noted["role"]
     assert noted["top_coded_ends"][0] == 2, noted["top_coded_ends"]  # type: ignore[index]
     # ...W (1) ONLY WHERE THE COUNT IN PEOPLE HOLDS THE COLUMN (skeptic 1's

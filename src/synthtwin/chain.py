@@ -1005,7 +1005,13 @@ def described_cells(
                 if isinstance(band, list) and len(band) == 2 and all(isinstance(one, int) for one in band)
                 else None
             )
-            ended = taxonomy.cells_within_the_ends(coded, comma, absent, ends[0], ends[1], mark, words, values=band_values)
+            # ...and an age few people hold between them at the nearest one the
+            # floor's people do, where it records those (`top_coded_common`, P4-D779).
+            shared = _get(block, "top_coded_common")
+            common = tuple([one for one in shared if isinstance(one, int)]) if isinstance(shared, list) else ()
+            ended = taxonomy.cells_within_the_ends(
+                coded, comma, absent, ends[0], ends[1], mark, words, values=band_values, common=common,
+            )
             pooled_here = pooled_here or ended != coded
             coded = ended
         image = coded

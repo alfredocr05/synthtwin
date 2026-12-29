@@ -86,7 +86,8 @@ def _unanswered_twin(folder: pathlib.Path) -> "dict[str, list[str]]":
     document = profile.build_document(reading.read_table(str(folder / "t.csv")), taxonomy.Settings(), [])
     written = folder / "t-unanswered.json"
     written.write_text(canonical.serialize(document), encoding="utf-8", newline="")
-    text = rendering.twin_csv(generation.generate(contract.load_profile(str(written)), 0))
+    with kpi_rules.set_apart("the twin before the answers, the base `listed_tvd_above_base` is read against"):
+        text = rendering.twin_csv(generation.generate(contract.load_profile(str(written)), 0))
     rows = list(csv.reader(io.StringIO(text)))
     return {rows[0][place]: [row[place] for row in rows[1:]] for place in range(len(rows[0]))}
 

@@ -475,15 +475,15 @@ def _patients_then(december: "list[str]") -> "dict[str, list[str]]":
 
 def _census(table: "dict[str, list[str]]") -> "list[list[int]]":
     """The floor's census of a table's months as `_timeline` hands it over: each person key trimmed, a row whose key is
-    empty a row naming nobody."""
+    empty a row naming nobody, handed over with its place."""
     by_person: "dict[str, list[tuple[int, int, int]]]" = {}
-    unnamed: "list[int]" = []
-    for key, cell in zip(table["pid"], table["visit"]):
+    unnamed: "list[tuple[int, int]]" = []
+    for row, (key, cell) in enumerate(zip(table["pid"], table["visit"])):
         day = (datetime.date.fromisoformat(cell) - datetime.date(1970, 1, 1)).days
         if key.strip():
-            by_person.setdefault(key.strip(), []).append((0, 0, day))
+            by_person.setdefault(key.strip(), []).append((0, row, day))
         else:
-            unnamed += [day]
+            unnamed += [(row, day)]
     return inside_dates._month_blocks(by_person, 11, {}, unnamed)
 
 

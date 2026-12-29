@@ -1808,7 +1808,7 @@ class Outcome:
     chain: "ChainLines | None" = None
 
 
-# -- V12: the chain's lines, layer L1 (lane CHv, plan P4-D430; NOT IN FORCE) --
+# -- V12: the chain's lines, layer L1 (lane CHv, plan P4-D430) --
 
 
 @dataclasses.dataclass(frozen=True)
@@ -6633,12 +6633,15 @@ def _top_words_here(
 def _top_ends_here(
     description: contract.Profile, table: reading.Table
 ) -> "dict[str, tuple[int, ...]]":
-    """The top-coded columns whose description records the ends their ages were pooled into in people (`top_coded_ends`, P4-D477), each with the ages its bands are written as where it records them too (`top_coded_band_values`, lane RX-1): four whole numbers then, two otherwise."""
+    """The top-coded columns whose description records the ends their ages were pooled into in people (`top_coded_ends`, P4-D477), each with the ages its bands are written as where it records them too (`top_coded_band_values`, lane RX-1): four whole numbers then, two otherwise; and after those four the ages that the floor's people hold where it records them (`top_coded_common`, plan P4-D779), -1 and -1 standing for band values it does not."""
     found: "dict[str, tuple[int, ...]]" = {}
     for block in description.columns:
         if block.top_coded and block.top_coded_ends is not None and block.name in table.column_names:
             values = block.top_coded_band_values
-            found[block.name] = block.top_coded_ends + (values if values is not None else ())
+            common = block.top_coded_common
+            found[block.name] = block.top_coded_ends + (
+                values if values is not None else (-1, -1) if common else ()
+            ) + common
     return found
 
 
@@ -6682,7 +6685,9 @@ def _top_coded_table(
     with the age words around its numbers, as its description records
     (`top_coded_words`, P4-D477); every other without them, as it was made.
     A column of ``ends`` has every whole age below the first written as it
-    and above the second as it (`top_coded_ends`, P4-D477).
+    and above the second as it (`top_coded_ends`, P4-D477), and one between
+    them that is none of the ages recorded there as the nearest that is
+    (`top_coded_common`, P4-D779).
     Guarantees: a function of the nine. Raises nothing. No I/O.
     """
     if not top_coded:
@@ -6757,7 +6762,8 @@ def _top_coded_table(
             coded = taxonomy.cells_within_the_ends(
                 coded, name in commas, frozenset(absent), ends[name][0], ends[name][1],
                 top_coded[name], worded,
-                values=(ends[name][2], ends[name][3]) if len(ends[name]) == 4 else None,
+                values=(ends[name][2], ends[name][3]) if len(ends[name]) >= 4 and ends[name][2] >= 0 else None,
+                common=ends[name][4:],
             )
         columns += [coded]
         changed = True
@@ -24419,7 +24425,7 @@ def _identifier_checks(
         )
         if (
             check.verdict == MISSED
-            and wider
+            and (wider or facts.spare_width)
             and found is not None
             and field in ("min_length", "max_length")
             and _lengths_kept_by_the_rest(facts, present, bound)
@@ -24600,10 +24606,15 @@ def moved_off_the_real(
     Raises nothing. No I/O.
     """
     exclusions = facts.layout_exclusions
-    if not exclusions or grained:
+    if not exclusions or grained or facts.spare_width:
         # A column of dates or times at a published grain (plan P4-D417)
         # gives up nothing: its twin moves a value only inside its own
-        # excluded templates, and the G1 floor writes the rest.
+        # excluded templates, and the G1 floor writes the rest. NOR DOES A
+        # PERSON COLUMN WHOSE SPARE WIDTH WAS READ BACK (plan P4-D650): its
+        # twin takes that width only where it is drawn with no record beside
+        # it or runs out of spellings, so its census and lengths are held to
+        # their counts, and what it did move is authorized
+        # (`_identifier_checks`).
         return (), False
     given_up: "list[str]" = []
     total = 0
@@ -24785,16 +24796,8 @@ def _prefix_checks(
                 _NOT_SHOWN_IT_IS_A_COUNT_OF_THE_FILE,
             )
         ]
+    missing = taxonomy.opened_otherwise(present, prefixes, convention)
     for scope in sorted(prefixes):
-        prefix = prefixes[scope]
-        opens_otherwise = 0
-        for cell in present:
-            if scope != parsing.PREFIX_OF_THE_COLUMN and (
-                parsing.layout_form(cell, convention) != scope
-            ):
-                continue
-            if cell[: len(prefix)] != prefix:
-                opens_otherwise = opens_otherwise + 1
         governed = "every present cell"
         if scope != parsing.PREFIX_OF_THE_COLUMN:
             governed = f"every cell written in the layout {scope}"
@@ -24805,7 +24808,7 @@ def _prefix_checks(
                 f"prefix.{scope}",
                 f"{governed} opens with the prefix the description "
                 "publishes for it",
-                opens_otherwise == 0,
+                missing[scope] == 0,
                 _NOT_SHOWN_IT_IS_A_COUNT_OF_THE_FILE,
             )
         ]

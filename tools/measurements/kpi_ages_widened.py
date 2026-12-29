@@ -110,8 +110,8 @@ _SENTENCE_KEYS = ("detection_evidence", "remarks", "name", "negative_form", "gro
                   "quality_state", "structural_role", "role", "n_distinct_by_occurrences", "field_widths",
                   "missing_by_class", "missing_by_source", "numeric_styles", "layout_forms", "layout_prefixes",
                   "layout_exclusions", "shape_forms", "figure_openings", "top_coded")
-_VALUE_KEYS = ("percentiles", "percentiles_between", "mode", "mean", "top_coded_ends", "top_coded_band_values", "boundary",
-               "values", "value")
+_VALUE_KEYS = ("percentiles", "percentiles_between", "mode", "mean", "top_coded_ends", "top_coded_band_values", "top_coded_common",
+               "boundary", "values", "value")
 _RUNG_NAME = re.compile(r"p\d\d")
 
 
@@ -370,9 +370,10 @@ def _counters_blind() -> "list[str]":
 
 
 def _as_read(cells: "list[str]", block: "dict[str, object]", divisor: float) -> "list[float | None]":
-    """Each cell's number as the block reads it: in its own unit, the top code and the ends applied in years."""
+    """Each cell's number as the block reads it: in its own unit, the top code and the ends applied in years, and between the ends the nearest of the ages it records there (`top_coded_common`, plan P4-D779; of two as near the lower for an even age)."""
     top = block.get("top_coded")
     ends = block.get("top_coded_ends")
+    common = block.get("top_coded_common")
     found: "list[float | None]" = []
     for cell in cells:
         read = NUMBER.search(cell)
@@ -387,7 +388,9 @@ def _as_read(cells: "list[str]", block: "dict[str, object]", divisor: float) -> 
             # ...each band at the age it records where it records one
             # (`top_coded_band_values`, lane RX-1).
             band = block.get("top_coded_band_values")
-            if isinstance(band, list) and len(band) == 2:
+            if isinstance(common, list) and common and ends[0] < years < ends[1]:
+                value = min(common, key=lambda one: (abs(one - years), one if int(years) % 2 == 0 else -one)) * divisor
+            elif isinstance(band, list) and len(band) == 2:
                 if years <= ends[0]:
                     value = float(band[0]) * divisor
                 elif years >= ends[1]:

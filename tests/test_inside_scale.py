@@ -230,7 +230,9 @@ def test_the_whole_record_keeps_its_size_when_the_rows_double(two_sizes) -> None
     # and the bounds zone (lane CLOCK-1): at 40,000 rows its second number never above its first on any row, where
     # values drawn apart would cross on more than fifty -- an order of the rows, kept as two names, the same at any size.
     # ...and the rare zone (lane FIXG1, plan P4-D602): a filter of each label or text column's values few people hold.
-    assert sorted(zones) == ["bounds", "dates", "marginals", "order", "rare", "relations", "text", "trajectories"], sorted(zones)
+    # ...and the zone of long numbers (version 0.1.1, plan P4-D654): empty where no column holds one, so that a record
+    # without it is one nobody counted in.
+    assert sorted(zones) == ["bounds", "dates", "long", "marginals", "order", "rare", "relations", "text", "trajectories"], sorted(zones)
     # ...save the filters of real keys its record-number columns keep (lane CAT-C, release 38: 16 bits a key, a power of
     # two of bits, at most `inside_text.KEY_FILTER_MOST` a column), which grow as the different keys do and stop at
     # their cap: here the person's column and the code column, 131,072 hexadecimal figures each at 20,000 rows and

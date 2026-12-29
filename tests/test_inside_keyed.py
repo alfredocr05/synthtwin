@@ -987,7 +987,7 @@ def _review_described(folder: pathlib.Path, keyed: bool) -> "tuple[dict[str, obj
         patch.setattr(inside, "default_places", lambda: _places(folder))
         if not keyed:
             patch.setattr(cli, "_KEYED_ZONE_SHIPPED", False)
-            patch.setattr(cli, "_keyed_zone_stands", lambda read, published: False)
+            patch.setattr(cli, "_keyed_zone_stands", lambda read, published, absent: False)
         with B.installed(folder):
             code, said = B.command(["profile", f"{source}", "--out-dir", f"{out}", "--person", "patient_id",
                                     "--replace"], False)
