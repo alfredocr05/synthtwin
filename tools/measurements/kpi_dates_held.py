@@ -77,7 +77,7 @@ DELIMITED = (".csv", ".txt", ".tsv")
 
 value: "dict[str, object]" = {"tables": 0, "not_counted": 0, "dense_moved": 0}
 lines: "list[str]" = []
-ITEMS = pathlib.Path(tempfile.gettempdir()) / "synthtwin-kpi" / "kpi_dates_held-items.txt"
+ITEMS = kpi_rules.kept_folder() / "kpi_dates_held-items.txt"
 ITEMS.parent.mkdir(parents=True, exist_ok=True)
 ITEMS.write_text("", encoding="utf-8")
 
