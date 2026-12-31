@@ -141,7 +141,7 @@ def run(folder: pathlib.Path, kind: str, rows: int, answer: str = "", **made: ob
             changed = True
     if changed:
         questions.write_text(json.dumps(document), encoding="utf-8")
-        assert _quietly(["profile", str(source), *out, *declared, "--answers", str(questions)]) == 0
+        assert _quietly(["profile", str(source), *out, *declared, *kpi_rules.answers_back(questions)]) == 0
     meters: "list[list[int]]" = []
     making = generation._layout_meter
 

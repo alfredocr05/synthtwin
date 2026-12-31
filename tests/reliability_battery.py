@@ -1095,6 +1095,9 @@ def kpi_value(runs_: "list[TableRun]", suffix: str = "_20k",
         return None if quiet == 0 else loud / quiet
 
     twin_invented, rep_invented = invented("twin"), invented("replicate")
+    # The family that keeps least, beside the fresh sample's own share: the pooled share can stand while one kind of
+    # analysis is lost, so the family that stands lowest has a minimum of its own (plan P4-D624).
+    beside = [s["twin"] / s["replicate"] for f, s in families.items() if f not in void]  # type: ignore[operator]
     null_ok = bool(rep_nulls) and statistics.median(rep_nulls) <= NULL_AT_MOST
     value: "dict[str, object]" = {
         "runs" + suffix: _share(sum(s.sides["twin"].runs for s in counted), len(counted)),
@@ -1102,6 +1105,7 @@ def kpi_value(runs_: "list[TableRun]", suffix: str = "_20k",
         "same_replicate" + suffix: same_rep,
         "same_shuffled" + suffix: same_shuffled,
         "same_rel" + suffix: None if same_twin is None or not same_rep else round(same_twin / same_rep, 4),
+        "least_family_rel" + suffix: round(min(beside), 4) if beside else None,
         "shuffled_relation_share" + suffix: shuffled_relation,
         "controls_hold" + suffix: (not invalid) and null_ok,
         "void_families" + suffix: void,
@@ -1154,6 +1158,9 @@ def extended_value(runs_: "list[TableRun]", suffix: str = "_20k") -> "dict[str, 
         "extended_runs" + suffix: _share(sum(s.sides["twin"].runs for s in counted), len(counted)),
         "extended_same" + suffix: same_twin,
         "extended_same_replicate" + suffix: same_rep,
+        # Void or not: most of these families are one file on one table, void for one run of nine, and a loss there
+        # would stand in no share above (plan P4-D624).
+        "extended_same_every_family" + suffix: _share(sum(s.sides["twin"].passed for s in counted), len(counted)),
         "extended_same_rel" + suffix: None if same_twin is None or not same_rep else round(same_twin / same_rep, 4),
         "extended_same_shuffled" + suffix: _share(sum(s.sides["shuffled"].passed for s in kept), len(kept)),
         "extended_void_families" + suffix: void,
