@@ -123,7 +123,7 @@ def test_the_code_promise_is_bounded_by_what_survives_the_floor(
     published = document["columns"][0].get("levels") or []
     assert not published, (
         "this shape no longer pools every code, so the measurement this "
-        "test rests on has moved: re-measure the README's rollup claim "
+        "test rests on has moved: re-measure docs/TECHNICAL.md's rollup claim "
         f"against what a floor of {document['settings']['small_cell_floor']} "
         f"leaves named ({len(published)} level(s) published)."
     )
@@ -138,21 +138,25 @@ def test_the_code_promise_is_bounded_by_what_survives_the_floor(
         "promise true again. Re-read it before changing this test: "
         f"{twin_prefix} twin rows carry '10' against {source_prefix}."
     )
-    readme = (fixtures.REPO_ROOT / "README.md").read_text(encoding="utf-8")
-    assert not _says(readme, "every rollup of that column reproduces exactly"), (
-        "README.md promises that EVERY rollup of a --code column "
-        f"reproduces exactly. Measured on {len(codes)} codes of one row "
-        f"each at the default floor: no code is published and {twin_prefix} "
-        f"twin rows carry the prefix '10' against {source_prefix} in the "
-        "source. Qualify the promise by the codes the floor leaves named."
-    )
+    # Neither public page may make the promise; the technical one, which holds the README's text since
+    # 2026-12-28, says where it stops.
+    for name in ("README.md", "docs/TECHNICAL.md"):
+        page = (fixtures.REPO_ROOT / name).read_text(encoding="utf-8")
+        assert not _says(page, "every rollup of that column reproduces exactly"), (
+            f"{name} promises that EVERY rollup of a --code column "
+            f"reproduces exactly. Measured on {len(codes)} codes of one row "
+            f"each at the default floor: no code is published and {twin_prefix} "
+            f"twin rows carry the prefix '10' against {source_prefix} in the "
+            "source. Qualify the promise by the codes the floor leaves named."
+        )
+    technical = (fixtures.REPO_ROOT / "docs" / "TECHNICAL.md").read_text(encoding="utf-8")
     for clause in (
         "a rollup over the codes the description PUBLISHES reproduces exactly",
         "a code fewer than `--smallest-group` rows share is counted into a "
         "pooled remainder",
     ):
-        assert _says(readme, clause), (
-            f"README.md no longer says {clause!r}. The rollup promise is "
+        assert _says(technical, clause), (
+            f"docs/TECHNICAL.md no longer says {clause!r}. The rollup promise is "
             "only true of the published codes, and a reader who is not "
             "told where it stops will count on the twin and be wrong."
         )
@@ -414,7 +418,7 @@ def test_a_folded_spelling_count_is_not_described_as_an_original_count(
     )
     for relative, retired, kept in (
         (
-            "README.md",
+            "docs/TECHNICAL.md",
             "the exact spellings your file used for it together with how "
             "many rows wrote it that way",
             "That number is not a count of that spelling",
@@ -436,6 +440,9 @@ def test_a_folded_spelling_count_is_not_described_as_an_original_count(
             f"{relative} no longer says {kept!r}, so a reader is left with "
             "a count they will read as a count of one spelling."
         )
+        # README.md, the physician's page since 2026-12-28, makes neither promise.
+        front = (fixtures.REPO_ROOT / "README.md").read_text(encoding="utf-8")
+        assert not _says(front, retired), f"README.md says {retired!r}"
 
 
 def test_the_floor_is_described_with_its_scope_and_its_exceptions(
@@ -502,16 +509,18 @@ def test_the_floor_is_described_with_its_scope_and_its_exceptions(
         "A count of CELLS BY KIND names no value and is published whatever "
         "its size",
     ), "the quality report no longer names the exception this run publishes."
-    readme = (fixtures.REPO_ROOT / "README.md").read_text(encoding="utf-8")
-    assert not _says(
-        readme, "no group named anywhere in the profile covers fewer than eleven rows"
-    ), (
-        "README.md states the floor as a universal over every group, and "
-        "what it governs is the naming of a value."
-    )
+    for name in ("README.md", "docs/TECHNICAL.md"):
+        page = (fixtures.REPO_ROOT / name).read_text(encoding="utf-8")
+        assert not _says(
+            page, "no group named anywhere in the profile covers fewer than eleven rows"
+        ), (
+            f"{name} states the floor as a universal over every group, and "
+            "what it governs is the naming of a value."
+        )
+    technical = (fixtures.REPO_ROOT / "docs" / "TECHNICAL.md").read_text(encoding="utf-8")
     assert _says(
-        readme, "the floor governs the naming of a VALUE, which is narrower"
-    ), "README.md no longer names the scope of the floor."
+        technical, "the floor governs the naming of a VALUE, which is narrower"
+    ), "docs/TECHNICAL.md no longer names the scope of the floor."
 
 
 def test_a_full_run_leaves_six_files_and_no_page_of_it_says_five(
@@ -597,16 +606,20 @@ def test_the_charter_and_the_front_page_agree_on_the_file_count() -> None:
     five on its own opening line, which is the first sentence anybody
     reads. This holds them to each other rather than to a number written
     here, so the pair cannot drift again in one direction only.
+
+    That line stands in docs/TECHNICAL.md since 2026-12-28; README.md, the
+    physician's page, counts no files and may not count five either.
     """
     charter = (fixtures.REPO_ROOT / "CLAUDE.md").read_text(encoding="utf-8")
-    readme = (fixtures.REPO_ROOT / "README.md").read_text(encoding="utf-8")
+    technical = (fixtures.REPO_ROOT / "docs" / "TECHNICAL.md").read_text(encoding="utf-8")
+    front = (fixtures.REPO_ROOT / "README.md").read_text(encoding="utf-8")
     assert _says(charter, "All six files a full run leaves behind"), (
         "CLAUDE.md no longer states the file count it is the source of."
     )
-    assert not _says(readme, "three commands produce five files"), (
-        "README.md's opening line counts five files where the charter "
-        "counts six."
-    )
+    for name, page in (("docs/TECHNICAL.md", technical), ("README.md", front)):
+        assert not _says(page, "three commands produce five files"), (
+            f"{name} counts five files where the charter counts six."
+        )
     assert _says(
-        readme, "three commands produce the six files a full run leaves behind"
-    ), "README.md's opening line no longer states the count at all."
+        technical, "three commands produce the six files a full run leaves behind"
+    ), "docs/TECHNICAL.md's opening line no longer states the count at all."

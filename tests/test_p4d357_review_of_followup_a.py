@@ -1688,7 +1688,7 @@ _PINNED_PAIR_SENTENCES = (
     ("docs/spec/profile-contract-v6.md", "Where the published pair, together with the column's own"),
     ("docs/spec/profile-contract-v6.md", "The summary's line for each tail and the quality report's reason"),
     ("docs/spec/profile-contract-v6.md", "A side withheld this way says so in a remark"),
-    ("README.md", "**And where even those two numbers"),
+    ("docs/TECHNICAL.md", "**And where even those two numbers"),
     ("SECURITY.md", "**A tail whose two distances would give"),
 )
 # ...and the docstring sentences that say which tail publishes neither, each

@@ -70,8 +70,12 @@ research compliance office).
       one published beside it.
 - [ ] The table is the final analysis table, one file, with at least
       20,000 rows (and 1,000 patients where patients have several rows),
-      as a CSV file or an Excel workbook, with no row of totals or
-      note under it, in a folder that is kept inside the protected area.
+      as a CSV file or an Excel workbook, with no row of totals or note
+      under it, in a folder that is kept inside the protected area.
+- [ ] The table is prepared as the manual says in section 2, "Prepare your
+      table": sorted by patient and time, the numbers of the analysis in
+      columns of their own and not in notes, times typed with their colon,
+      postal codes under a name that says so.
 - [ ] Written down: the name of the column that says which patient a row
       belongs to, the one that numbers a stay or a visit where the table
       has one, and the columns of other record numbers and of codes (they

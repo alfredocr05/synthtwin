@@ -159,9 +159,10 @@ if not exist "%HERE%\pyproject.toml" goto :not_a_bundle
 if not exist "%HERE%\src\synthtwin" goto :not_a_bundle
 echo.
 echo The installation stopped: this is synthtwin's source folder, not a
-echo bundle, and synthtwin is installed only from its bundle. README.md in
-echo this folder says where to get it, under 'Then get the synthtwin
-echo bundle'; unzip the bundle and run this script again from its folder.
+echo bundle, and synthtwin is installed only from its bundle.
+echo docs\TECHNICAL.md in this folder says where to get it, under 'Then get
+echo the synthtwin bundle'; unzip the bundle and run this script again from
+echo its folder.
 exit /b 1
 
 :not_a_bundle

@@ -4,9 +4,9 @@ This manual is for the physician who holds the table and makes its
 twin: you run synthtwin on the protected computer, answer its questions,
 check the twin and hand it on. It says what to type, what each question
 means, what the twin is and is not, what it can and cannot tell you, and
-what to do when synthtwin refuses something. The project's front page,
-`README.md`, is the long account for whoever reviews or changes
-synthtwin; this page is the short one. The messages quoted here are
+what to do when synthtwin refuses something. The technical description,
+`TECHNICAL.md` beside this page, is the long account for whoever reviews
+or changes synthtwin; this page is the short one. The messages quoted here are
 release 40f's own words. Before the first run on a real table, go
 through `FIRST-RUN-CHECKLIST.md`, beside this page: what to settle
 before, during and after the run, what may be copied out and who signs
@@ -23,7 +23,7 @@ same with the small package or the macOS bundle (its name ends in
 ready folder's (`windows-install.md`, beside this page) and steps 4 to 6
 are typed the same way in the window it opens; version 0.1.1 does not
 offer the ready folder (section 3), so with it steps 1 to 3 are the
-Windows bundle's, from the front page's "Installing".
+Windows bundle's, from "Installing" in `TECHNICAL.md`, beside this page.
 
 **One rule for the whole run: do not move, rename or copy any file
 synthtwin writes until the whole run has finished -- the twin built and
@@ -117,7 +117,9 @@ for "a terminal in the notebook service".
    the computer has, and says so ("This session or job may use ... of
    memory, a limit the system it runs under sets"). "Every check
    passed" means go on. Do what each `PROBLEM` line says first.
-5. **Make the twin:**
+5. **Make the twin.** Does your table hold typed notes, times, scores or
+   postal codes? Then read "Prepare your table" first, the one page at the
+   end of section 2. The line to type:
 
    ```
    synthtwin twin /full/path/to/my-table.csv
@@ -205,10 +207,12 @@ synthtwin writes the job script for you.
 laptop, the whole journey with one round of answers: 20,000 rows by 20
 columns about 2 minutes, by 50 columns about 7 minutes; 100,000 rows by
 50 columns about 35 minutes; 500,000 by 50 about 2.7 hours; 2,000,000 by
-50 about 14 hours. A shared computer's processor may be slower.
-`memory-and-time.md`, beside this page, gives the memory and hours of
-every size, and synthtwin itself says before a long run what it
-expects.
+50 about 14 hours. A shared computer's processor may be slower. Writing
+the twin takes longer than with version 0.1.0 where a table has such
+columns: lists of words two to four times as long, notes that hold two
+numbers about twice as long. `memory-and-time.md`, beside this page, gives
+the memory and hours of every size, and synthtwin itself says before a
+long run what it expects.
 
 **What may leave the protected area.** Only the twin
 (`my-table-twin.csv`, or a file of your table's kind) and its report
@@ -664,6 +668,86 @@ measurement on invented tables, not a promise about yours.
   took 10 minutes and 1.1 GB); a larger sheet is refused in words that
   say to save it as CSV, which is read a group of columns at a time.
 
+### Prepare your table: notes, times, scores, postal codes
+
+**A number you will analyze belongs in a column of its own.** That is the
+one rule behind this page. Work on a copy of your table, on the protected
+computer, before you describe it. The advice matters most where patients
+have several rows. Nearly all of these limits are as old as version 0.1.0;
+the figures come from invented tables.
+
+**For every table:** sort it by patient and time, name each column by what
+it holds, and give your answers with `synthtwin twin`: the last check
+knows only the answers given there.
+
+**What do I do with my notes?**
+
+| In your notes | Do this | Or else, in the twin |
+| --- | --- | --- |
+| A result, an amount or a score that you will analyze | Give it a column of its own | In the doctors' own words most numbers cannot be used; on a fixed form an amount can be off by 14 in 100. With several rows a patient, 10 of 18 columns of notes came back without a word of theirs |
+| `pain 4/10`, `nodes 3/17` or `HTN, DM` in half of the notes or more | Give scores columns of their own, the positive nodes one and the examined nodes another; write `HTN and DM` | Every word of the column is made up; it can come back as rows of exclamation marks |
+| Parts with commas between them: `propofol 150 mg, HR 82, walks well` | Leave the commas out | The numbers of one note lose their link (.60 becomes -.10) |
+| The same note on every row of a patient | Give its numbers columns of their own | An average pressure of 130 becomes 154 |
+| Counts typed in full: `platelets 224000` | Type `224` | About three times too high |
+| Dates: `operation 3/14/19` | A column of their own; a week as `2016-W42` | Part of the season is lost |
+| Telephone numbers, dates of birth or of a stay | A column of their own, or leave them out | The last check can refuse every twin; telephones in half of the notes take the words and numbers of all |
+| `with daughter. Stage IIA`, `CA-125 170. 7 of 14 nodes` | A dash behind the relative; the unit behind the result (`170 U/mL`) | The last check reads a name, or a telephone number, and refuses the twin |
+
+A titre typed in a note (`ANA 1:40`) is read as a time of day: where one
+to ten patients have one of its numbers by itself, such as a pulse of 40,
+every made-up titre loses that number, and values come out that no
+laboratory writes (`1:45`). Where newborns and adults stand in one column
+of notes in the same words (`HR 140, weight 3.2 kg`), their numbers mix:
+in an invented table two in three of the newborns' notes came out with a
+pulse under 100.
+
+**What do I do with my times?**
+
+| In your table | Do this | Or else, in the twin |
+| --- | --- | --- |
+| A time in a note without its colon: `incision 0937` | Type the colon: `09:37` | The hour stays, but where a patient repeats the note on many rows the times come late or spread too widely |
+| `937` alone in a column | Type `0937` or `09:37` | It is read as a measurement |
+| Start and end of an operation | The day and the time in both columns (`2019-03-04 09:37`), and the length in minutes in a third | With the clock alone in two columns, 27 of 100 operations end before they start |
+| Admission, discharge and length of stay as whole numbers of minutes | The day and the time | 14 of 100 discharges come before the admission |
+| Some patients seen every week, others every four weeks | Add a column with the days since the last visit | Both groups come every 8 or 9 days |
+
+**What do I do with my scores?**
+
+| In your table | Do this | Or else, in the twin |
+| --- | --- | --- |
+| A total with its points, at several visits a patient | Keep the total and leave the points out, or keep one row a patient | The points add up to the total on 7 of 100 rows; the total alone keeps its links (.77 for .78) |
+| A score worked out by a formula | Let your analysis work it out again | It is the formula's result on 47 of 100 rows, within two points of it on 93 |
+| A small grade, such as pain 0 to 4, with one value on 3 rows of 10 or more, at three visits or more | Type a word: `mild`, `grade II` | It loses its links with the other numbers of the visit |
+| Many yes/no signs | Add a column that counts them | Too few patients have many at once: eight or more of ten on 16 of 100 rows, for 21 |
+| A pick list with a colon or a full stop: `1: Normal healthy patient` | `1 Normal healthy patient`, or just `1` | With several rows a patient every choice comes equally often: four classes of physical status, 12, 45, 36 and 7 in 100 patients, become 25 each |
+
+**What do I do with my postal codes?** Give the column a name that says
+so, such as `postal_code` or `home_zip`: then no real code is written,
+whatever you answer. Answer `yes`, and no area of your table is in the
+twin either. Answer `no`, and each made-up code keeps the first three
+figures of a real one: counts by those areas hold, counts by the whole
+code do not. HIPAA lets the first three figures stand only where more than
+20,000 people live in the area, and synthtwin does not check this in such
+a column: compare your areas with the census list first. Under a name that
+says nothing, such as `v7`, answer `identifier`: a `no` there keeps the
+real codes that few people share.
+
+**Four more habits** keep a good twin from being refused, or a real detail
+from staying:
+
+- Name a column of teams `ordering_team`, not `ordered_by`, and one of
+  models `device_model`, not `device_no`. The last check reads
+  `ordered_by` as people, and `device_no`, `lot_no` or `account_no` as one
+  patient's own numbers.
+- Write a weight in whole kilograms, or only on the row where it was
+  measured. In a table of few columns keep the age, or the date of the
+  visit.
+- Correct a name typed under a wrong code. Then look in the twin whether
+  common codes still stand beside their names (section 10).
+- Leave out a column of small numbers beside places, such as
+  `Alder County precinct 5`: where fewer than fifteen are in use, they
+  stay real.
+
 ## 3. Install
 
 **On a protected Windows computer** the ready folder is the simplest
@@ -674,14 +758,14 @@ step by step. Version 0.1.1 does not offer it: until the SHA-256 of the
 Python it carries is written into the project its folder is named
 `-unpinned` and is not meant for a real table, so with version 0.1.1 a
 Windows computer installs the offline bundle for Windows with a Python
-3.11 to 3.14 from python.org, as the front page's "Installing" says.
+3.11 to 3.14 from python.org, as "Installing" in `TECHNICAL.md` says.
 
 **On a Mac or Linux computer**, if your protected area allows downloads
 from the public Python index, the small package and its script
 (`sh scripts/install-from-public-index.sh`) are the simple way, as the
 quick start says; otherwise use the offline bundle for that computer
-and its install script (`sh scripts/install.sh`), as the front page's
-"Installing" says. Each time you open a new terminal window, switch
+and its install script (`sh scripts/install.sh`), as "Installing" in
+`TECHNICAL.md` says. Each time you open a new terminal window, switch
 synthtwin's private environment on first, in the folder you unzipped
 (`source .venv/bin/activate`).
 
@@ -1346,7 +1430,8 @@ that a patient with that code is in your table; every other column of
 that twin row is made up by synthtwin. The owner ruled on 2026-12-18
 that such a code is not a HIPAA identifier and that this is not a limit
 of the twin. Names, dates, record numbers, addresses and free text keep
-their protection and the rule of 11 as before.
+their protection and the rule of 11, and a postal code or a pair of
+coordinates is an identifier however many patients share it (below).
 
 **Before the twin leaves, run the five twin-versus-real checks**, with
 the same table you gave `synthtwin twin`:
@@ -1363,30 +1448,105 @@ names (also in another column than their own), ages past 90, rare real
 dates, what few people typed among numbers, dates or times, and an e-mail
 address, a web address or a social security number of a few people wherever
 it stands; and C5 combinations only one real person holds, more often than
-chance. C2 splits
-your table in two by person three ways and averages what it reads at
-the three, so its answer does not hang on how one split happened to
-fall: on invented tables, new samples of the same invented population
-failed it 9 times in 396 read at one split and none of 132 times read
-at three. A twin with a quarter of one per cent of its rows copied exactly
-from the table, which one split missed, fails it now, and so does one
-with half of one per cent moved a hair from real ones; rows that sit
-only a little nearer the real ones than new patients' would, or a few
-copied with small changes, can pass it, as they could at one split by
-luck. C2 takes about three times as long as one split did: measured
-on a table of 2,000,000 rows, 3.3 minutes against 1.1, so the five
-checks take about 23 minutes there where they took 20.
+chance. The checks read your table as the twin writes it: everybody of 90
+or older as 90, and an age or a weight that few patients have as the
+neighbour that stands for it. C2 splits your table in two by person three
+ways and averages what it reads at the three, so its answer does not hang
+on how one split happened to fall: on invented tables, new samples of the
+same invented population failed it 9 times in 396 read at one split and
+none of 132 times read at three. A twin with a quarter of one per cent of
+its rows copied exactly from the table, which one split missed, fails it
+now, and so does one with half of one per cent moved a hair from real
+ones; rows that sit only a little nearer the real ones than new patients'
+would, or a few copied with small changes, can pass it, as they could at
+one split by luck. C2 takes about three times as long as one split did:
+measured on a table of 2,000,000 rows, 3.3 minutes against 1.1, so the
+five checks take about 23 minutes there where they took 20.
 
 **Names of things.** "Lactated Ringers", "Heart Rate" and "Anemia,
 Unspecified" are written as a person's name is. The checks believe what
 you answered about a column (`no`, `code` or `measurement`) as far as its
 values bear it out. A column with common given names, titles or degrees,
 or with one name a patient, is read as people's names whatever you
-answered, and no answer frees a record number or a postal code. The
-screen names the columns it took as names of things on your answer, and
+answered, and no answer frees a record number, or a postal code written as
+an address writes it. The screen names the columns it took as names of things on your answer, and
 how many of their values look like a person's name. Look once more at
 those columns before the twin leaves: a single name on no list, typed by
 mistake among medicines, is not seen.
+
+**Places.** A place smaller than a state identifies people, however many
+share it (HIPAA's Safe Harbor). The checks refuse a twin that holds a real
+postal code or a real pair of coordinates of a column, whatever you
+answered about it. They know a postal code by the way your table writes
+it: behind a street, behind a state's two letters or its name, with its
+last four figures ("93171-4009"), behind the word ZIP, or in a column
+named for a place. The screen names the column and prints the line that
+makes the twin again with that column made up. They refuse a street
+address that one to ten patients have, a house's number with its street,
+in whatever words and in every column ("lives at 28 Oak Lane", "28 Oak Ln,
+apt 4"), where the twin holds more of them than chance makes in a town as
+full as yours. **They do not look for the name of a town, a street or a
+clinic by itself, nor for an address without an English word for a street
+("28 Broadway"), nor for a postal code that stands alone in a column whose
+name says nothing.** Answer `identifier` for every column that holds one:
+then the program makes it up.
+
+**Postal codes, or codes of operations?** "Briarford, 93171" and "LIPID
+PANEL, 80061" are written alike. The checks cannot tell, and refuse the
+twin until you do. If the column holds codes of operations, tests,
+medicines or bills, answer `code`: the screen prints the line. If it holds
+postal codes, answer `identifier`. If it holds both, take the addresses out
+of a copy of your table, or answer `identifier`: the answer `code` would let
+"Briarford, 93171" leave.
+
+**Whose the rows are.** Where you answered several columns to name the
+person, the program and the checks count people in the one named as a
+patient's number, whichever stands first in the table; where several are,
+rows that share any of the patient's numbers are one person. Where no name says
+so, all rows joined by any of these numbers count as one person, and hardly
+a word of your remarks then stands in the twin: answer `record` for the
+number of a stay or of a clinician. All rows without a patient's number
+count as one unknown person.
+
+**Two record systems in one table.** A column is known as the patient's
+number by its name: `patient_id`, `empi`, `subject_no`,
+`medical_record_number`, `chart_no`, `hospital_no`, `nhs_number`,
+`pt_id` and names built like them. Not every hospital's name is
+known (`uhid`, `mr_no`, `registration_no`), nor are `record_id` and
+`study_id`, which number a row or a study as often. Where a table holds
+two numbers of the patient and some patients have only the second, give
+that column a name the program knows, `patient_id_2` say, before you
+describe the table: under an unknown name all of them are one unknown
+person, and their wards and results may be missing from the twin.
+
+**Rows a person.** Where the twin's patients have far more or fewer rows
+than yours, the checks' report says so in a line that begins `Rows a
+person`. No check refuses a twin for that, but a count of visits a person
+comes out differently on such a twin.
+
+**The report leaves with the twin, and the checks read it.** They look
+for the file the twin was written with (`my-table-twin-report.txt`
+beside `my-table-twin.csv`) and refuse a twin whose report prints a
+telephone, a record number or an exact long score that ten patients or
+fewer have. Where that file does not stand beside the twin, C4 says "No
+report stands beside the twin", which refuses nothing: put the report
+back beside it, or look through it yourself before it leaves.
+
+**Ages above 89.** "95 yo", "aged 95", "95yoF" or "in her nineties" says
+an exact old age and is refused however many patients have it: make the
+twin again, and answer that a column of labels holds ages where it does.
+"95 years" alone may be a length of time, and is taken as you answered.
+A few texts of another kind read as an age (`100 F with no chills`).
+
+**Numbers of visits, sites and beds.** A column named `VISIT_NO` or
+`SITE_ID` is read as record numbers until you say what it holds. Answer
+`measurement` or `code`, and a number that more than ten of your patients
+share is nobody's. A longer number that one patient alone has, such as a
+record number typed there by mistake, is still refused.
+
+**Made-up remarks.** A made-up remark of a few common words can equal a
+real one by chance. The checks count how often one half of your own
+patients writes what the other half wrote, and allow the twin no more.
 
 The screen shows counts and a verdict for each check, never a value of
 either table, and the same report is written beside the twin as
@@ -1465,6 +1625,12 @@ What can differ between the two runs, and why:
   figures or fewer, is written the same way (`1500000`); one that ends in
   three noughts stays. The twin's report prints no such number either, and
   the averages of such a column with four figures only.
+- **The patient at the end of a scale.** Most numbers of a twin drawn from
+  the private model are numbers of your table, dealt out to made-up
+  patients. So one made-up patient could hold all the weights of your
+  heaviest patient. The numbers of such a patient are now written a little
+  higher or lower (`140.2` as `140.5`); the highest and the lowest number
+  of the column stay. Version 0.1.0 wrote them as they were.
 - **Rare values are pooled.** A label fewer than 11 rows hold is not
   named in the summary (fewer than 11 patients, where a column names
   the patient). A twin made from the summary alone writes made-up
@@ -1640,10 +1806,15 @@ read it).
 | The screen says | What it means | What to do |
 | --- | --- | --- |
 | "There is no twin at ... to check" | No twin in the folder `synthtwin twin` writes. | Make the twin first; or give `--out-dir` the folder you used, or `--twin` the twin's file. |
-| "RESULT: FAIL (...). Do not let this twin leave this computer" | A check found the twin too close to the real table. | Make another twin with another seed and check it again; if the same check fails again, keep every twin inside and ask the project (section 6). |
+| "RESULT: FAIL (...). Do not let this twin leave this computer" | A check found the twin too close to the real table. | Make another twin with another seed and check it again; if the same check fails again, look at "Prepare your table" in section 2, for some refusals come from a way of writing that you can change; else keep every twin inside and ask the project (section 6). |
 | "RESULT: FAIL (C2) ... Another seed will not help here" | Columns whose age question is open, written with every value from 90 up as 90. | Answer `no` for columns that are not ages, as the screen says; otherwise keep every twin inside and ask the project. |
 | "RESULT: FAIL (C4) ... Another seed will not help here" | A column's values look like people's names and nobody has said whether they are; or you answered that they are not, and they read as people's names or numbers. | Type the line the screen prints where it is true of the column. Where the column may name a person, answer `identifier`. |
 | "Look at column(s) ...: among the numbers, dates, times or labels the twin holds a text that only a few real people have ..." | A cell of the twin holds a name, a telephone, an address, a record number, a note or a rare word that ten people or fewer of your table have. Version 0.1.0 could write such texts. | Make the twin again with this version. If the line comes back, empty such texts in a copy of your table and make the twin from that copy. |
+| "... twin cells hold a real postal code or a real pair of coordinates of this column" | The column holds addresses or positions, and the twin was made with them as they stand. | Type the line the screen prints. If the screen first says to write `identifier` beside every `your_answer` for a column, do that before. Or take the column, or the codes in it, out of a copy of your table and make the twin from that copy. |
+| "... twin cells hold five figures of this column that may be a real postal code" | Five figures stand behind a word and a comma, or as a postal code with its last four does. They may be postal codes, or codes of operations, tests, medicines or bills. | The screen prints two lines. Type the first (`--code`) only if none of these numbers is a postal code; type the second (`--identifier`) if any is. |
+| "You answered that ... holds codes, but some of its numbers are written in the twin as an address writes a place" | Some cells are written as only an address usually is: five figures behind a street or a state, or with four more behind them. A list of insurers can be written so ("Medicaid, Texas 75185"). | No answer lets these cells leave as they are. If they are codes, take the numbers out of the column in a copy of your table, or put them in a column of their own there. If they are postal codes, type the line with `--identifier`. |
+| "... twin cells hold a long number that stands among the words of a real cell" | The words are made up, but a postal code, a lot, a serial number or a latitude behind them is a real one. Version 0.1.0 wrote such numbers. | Describe the table again and make the twin again with this version. If the line comes back, take these numbers out of the column in a copy of your table. |
+| "The report beside the twin: ... numbers it prints are ones that 1 to 10 real people have ..." | The report prints a number that only a few real patients have: the largest value of a column where somebody typed a telephone, or a long exact score. Version 0.1.0 could print such numbers. | Make the twin again with this version, and do not take the old report with you. |
 | "There was not enough memory to check the twin against ..." | The checks ran out of memory. | Close other programs, or use more memory. |
 
 **A fault in synthtwin itself.** "This is a fault in synthtwin itself"
@@ -1819,7 +1990,16 @@ will take it up next, in the words of what it does to an analysis:
   counted in hours, minutes or seconds keeps its exact gap, so a link
   never moves the two times it joins; the rows that hold one time of one
   person (a stay's discharge on each of its rows) take one link, so that
-  time stays one.
+  time stays one. A time typed into a note without its colon
+  (`incision 0937`) is read as a time where at least 30 different ones
+  stand behind the same word; behind the word of a place (`to room 730`)
+  it could be a room, and is guarded as one. Section 2 says how to type
+  times. `Born 1925` may be a time or the year in which a very old person
+  was born, so a time typed this way between 19:00 and 19:37 comes out
+  between 19:38 and 19:59, behind other words too where a patient keeps
+  the note on several rows. One thing no way of typing keeps: that
+  operations which start early in the day are longer, or shorter, than the
+  others.
 
 *Patients, visits and groups.*
 
@@ -1883,8 +2063,9 @@ will take it up next, in the words of what it does to an analysis:
   answers are made up, the date answers in years no date of your table
   takes (the twin's report counts these made-up cells); a choice fewer
   than 11 patients give is pooled and never named in the summary (a twin
-  made from the summary alone writes a stand-in such as `group-12`), as
-  rare labels are in every label column.
+  made from the summary alone writes a stand-in such as `group-12`, or
+  `group-bbbcd`, in letters, where the figures that no real label holds
+  are spent), as rare labels are in every label column.
 - **A laboratory value written test by test** stays on its own test's
   rows where the column naming the test and the code beside it name the
   same tests one to one; where they name them differently, values can
@@ -1892,7 +2073,11 @@ will take it up next, in the words of what it does to an analysis:
 - **Lists in one cell** (`E11.9;I10`): each code keeps its share, but
   the lists are put together anew, so the count of codes a patient has
   runs slightly high (four-code cells 31.7 per cent against 25.3 on an
-  invented table).
+  invented table). In a list of words, two that fewer than 11 patients
+  write near each other are not put near each other, so that a patient's
+  first and family name do not meet in one. A list with a postal code or a
+  pair of coordinates among its items is not put together from its real
+  items: it is written in its form, with made-up numbers.
 - **One value written two ways on a row** (a duration written `48:15`
   and `PT48H15M`) is drawn as two values on the twin.
 - **Rare labels and codes.** A label or code fewer than 11 rows hold --
@@ -1907,14 +2092,22 @@ will take it up next, in the words of what it does to an analysis:
   values as a count does, except that where its description joins its
   rare values into bands a twin drawn from the private model writes no
   joined value as it stands, and where its values are a few whole
-  numbers with an empty stretch among values 11 or more rows share such
-  a twin writes only values 11 or more patients hold (section 10).
+  numbers with an empty stretch among values 11 or more rows share such a
+  twin writes only values 11 or more patients hold (section 10). Numbers
+  that were given out one to a patient, such as a health plan's or a
+  device's, are known by how seldom two patients share one: each that few
+  patients have is written as a free number near by, whatever you answered
+  (since version 0.1.1).
 - **Places and devices** the Safe Harbor rule names, held back as
   section 5 says, are made up: a five-figure ZIP code, a city, a
   device's number. Made-up ZIP codes keep off your real three-figure
   areas, so where your codes spread over the nation they may come out
-  as numbers of six or seven figures: code that reads a ZIP code's
-  first three figures runs on the twin but finds no real area there. A column of three-figure ZIP areas is made up while its Safe Harbor question is
+  as numbers of six or seven figures: code that reads a ZIP code's first
+  three figures runs on the twin but finds no real area there. A column
+  whose name says postal code, answered `no`, keeps the first three
+  figures and no more (section 2); what an area says of another number,
+  such as income, is mostly lost, as in version 0.1.0. A column of
+  three-figure ZIP areas is made up while its Safe Harbor question is
   open or answered `yes` (the rule's own form, which keeps every area of
   more than 20,000 people, waits on a list of the restricted areas), and
   a county code is made up whole (keeping its state's two figures is
@@ -1927,6 +2120,9 @@ will take it up next, in the words of what it does to an analysis:
 
 - **Rows of totals and lines under a table** are refused, not carried:
   delete them first.
+- **Questions asked only of some people** keep the links of their answers
+  where the people not asked have an empty cell. Where they have a word
+  such as `Not asked`, empty those cells before you describe the table.
 - **A file's order.** A table sorted by time across several devices or
   patients comes back in order within each device or patient only: sort
   it in your code before anything that assumes the whole file is in
@@ -1949,22 +2145,124 @@ will take it up next, in the words of what it does to an analysis:
   wide table: they do not yet count the time of the newest relations
   fit.
 
-*The checks of section 6.*
+*The checks of section 6.* The program that writes the twin is the first
+lock: it makes up, or sets aside, what few patients have. The checks are
+the second. What follows would pass them if the first lock failed, or
+makes them refuse a good twin.
 
-- **C2** can pass a twin with a few rows copied from the real table
-  with small changes, as it could at one split by luck; **C3** can,
-  rarely, fail a good twin through a chance date match: make another
-  twin with another seed, as the screen says. It compares whole lists of
-  codes: a patient copied with one code left out, or whose three or four
-  codes many could have, is not seen.
-- **C4** takes the names of medicines, tests and operations on your word
-  (section 6). Among numbers, dates and times it refuses every text that ten
-  people or fewer have. In a column of texts it does not see a person's name
-  of one word, or one that no list of first names holds and no column of
-  names has; nor, anywhere, a record number typed as a plain number among
-  measurements. **C5** reads what stays the same for one person (gender,
-  age, ward, insurance, weight), not the entry of a catalogue such as a test with
-  its unit and its flag.
+- **C1 and C2, copied and nearly copied rows.** C2 can pass a twin with a
+  few rows copied from the real table with small changes, as it could at
+  one split by luck. Where the twin leaves a column empty, or writes it in
+  another way, C1, C2 and C5 ask a second time without it. With three
+  columns of seven left empty, a hundred copied rows of twenty thousand
+  can pass. C2 can, now and then, fail a good twin of a long table whose
+  columns have little to do with one another: 3 of 18 twins of one
+  invented table of medicine orders. Make another twin with another seed,
+  as the screen says.
+- **C3, copied patients,** compares whole lists. It does not see
+  - a copied patient with one value changed or left out, one shared out
+    between two made-up patients, one whose readings were all rounded, or
+    one whose three or four codes many could have;
+  - the visit days, copied alone, of a patient with three to five visits a
+    week apart, or with about eight and some missed, for others have such
+    days too (copied with their readings they are refused);
+  - always, a patient's few common values: four or five medicines,
+    diagnoses or pulses that many patients have, for two patients come to
+    such a list by chance every day. It sees most where the table is
+    sorted by patient and time; a list with three seldom codes or more is
+    nearly always found, in any order;
+  - in a table with a third of its cells blank, a made-up patient who
+    holds a part of the weights of your heaviest patient, and nothing
+    else.
+
+  It can, now and then, fail a good twin: through a chance date match, or
+  where a made-up patient comes by chance to the list of diagnoses,
+  medicines or readings that only one of your patients has. Make another
+  twin with another seed.
+- **C4, names, numbers, places and days.** It takes the names of
+  medicines, tests and operations on your word (section 6). Among numbers,
+  dates and times it refuses the texts that ten people or fewer have, but
+  for one of words that many write, in a column where more than one cell
+  in a hundred is a text ("pt refused").
+  - *Names.* It refuses two words side by side, in a remark or in a list
+    in one cell (`cough;fever`), that one to ten real people write so, as
+    a given and a family name. In a column of texts it does not see a name
+    of one word, or one that no list of first names holds and no column of
+    names has; nor the words of other languages. Nor does it see a given
+    and a family name alone in a cell of a column of short names that you
+    answered as naming nobody; in a column of at most a hundred different
+    values, unless it holds lists; or where each of the two also stands in
+    whole entries that more than ten people share and the given name is
+    not a common one. synthtwin writes none of these three.
+  - *Numbers.* It refuses a number that is one patient's own beside its
+    word or beside another number, in whatever words the twin says it,
+    where the twin holds more of them than chance gives: a car's plate, a
+    county and its voting precinct, a study site and a subject's number, a
+    case and its year (`2016/142`). It does not see one of which fewer
+    than fifteen are in use beside that word (precincts 1 to 12); a code
+    whose letters are also the short name of a measurement (`HCT 401`), or
+    a plate whose letters few others have, typed with a blank
+    (`KTR 4121`); one typed with other letters than in your table; a pair
+    of figures typed before its word; a case number typed `2006/A12` or
+    `2006:12`, or one that a couple shares; two short numbers of one stay
+    in a table that is not sorted; one of a series in which every number
+    is in use; a record number typed as a plain number among measurements
+    where it has six figures or fewer, or where more than five cells in a
+    thousand of the column have six figures or more; or a lot of five or
+    six figures in a list of things you answered `no`. For a column that
+    holds such numbers and nothing else, answer `identifier`.
+  - *Places.* It refuses a street address that one to ten patients have,
+    where the twin holds more of them than chance makes in a town as full
+    as yours. It refuses a postal code or a pair of coordinates only where
+    the column's own writing shows that it is one, or may be one (section
+    6), and among the words of a column you answered `identifier` every
+    real number of five figures or more. It does not see the name of a
+    town, a street or a hospital by itself, a town set apart from its
+    street, a street address without an English word for a street, a few
+    real street addresses in a table where many patients live side by side
+    or share a building, or a postal code of another country. The answer
+    `code` is your word that a column holds no address: there it lets
+    "Briarford, 93171" go, and a few doubtful writings.
+  - *Ages and days.* It does not read an age that nothing beside it calls
+    one ("now 95, at home"), a year of birth typed `b. 1928`, or a real
+    month or week copied into a note.
+  - *Notes with many numbers,* such as a line of seven vital signs. Every
+    number of a made-up line is moved a little, and no whole line is a
+    real one; but about one in ten holds six of the seven numbers of one
+    real patient's line. No name, date, telephone or record number comes
+    with them, and no age of 90 or more.
+  - *A code beside the name of another code.* Look once yourself: of the
+    rows with a common code in the twin, nearly all should show its name.
+
+  In a table of one row a patient, where 11 rows or more of one person
+  carry no number, neither the program nor the checks can tell that they
+  are one person's: fill in the numbers or take these rows out first. Some
+  ways of writing make C4 refuse every good twin: section 2, "Prepare your
+  table", names them.
+- **C5, facts that only one person has,** reads what stays the same for
+  one person (gender, age, ward, insurance, weight), not the entry of a
+  catalogue such as a test with its unit and its flag. It leaves out, too,
+  a mark that comes and goes on the rows of the same patient, such as an
+  order that was cancelled, and a department that changes from visit to
+  visit: a patient who is alone only through these is not looked for.
+  - It sees one patient's facts on thirty of 2,000 twin patients, and
+    hardly ever on ten. Where each copied patient is a different one, it
+    sees them from about one twin patient in ten.
+  - If your table has no age, and its other facts are few, such as ward,
+    gender and insurance with a weight, it may see none: look at the twin
+    yourself.
+  - **In a table of one to four rows a patient it misses them, on sixty of
+    2,000 patients, where a made-up label of the visit (its reason, its
+    unit) stands beside them**, for there it cannot tell what belongs to
+    the patient from what belongs to the visit; whole copied rows are
+    still refused.
+  - One patient's age alone, on many of the twin's patients, it mostly
+    takes for the twin's own; so it does with the facts of a very young or
+    a very old patient beside the one age the twin writes for all of them,
+    where more than ten of your patients of those ages have the same other
+    facts.
+  - In a table with only two or three facts about a patient it can refuse
+    a good twin, and another seed does not always help.
 
 **Before you trust a result, check:**
 
@@ -2217,9 +2515,15 @@ patient, and the two errors cancelled to the real share of diabetic
 patients; release 40m holds the real rows (561) but repeats them inside
 a patient less than the real patients do (1.5 rows a diabetic patient
 against 2.27), so 5.8 per cent of its patients read as diabetic against
-3.4 real. A long-standing condition repeats inside a patient more than
-a column's average name does; keeping each name's own patients is
-planned work.
+3.4 real. A long-standing condition repeats inside a patient more than a
+column's average name does; keeping each name's own patients is planned
+work. Version 0.1.1 keeps a code beside its own name in a long table with
+a column that says what each row is about, such as the test or the
+specimen. In tables without one the two can still part, as in version
+0.1.0: 9 of 100 rows kept their pair in one public table of past
+diagnoses, and 24 of 100 in one of reported medicines. Until then, correct
+the names that are typed under a wrong code, or leave the name column out
+and put the names back by the code from your hospital's own list.
 
 <!-- PUBDATA-5, 10:55 and 11:34; FIXJ-1, section 4 (the visits verdict, accepted by the owner on 2026-12-15). -->
 
@@ -2234,8 +2538,16 @@ rise on the twin); the twin reached 16 of 35 estimates (halves 28 of
 33). Since release 40k each patient keeps one age on every hour and
 hours in an unbroken run (1,500 of 1,500 patients, from 0 and 2); the
 table's estimates await a new measurement. On the laboratory tables of
-release 40l, a test's share of variance between stays remains close to
-the real one (creatinine 0.79 to 0.84 against 0.85).
+release 40l, a test's share of variance between stays remains close to the
+real one (creatinine 0.79 to 0.84 against 0.85). Two measurements that
+stand in columns of their own go together, since version 0.1.1, as they do
+in your table, between patients and inside a patient; where a column of
+words also changes from visit to visit, such as the clinic, only in part:
+on an invented table the link of ejection fraction and BNP inside a
+patient was -.57 in the twin for -.39. Of two measurements of different
+days the twin keeps the link between patients alone: how they follow each
+other inside one patient (a BNP that rises after the ejection fraction has
+fallen) is not in the twin.
 
 <!-- STATDIAG-1 section 2.10; PUBDATA-3 section 6.4; FIXB-1, MEASURED (the hourly table); FIXE-1, carried item 10. -->
 
@@ -2250,7 +2562,7 @@ release 40l). A total equal on every row to the sum of whole-number
 items written beside it, such as a questionnaire's, is kept (release
 40e).
 
-<!-- STATDIAG-1 section 2.10 (rules); PUBDATA-5, 10:21; README, "What the twin carries". -->
+<!-- STATDIAG-1 section 2.10 (rules); PUBDATA-5, 10:21; TECHNICAL.md, "What the twin carries". -->
 
 **A survey's design.** The interview survey's strata and primary
 sampling units are drawn as separate columns: 4,310 combinations of the
@@ -2284,6 +2596,35 @@ hourly table, a sepsis label that stays on once set switched off again
 in 87.6 per cent of labelled twin patients (0 per cent real).
 
 <!-- STATDIAG-1 sections 2.9 and 2.10, appendix item 2. -->
+
+**Five faults of version 0.1.0 that wait for the next version.** The
+numbers are those of the list on that version's release page.
+
+- **More than 30 different names in a column (21),** such as the names
+  of operations. The 30 commonest names keep their links to the other
+  columns; the rarer ones lose them. On a public table of operations,
+  the link between the rarer names and intensive care after the
+  operation was .39 on the real table and .00 on the twin. Until then,
+  add a second column that puts the names into 30 kinds or fewer, and
+  use it in the analysis.
+- **Changes over the calendar (22).** Where a treatment, a result or an
+  outcome changes over the years or with the season, the twin does not
+  show it against the date. Until then, add the period, the season or
+  the year as a column of its own, and use that column.
+- **Names that fewer than 11 patients share (23)** are masked or
+  replaced. Where the side, the day or a number is written inside the
+  name, this can be most of the names. Until then, write the side, the
+  day and the number in columns of their own.
+- **Ages in years (26, in part).** Version 0.1.1 keeps each number of a
+  column of few different numbers on close to as many rows as the table
+  has: a column within five rows in a hundred of it is left as it is, and
+  one patient's cells stay together. Ages
+  do not have this yet: a common age can stand on the wrong rows.
+- **Numbers written with a comma (27),** as in `82,4` or `$12,345.60`,
+  lose their links to the other columns. Until then, write numbers with
+  a point, and without commas for the thousands.
+
+<!-- The list of faults on the release page of version 0.1.0, 2026-12-24 to 2026-12-26. -->
 
 ### Before a result is trusted
 
@@ -2554,13 +2895,36 @@ value rather than a number, and is needed only there.
 
 <!-- PUBDATA-5, 07:04; FIXG-1, carried item 1; FIXI-1, the laboratory results and CARRIED item 3. -->
 
-**Free text.** Free text keeps its layouts and the words that at least
-11 people write; the other words are written as made-up stand-ins, and
-every number in it is drawn anew. On
-the trial (release 40i), the free-text "other" causes of death came out
-as `group-1` to `group-197`, and the share mentioning sepsis or
-pneumonia fell from 19.9 per cent to 0. A search of the twin's text for
-a clinical term finds the common words only.
+**Free text.** Free text keeps its layouts and the words that at least 11
+people write; the other words are written as made-up stand-ins. The
+numbers of a note are worked out from several patients at once, so that no
+made-up note is one patient's own; in short notes their averages, their
+spreads and the links between them stay. What a number in a note says of
+the other columns is lost: an operation's length typed in the remark, with
+the risk score in its own column, had a link of .32 in the table and none
+in the twin. Section 2 says how to prepare notes. What still comes out
+wrong in them, nearly all of it in version 0.1.0 as well:
+
+- A range with a dash (`HR 70-88`) can come out upside down, a level of
+  the spine (`L4-5`) as a disc that does not exist, and `3rd` with a false
+  ending. An amount alone with its unit in a short label
+  (`urine output 1800 ml`), and three results with nothing but spaces
+  between them (`BNP 1250 890 640`), come out far from the real ones.
+- Of notes on one fixed form about 3 in 100 are put together out of two,
+  with numbers that cannot be. Of two sizes typed in either order
+  (`12 x 8 mm`) the larger one stands first a little less often (63 of 100
+  for 70), and two small signs in one note, such as saturation and
+  breathing rate, spread a little wider than yours.
+- Do not count in the twin how often notes say a thing. Where half of the
+  notes hold a number, three in four made-up ones do; a short note that
+  many patients share can come out as another one; and a note does not
+  follow a column that says when it was written, before or after a
+  treatment, nor the visit it belongs to.
+
+On the trial (release 40i), the free-text "other" causes of death came out
+as `group-1` to `group-197`, and the share mentioning sepsis or pneumonia
+fell from 19.9 per cent to 0. A search of the twin's text for a clinical
+term finds the common words only.
 
 <!-- PUBDATA-3 Q4 and section 6.1; STATDIAG-1 section 2.10; FIXB-1, CARRIED (item 5); MANUAL section 10. -->
 
@@ -2614,6 +2978,19 @@ what each patient's rows hold is drawn table by table.
   anything else. A name with a word the lists do not know (a few common
   words of surgery and intensive care, their short forms among them)
   keeps its question.
+- In the patient's number, in other record numbers and in remarks, a word
+  declared with `--missing-value`, such as -99, comes out as an empty
+  cell: code that looks for -99 finds none there on the twin. In a column
+  of measurements or of labels it comes out as -99, on as many rows,
+  where 11 patients or more have it.
+- In a table of more than 20,000 rows a column of words is learned from
+  part of its rows. What stands on few of them can be missed: days typed
+  among labels at one visit of ten are not seen as dates. Answer the
+  question about such a column.
+- Two numbers of the patient in one table are drawn apart: where each of
+  your patients has one of the two, some rows of the twin have both and
+  some have neither. Group the twin's rows by the first number: the
+  second does not follow the patient there.
 - The year written for an age of 90 or more is 1937 for every table
   (this release's reference year, 2027): in a table counted earlier,
   patients aged 87 to 89 then are written in that year too, and on the
@@ -2651,6 +3028,8 @@ dates are set release by release.
 | Limit | Planned work | Version |
 | --- | --- | --- |
 | Several rows of one patient, one stay or one operation: their order, the intervals between them, an operation's medicines, how alike one patient's repeated readings are | A redesign around the relations between rows -- a patient, the patient's stays, the events of a stay -- drawn as one unit | 0.1.2 |
+| Notes and scores: numbers typed in full, ranges, pick lists with a colon, a small grade at several visits; a code beside its name in a table with no column that says what each row is about | Read as what they are, and kept beside the columns they go with | 0.1.2 |
+| What the last check does not see: a real month or week in a note, a few facts of one patient beside a made-up label, days written as a count | Read by the last check | 0.1.2 |
 | Confidence-interval coverage, false-positive rates and bias on the twin | Measured for every analysis family of the project's battery, with the ratio of standard errors and a check against unseen halves of the real table | 0.2 |
 | Dense series of monitor readings: the dependence of one reading on the last, episodes under a threshold | Kept within each case | 0.1.3, with the laboratory results |
 | Groups other than the patient: clinicians within sites | Each clinician's sites kept as in the real table | after 0.1.2 |

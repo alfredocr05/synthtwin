@@ -47,8 +47,8 @@ person's computer. Usage:
 
 It makes the folder synthtwin-<version>-<platform> in --out and, given
 --zip-into, the zip synthtwin-<version>-<platform>.zip there, the name
-README gives it, holding that one folder; it prints both and the zip's
-SHA-256.
+docs/TECHNICAL.md gives it, holding that one folder; it prints both and
+the zip's SHA-256.
 
 THE SMALL PUBLIC-INDEX BUNDLE (lane ENV-2). Without --wheelhouse it
 makes the same folder with synthtwin's own wheel alone in its

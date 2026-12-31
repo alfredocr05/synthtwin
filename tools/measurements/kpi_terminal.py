@@ -12,8 +12,9 @@ three commands run apart. It reads both KPIs off that one pass with that
 file's own measures:
 
 - `K-S8-01`: from a folder holding only the table to a validated twin,
-  the install commands of README's install block (lane TI's count), the
-  command lines the journey typed and the files it edited by hand.
+  the install commands of docs/TECHNICAL.md's install block (lane TI's
+  count), the command lines the journey typed and the files it edited by
+  hand.
 - `K-S8-03`: the files a twin stopped at its first question left, the
   questions a second run in the folder put (after answers typed by
   number, and after Enter at every question), the commands that keep the
