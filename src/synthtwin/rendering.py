@@ -61,6 +61,7 @@ Imports here stay within the allowlist (plan D6.2): this module imports
 otherwise only from this package.
 """
 
+import dataclasses
 import typing
 
 from synthtwin import chain_grades, contract, dialect, generation, parsing, roles
@@ -1251,6 +1252,86 @@ def _deviation_lines(twin: generation.Twin) -> "list[str]":
     ]
 
 
+def _averages_shortened(twin: generation.Twin) -> generation.Twin:
+    """The twin with the averages, the spreads and the tails' distances of each column a telephone or a record's number was
+    typed in (`Twin.unshown`) as this page prints them, with four figures; its percentiles stand, each of them one cell's
+    number (`inside_text.numbers_unshown` sees to those)."""
+    from synthtwin import inside_text
+
+    approximations: "list[generation.Approximation]" = []
+    for found in twin.approximations:
+        if found.column in twin.unshown[2] and found.fact[0:12] != "percentiles.":
+            found = dataclasses.replace(found, published=inside_text.with_four_figures(found.published),
+                                        lowest=inside_text.with_four_figures(found.lowest),
+                                        highest=inside_text.with_four_figures(found.highest))
+        approximations += [found]
+    deviations: "list[generation.Deviation]" = []
+    for missed in twin.deviations:
+        if missed.column in twin.unshown[2] and missed.fact[0:12] != "percentiles.":
+            missed = dataclasses.replace(missed, published=inside_text.with_four_figures(missed.published))
+        deviations += [missed]
+    return dataclasses.replace(twin, approximations=tuple(approximations), deviations=tuple(deviations))
+
+
+def _codes_shortened(twin: generation.Twin) -> generation.Twin:
+    """The twin with the percentiles of each column of one person's codes (`Twin.codes`) as this page prints them, noughts for the last
+    two figures of a number (`inside_text.without_last_figures`; plan P4-D784): each of them is one person's number, in the
+    description, which stays behind, and in the twin. The averages and spreads stand: they are nobody's."""
+    from synthtwin import inside_text
+
+    short = inside_text.without_last_figures
+    approximations = [
+        dataclasses.replace(found, published=short(found.published), achieved=short(found.achieved), lowest=short(found.lowest),
+                            highest=short(found.highest))
+        if found.column in twin.codes and found.fact[0:12] == "percentiles." else found for found in twin.approximations]
+    deviations = [
+        dataclasses.replace(missed, published=short(missed.published), achieved=short(missed.achieved), note=short(missed.note))
+        if missed.column in twin.codes and missed.fact[0:12] == "percentiles." else missed for missed in twin.deviations]
+    return dataclasses.replace(twin, approximations=tuple(approximations), deviations=tuple(deviations))
+
+
+def _numbers_of_few_unshown(twin: generation.Twin) -> generation.Twin:
+    """The twin with every statistic this page prints of it said without the numbers of few people (`Twin.unshown`;
+    `inside_text.numbers_unshown`; plan P4-D747): this page leaves with the twin, and prints a column's largest number and
+    its percentiles as the description, which stays behind, holds them. The statistics alone: a seed, a count of rows and a
+    column's name are nobody's number, whatever they look like."""
+    from synthtwin import inside_text
+
+    typed, long_ones, _columns = twin.unshown
+    approximations: "list[generation.Approximation]" = []
+    for found in twin.approximations:
+        approximations += [dataclasses.replace(
+            found, published=inside_text.numbers_unshown(found.published, typed, long_ones),
+            achieved=inside_text.numbers_unshown(found.achieved, typed, long_ones),
+            lowest=inside_text.numbers_unshown(found.lowest, typed, long_ones),
+            highest=inside_text.numbers_unshown(found.highest, typed, long_ones),
+            note=inside_text.numbers_unshown(found.note, typed, long_ones))]
+    deviations: "list[generation.Deviation]" = []
+    for missed in twin.deviations:
+        deviations += [dataclasses.replace(
+            missed, published=inside_text.numbers_unshown(missed.published, typed, long_ones),
+            achieved=inside_text.numbers_unshown(missed.achieved, typed, long_ones),
+            note=inside_text.numbers_unshown(missed.note, typed, long_ones))]
+    outcomes: "list[generation.ColumnOutcome]" = []
+    for outcome in twin.outcomes:
+        said: "list[generation.Remark]" = []
+        for held in outcome.remarks:
+            said += [dataclasses.replace(held, held=inside_text.numbers_unshown(held.held, typed, long_ones),
+                                         note=inside_text.numbers_unshown(held.note, typed, long_ones))]
+        outcomes += [dataclasses.replace(outcome, remarks=tuple(said))]
+    return dataclasses.replace(twin, approximations=tuple(approximations), deviations=tuple(deviations),
+                               outcomes=tuple(outcomes))
+
+
+def _said(sentence: str, hidden: "tuple[tuple[float, ...], tuple[float, ...], tuple[str, ...]]") -> str:
+    """A sentence of the description as this page prints it, with none of the numbers of few people (``hidden``)."""
+    if hidden[0] or hidden[1]:
+        from synthtwin import inside_text
+
+        sentence = inside_text.numbers_unshown(sentence, hidden[0], hidden[1])
+    return _shown(sentence)
+
+
 def _approximation_lines(twin: generation.Twin) -> "list[str]":
     """Every approximated fact, measured, with the range it was allowed.
 
@@ -1818,6 +1899,7 @@ def _column_lines(
     notes: "list[str]",
     floor: int,
     profile: contract.Profile,
+    hidden: "tuple[tuple[float, ...], tuple[float, ...], tuple[str, ...]]" = ((), (), ()),
 ) -> "list[str]":
     """One column's block: what it holds, and what only the description has.
 
@@ -1831,7 +1913,8 @@ def _column_lines(
     already collected by the caller so that this walks the note list once
     for the whole document rather than once per column. `floor` is the
     description's own publication floor, which the absent-cell block
-    needs to say why a pooled group is not named.
+    needs to say why a pooled group is not named. `hidden` are the numbers
+    of few people no sentence of the block prints (`Twin.unshown`).
     """
     words = column.statistical_type
     if words in _TYPE_WORDS:
@@ -1867,7 +1950,7 @@ def _column_lines(
         lines += [
             (
                 f"  How synthtwin read this column: "
-                f"{_shown(column.detection_evidence)}"
+                f"{_said(column.detection_evidence, hidden)}"
             )
         ]
     # ...AND WHAT THE CAP'S NUMBER MEANS IN A COLUMN OF AGES WRITTEN WITH IT (the owner's words of 2026-12-11: "exact
@@ -1876,7 +1959,7 @@ def _column_lines(
     if column.top_coded and not column.top_coded_bands and _made_up_class(column) != _MADE_UP_EVERYTHING:
         lines += [_capped_age_line(column.top_coded)]
     for remark in column.remarks:
-        lines += [f"  Note from the description: {_shown(remark)}"]
+        lines += [f"  Note from the description: {_said(remark, hidden)}"]
     # WHAT THIS COLUMN'S TWIN HOLDS THAT MISSED NOTHING (P4-G2-R4-F1).
     # These are NOT deviations and must never be printed as though they
     # were: every published fact of the column can be met exactly while
@@ -1891,7 +1974,7 @@ def _column_lines(
             f"    {_shown(held.note)}",
         ]
     for note in notes:
-        lines += [f"  Held back from the description: {_shown(note)}"]
+        lines += [f"  Held back from the description: {_said(note, hidden)}"]
     # ...AND THE DESCRIPTION'S OWN NOTE SAYS THE TWIN MAKES THOSE VALUES UP, which a
     # twin drawn from the record does not (the landing of 40f, after lane FIX-A's
     # decision 1): said beside it, the description's bytes unchanged.
@@ -2409,6 +2492,12 @@ def report(profile: contract.Profile, twin: generation.Twin) -> str:
     this report's bytes are exactly what they were before that section
     existed.
     """
+    if twin.unshown[2]:
+        twin = _averages_shortened(twin)
+    if twin.codes:
+        twin = _codes_shortened(twin)
+    if twin.unshown[0] or twin.unshown[1]:
+        twin = _numbers_of_few_unshown(twin)
     lines = [
         _RULE,
         "synthtwin: your synthetic twin, and what it carries",
@@ -2554,6 +2643,7 @@ def report(profile: contract.Profile, twin: generation.Twin) -> str:
             _notes_for(profile, column.name),
             profile.settings.small_cell_floor,
             profile,
+            twin.unshown,
         )
     # The count of what this twin invented, after the blocks that name it
     # column by column and before the page turns to what the report is

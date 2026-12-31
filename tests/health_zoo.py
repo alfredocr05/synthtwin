@@ -4005,16 +4005,21 @@ OWNERS: "dict[str, tuple[tuple[str, str, str], ...]]" = {
     "perioperative": (
         ("CODES-2", WITHHELD, covers("physical status with its emergency mark", columns=("phys_status",))),
     ),
-    # A column the person knows counts days from a date (`excel-1900`) is a
-    # date element of its person, so the zoo answers its Safe Harbor
-    # question `yes` since lane CZ-H (plan P4-D446) and the column is held,
-    # its made-up numbers off the real span (batch 4o's seal; BATCH 4o OWES
-    # 3 ADDED, LANE I4m RULINGS 20 (2)). Nothing real is published.
-    "excel_serial_dates": (
-        ("CZ-H2", "held by HIPAA's Safe Harbor rule; by design: a held day-count column's made-up numbers fall off "
-                  "its span and unit (plan P4-D446's limit (m)): kept in them, off the real counts, by lane CZ-H2",
-         covers("serial dates read from 1899-12-30")),
+    # A LIMIT IS THE MEASUREMENT IT BOUNDS (plan P4-D709, version 0.1.1):
+    # answered `measurement`, the MIC is read as numbers, some behind `<=`
+    # and `>=`. Until then it was labels whatever the answer, and a label
+    # misses nothing.
+    "microbiology": (
+        ("BT", "numbers behind several signs are laid one sign at a time, without the column's band totals (lane BT's "
+               "rule B3), so where the twin is drawn from the description alone 274 cells hold one figure for 271 and "
+               "15 two for 18, at 600 rows, below the owner's table floor; at 20,000 rows, drawn from the inside "
+               "record as a person's twin is, it misses nothing (measured 2026-12-25)",
+         covers("miss mic -- affix_variants[0].widths.published.1", "miss mic -- affix_variants[0].widths.published.2")),
     ),
+    # A column the person says counts days from a date (`excel-1900`) is
+    # written as dates under the rule for dates since plan P4-D637 (version
+    # 0.1.1), so the line of lane CZ-H2 for "excel_serial_dates" is gone: held
+    # until then, its made-up numbers fell off the real span.
     "encounters": (
         ("MG", CENSUS_IN_PEOPLE, covers("patients with two rows or more, and three or more, as shares")),
         # Lane DST (plan P4-D474): every stamp's offset follows its date, so

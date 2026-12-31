@@ -507,11 +507,17 @@ def test_every_age_past_89_inside_a_remark_is_read_and_younger_ones_are_not() ->
 @pytest.mark.parametrize("text", [
     "room 95 cleaned", "bed 102 ready", "glucose 105 mg/dL at noon", "weight 98 kg today", "age 100 days old",
     "age of wound 95 days", "95th percentile for weight", "score 99 of 100", "ward 91 transfer", "average 95 today",
-    "page 95 of note", "1995 yrs ago noted", "dose 100 units given", "ages 95 and up",
+    "page 95 of note", "1995 yrs ago noted", "dose 100 units given",
 ])
 def test_the_remark_controls_hold_no_age(text: str) -> None:
-    """Scores, amounts with a unit, rooms, an infant's days, a percentile, `ages`, `average`, `page`: no age of 90 or more."""
+    """Scores, amounts with a unit, rooms, an infant's days, a percentile, `average`, `page`: no age of 90 or more."""
     assert not taxonomy.identifier_words_form(text)
+
+
+def test_a_group_of_old_ages_is_an_age_of_90_or_more() -> None:
+    """`ages 95 and up` was none until plan P4-D771: it says how old somebody is, past the one group that Safe Harbor allows."""
+    assert taxonomy.identifier_words_form("ages 95 and up") == taxonomy.WORDS_AGE_PAST_89
+    assert not taxonomy.identifier_words_form("ages 65 and up")
 
 
 def _an_age_past_90_left(coded: str) -> bool:
@@ -533,8 +539,12 @@ def test_an_age_column_the_top_code_covers_is_left_to_the_top_code() -> None:
 
 
 def test_the_remark_ages_are_red_without_the_reader(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Two readers see it since plan P4-D771 (`old_ages_said`): with both left out nothing does, with either one it is seen."""
+    remark = "94 yo F, fall at home"
     monkeypatch.setattr(taxonomy, "_an_age_past_89_in_words", lambda body, least=90: False)
-    assert taxonomy.identifier_words_form("94 yo F, fall at home") == ""
+    assert taxonomy.identifier_words_form(remark) == taxonomy.WORDS_AGE_PAST_89
+    monkeypatch.setattr(taxonomy, "old_ages_said", lambda text: ())
+    assert taxonomy.identifier_words_form(remark) == ""
 
 
 # A remark the top-code leaves an age past 90 in, each on 30 rows of an age
@@ -575,7 +585,9 @@ def test_a_remark_the_top_code_leaves_an_age_past_90_in_is_held_and_red_on_its_m
     monkeypatch.setattr(taxonomy, "_ages_left_after_the_top_code", lambda cells, absent, floor: False)
     assert not [cells[-1] for cells in columns if held(cells)]
     monkeypatch.undo()
-    original = taxonomy._an_age_past_89_in_words
+    original, said = taxonomy._an_age_past_89_in_words, taxonomy.old_ages_said
+    # ...the second reader (plan P4-D771) with the same mistake: it sees no age under 95 either.
+    monkeypatch.setattr(taxonomy, "old_ages_said", lambda text: tuple(one for one in said(text) if one[0] >= 95))
     monkeypatch.setattr(taxonomy, "_an_age_past_89_in_words", lambda body, least=90: original(body, 95 if least == 91 else least))
     assert len([cells for cells in left_after_the_top_code_columns((91, 92, 93, 94)) if not held(cells)]) > 50
 

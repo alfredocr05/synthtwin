@@ -9,7 +9,7 @@ block, rounded, floored and held where a block looked like ages or record
 numbers, and the twin wrote each row's value apart from its patient, its
 time and the other cells of its row. The inside record stays on the
 computer the real table is on (`inside`, plan P4-D495), so this zone
-carries the table's keyed structure as a MODEL, never as data:
+carries the table's keyed structure as a MODEL, not its rows:
 
 * `key`: the column that types the others (a label of `KEY_LEVELS_LEAST`
   to `KEY_LEVELS_MOST` levels moving within a person, the one that fixes
@@ -21,7 +21,11 @@ carries the table's keyed structure as a MODEL, never as data:
 * for each key level (`levels`, at most `MODELLED_LEVELS_MOST` of them,
   the commonest), THE RULES INSIDE A ROW: the joint table of the row's
   label cells at that level (a unit, a device flag, a printed range: so
-  each follows the key, and each other); every number column's MARGINAL
+  each follows the key, and each other), EVERY SET THAT FEWER THAN ELEVEN
+  PEOPLE HOLD TAKEN APART but for the largest part of it that so many hold
+  together (`_taken_apart`, plan P4-D783: such a set was a real patient's
+  row, and its cells came back together in the twin); every number
+  column's MARGINAL
   at that level and, where a label sets the number's scale (a unit whose
   groups stand apart), in each of that label's groups: a value table of
   its written spellings, or a quantile function of `GRID` points with its
@@ -61,7 +65,12 @@ description publishes key by key (`by_key`) is named in `scoped`. A level
 or a column the description top-codes at 90 (an age, Safe Harbor) is
 written so here too, a copy's own levels among them; a copy any of whose
 own key blocks the description holds is not written. The zone's size
-follows columns, levels and grids, never rows.
+follows columns, levels, grids and the different spellings of a level (at
+most `TUPLES_MOST` sets of them a joint table, or, once the sets of few
+people are taken apart, a few thousand a column: `BLOCKS_LEAST`; past
+them each column alone, but for a code and its own name: `TOGETHER`;
+`LABELS_MOST` a column), never rows; how many rows of a level hold a
+spelling is counted even where one alone does.
 
 HOW THE TWIN READS IT (lane IN-4b), in two steps of
 `generation.generate_inside` (the dates zone, lane IN-5, writes the dates
@@ -354,12 +363,12 @@ def _shuffled(items: "list[typing.Any]", state: "list[int]") -> "list[typing.Any
 
 
 def _persons(cells: "list[str]") -> "tuple[list[int], int]":
-    """Each row's person number (-1 for an empty cell) and the number of persons."""
+    """Each row's person number (-1 for an empty cell and a word for no number, `parsing.is_missing_text`) and the number of persons."""
     seen: "dict[str, int]" = {}
     out: "list[int]" = []
     for cell in cells:
         text = _bare(cell)
-        if not text:
+        if not text or (text not in seen and parsing.is_missing_text(text)):
             out += [-1]
             continue
         if text not in seen:
@@ -375,7 +384,7 @@ def _repeats(cells: "list[str]") -> bool:
         text = _bare(cell)
         if text in seen:
             return True
-        if text:
+        if not parsing.is_missing_text(text):
             seen[text] = 1
     return False
 
@@ -502,8 +511,10 @@ def _places_by_level(key_cells: "list[str]") -> "list[tuple[str, list[int]]]":
     return [(level, by[level]) for level in sorted(by)]
 
 
-def _typed_by_read(places: "list[tuple[str, list[int]]]", read: _Read, written_least: int = 0) -> bool:
-    """`_typed_by` of a key whose levels' rows are `places` (`_places_by_level`) and a column `_read` once: the same answer."""
+def _typing_share(places: "list[tuple[str, list[int]]]", read: _Read, written_least: int = 0) -> float:
+    """How far a key's levels type a column: 1 where they set its reading (a number for some levels, words for others),
+    else the share of its spread they hold where at least half of its written cells are numbers, else 0. A fixed
+    function of its arguments; raises nothing."""
     shares: "list[float]" = []
     groups: "dict[str, list[float]]" = {}
     numbered = 0
@@ -528,8 +539,8 @@ def _typed_by_read(places: "list[tuple[str, list[int]]]", read: _Read, written_l
         numbered += len(values)
         groups[level] = values
     if shares and max(shares) >= NUMERIC_SHARE and min(shares) <= 1.0 - NUMERIC_SHARE:
-        return True
-    return present > 0 and numbered >= 0.5 * present and _between_share(groups) >= KEYED_SHARE
+        return 1.0
+    return _between_share(groups) if present > 0 and numbered >= 0.5 * present else 0.0
 
 
 def _moved_by(key_cells: "list[str]", cells: "list[str]") -> bool:
@@ -586,6 +597,28 @@ def _constant_within(cells: "list[str]", owners: "list[int]") -> bool:
     return bool(several) and len(several) - len(broken) >= CONSTANT_SHARE * len(several)
 
 
+def _held_together(columns: "dict[str, list[str]]", record_numbers: "tuple[str, ...]", rows: "list[int]") -> "list[list[int]]":
+    """The rows that share a stay's or a visit's number, for each column held back as a record number that numbers
+    `GROUP_ROWS_LEAST` rows or more at a time: each row's group, -1 where it is blank. Raises nothing."""
+    out: "list[list[int]]" = []
+    for name in record_numbers:
+        if name in columns:
+            owners, groups = _persons([columns[name][row] for row in rows])
+            if groups and len([owner for owner in owners if owner >= 0]) >= GROUP_ROWS_LEAST * groups:
+                out += [owners]
+    return out
+
+
+def _a_fact(cells: "list[str]", owners: "list[int]", groups: "list[list[int]]") -> bool:
+    """Whether a column holds one value a person, or one value a stay or visit (`_held_together`'s ``groups``)."""
+    if _constant_within(cells, owners):
+        return True
+    for each in groups:
+        if _constant_within(cells, each):
+            return True
+    return False
+
+
 def _fixed_by_levels(places: "list[tuple[str, list[int]]]", cells: "list[str]") -> bool:
     """Whether a column holds one written spelling a level of a key (`_places_by_level`'s ``places``) on
     `FIXED_SHARE` of its written cells, the levels pooled (lane FIXH1): the key's own code or name written beside it.
@@ -626,10 +659,117 @@ ALIASES_TYPE_NOTHING = True
 # mortality (written for some hospitals' stays alone), and the route was taken for a long table's key -- whose
 # zone would deal the orders' medicines again by route, apart from the stay's outcome. Such a column types nothing.
 # With `FACTS_TYPE_NOTHING` off, as before.
+# A STAY'S FACT TYPES NOTHING EITHER (plan P4-D734). Where that same table names the patient and a patient holds several
+# stays, the predicted mortality moves inside the patient and the route, or the frequency, was the key again. The
+# columns held back as record numbers say which rows are one stay: a column of one value a stay is no value of a test.
 FACTS_TYPE_NOTHING = True
+GROUP_ROWS_LEAST = 2
 
 
-def key_of(columns: "dict[str, list[str]]", content: "list[str]", owners: "list[int]") -> str:
+# A KEY NAMES WHAT ITS VALUE IS, NOT ONE THING THE VALUE DEPENDS ON (lane FEW, plan P4-D702). A label typed a value by
+# its size where its levels held half of the value's spread (`KEYED_SHARE`, on the logarithm), which any strong effect
+# reaches: on an invented table of emergency visits the complaint (a fever) held 0.59 of the temperature's spread, so
+# the table was read as a long table keyed by the complaint and every column the complaint moves was dealt again
+# complaint by complaint, apart from the row: the triage level's effect on being admitted fell from 2.54 to 0.75 (log
+# odds, level 2 against 4) and on the wait from -1.09 to -0.17. Measured on 28 tables: the true keys -- a test's code,
+# a medicine's name -- hold 0.78 to 0.84 of their value's spread; the labels wrongly read as one held 0.53 to 0.64 (a
+# questionnaire's impairment and its total, a muscle's grade and the session's number, a tumour's site and its size).
+# With `KEY_NAMES_THE_VALUE` off, as before.
+#
+# ...UNLESS IT NAMES THE TABLE'S NUMBERS (plan P4-D702 too). Tests of like size share a scale: four tests of a stay, three
+# of them near 20, hold 0.64 to 0.67 of the result's spread, and such a table is a long table all the same -- its tests
+# move together inside a stay, which only the keyed zone writes. What tells it from a visit's complaint is the rest of
+# the table: a test's name types the result, the one number beside the clock, and comes back in the same stay again and
+# again (0.80 of a stay's later rows). A label between the two lines is a key where it types at least half of the
+# numbers that move inside a person (`KEY_NAMES_NUMBERS`; a column of one value a level, the test's own code or limit,
+# goes with it) and two rows of a person hold one level at least half as often as two rows of the table do
+# (`KEY_COMES_AGAIN`: half is each test done twice). The labels wrongly read as keys type one number of four or of
+# twelve, or never come back (a tumour's site: 0.00).
+#
+# ...OR IT LISTS THINGS DONE ONCE (plan P4-D734, the outside review of version 0.1.1). An admission's ten tests, once
+# each, a questionnaire's twenty questions, never come back either, and lost their key and with it how the tests of
+# one patient go together. What tells them from a tumour's site or a crossover's treatment: the typical row's person
+# holds `KEY_ROWS_LEAST` rows or more and at least `KEY_LIST_SHARE` of as many as the label has levels (counted by
+# their weight), and no date stands apart on nearly every pair of its rows (`KEY_TOLD_APART`), as a visit's does.
+#
+# COUNTED BY PAIRS OF ROWS. A patient of very many rows is read on some of them (`KEY_PERSON_ROWS`): the share of a
+# patient's later rows whose test an earlier one holds falls with it, and how often two rows of a person agree does not.
+KEY_NAMES_THE_VALUE = True
+KEY_SHARE = 0.7
+KEY_NAMES_NUMBERS = 0.5
+KEY_COMES_AGAIN = 0.5
+KEY_ROWS_LEAST = 5
+KEY_LIST_SHARE = 0.5
+KEY_TOLD_APART = 0.9
+
+
+def _alike_within(cells: "list[str]", owners: "list[int]") -> "tuple[int, int]":
+    """The pairs of written cells one person holds, and those of them that are alike. A fixed function of its arguments."""
+    of_owner: "dict[int, int]" = {}
+    of_both: "dict[tuple[int, str], int]" = {}
+    for row in range(len(cells)):
+        owner, cell = owners[row], cells[row]
+        if owner < 0 or not cell:
+            continue
+        of_owner[owner] = (of_owner[owner] if owner in of_owner else 0) + 1
+        of_both[(owner, cell)] = (of_both[(owner, cell)] if (owner, cell) in of_both else 0) + 1
+    return (sum(of_owner[owner] * (of_owner[owner] - 1) // 2 for owner in of_owner),
+            sum(of_both[both] * (of_both[both] - 1) // 2 for both in of_both))
+
+
+def _alike_at_all(cells: "list[str]") -> float:
+    """The chance that two written cells of the column are alike."""
+    counts = _counts([cell for cell in cells if cell])
+    written = sum(counts[cell] for cell in counts)
+    return sum(counts[cell] * (counts[cell] - 1) for cell in counts) / (written * (written - 1)) if written > 1 else 0.0
+
+
+def _comes_again(cells: "list[str]", owners: "list[int]") -> float:
+    """How often two rows of a person hold one level, against two rows of the table: 0 where no level comes back, 1
+    where a person's rows hold the levels as all rows do. A fixed function of its arguments; raises nothing."""
+    pairs, alike = _alike_within(cells, owners)
+    at_all = _alike_at_all(cells)
+    return alike / pairs / at_all if pairs and at_all > 0.0 else 0.0
+
+
+def _lists_things_once(cells: "list[str]", owners: "list[int]", sizes: "list[int]", clocks: "list[list[str]]") -> bool:
+    """Whether a label that hardly comes again in a person lists things done once each, one beside another, as the
+    account above says. ``sizes`` is each row's person's number of rows in the whole table, ``clocks`` the cells of
+    each date column on the same rows. A fixed function of its arguments; raises nothing."""
+    held = sorted(sizes[row] for row in range(len(cells)) if cells[row] and owners[row] >= 0)
+    at_all = _alike_at_all(cells)
+    if not held or at_all <= 0.0 or held[len(held) // 2] < max(float(KEY_ROWS_LEAST), KEY_LIST_SHARE / at_all):
+        return False
+    for clock in clocks:
+        pairs, alike = _alike_within(clock, owners)
+        if pairs and pairs - alike >= KEY_TOLD_APART * pairs:
+            return False
+    return True
+
+
+def _names_the_numbers(cells: "list[str]", places: "list[tuple[str, list[int]]]", typed: "dict[str, bool]",
+                       key: str, cut: "dict[str, list[str]]", owners: "list[int]", sizes: "list[int]",
+                       clocks: "list[list[str]]", groups: "list[list[int]]") -> bool:
+    """Whether a label that types a value between the two lines is a long table's key all the same: it comes again in
+    its persons (`KEY_COMES_AGAIN`) or lists things done once each (`_lists_things_once`), and at least half of the
+    numbers that move inside a person, and inside a stay (``groups``), are the ones it types (``typed``) or hold one
+    value a level (`KEY_NAMES_NUMBERS`). A fixed function of its arguments; raises nothing."""
+    if _comes_again(cells, owners) < KEY_COMES_AGAIN and not _lists_things_once(cells, owners, sizes, clocks):
+        return False
+    moving = 0
+    named = 0
+    for other in cut:
+        if other == key or _numeric_share(cut[other]) < 0.5 or _a_fact(cut[other], owners, groups):
+            continue
+        moving += 1
+        if other in typed or _fixed_by_levels(places, cut[other]):
+            named += 1
+    return moving > 0 and named >= KEY_NAMES_NUMBERS * moving
+
+
+def key_of(columns: "dict[str, list[str]]", content: "list[str]", owners: "list[int]",
+           sizes: "list[int] | None" = None, clocks: "tuple[str, ...]" = (),
+           record_numbers: "tuple[str, ...]" = ()) -> str:
     """The key of a long table: the content label of `KEY_LEVELS_LEAST` to `KEY_LEVELS_MOST` levels, moving within persons, that types a value (`_typed_by`) and moves the most other content columns (`_moved_by`); '' where none does.
 
     A label types a value only where its levels are written
@@ -642,19 +782,27 @@ def key_of(columns: "dict[str, list[str]]", content: "list[str]", owners: "list[
     only between labels that type one), so a wide table spends one pass
     a label instead of two. A column holding one value a level of the
     label (`_fixed_by_levels`: its code, its group) types nothing, nor
-    one holding one value a person (`_constant_within`) (lane FIXH1,
-    `ALIASES_TYPE_NOTHING`, `FACTS_TYPE_NOTHING`). Guarantees: a fixed function of the
+    one holding one value a person, or a stay of ``record_numbers``
+    (`_a_fact`) (lane FIXH1,
+    `ALIASES_TYPE_NOTHING`, `FACTS_TYPE_NOTHING`). ``sizes`` is each
+    row's person's number of rows in the whole table where the rows
+    given are not all of it, ``clocks`` the table's date columns,
+    ``record_numbers`` its columns held back as record numbers.
+    Guarantees: a fixed function of the
     columns' cells on `key_sample_rows` and their persons; reads nothing
     else; raises nothing but what its helpers raise on a cell that is not
     text.
     """
-    rows = len(owners)
-    sample = _spread_rows(rows, KEY_SAMPLE)
+    of_owner = _rows_a_person(owners) if sizes is None else {}
+    sample = key_sample_rows(owners)
     cut: "dict[str, list[str]]" = {}
     for name in content:
         whole = columns[name]
         cut[name] = [_bare(whole[row]) for row in sample]
     cut_owners = [owners[row] for row in sample]
+    cut_sizes = [sizes[row] if sizes is not None else of_owner[owners[row]] for row in sample]
+    cut_clocks = [[_bare(columns[name][row]) for row in sample] for name in clocks if name in columns]
+    groups = _held_together(columns, record_numbers, sample)
     # Each column's cells read once (`_Read`), not once a label (lane W5-302): the typing of a column by every label
     # is then a pass over row places.
     readings: "dict[str, _Read]" = {}
@@ -669,24 +817,30 @@ def key_of(columns: "dict[str, list[str]]", content: "list[str]", owners: "list[
             continue
         places = _places_by_level(cells)
         typed = False
+        weakly: "dict[str, bool]" = {}
         for other in content:
             if other == key:
                 continue
             if other not in readings:
                 readings[other] = _read(cut[other])
-            if not _typed_by_read(places, readings[other], TYPED_WRITTEN_LEAST):
+            share = _typing_share(places, readings[other], TYPED_WRITTEN_LEAST)
+            if share < KEYED_SHARE:
                 continue
             # ...read only once a column reads as typed, so a column the label types nothing of costs what it did.
             if ALIASES_TYPE_NOTHING and _fixed_by_levels(places, cut[other]):
                 continue
             if FACTS_TYPE_NOTHING:
                 if other not in facts_of:
-                    facts_of[other] = _constant_within(cut[other], cut_owners)
+                    facts_of[other] = _a_fact(cut[other], cut_owners, groups)
                 if facts_of[other]:
                     continue
+            if KEY_NAMES_THE_VALUE and share < KEY_SHARE:
+                weakly[other] = True
+                continue
             typed = True
             break
-        if not typed:
+        if not typed and not (weakly and _names_the_numbers(cells, places, weakly, key, cut, cut_owners, cut_sizes,
+                                                            cut_clocks, groups)):
             continue
         score = 0
         for other in content:
@@ -697,9 +851,56 @@ def key_of(columns: "dict[str, list[str]]", content: "list[str]", owners: "list[
     return best
 
 
-def key_sample_rows(rows: int) -> "list[int]":
-    """The rows of a table of ``rows`` rows that `key_of` reads: every row up to `KEY_SAMPLE`, else that many spread evenly."""
-    return _spread_rows(rows, KEY_SAMPLE)
+# THE KEY IS READ ON WHOLE PATIENTS (plan P4-D734). Twenty thousand rows spread evenly over 250,000 hold no two rows of a
+# patient of twelve rows or fewer, and the rules read two: what varies inside a person, what is one value a person, which
+# level comes back. No label then varied inside a person, so a large table of ten tests a visit had no key, in version
+# 0.1.0 as well, where one of 100,000 rows had.
+KEY_PERSON_ROWS = 200
+# The persons are taken by the golden section, not every second or every tenth: a table whose persons alternate (a trial's
+# two arms by turns) had one arm read and no other (the outside review of version 0.1.1).
+KEY_TURN = 2654435769
+KEY_ROUND = 4294967296
+
+
+def _rows_a_person(owners: "list[int]") -> "dict[int, int]":
+    """How many rows each person holds."""
+    counts: "dict[int, int]" = {}
+    for owner in owners:
+        counts[owner] = (counts[owner] if owner in counts else 0) + 1
+    return counts
+
+
+def key_sample_rows(owners: "list[int]") -> "list[int]":
+    """The rows of a table that `key_of` reads, ``owners`` each row's person (`_persons`): every row up to `KEY_SAMPLE`,
+    else at most that many, those of whole persons spread over the table (`KEY_TURN`), a person of very many rows read
+    on some of them spread evenly (`KEY_PERSON_ROWS`, more where the persons are few). In the table's order; one pass;
+    a fixed function of its argument; raises nothing."""
+    if len(owners) <= KEY_SAMPLE:
+        return list(range(len(owners)))
+    counts = _rows_a_person(owners)
+    persons = len([owner for owner in counts if owner >= 0])
+    if not persons:
+        return _spread_rows(len(owners), KEY_SAMPLE)
+    most = max(KEY_PERSON_ROWS, KEY_SAMPLE // persons)
+    step = max(1, -(-sum(min(counts[owner], most) for owner in counts if owner >= 0) // KEY_SAMPLE))
+    passed: "dict[int, int]" = {}
+    out: "list[int]" = []
+    for row in range(len(owners)):
+        owner = owners[row]
+        if owner < 0 or owner * KEY_TURN % KEY_ROUND * step >= KEY_ROUND:
+            continue
+        at = passed[owner] if owner in passed else 0
+        passed[owner] = at + 1
+        if counts[owner] <= most or (at + 1) * most // counts[owner] > at * most // counts[owner]:
+            out += [row]
+            if len(out) == KEY_SAMPLE:
+                break
+    return out
+
+
+def key_sample_rows_of(person_cells: "list[str]") -> "list[int]":
+    """`key_sample_rows` of the person column's cells."""
+    return key_sample_rows(_persons(person_cells)[0])
 
 
 def sampled_key(person_cells: "list[str]", sampled: "dict[str, list[str]]", person: str,
@@ -711,7 +912,7 @@ def sampled_key(person_cells: "list[str]", sampled: "dict[str, list[str]]", pers
     tables -- a wide export of 302 columns among them, 3.6 GB of text at
     200,000 rows -- hold no key, which `key_of` decides from at most
     `KEY_SAMPLE` rows. ``sampled`` holds each column of the table, in its
-    order, at the rows `key_sample_rows(len(person_cells))` names;
+    order, at the rows `key_sample_rows(_persons(person_cells)[0])` names;
     ``skipped`` and ``dated`` are `build_zone`'s. Returns the key
     `build_zone` reads at the same arguments with every column whole, or
     '' where it would return None for want of a person that repeats or of
@@ -721,12 +922,14 @@ def sampled_key(person_cells: "list[str]", sampled: "dict[str, list[str]]", pers
     if not person or person not in sampled or not _repeats(person_cells):
         return ""
     owners, _persons_counted = _persons(person_cells)
-    sample = _spread_rows(len(person_cells), KEY_SAMPLE)
+    sample = key_sample_rows(owners)
     content = [name for name in sampled if name != person and name not in skipped and name not in dated]
     for name in content:
         if len(sampled[name]) != len(sample):
             raise TypeError("internal check: a sampled column holds another number of rows")
-    return key_of(sampled, content, [owners[row] for row in sample])
+    held = _rows_a_person(owners)
+    return key_of(sampled, content, [owners[row] for row in sample], [held[owners[row]] for row in sample], dated,
+                  skipped)
 
 
 def _copies(columns: "dict[str, list[str]]", content: "list[str]", rows: int) -> "list[dict[str, object]]":
@@ -937,8 +1140,15 @@ def _moved(gaps_of: "dict[str, list[int]]") -> float:
     return total
 
 
-def _gap_grid(gaps: "list[int]") -> "list[int]":
-    """A level's gaps as a quantile function on `GAP_GRID` points (each an observed gap, the lower order statistic).
+def _gap_points(people: int) -> int:
+    """How many points the grid of the gaps of so many people has: `GAP_GRID`, or as many fewer as it takes for
+    `ENTRY_PEOPLE` of them to stand between two points (plan P4-D783). On a grid of 201 points every gap of fifty rows is
+    a point, four points each, and the twin's rows then read the very minutes of one patient off it."""
+    return min(GAP_GRID, 1 + max(1, people // ENTRY_PEOPLE))
+
+
+def _gap_grid(gaps: "list[int]", points: int = GAP_GRID) -> "list[int]":
+    """A level's gaps as a quantile function on so many ``points`` (each an observed gap, the lower order statistic).
 
     THE TWO ENDS (lane STATS-G, `GAP_ENDS_MEAN`): the writer reads a gap between the grid's two points around its share
     (`_gap_at`), so the last cell stands for its values by the mean of its two ends -- and the top end was the largest
@@ -949,23 +1159,27 @@ def _gap_grid(gaps: "list[int]") -> "list[int]":
     """
     ordered = sorted(gaps)
     last = len(ordered) - 1
-    grid = [ordered[(k * last) // (GAP_GRID - 1)] for k in range(GAP_GRID)]
-    if GAP_ENDS_MEAN and last >= 2 * (GAP_GRID - 1):
-        inner_low = (1 * last) // (GAP_GRID - 1)
-        inner_high = ((GAP_GRID - 2) * last) // (GAP_GRID - 1)
+    grid = [ordered[(k * last) // (points - 1)] for k in range(points)]
+    if GAP_ENDS_MEAN and last >= 2 * (points - 1):
+        inner_low = (1 * last) // (points - 1)
+        inner_high = ((points - 2) * last) // (points - 1)
         low_mean = math.fsum([float(value) for value in ordered[: inner_low + 1]]) / (inner_low + 1)
         high_mean = math.fsum([float(value) for value in ordered[inner_high:]]) / (last - inner_high + 1)
         low = int(2.0 * low_mean - grid[1] + (0.5 if 2.0 * low_mean - grid[1] >= 0.0 else -0.5))
-        high = int(2.0 * high_mean - grid[GAP_GRID - 2] + (0.5 if 2.0 * high_mean - grid[GAP_GRID - 2] >= 0.0 else -0.5))
+        high = int(2.0 * high_mean - grid[points - 2] + (0.5 if 2.0 * high_mean - grid[points - 2] >= 0.0 else -0.5))
         grid[0] = min(grid[1], max(ordered[0], low))
-        grid[GAP_GRID - 1] = max(grid[GAP_GRID - 2], min(ordered[last], high))
+        grid[points - 1] = max(grid[points - 2], min(ordered[last], high))
     return grid
 
 
 def _keyed_gaps(columns: "dict[str, list[str]]", dated: "tuple[str, ...]", anchor: str, by: "dict[str, list[int]]",
-                levels: "list[dict[str, object]]", candidates: "list[str]") -> "list[list[str]]":
+                levels: "list[dict[str, object]]", candidates: "list[str]", whose: "list[int]") -> "list[list[str]]":
     """The later clocks whose gap from the anchor the key moves: each level's gaps (split by the label that moves them
-    most), put in its entry. Their presence is not modelled: the twin keeps the dates zone's (lane IN-4b, item 6)."""
+    most), put in its entry. Their presence is not modelled: the twin keeps the dates zone's (lane IN-4b, item 6).
+
+    Nor are the gaps of fewer than `ENTRY_PEOPLE` people (``whose``: each row's person, -1 for none), at a level or
+    beside one spelling of the label that splits them: a level few people have holds none, and a spelling few people
+    have there reads the level's (plan P4-D783)."""
     if not anchor:
         return []
     read = _minute_stamps(columns[anchor])
@@ -981,18 +1195,22 @@ def _keyed_gaps(columns: "dict[str, list[str]]", dated: "tuple[str, ...]", ancho
             continue
         minutes, joint = found
         gaps_of: "dict[str, list[int]]" = {}
+        people_of: "dict[str, int]" = {}
         for level in sorted(by):
             gaps: "list[int]" = []
+            people: "dict[int, bool]" = {}
             for row in by[level]:
                 first, second = anchor_minutes[row], minutes[row]
                 if first is not None and second is not None:
                     gaps += [second - first]
+                    people[whose[row]] = True
             gaps_of[level] = gaps
+            people_of[level] = sum(1 for person in people if person >= 0)
         if _moved(gaps_of) < GAP_MOVED:
             continue
         for entry in levels:
             level = _text(entry["level"])
-            if _text(entry["kept"]) or level not in gaps_of or not gaps_of[level]:
+            if _text(entry["kept"]) or level not in gaps_of or people_of[level] < ENTRY_PEOPLE:
                 continue
             rows = by[level]
             labels: "list[str]" = []
@@ -1003,6 +1221,7 @@ def _keyed_gaps(columns: "dict[str, list[str]]", dated: "tuple[str, ...]", ancho
             best = GAP_MOVED
             for label in labels:
                 parts: "dict[str, list[int]]" = {}
+                holders: "dict[str, dict[int, bool]]" = {}
                 for at in range(len(rows)):
                     first, second = anchor_minutes[rows[at]], minutes[rows[at]]
                     if first is None or second is None:
@@ -1010,15 +1229,20 @@ def _keyed_gaps(columns: "dict[str, list[str]]", dated: "tuple[str, ...]", ancho
                     cell = _bare(columns[label][rows[at]])
                     if cell not in parts:
                         parts[cell] = []
+                        holders[cell] = {}
                     parts[cell] += [second - first]
+                    if whose[rows[at]] >= 0:
+                        holders[cell][whose[rows[at]]] = True
                 if not 2 <= len(parts) <= SCALE_LABELS_MOST:
                     continue
                 moved = _moved(parts)
                 if moved >= best:
                     best = moved
                     split_by = label
-                    grids = {cell: _gap_grid(parts[cell]) for cell in sorted(parts)}
-            gaps_entry: "dict[str, object]" = {"grid": _gap_grid(gaps_of[level]), "split_by": split_by, "grids": grids}
+                    grids = {cell: _gap_grid(parts[cell], _gap_points(len(holders[cell]))) for cell in sorted(parts)
+                             if len(holders[cell]) >= ENTRY_PEOPLE}
+            gaps_entry: "dict[str, object]" = {"grid": _gap_grid(gaps_of[level], _gap_points(people_of[level])),
+                                               "split_by": split_by, "grids": grids}
             held = typing.cast("dict[str, object]", entry["gaps"]) if "gaps" in entry else {}
             held[name] = gaps_entry
             entry["gaps"] = held
@@ -2032,6 +2256,29 @@ def _interval_rule(flag: "list[str]", values: "list[float | None]", tuple_keys: 
     return groups
 
 
+def _labels_written(entry: "dict[str, typing.Any]", labels: "dict[str, list[str]]", rows: int) -> None:
+    """Write a level's label columns, each one's cells on the level's ``rows``: joined in one table of the different sets of
+    a row's cells, or, past `TUPLES_MOST` sets, each column apart. Changes ``entry`` in place."""
+    names = sorted(labels)
+    parts_of: "dict[str, list[str]]" = {}
+    joined_rows: "list[str]" = []
+    for at in range(rows):
+        parts = [labels[name][at] for name in names]
+        joined = _joined(parts)
+        parts_of[joined] = parts
+        joined_rows += [joined]
+    tuples = _counts(joined_rows)
+    entry["labels"] = names
+    if len(tuples) <= TUPLES_MOST:
+        entry["tuples"] = [[parts_of[joined], tuples[joined]] for joined in sorted(tuples)]
+        return
+    apart: "dict[str, object]" = {}
+    for name in names:
+        counted = _counts(labels[name])
+        apart[name] = [[cell, counted[cell]] for cell in sorted(counted)]
+    entry["apart"] = apart
+
+
 def _level_entry(columns: "dict[str, list[str]]", rows: "list[int]", content: "list[str]", owners: "list[int]",
                  times: "list[float]", tops: "dict[str, int]", level_tops: "dict[str, int]",
                  features: "list[list[float]] | None" = None,
@@ -2085,23 +2332,7 @@ def _level_entry(columns: "dict[str, list[str]]", rows: "list[int]", content: "l
                 intervals[flag_name] = {"of": number_name, "by": others, "groups": rule}
                 break
     tuple_names = [name for name in sorted(labels) if name not in intervals]
-    parts_of: "dict[str, list[str]]" = {}
-    joined_rows: "list[str]" = []
-    for at in range(len(rows)):
-        parts = [labels[name][at] for name in tuple_names]
-        joined = _joined(parts)
-        parts_of[joined] = parts
-        joined_rows += [joined]
-    tuples = _counts(joined_rows)
-    entry["labels"] = tuple_names
-    if len(tuples) <= TUPLES_MOST:
-        entry["tuples"] = [[parts_of[joined], tuples[joined]] for joined in sorted(tuples)]
-    else:
-        apart: "dict[str, object]" = {}
-        for name in tuple_names:
-            counted = _counts(labels[name])
-            apart[name] = [[cell, counted[cell]] for cell in sorted(counted)]
-        entry["apart"] = apart
+    _labels_written(entry, {name: labels[name] for name in tuple_names}, len(rows))
     entry["intervals"] = intervals
     number_entries: "dict[str, object]" = {}
     order = [row for _time, row in sorted((times[rows[at]], rows[at]) for at in range(len(rows)))]
@@ -2182,6 +2413,1108 @@ def _level_entry(columns: "dict[str, list[str]]", rows: "list[int]", content: "l
     return entry
 
 
+# WHAT FEW PATIENTS HOLD TOGETHER IS TAKEN APART (plan P4-D783). A level's joint table held each different set of its
+# rows' label cells with how many rows hold it: at most `TUPLES_MOST` sets, and no word of how many PEOPLE hold one. The
+# twin deals its rows toward those sets, which is right where they go with the item -- a medicine, its unit, its route.
+# Where the columns beside the item have little to do with one another and many values each (a room, a monitor, a bed),
+# nearly every set is one row of one patient, and the twin held it whole. Measured on an invented table of 2,000 patients
+# of ten rows, five such columns: 1,858 of 10,000 twin rows held a set that one real patient alone has, where the rows of
+# the other real patients do on 6; version 0.1.0 the same.
+#
+# THE RULE. A set stays whole where `ENTRY_PEOPLE` people or more hold it, each patient counted once however numbered. Of
+# every other set the largest part stays that so many people hold together (`_part_held`: what the item itself fixes
+# before the rest, then what most people hold, never a draw of chance). Each cell outside it goes to another row of the
+# item when the record is written, so every column keeps its count of each spelling at that level: it changes places
+# with a row drawn at random among those whose cell in the same column goes too and stays beside the same (`_exchanged`),
+# beside the largest part of what stays that so many people hold with it, or beside nothing. Cells that enough people hold
+# together go as one. Rows of other sets join the draw only as far as it takes for `ENTRY_PEOPLE` people or more and for no
+# set few people hold to stand on more than half of its rows: drawn among one patient's own rows, his cells would come
+# back to each other; taken from rows many people hold alike, they take away what those hold. (Mixed whole, every cell of
+# such a set, a rare cell in one column took the other cells of its row out of what many patients hold: the share of one
+# antibiotic given in grams, 4.5 in 100 in a public table, fell from 3.5 to 2.7 in its twins.)
+#
+# ONE CELL TELLS ANOTHER (`_tells`): a code and its name, a room and its ward are one fact and not two, so they stay
+# together however few hold them -- where the whole table shows it, on `TELLS_PEOPLE` people or more, and where every row
+# of that code says that name. They go as one, or a room changes places inside its ward where the ward stays. A room and a
+# nurse that tell one ward are not one fact: each changes places inside the ward first (`_planned`), over as few rows as
+# hold that ward at the item.
+#
+# AN ITEM FEW PEOPLE HAVE. On the one row of a medicine ordered once, every column looks as if it went with the medicine,
+# the ward and the reason too. Of an item fewer than `ENTRY_PEOPLE` people have, the level keeps only the columns the
+# item itself fixes on the items many people have (`_items_own`: a unit, a printed range); the others keep the cells the
+# description's twin wrote. A zone of version 0.1.0 counted rows and nobody's people: every level of it is read so
+# (`_uncounted`), and the twin's report says of each column left out what to do (`left_out`).
+#
+# A FLAG'S RULE held a group for each set of its row's other labels, with no limit on their number: on a set of one row,
+# that row's set and its real flag. It is read by as few labels as it stands by, and no group of few people is kept
+# (`_rules_of_many`).
+ENTRY_PEOPLE = parsing.DEFAULT_SMALL_CELL_FLOOR
+TELLS_PEOPLE = 30
+TELLS_SHARE = 0.95
+TELLS_ENTRIES = 20000
+# At most so many parts of a row's cells are looked at one by one for the largest that enough people hold (`_part_held`),
+# and none at an item where more columns than that move.
+PARTS_MOST = 64
+PART_COLUMNS_MOST = 10
+# The cells of an item change places row by row; past so many rows to be taken apart in blocks, at least so many of them,
+# so that the record keeps no more different sets than a few thousand a column.
+BLOCKS_LEAST = 1000
+COUNTED = "people"
+LEFT_OUT = "left_out"
+# A CODE KEEPS ITS OWN NAME (plan P4-D788), in two ways that a real table breaks.
+#
+# A NAME LEFT BLANK SAYS NOTHING. The step above read a blank as another name: once more than about 5 names in 100 were
+# left blank no column told another any more, and a code with one blank name said nothing, so the rarer codes lost their
+# names (names blank on 10 rows in 100: right on 72 of 100 rows of the rarer codes, version 0.1.0 all). A row on which one
+# alone of the two is blank is read for neither (`_tells`), and what a code says is what stands beside it wherever the name
+# is filled (`_says`). Where a blank means something, a kind of isolation filled for few patients beside their room, it
+# must not tie the one filled cell to the room: of a cell that stands beside a blank too, two people or more must show it.
+# And a name that one ward alone asks for tells that ward though no patient shows it beside another (`_tells`): beside codes
+# that are the items themselves 79 to 86 such names in 100 stood in their ward, in version 0.1.0 92, now all.
+#
+# PAST `TUPLES_MOST` SETS a level wrote each label column alone, and the twin dealt each alone. Measured on invented
+# tables: of results with a room and a monitor, a specimen's code stood beside its own name on 6 to 11 rows in 100,
+# version 0.1.0 the same; of readings where code and name go with the rarer items, on 15 to 29 in 100 of 4 tables in 8 and
+# on all in the others, which 4 being the chance by which a room comes near `MOVED_SHARE`. Of such a level's columns those
+# of which one only repeats another are written joined now, `TOGETHER`: their names, the one that says the others first,
+# and their different sets. The other columns stand alone as before, a room and a monitor among them.
+#
+# WHAT REPEATS ANOTHER. Over the whole table the first tells the second (`_tells`), which counts the people behind each
+# cell and leaves out a cell that one person alone holds; and on the level's own rows (`_only_repeats`), of those on which
+# both are filled, `REPEATS_ROWS` hold the second cell that stands beside their first oftenest, or as nearly as many as
+# chance allows where all such levels together do; and half or more hold a first cell that two people show. So a few
+# mistyped cells do not part a code from its name, and two columns that go together on 98 rows in 100 stay apart. One
+# direction is enough: many codes may share one name. A column with a cell of its own on nearly every row (an order's
+# number) stands beside one cell of every other column and shows nothing; a column that is nearly the same everywhere is
+# told by none, for its commonest cell says as much.
+#
+# WHAT GOES IN WITH THEM. The column that says the others leads, and of these as many are written with it as leave the sets
+# `TUPLES_MOST` or fewer, as at any other level. Past them a column joins only while, on `REPEATS_ROWS` of the rows, one of
+# the filled cells says all the others: names asked in one ward alone say that ward, but on the rows of the other wards,
+# where the name is blank, nothing says the ward, and each code would stand there in the wards of its own patients.
+#
+# WHAT FEW PEOPLE HOLD THERE is taken apart as at every other level (`_taken_apart`): a code and what it says are one fact
+# however few hold them, and a cell that goes against it (the name of another code) changes places. So each such row makes
+# two or three on which the name is not the code's own (30 of them 76), one or two rows in 100 at the most.
+TOGETHER = "together"
+REPEATS_ROWS = 0.995
+
+
+@dataclasses.dataclass
+class _Table:
+    """One level's joint table while the zone is built (plan P4-D783): ``names`` its label columns, ``parts`` each
+    different set of their cells, ``rows`` the rows that hold it and ``people`` whose they are, each person once."""
+
+    names: "list[str]"
+    parts: "list[list[str]]"
+    rows: "list[int]"
+    people: "list[list[int]]"
+
+
+@dataclasses.dataclass
+class _Told:
+    """Which columns tell which others over the whole table (``laws``: first, then second), for a pair of columns looked
+    up what each cell of the first says of the second on every one of its rows (``said``), and each row's person (``whose``,
+    -1 for none)."""
+
+    laws: "dict[str, dict[str, bool]]"
+    said: "dict[str, dict[str, str]]"
+    whose: "list[int]"
+
+
+def _table_of(columns: "dict[str, list[str]]", names: "list[str]", rows: "list[int]", whose: "list[int]") -> _Table:
+    """The joint table of the columns ``names`` on a level's rows, in the order of the joined cells; a row whose person
+    is unknown (-1) counts as a row and as nobody. Linear in the rows. Raises nothing."""
+    counts: "dict[str, int]" = {}
+    parts_of: "dict[str, list[str]]" = {}
+    held: "dict[str, dict[int, bool]]" = {}
+    for row in rows:
+        parts = [_bare(columns[name][row]) for name in names]
+        joined = _joined(parts)
+        if joined not in parts_of:
+            parts_of[joined] = parts
+            counts[joined] = 0
+            held[joined] = {}
+        counts[joined] += 1
+        if whose[row] >= 0:
+            held[joined][whose[row]] = True
+    order = sorted(parts_of)
+    return _Table(names, [parts_of[joined] for joined in order], [counts[joined] for joined in order],
+                  [sorted(held[joined]) for joined in order])
+
+
+def _seen_too(seen: "dict[int, bool]", people: "list[int]") -> None:
+    """Add ``people`` to those ``seen``, until `ENTRY_PEOPLE` are. Changes ``seen`` in place."""
+    for person in people:
+        if len(seen) >= ENTRY_PEOPLE:
+            break
+        seen[person] = True
+
+
+def _moving(table: _Table) -> "list[int]":
+    """The places of a table's columns that hold two different cells or more."""
+    out: "list[int]" = []
+    for place in range(len(table.names)):
+        for parts in table.parts:
+            if parts[place] != table.parts[0][place]:
+                out += [place]
+                break
+    return out
+
+
+def _tells(tables: "list[_Table]") -> "dict[str, dict[str, bool]]":
+    """The label columns one of which tells the other: {first: {second: True}}.
+
+    Read on the first `TELLS_ENTRIES` sets of the levels, the levels pooled:
+    knowing the first column's cell takes away `TELLS_SHARE` or more of the
+    people whose second cell is not simply the commonest one, and
+    `TELLS_PEOPLE` people or more are such, each counted once, on however many
+    cells he shows it. A cell of the first that one person alone holds shows
+    nothing and is left out, and so is a set in which one alone of the two is
+    blank. A COLUMN FILLED ONLY BESIDE ONE CELL OF ANOTHER tells it too: a name
+    asked in one ward alone stands beside no other ward, and nobody is counted
+    who shows one. There as many people are taken to be such as would be, did
+    the filled cells stand beside the second column's as all its rows do.
+    A fixed function of the tables; at most a pass over those sets a pair of
+    columns, most pairs settled by the first of them; raises nothing.
+    """
+    beside: "dict[str, dict[str, bool]]" = {}
+    read: "list[tuple[_Table, dict[str, int], int]]" = []
+    left = TELLS_ENTRIES
+    for table in tables:
+        moving = _moving(table)
+        if len(moving) < 2 or left <= 0:
+            continue
+        place_of = {table.names[place]: place for place in moving}
+        size = min(left, len(table.parts))
+        left -= size
+        read += [(table, place_of, size)]
+        for first in place_of:
+            if first not in beside:
+                beside[first] = {}
+            for second in place_of:
+                if second != first:
+                    beside[first][second] = True
+    # The most rows on which a column can be told of anything: those that hold another cell than its commonest.
+    unusual: "dict[str, int]" = {}
+    for name in beside:
+        cells: "dict[str, int]" = {}
+        for table, place_of, size in read:
+            if name in place_of:
+                for entry in range(size):
+                    cell = table.parts[entry][place_of[name]]
+                    cells[cell] = (cells[cell] if cell in cells else 0) + table.rows[entry]
+        unusual[name] = sum(cells[cell] for cell in cells) - _commonest(cells)[1]
+    out: "dict[str, dict[str, bool]]" = {}
+    for first in sorted(beside):
+        for second in sorted(beside[first]):
+            # ...the rows first, for they are quick to count, and only until they say no: most pairs of columns end at
+            # the first tables, since a row on which the one does not tell the other is never taken back by a later one.
+            rows_of: "dict[str, dict[str, int]]" = {}
+            most_of: "dict[str, int]" = {}
+            unsaid: "dict[str, int]" = {}
+            wrong = 0
+            for table, place_of, size in read:
+                if first not in place_of or second not in place_of:
+                    continue
+                if wrong > (1.0 - TELLS_SHARE) * unusual[second]:
+                    break
+                one, other = place_of[first], place_of[second]
+                for entry in range(size):
+                    cell, said, more = table.parts[entry][one], table.parts[entry][other], table.rows[entry]
+                    if (not cell) != (not said):
+                        if said:
+                            unsaid[said] = (unsaid[said] if said in unsaid else 0) + more
+                        continue
+                    if cell not in rows_of:
+                        rows_of[cell] = {}
+                        most_of[cell] = 0
+                    now = (rows_of[cell][said] if said in rows_of[cell] else 0) + more
+                    rows_of[cell][said] = now
+                    wrong += more - max(0, now - most_of[cell])
+                    most_of[cell] = max(most_of[cell], now)
+            whole: "dict[str, int]" = {}
+            for cell in rows_of:
+                for said in rows_of[cell]:
+                    whole[said] = (whole[said] if said in whole else 0) + rows_of[cell][said]
+            usual, usual_rows = _commonest(whole)
+            # ...of the rows on which the first is filled, those that would hold another cell than the second's commonest.
+            others = 0.0
+            if unsaid:
+                every_ = {said: (whole[said] if said in whole else 0) + (unsaid[said] if said in unsaid else 0)
+                          for said in {**whole, **unsaid} if said}
+                others = 1.0 - _commonest(every_)[1] / sum(every_[said] for said in every_)
+            filled = sum(rows_of[cell][said] for cell in rows_of if cell for said in rows_of[cell])
+            if wrong > (1.0 - TELLS_SHARE) * max(sum(whole[said] for said in whole) - usual_rows, others * filled):
+                continue
+            people_of: "dict[str, dict[str, dict[int, bool]]]" = {}
+            for table, place_of, size in read:
+                if first not in place_of or second not in place_of:
+                    continue
+                one, other = place_of[first], place_of[second]
+                for entry in range(size):
+                    cell, said = table.parts[entry][one], table.parts[entry][other]
+                    if (not cell) != (not said):
+                        continue
+                    if cell not in people_of:
+                        people_of[cell] = {}
+                    if said not in people_of[cell]:
+                        people_of[cell][said] = {}
+                    for person in table.people[entry]:
+                        people_of[cell][said][person] = True
+            missed = 0
+            otherwise = 0
+            # ...each person once, on however many cells he shows it.
+            shown: "dict[int, bool]" = {}
+            holding: "dict[int, bool]" = {}
+            held = 0
+            for cell in people_of:
+                anyone: "dict[int, bool]" = {}
+                counted = {said: len(people_of[cell][said]) for said in people_of[cell]}
+                for said in people_of[cell]:
+                    for person in people_of[cell][said]:
+                        anyone[person] = True
+                        if len(anyone) > 1:
+                            break
+                if len(anyone) < 2:
+                    continue
+                every = sum(counted[said] for said in counted)
+                missed += every - max(counted[said] for said in counted)
+                otherwise += every - (counted[usual] if usual in counted else 0)
+                for said in people_of[cell]:
+                    for person in people_of[cell][said] if said != usual and len(shown) < TELLS_PEOPLE else []:
+                        shown[person] = True
+                    for person in people_of[cell][said] if cell and unsaid else []:
+                        holding[person] = True
+                held += every if cell else 0
+            if max(float(len(shown)), others * len(holding)) >= TELLS_PEOPLE and missed <= (
+                    1.0 - TELLS_SHARE) * max(float(otherwise), others * held):
+                if first not in out:
+                    out[first] = {}
+                out[first][second] = True
+    return out
+
+
+def _filled_beside(first: "list[str]", second: "list[str]", whose: "list[int]",
+            ) -> "tuple[dict[str, dict[str, int]], dict[str, bool], dict[str, bool]]":
+    """What stands beside each cell of one column in another, row by row: its filled cells with the rows that hold each
+    ({} where none is); the cells that two people or more show beside a filled one; and those that stand beside a blank.
+    ``whose``: each row's person, -1 for none, who is nobody. One pass. Raises nothing."""
+    filled: "dict[str, dict[str, int]]" = {}
+    holder: "dict[str, int]" = {}
+    shared: "dict[str, bool]" = {}
+    silent: "dict[str, bool]" = {}
+    for cell, said, person in zip(first, second, whose):
+        if cell not in filled:
+            filled[cell] = {}
+        if not said:
+            silent[cell] = True
+            continue
+        filled[cell][said] = (filled[cell][said] if said in filled[cell] else 0) + 1
+        if person >= 0:
+            if cell not in holder:
+                holder[cell] = person
+            if holder[cell] != person:
+                shared[cell] = True
+    return filled, shared, silent
+
+
+def _says(columns: "dict[str, list[str]]", told: _Told, first: str, second: str) -> "dict[str, str]":
+    """What each cell of ``first`` says of ``second``: the one filled cell that stands beside it wherever ``second`` is filled,
+    or a blank where it nowhere is. A cell beside which two filled ones stand says nothing, nor does one that stands beside a
+    blank too and that one person alone shows beside a filled one; {} where the one column does not tell the other
+    (`_tells`). Read off the rows once a pair of columns."""
+    if first not in told.laws or second not in told.laws[first]:
+        return {}
+    pair = first + _SEP + second
+    if pair not in told.said:
+        filled, shared, silent = _filled_beside([_bare(cell) for cell in columns[first]], [_bare(cell) for cell in columns[second]],
+                                         told.whose)
+        told.said[pair] = {cell: _commonest(filled[cell])[0] if cell else "" for cell in filled
+                           if not cell or not filled[cell] or (len(filled[cell]) == 1 and (cell not in silent or cell in shared))}
+    return told.said[pair]
+
+
+def _says_so(says: "dict[str, str]", cell: str, beside: str) -> bool:
+    """Whether a row holds beside a cell what the cell says, or a blank: a code is a code where its name was left out."""
+    return cell in says and (not beside or says[cell] == beside)
+
+
+@dataclasses.dataclass
+class _Sets:
+    """The different sets of cells of a level's joint table, each a bit of one number: ``alike`` holds by a column's
+    place and a cell the sets with that cell there, ``every`` all of them, ``many`` those `ENTRY_PEOPLE` people or more
+    hold and ``lone`` those that somebody holds who holds no other; ``enough`` and ``people`` keep what was read of some
+    sets together, ``ways`` the choices of cells left out."""
+
+    table: _Table
+    alike: "dict[int, dict[str, int]]"
+    every: int
+    many: int
+    lone: int
+    enough: "dict[int, bool]"
+    people: "dict[int, int]"
+    ways: "dict[tuple[int, int], list[list[int]]]"
+
+
+def _sets_of(table: _Table, places: "list[int]") -> _Sets:
+    """The sets of a level's joint table as `_Sets` holds them, by the cells at ``places``. Raises nothing."""
+    out = _Sets(table, {place: {} for place in places}, (1 << len(table.parts)) - 1, 0, 0, {}, {}, {})
+    times: "dict[int, int]" = {}
+    for people in table.people:
+        for person in people:
+            times[person] = (times[person] if person in times else 0) + 1
+    for entry in range(len(table.parts)):
+        for place in places:
+            cell = table.parts[entry][place]
+            out.alike[place][cell] = (out.alike[place][cell] if cell in out.alike[place] else 0) | (1 << entry)
+        if len(table.people[entry]) >= ENTRY_PEOPLE:
+            out.many |= 1 << entry
+        for person in table.people[entry]:
+            if times[person] == 1:
+                out.lone |= 1 << entry
+                break
+    return out
+
+
+def _entries(bits: int) -> "list[int]":
+    """The sets whose bits are in ``bits``, in their order."""
+    out: "list[int]" = []
+    entry = -1
+    for before in format(bits, "b")[::-1].split("1")[:-1]:
+        entry += len(before) + 1
+        out += [entry]
+    return out
+
+
+def _holding(sets: _Sets, cells: "list[str]", places: "list[int]") -> int:
+    """The sets that hold these cells at ``places``, all of them, as bits."""
+    bits = sets.every
+    for place in places:
+        bits &= sets.alike[place][cells[place]]
+    return bits
+
+
+def _enough(sets: _Sets, bits: int) -> bool:
+    """Whether `ENTRY_PEOPLE` people or more hold the sets of these bits, each person once. Raises nothing."""
+    if bits & sets.many:
+        return True
+    if bits not in sets.enough:
+        if format(bits & sets.lone, "b").count("1") >= ENTRY_PEOPLE:
+            sets.enough[bits] = True
+            return True
+        seen: "dict[int, bool]" = {}
+        entry = -1
+        for before in format(bits, "b")[::-1].split("1")[:-1]:
+            entry += len(before) + 1
+            for person in sets.table.people[entry]:
+                seen[person] = True
+            if len(seen) >= ENTRY_PEOPLE:
+                break
+        sets.enough[bits] = len(seen) >= ENTRY_PEOPLE
+    return sets.enough[bits]
+
+
+def _patients(sets: _Sets, bits: int) -> int:
+    """How many people hold the sets of these bits, a person once in each set. Raises nothing."""
+    if bits not in sets.people:
+        sets.people[bits] = sum(len(sets.table.people[entry]) for entry in _entries(bits))
+    return sets.people[bits]
+
+
+def _ways_to_leave_out(sets: _Sets, size: int, some: int) -> "list[list[int]]":
+    """Every choice of ``some`` places among ``size``, in order; [] where there are more than `PARTS_MOST`."""
+    if (size, some) not in sets.ways:
+        ways: "list[list[int]]" = [[]]
+        for _step in range(some):
+            ways = [way + [at] for way in ways for at in range(way[-1] + 1 if way else 0, size)]
+        sets.ways[(size, some)] = ways if len(ways) <= PARTS_MOST else []
+    return sets.ways[(size, some)]
+
+
+def _part_held(sets: _Sets, cells: "list[str]", places: "list[int]", fixed: "dict[int, bool]", beside: int) -> "list[int]":
+    """The largest part of a row's cells at ``places`` that `ENTRY_PEOPLE` people or more hold together, counting only the
+    sets of the bits ``beside``; its places in order, [] where so many people hold none of the cells.
+
+    A cell that fewer hold is in no such part. Of the others none is left out,
+    then every one by itself, every two and so on, until such a part is
+    found, as long as no more than `PARTS_MOST` parts are looked at: up to
+    six cells that is every part there is, and with ten of them two are left
+    out at most. Of parts equally large the one stands that keeps the most
+    cells the item itself fixes (``fixed``), then the one most people hold,
+    then the one that keeps the earlier columns.
+
+    PAST THAT LIMIT, and at a level where more than `PART_COLUMNS_MOST`
+    columns move, the part is grown: the cells the item fixes first, then the
+    others, those most people hold first, each taken in where enough people
+    hold it with those already in. No cell could then join it, though another
+    part may be larger. A fixed function of the counts. Raises nothing.
+    """
+    order = [place for place in places if place in fixed] + [place for place in places if place not in fixed]
+    looked = PARTS_MOST if len(sets.alike) > PART_COLUMNS_MOST else 0
+    if not looked:
+        order = [place for place in order if _enough(sets, beside & sets.alike[place][cells[place]])]
+    held = [sets.alike[place][cells[place]] for place in order]
+    size = len(order)
+    before, after = [beside], [beside for _at in range(size + 1)]
+    for at in range(size if not looked else 0):
+        before += [before[at] & held[at]]
+        after[size - 1 - at] = after[size - at] & held[size - 1 - at]
+    for some in range(size if not looked else 0):
+        ways = _ways_to_leave_out(sets, size, some)
+        looked += len(ways)
+        if not ways or looked > PARTS_MOST:
+            break
+        best: "list[int]" = []
+        most = (-1, -1)
+        for way in ways:
+            part = before[way[0]] & after[way[-1] + 1] if way else before[size]
+            for step in range(1, len(way)):
+                for at in range(way[step - 1] + 1, way[step]):
+                    part &= held[at]
+            if _enough(sets, part):
+                kept = [order[at] for at in range(size) if at not in way]
+                rank = (sum(1 for place in kept if place in fixed), _patients(sets, part))
+                if rank >= most:
+                    best, most = kept, rank
+        if best:
+            return sorted(best)
+    grown: "list[int]" = []
+    part = beside
+    for _fixed, _people, at in sorted((0 if order[at] in fixed else 1, -_patients(sets, held[at]), at) for at in range(size)):
+        if _enough(sets, part & held[at]):
+            part &= held[at]
+            grown += [order[at]]
+    return sorted(grown)
+
+
+def _said_twice(table: _Table, columns: "dict[str, list[str]]", told: _Told, moving: "list[int]") -> "dict[int, list[int]]":
+    """The moving columns of a table but those that only say one of them over again, each with these: a code and its
+    name, where at this level every cell of either tells the other's. Raises nothing."""
+    out: "dict[int, list[int]]" = {}
+    for place in moving:
+        of = -1
+        for first in out:
+            says = _says(columns, told, table.names[first], table.names[place])
+            said = _says(columns, told, table.names[place], table.names[first])
+            if says and said and all(parts[first] in says and says[parts[first]] == parts[place] and parts[place] in said
+                                     and said[parts[place]] == parts[first] for parts in table.parts):
+                of = first
+                break
+        if of >= 0:
+            out[of] += [place]
+        else:
+            out[place] = []
+    return out
+
+
+@dataclasses.dataclass
+class _Move:
+    """The cells of the set ``entry`` at the places ``part``, which go as one and stay beside the cells it holds at
+    ``beside``; ``fact`` where one of them tells another, or a cell they stay beside, so that they may not come apart."""
+
+    entry: int
+    part: "list[int]"
+    beside: "list[int]"
+    fact: bool
+
+
+@dataclasses.dataclass
+class _Plan:
+    """What changes places at a level: ``within`` first the cells that stay beside one they tell though it goes too, then
+    ``under`` those that stay beside one that stays, then ``across`` the others. ``loose`` holds by the place, as bits,
+    the sets whose cell there is moved."""
+
+    within: "list[_Move]"
+    under: "list[_Move]"
+    across: "list[_Move]"
+    loose: "dict[int, int]"
+
+
+def _tied(tells: "dict[int, list[int]]", one: int, other: int) -> bool:
+    """Whether in a row the cell at one place tells that at the other, or is told by it."""
+    return other in tells[one] or one in tells[other]
+
+
+def _facts_of(tells: "dict[int, list[int]]", loose: "list[int]") -> "list[list[int]]":
+    """The places ``loose`` parted into those tied to one another, straight or through others. Raises nothing."""
+    out: "list[list[int]]" = []
+    seen: "dict[int, bool]" = {}
+    for place in loose:
+        if place in seen:
+            continue
+        seen[place] = True
+        fact = [place]
+        at = 0
+        while at < len(fact):
+            for other in loose:
+                if other not in seen and _tied(tells, fact[at], other):
+                    seen[other] = True
+                    fact += [other]
+            at += 1
+        out += [sorted(fact)]
+    return out
+
+
+def _tops(tells: "dict[int, list[int]]", fact: "list[int]") -> "list[list[int]]":
+    """The places of one fact that no other place in it tells, each with those that say the same: of a room, its ward and
+    a nurse of that ward, the room and the nurse. Raises nothing."""
+    out: "list[list[int]]" = []
+    for place in fact:
+        same = [other for other in fact if other == place or (other in tells[place] and place in tells[other])]
+        if same[0] == place and not any(place in tells[other] for other in fact if other not in same):
+            out += [same]
+    return out
+
+
+def _planned(sets: _Sets, few: "list[int]", fixed: "dict[int, bool]",
+             laws: "dict[int, list[tuple[int, dict[str, str]]]]") -> _Plan:
+    """What changes places in the sets ``few`` people hold (the account above): of each, the cells outside the largest
+    part of it that enough people hold. ``laws`` holds by a place the places its cells may tell, with what each says.
+    Raises nothing."""
+    places = sorted(sets.alike)
+    out = _Plan([], [], [], {place: 0 for place in places})
+    for entry in few:
+        cells = sets.table.parts[entry]
+        tells = {place: [other for other, says in laws[place] if _says_so(says, cells[place], cells[other])]
+                 for place in places}
+        kept = _part_held(sets, cells, places, fixed, sets.every)
+        loose = [place for place in places if place not in kept]
+        for place in loose:
+            out.loose[place] |= 1 << entry
+        single: "list[int]" = []
+        for fact in _facts_of(tells, loose):
+            beside = [place for place in kept if any(_tied(tells, place, one) for one in fact)]
+            if len(fact) == 1 and not beside:
+                single += fact
+                continue
+            # TWO CELLS THAT TELL A THIRD, a room and a nurse of one ward, are no one fact: each first changes places with
+            # those of the rows that hold the same ward, however few they are.
+            tops = _tops(tells, fact)
+            for top in tops if len(tops) > 1 else []:
+                under = [place for place in fact + beside if place not in top and any(_tied(tells, place, one) for one in top)]
+                out.within += [_Move(entry, top, under, True)]
+            more = _part_held(sets, cells, [place for place in kept if place not in beside], fixed,
+                              _holding(sets, cells, fact + beside))
+            if beside:
+                out.under += [_Move(entry, fact, sorted(beside + more), True)]
+            else:
+                out.across += [_Move(entry, fact, more, True)]
+        while single:
+            # ...the cells that are left are parted in the same way: the largest part of them goes as one.
+            part = _part_held(sets, cells, single, fixed, sets.every)
+            if not part:
+                out.across += [_Move(entry, [place], [], False) for place in single]
+                break
+            out.across += [_Move(entry, part, _part_held(sets, cells, kept, fixed, _holding(sets, cells, part)), False)]
+            single = [place for place in single if place not in part]
+    return out
+
+
+@dataclasses.dataclass
+class _Pool:
+    """The sets with whose rows a cell changes places: ``near`` those that give the same columns and stay beside the
+    same, ``others`` those that keep them and hold what it stays beside, each with the row where it starts among them
+    and, last, how many there are; ``wanted`` rows of the others join."""
+
+    near: "list[int]"
+    near_ends: "list[int]"
+    others: "list[int]"
+    others_ends: "list[int]"
+    wanted: int
+
+
+def _pool(table: _Table, near: int, others: int) -> _Pool:
+    """The pool of the sets of the bits ``near`` and ``others``: as many rows of the others join as it takes for
+    `ENTRY_PEOPLE` people or more and for no set few people hold to stand on more than half of the rows."""
+    out = _Pool(_entries(near), [0], [], [0], 0)
+    seen: "dict[int, bool]" = {}
+    most = 0
+    for entry in out.near:
+        out.near_ends += [out.near_ends[-1] + table.rows[entry]]
+        _seen_too(seen, table.people[entry])
+        most = max(most, table.rows[entry])
+    wanted = max(0, ENTRY_PEOPLE - len(seen), 2 * most - out.near_ends[-1])
+    if wanted:
+        out.others = _entries(others)
+        for entry in out.others:
+            out.others_ends += [out.others_ends[-1] + table.rows[entry]]
+        out.wanted = min(wanted, out.others_ends[-1])
+    return out
+
+
+def _set_at(ends: "list[int]", row: int) -> int:
+    """Which set a row lies in, by the rows where the sets start and, last, where they end."""
+    low, high = 0, len(ends) - 2
+    while low < high:
+        middle = (low + high + 1) // 2
+        if ends[middle] <= row:
+            low = middle
+        else:
+            high = middle - 1
+    return low
+
+
+def _cut(runs: "list[list[int]]", at: int) -> int:
+    """The place in ``runs``, each a set and its rows, of the one that starts at the row ``at``: the one that row lies in
+    is cut in two for it. Changes ``runs`` in place."""
+    place = 0
+    while at > 0:
+        if runs[place][1] > at:
+            runs[place: place + 1] = [[runs[place][0], at], [runs[place][0], runs[place][1] - at]]
+        at -= runs[place][1]
+        place += 1
+    return place
+
+
+def _change_places(one: "list[list[int]]", first: int, other: "list[list[int]]", second: int, rows: int) -> None:
+    """Let ``rows`` rows of ``one``, from its row ``first`` on, and as many of ``other``, from ``second`` on, change their
+    cells. Changes both in place."""
+    start, end = _cut(one, first), _cut(one, first + rows)
+    begin, stop = _cut(other, second), _cut(other, second + rows)
+    mine = one[start: end]
+    one[start: end] = other[begin: stop]
+    other[begin: stop] = mine
+
+
+def _run_at(runs: "list[list[int]]", row: int) -> "tuple[int, int]":
+    """The set whose cell a row holds, by the ``runs`` of its set, and how many rows from this one on hold the same."""
+    for entry, rows in runs:
+        if row < rows:
+            return entry, rows - row
+        row -= rows
+    return 0, 0
+
+
+def _stays_whole(table: _Table, laws: "dict[int, list[tuple[int, dict[str, str]]]]", laid: "dict[int, list[list[list[int]]]]",
+                 part: "list[int]", one: "tuple[int, int]", other: "tuple[int, int]", rows: int) -> int:
+    """How many of ``rows`` rows may change their cells at the places ``part``, each a set and its first row, so that
+    every cell that tells another still stands beside it in both; 0 where they would come apart at once."""
+    held: "dict[int, list[str]]" = {}
+    for first in laws:
+        for second, says in laws[first]:
+            if (first in part) == (second in part):
+                continue
+            for place in (first, second):
+                if place not in held:
+                    held[place] = []
+                    for entry, row in (one, other):
+                        source, left = _run_at(laid[place][entry], row)
+                        rows = min(rows, left)
+                        held[place] += [table.parts[source][place]]
+            if held[first][0] != held[first][1] and held[second][0] != held[second][1]:
+                for at in (0, 1):
+                    if _says_so(says, held[first][at], held[second][at]):
+                        return 0
+    return rows
+
+
+def _exchanged(sets: _Sets, plan: _Plan, moving: "dict[int, list[int]]",
+               laws: "dict[int, list[tuple[int, dict[str, str]]]]", block: int,
+               state: "list[int]") -> "dict[int, list[list[list[int]]]]":
+    """The cells after the exchange: by a column's place and a set of the level, runs of that set's rows, each the set
+    whose cell they hold there and how many they are. ``moving`` holds each place with those that say it over again.
+
+    Each cell to be moved changes places, ``block`` rows at a time at most,
+    with that of a row drawn at random from its pool (`_pool`): the rows of
+    the sets that give the same columns and stay beside the same cells; those
+    of the sets that keep their cells there and hold what it stays beside,
+    only as far as the floor asks for them. (A cell that may go anywhere at
+    the item, taken by one that stays inside a ward, would stay beside its
+    own ward.) A row is looked for in which every cell that tells another
+    still stands beside it afterwards, in both (`_stays_whole`),
+    `ENTRY_PEOPLE` times at most: then what is one fact stays where it is,
+    and any other cell goes all the same. A fixed function of the plan and
+    the stream. Raises nothing.
+    """
+    table = sets.table
+    ruled = {place: True for first in laws for second, _says_it in laws[first] for place in (first, second)}
+    laid = {place: [[[entry, table.rows[entry]]] for entry in range(len(table.parts))]
+            for first in moving for place in [first] + moving[first]}
+    for moves in (plan.within, plan.under, plan.across):
+        names = [_joined([f"{move.part} {move.beside}"] + [table.parts[move.entry][place] for place in move.beside])
+                 for move in moves]
+        alike: "dict[str, int]" = {}
+        for at in range(len(moves)):
+            alike[names[at]] = (alike[names[at]] if names[at] in alike else 0) | (1 << moves[at].entry)
+        pools: "dict[str, _Pool]" = {}
+        for at in range(len(moves)):
+            move = moves[at]
+            if names[at] not in pools:
+                others = _holding(sets, table.parts[move.entry], move.beside)
+                for place in move.part:
+                    others &= ~plan.loose[place]
+                pools[names[at]] = _pool(table, alike[names[at]], others)
+            pool = pools[names[at]]
+            careful = any(place in ruled for place in move.part)
+            done, tries = 0, 0
+            while done < table.rows[move.entry]:
+                drawn = int(inside_trajectories.next_uniform(state) * (pool.near_ends[-1] + pool.wanted))
+                if drawn < pool.near_ends[-1]:
+                    other = pool.near[_set_at(pool.near_ends, drawn)]
+                else:
+                    drawn = int(inside_trajectories.next_uniform(state) * pool.others_ends[-1])
+                    other = pool.others[_set_at(pool.others_ends, drawn)]
+                some = min(block, table.rows[move.entry] - done, table.rows[other])
+                second = some * int(inside_trajectories.next_uniform(state) * (table.rows[other] // some))
+                if other != move.entry:
+                    whole = _stays_whole(table, laws, laid, move.part, (move.entry, done), (other, second), some
+                                         ) if careful else some
+                    tries += 1
+                    if not whole and tries < ENTRY_PEOPLE:
+                        continue
+                    some = whole if whole else some
+                    for first in move.part if whole or not move.fact else []:
+                        for place in [first] + moving[first]:
+                            _change_places(laid[place][move.entry], done, laid[place][other], second, some)
+                done, tries = done + some, 0
+    return laid
+
+
+def _taken_apart(table: _Table, columns: "dict[str, list[str]]", told: _Told, own: "dict[str, bool]",
+                 state: "list[int]") -> "list[list[object]] | None":
+    """A level's joint table with the sets that few people hold taken apart (the account above), in the record's form
+    [[cells], rows]; None where every set stays: many people hold each, or at most one column moves at the level, whose
+    cells are then a column's own. The rows of each cell of each column stay the same. A fixed function of the table and
+    the stream. Raises nothing."""
+    moving = _said_twice(table, columns, told, _moving(table))
+    few = [entry for entry in range(len(table.parts)) if len(table.people[entry]) < ENTRY_PEOPLE]
+    if not few or len(moving) < 2:
+        return None
+    names = table.names
+    laws = {place: [(other, _says(columns, told, names[place], names[other])) for other in moving
+                    if names[place] in told.laws and names[other] in told.laws[names[place]]] for place in moving}
+    sets = _sets_of(table, sorted(moving))
+    plan = _planned(sets, few, {place: True for place in moving if names[place] in own}, laws)
+    laid = _exchanged(sets, plan, moving, laws, 1 + sum(table.rows[entry] for entry in few) // BLOCKS_LEAST, state)
+    counts: "dict[str, int]" = {}
+    parts_of: "dict[str, list[str]]" = {}
+    for entry in range(len(table.parts)):
+        left = table.rows[entry]
+        # ...along the rows of a set, the run each column is in and how much of it is left.
+        run = {place: 0 for place in laid}
+        rest = {place: laid[place][entry][0][1] for place in laid}
+        while left > 0:
+            some = min(rest[place] for place in laid)
+            parts = [cell for cell in table.parts[entry]]
+            for place in laid:
+                parts[place] = table.parts[laid[place][entry][run[place]][0]][place]
+                rest[place] -= some
+            left -= some
+            for place in laid if left > 0 else []:
+                if rest[place] == 0:
+                    run[place] += 1
+                    rest[place] = laid[place][entry][run[place]][1]
+            joined = _joined(parts)
+            parts_of[joined] = parts
+            counts[joined] = (counts[joined] if joined in counts else 0) + some
+    return [[parts_of[joined], counts[joined]] for joined in sorted(parts_of)]
+
+
+def _items_own(levels: "list[dict[str, typing.Any]]", shared: "list[bool]") -> "dict[str, bool]":
+    """The label columns the item itself fixes: `FIXED_SHARE` of the rows of the levels marked ``shared`` hold their
+    level's commonest spelling (a unit, a printed range; not a ward or a reason). Raises nothing."""
+    written: "dict[str, int]" = {}
+    fixed: "dict[str, int]" = {}
+    for place in range(len(levels)):
+        level = levels[place]
+        if not shared[place] or _text(level["kept"]):
+            continue
+        for name in [_text(each) for each in _list(level["labels"])]:
+            counts = _label_counts(level, name)
+            written[name] = (written[name] if name in written else 0) + sum(counts[cell] for cell in counts)
+            fixed[name] = (fixed[name] if name in fixed else 0) + _commonest(counts)[1]
+    return {name: True for name in sorted(written) if fixed[name] >= FIXED_SHARE * written[name]}
+
+
+def _own_alone(level: "dict[str, typing.Any]", own: "dict[str, bool]") -> None:
+    """Leave of a level's label columns, joined in one table or apart, only those the item itself fixes (``own``,
+    `_items_own`), and of its rules only a flag's that reads none but these; the others go among its `kept_columns`: the
+    twin keeps there the cells its description gave it. Changes ``level`` in place."""
+    rules = _object(level["intervals"])
+    loose = [name for name in sorted(rules) if any(_text(each) not in own for each in _list(_object(rules[name])["by"]))]
+    if loose:
+        level["intervals"] = {name: rules[name] for name in sorted(rules) if name not in loose}
+        level["kept_columns"] = _list(level["kept_columns"]) + loose
+    names = [_text(each) for each in _list(level["labels"])]
+    kept = [place for place in range(len(names)) if names[place] in own]
+    if len(kept) == len(names):
+        return
+    level["kept_columns"] = _list(level["kept_columns"]) + [name for name in names if name not in own]
+    if "tuples" not in level:
+        level["labels"] = [names[place] for place in kept]
+        level["apart"] = {names[place]: _object(level["apart"])[names[place]] for place in kept}
+        return
+    counts: "dict[str, int]" = {}
+    parts_of: "dict[str, list[str]]" = {}
+    for entry in _list(level["tuples"]):
+        cells = _list(_list(entry)[0])
+        parts = [_text(cells[place]) for place in kept]
+        joined = _joined(parts)
+        parts_of[joined] = parts
+        counts[joined] = (counts[joined] if joined in counts else 0) + int(_list(entry)[1])
+    level["labels"] = [names[place] for place in kept]
+    level["tuples"] = [[parts_of[joined], counts[joined]] for joined in sorted(parts_of)]
+
+
+def _holders(columns: "dict[str, list[str]]", names: "list[str]", rows: "list[int]",
+             whose: "list[int]") -> "tuple[list[str], dict[str, dict[int, bool]], dict[str, int]]":
+    """Each of the ``rows``' cells of the columns ``names`` joined; up to `ENTRY_PEOPLE` of the people who hold each such
+    set; and its rows. Linear in the rows. Raises nothing."""
+    keys = [_joined([_bare(columns[name][row]) for name in names]) for row in rows]
+    people: "dict[str, dict[int, bool]]" = {}
+    counts: "dict[str, int]" = {}
+    for at in range(len(rows)):
+        joined = keys[at]
+        if joined not in people:
+            people[joined] = {}
+            counts[joined] = 0
+        counts[joined] += 1
+        if whose[rows[at]] >= 0 and len(people[joined]) < ENTRY_PEOPLE:
+            people[joined][whose[rows[at]]] = True
+    return keys, people, counts
+
+
+def _rules_of_many(columns: "dict[str, list[str]]", rows: "list[int]", level: "dict[str, typing.Any]",
+                   whose: "list[int]") -> None:
+    """Leave in the level's rules of a flag no group of cells that few people hold (plan P4-D783).
+
+    A flag that follows the intervals of a number was ruled inside each set
+    of all the row's other labels, however few rows held a set: the rule held
+    the set, and on a set of one row the real flag. Where some set is few
+    people's, the rule is read again by no other label, else by one, else by
+    all of them, the groups of few people left out, and stands where the
+    groups that stay hold half of the rows or more; where none does the flag
+    is a label among the others. (Sets put together again, `_taken_apart`,
+    hold some that stood together on no real row, for which the old rule had
+    no group.) Changes ``level`` in place.
+    """
+    intervals = _object(level["intervals"])
+    dropped: "list[str]" = []
+    for name in sorted(intervals):
+        rule = _object(intervals[name])
+        by = [_text(each) for each in _list(rule["by"])]
+        _keys, people, _counted = _holders(columns, by, rows, whose)
+        if all(len(people[joined]) >= ENTRY_PEOPLE for joined in people):
+            continue
+        flag = [_bare(columns[name][row]) for row in rows]
+        values = [plain_number(columns[_text(rule["of"])][row]) for row in rows]
+        fewer: "list[list[str]]" = [[]]
+        if len(by) > 1:
+            fewer += [[one] for one in by]
+        if by:
+            fewer += [by]
+        stands = False
+        for some in fewer:
+            keys, people, counted = _holders(columns, some, rows, whose)
+            groups = _interval_rule(flag, values, keys)
+            if groups is None:
+                continue
+            if some:
+                groups = {joined: groups[joined] for joined in sorted(groups) if len(people[joined]) >= ENTRY_PEOPLE}
+                if 2 * sum(counted[joined] for joined in groups) < len(rows):
+                    continue
+            rule["by"] = some
+            rule["groups"] = groups
+            stands = True
+            break
+        if not stands:
+            dropped += [name]
+    if dropped:
+        level["intervals"] = {name: intervals[name] for name in sorted(intervals) if name not in dropped}
+        names = [_text(each) for each in _list(level["labels"])] + dropped
+        for form in ("tuples", "apart"):
+            if form in level:
+                del level[form]
+        _labels_written(level, {name: [_bare(columns[name][row]) for row in rows] for name in names}, len(rows))
+
+
+def _against(first: "list[str]", second: "list[str]", whose: "list[int]") -> "tuple[int, int, int]":
+    """Of the rows on which two columns are filled: how many there are; on how many the second cell is another than the one
+    that stands beside their first oftenest; how many hold a first cell that two people or more show beside a filled one.
+    ``whose``: each row's person, -1 for none. Raises nothing."""
+    filled, shared, _silent = _filled_beside(first, second, whose)
+    rows = {cell: sum(filled[cell][said] for said in filled[cell]) for cell in filled if cell and filled[cell]}
+    every = sum(rows[cell] for cell in rows)
+    return every, every - sum(_commonest(filled[cell])[1] for cell in rows), sum(rows[cell] for cell in rows if cell in shared)
+
+
+def _only_repeats(here: "tuple[int, int, int]", everywhere: "tuple[int, int]") -> bool:
+    """Whether at a level the second column of a pair only repeats the first (the account of plan P4-D788 above). ``here``:
+    `_against` on the level's rows; ``everywhere``: its first two counts, summed over all such levels. Raises nothing."""
+    every, odd, shown = here
+    line = (1.0 - REPEATS_ROWS) * every
+    if everywhere[1] <= (1.0 - REPEATS_ROWS) * everywhere[0]:
+        line += GATE_Z * math.sqrt(line)
+    return every > 0 and odd <= line and 2 * shown >= every
+
+
+def _said_by(name: str, says: "dict[str, list[str]]", among: "list[str]") -> "list[str]":
+    """A label column and those of ``among`` that it says, straight or through one another (``says`` holds by a column those
+    it says straight): itself, those that say it too, and the rest. Raises nothing."""
+    found = [name]
+    at = 0
+    while at < len(found):
+        found += [other for other in says[found[at]] if other in among and other not in found]
+        at += 1
+    return [name] + [other for other in found[1:] if name in says[other]] + [other for other in found[1:] if name not in says[other]]
+
+
+def _may_stand(table: _Table, says: "dict[str, list[str]]") -> bool:
+    """Whether a level may hold this joint table: it has `TUPLES_MOST` different sets or fewer, or on `REPEATS_ROWS` of its
+    rows one of the columns filled there says all the others that are (``says``, `_said_by`). Raises nothing."""
+    if len(table.parts) <= TUPLES_MOST:
+        return True
+    unsaid = 0
+    for entry in range(len(table.parts)):
+        filled = [table.names[place] for place in range(len(table.names)) if table.parts[entry][place]]
+        if filled and not any(len(_said_by(name, says, filled)) == len(filled) for name in filled):
+            unsaid += table.rows[entry]
+    return unsaid <= (1.0 - REPEATS_ROWS) * sum(table.rows)
+
+
+def _joined_as_may(columns: "dict[str, list[str]]", names: "list[str]", rows: "list[int]", whose: "list[int]",
+                   says: "dict[str, list[str]]") -> _Table:
+    """The joint table of the first of ``names`` with all the others, or, where a level may not hold that (`_may_stand`),
+    with each of them in turn that still leaves one it may. Raises nothing."""
+    table = _table_of(columns, names, rows, whose)
+    if _may_stand(table, says):
+        return table
+    held = [names[0]]
+    for name in names[1:]:
+        if _may_stand(_table_of(columns, held + [name], rows, whose), says):
+            held += [name]
+    return _table_of(columns, held, rows, whose)
+
+
+def _told_tables(columns: "dict[str, list[str]]", rows: "list[int]", whose: "list[int]", many: "dict[str, int]",
+                 says: "dict[str, list[str]]") -> "list[_Table]":
+    """The joint tables of a level past `TUPLES_MOST` sets: each of a label column that says others and of these, a column in
+    one alone. The one that says the most others comes first, then the one of the most different cells (``many``). Raises
+    nothing."""
+    out: "list[_Table]" = []
+    left = sorted(many)
+    for _others, _cells, leader in sorted([(-len(_said_by(name, says, left)), -many[name], name) for name in many]):
+        names = _said_by(leader, says, left) if leader in left else []
+        if len(names) > 1:
+            table = _joined_as_may(columns, names, rows, whose, says)
+            if len(table.names) > 1:
+                out += [table]
+                left = [name for name in left if name not in table.names]
+    return out
+
+
+def _most_said(first: "list[str]", second: "list[str]", whose: "list[int]", lone: bool) -> "dict[str, str]":
+    """What each cell of ``first`` that two people or more show beside a filled one says of ``second``: the filled cell that
+    stands beside it on the most rows. With ``lone`` a cell that one person alone shows says it too, but a blank where it
+    also stands beside a blank. Raises nothing."""
+    filled, shared, silent = _filled_beside(first, second, whose)
+    return {cell: _commonest(filled[cell])[0] if cell in shared or cell not in silent else "" for cell in filled
+            if cell and filled[cell] and (lone or cell in shared)}
+
+
+def _own_cells(level: "dict[str, typing.Any]") -> "dict[str, int]":
+    """The label columns that a level writes each alone, with how many different cells each holds there."""
+    alone = _object(level["apart"])
+    return {name: len(_list(alone[name])) for name in [_text(each) for each in _list(level["labels"])]}
+
+
+def _repeats_joined(columns: "dict[str, list[str]]", key: str, levels: "list[dict[str, typing.Any]]", rows_of: "list[list[int]]",
+                    told: _Told, own: "dict[str, bool]") -> None:
+    """Of the levels past `TUPLES_MOST` different sets, whose label columns stand each alone, write joined those of which
+    one only repeats another, and take apart what few people hold there (the account of plan P4-D788 above). ``told``: which
+    columns tell which at the other levels; `TELLS_ENTRIES` rows of these are read besides, as many of each. ``own``: the
+    columns the item itself fixes. Changes ``levels`` in place. Raises nothing."""
+    whose = told.whose
+    far = [place for place in range(len(levels)) if "apart" in levels[place]]
+    if not far:
+        return
+    some = max(1, TELLS_ENTRIES // len(far))
+    shown = _tells([_table_of(columns, [_text(name) for name in _list(levels[place]["labels"])],
+                              [rows_of[place][at] for at in _spread_rows(len(rows_of[place]), some)], whose) for place in far])
+    laws = {name: {**(told.laws[name] if name in told.laws else {}), **(shown[name] if name in shown else {})}
+            for name in sorted({**told.laws, **shown})}
+    # ...of each pair of columns one of which tells the other, the rows that go against it: at each level, and at them all.
+    here: "dict[int, dict[tuple[str, str], tuple[int, int, int]]]" = {}
+    everywhere: "dict[tuple[str, str], tuple[int, int]]" = {}
+    for place in far:
+        owners = [whose[row] for row in rows_of[place]]
+        cells = {name: [_bare(columns[name][row]) for row in rows_of[place]] for name in _own_cells(levels[place])}
+        here[place] = {(first, second): _against(cells[first], cells[second], owners) for first in cells if first in laws
+                       for second in cells if second in laws[first]}
+        for pair in here[place]:
+            before = everywhere[pair] if pair in everywhere else (0, 0)
+            everywhere[pair] = (before[0] + here[place][pair][0], before[1] + here[place][pair][1])
+    whole: "dict[tuple[str, str], dict[str, str]]" = {}
+    for place in far:
+        level = levels[place]
+        rows = rows_of[place]
+        owners = [whose[row] for row in rows]
+        many = _own_cells(level)
+        cells = {name: [_bare(columns[name][row]) for row in rows] for name in many}
+        says = {first: [second for second in sorted(many) if (first, second) in here[place] and many[second] > 1
+                        and _only_repeats(here[place][(first, second)], everywhere[(first, second)])] for first in many}
+        alone = _object(level["apart"])
+        joined: "list[dict[str, object]]" = []
+        for table in _told_tables(columns, rows, whose, many, says):
+            block = _Told({first: {second: True for second in says[first] if second in table.names} for first in table.names}, {}, whose)
+            for first in block.laws:
+                for second in block.laws[first]:
+                    pair = (first, second)
+                    if pair not in whole:
+                        whole[pair] = _most_said([_bare(cell) for cell in columns[first]], [_bare(cell) for cell in columns[second]],
+                                                 whose, True)
+                    # ...what the level's own rows say, and of a cell that one person alone shows there the whole table's.
+                    block.said[first + _SEP + second] = {
+                        "": "", **whole[pair], **_most_said(cells[first], cells[second], owners, False)}
+            state = inside_trajectories.stream_of(0, inside_trajectories.name_salt(
+                key + _SEP + _text(level["level"]) + _SEP + TOGETHER + _SEP + table.names[0]))
+            apart = _taken_apart(table, columns, block, own, state)
+            joined += [{"labels": table.names, "tuples": apart if apart is not None else [
+                [table.parts[entry], table.rows[entry]] for entry in range(len(table.parts))]}]
+            alone = {name: alone[name] for name in sorted(alone) if name not in table.names}
+        if joined:
+            level["apart"] = alone
+            level[TOGETHER] = joined
+
+
+def _few_taken_apart(columns: "dict[str, list[str]]", key: str, levels: "list[dict[str, typing.Any]]",
+                     rows_of: "list[list[int]]", whose: "list[int]") -> None:
+    """Take apart, level by level, what few people hold together in the joint tables and in the rules of the flags (the
+    account of plan P4-D783 above). ``rows_of`` holds each level's rows and ``whose`` each row's person as the record
+    counts people, -1 for none. Changes ``levels`` in place; a level every set of which many people hold stays as it is.
+    Raises nothing."""
+    tables: "list[_Table | None]" = []
+    shared: "list[bool]" = []
+    for place in range(len(levels)):
+        level = levels[place]
+        many: "dict[int, bool]" = {}
+        for row in rows_of[place]:
+            if whose[row] >= 0:
+                many[whose[row]] = True
+                if len(many) >= ENTRY_PEOPLE:
+                    break
+        shared += [len(many) >= ENTRY_PEOPLE]
+        _rules_of_many(columns, rows_of[place], level, whose)
+        tables += [_table_of(columns, [_text(name) for name in _list(level["labels"])], rows_of[place], whose)
+                   if "tuples" in level else None]
+    told = _Told(_tells([table for table in tables if table is not None]), {}, whose)
+    own = _items_own(levels, shared)
+    for place in range(len(levels)):
+        table = tables[place]
+        level = levels[place]
+        if not shared[place]:
+            _own_alone(level, own)
+        elif table is not None:
+            state = inside_trajectories.stream_of(0, inside_trajectories.name_salt(
+                key + _SEP + _text(level["level"]) + _SEP + "apart"))
+            apart = _taken_apart(table, columns, told, own, state)
+            if apart is not None:
+                level["tuples"] = apart
+    held = [place for place in range(len(levels)) if shared[place]]
+    _repeats_joined(columns, key, [levels[place] for place in held], [rows_of[place] for place in held], told, own)
+
+
 def _held_somewhere(blocks: "dict[str, dict[str, object]]") -> bool:
     """Whether any key block of a column the description publishes key by key is held as identifiers."""
     for level in sorted(blocks):
@@ -2232,7 +3565,7 @@ def _facts_read(levels: "list[dict[str, object]]", key: str = "facts") -> bool:
 def build_zone(columns: "dict[str, list[str]]", person: str, skipped: "tuple[str, ...]" = (),
                dated: "tuple[str, ...]" = (), tops: "dict[str, int] | None" = None,
                held: "dict[str, dict[str, dict[str, object]]] | None" = None,
-               typed: "dict[str, str] | None" = None) -> "dict[str, object] | None":
+               typed: "dict[str, str] | None" = None, whose: "list[int] | None" = None) -> "dict[str, object] | None":
     """The keyed zone of a long table, or None where the table holds no key (see the module's account).
 
     `columns` holds every column's cells as text; `person` names the
@@ -2247,7 +3580,10 @@ def build_zone(columns: "dict[str, list[str]]", person: str, skipped: "tuple[str
     of its own (batch 4y's fix round) is never modelled; a column published
     key by key under another key with any block held as identifiers is left
     out of the zone whole; a copy reads its own blocks (its levels' top
-    codes, its holds).
+    codes, its holds). `whose` holds each row's person as the record's
+    floors count people (`cli._people_of`: one for all the numbers of a
+    patient), where `person` may name his stays; without it the rows are
+    counted by `person`.
     Guarantees: a fixed function of its inputs; no I/O. Raises nothing
     but TypeError on an internal mismatch.
     """
@@ -2262,14 +3598,14 @@ def build_zone(columns: "dict[str, list[str]]", person: str, skipped: "tuple[str
     for name in content:
         if len(columns[name]) != rows:
             raise TypeError("internal check: the columns of one table hold different numbers of rows")
-    key = key_of(columns, content, owners)
+    key = key_of(columns, content, owners, clocks=dated, record_numbers=skipped)
     if not key:
         return None
     # A column published key by key under ANOTHER key whose blocks the description holds anywhere: its held cells
     # cannot be told apart by this key's levels, so the zone leaves the whole column to the description's twin.
     content = [name for name in content
                if not (name in typed and typed[name] != key and name in held and _held_somewhere(held[name]))]
-    sample = _spread_rows(rows, KEY_SAMPLE)
+    sample = key_sample_rows(owners)
     key_sample = [_bare(columns[key][row]) for row in sample]
     owner_sample = [owners[row] for row in sample]
     constant: "list[str]" = []
@@ -2377,11 +3713,15 @@ def build_zone(columns: "dict[str, list[str]]", person: str, skipped: "tuple[str
         if ONCE and _once_a_person(level_rows, owners):
             built["once"] = True
         levels += [built]
+    _few_taken_apart(columns, key, levels[:MODELLED_LEVELS_MOST], [by[level] for level in ranked[:MODELLED_LEVELS_MOST]],
+                     whose if whose is not None else owners)
     keyed_gaps = _keyed_gaps(columns, dated, anchor, by, levels,
-                             [name for name in content if name != key and name not in constant])
+                             [name for name in content if name != key and name not in constant],
+                             whose if whose is not None else owners)
     zone: "dict[str, object]" = {
         "version": ZONE_VERSION, "key": key, "person": person, "anchor": anchor, "axis": axis,
         "content": rest, "copies": copies, "levels": levels, "rows": rows, "gaps": keyed_gaps, "scoped": scoped,
+        COUNTED: ENTRY_PEOPLE,
     }
     # ...the persons' facts and their levels together (lane FIXE1), written only where a model reads them, so a zone
     # with none is the same bytes as before.
@@ -2549,8 +3889,39 @@ def kept_by_description(document: object) -> "tuple[str, ...]":
     return tuple(out)
 
 
+def _uncounted(zone: "dict[str, object]") -> None:
+    """Leave of each level of a zone that counted rows and nobody's people (version 0.1.0 wrote such) the columns the item
+    itself fixes, for a set on any number of rows may be one patient's (plan P4-D783). Changes the zone in place, once,
+    and names in it the columns left out of any level (`left_out`)."""
+    levels = [_object(entry) for entry in _list(zone["levels"])]
+    own = _items_own(levels, [int(level["rows"]) >= ENTRY_PEOPLE for level in levels])
+    left: "dict[str, bool]" = {}
+    for level in levels:
+        if "gaps" in level:
+            # ...nor how many people's the minutes between two clocks are.
+            for name in _object(level["gaps"]):
+                left[name] = True
+            del level["gaps"]
+        if not _text(level["kept"]):
+            before = [_text(name) for name in _list(level["kept_columns"])]
+            _own_alone(level, own)
+            for name in [_text(each) for each in _list(level["kept_columns"])]:
+                if name not in before:
+                    left[name] = True
+    zone["gaps"] = []
+    zone[COUNTED] = 0
+    zone[LEFT_OUT] = sorted(left)
+
+
+def left_out(zone: "dict[str, object]") -> "tuple[str, ...]":
+    """The columns a zone as `zone_of_record` gives it no longer deals beside their item, for it was written without
+    counting the people of its sets (`_uncounted`): their cells stay where the description's twin wrote them."""
+    return tuple([_text(name) for name in _list(zone[LEFT_OUT])]) if LEFT_OUT in zone else ()
+
+
 def zone_of_record(record: object) -> "dict[str, object] | None":
-    """The keyed zone of an inside record, checked, or None where the record holds none."""
+    """The keyed zone of an inside record, checked, or None where the record holds none; one that did not count the
+    people who hold its sets is read as `_uncounted` leaves it."""
     zones = record["zones"] if isinstance(record, dict) and "zones" in record else None
     zone = zones[ZONE] if isinstance(zones, dict) and ZONE in zones else None
     if zone is None:
@@ -2562,6 +3933,8 @@ def zone_of_record(record: object) -> "dict[str, object] | None":
             raise KeyedError("The inside record's keyed zone is not a zone synthtwin wrote.")
     if zone["version"] != ZONE_VERSION:
         raise KeyedError("The inside record's keyed zone was written by another version of synthtwin.")
+    if COUNTED not in zone:
+        _uncounted(zone)
     return zone
 
 
@@ -2743,7 +4116,14 @@ def _tuple_wants(zone: "dict[str, object]", by_level: "dict[str, list[int]]",
                     wanted[label_names[k]][rows_k[at]] = _text(chosen[k])
         else:
             apart = _object(level["apart"])
-            for name in label_names:
+            for block in [_object(each) for each in _list(level[TOGETHER])] if TOGETHER in level else []:
+                table = _list(block["tuples"])
+                plan = _plan([int(_list(entry)[1]) for entry in table], len(rows_k), level_state)
+                for at in range(len(rows_k)):
+                    chosen = _list(_list(table[plan[at]])[0])
+                    for k, name in enumerate(_list(block["labels"])):
+                        wanted[_text(name)][rows_k[at]] = _text(chosen[k])
+            for name in [each for each in label_names if each in apart or TOGETHER not in level]:
                 table = _list(apart[name])
                 plan = _plan([int(_list(entry)[1]) for entry in table], len(rows_k), level_state)
                 for at in range(len(rows_k)):
@@ -2751,23 +4131,29 @@ def _tuple_wants(zone: "dict[str, object]", by_level: "dict[str, list[int]]",
     return wanted
 
 
-def _spellings_at(level: "dict[str, typing.Any]", name: str) -> "list[str]":
-    """A label's spellings at a level, commonest first: its joint table's, or its flag rule's labels."""
+def _label_counts(level: "dict[str, typing.Any]", name: str) -> "dict[str, int]":
+    """A label's spellings at a level with the rows of each, off its joint table or its columns apart."""
     counts: "dict[str, int]" = {}
-    label_names = [_text(each) for each in _list(level["labels"])] if "labels" in level else []
-    if "tuples" in level:
-        for k in range(len(label_names)):
+    for table in [level] + ([_object(each) for each in _list(level[TOGETHER])] if TOGETHER in level else []):
+        label_names = [_text(each) for each in _list(table["labels"])] if "labels" in table else []
+        for k in range(len(label_names)) if "tuples" in table else []:
             if label_names[k] != name:
                 continue
-            for entry in _list(level["tuples"]):
+            for entry in _list(table["tuples"]):
                 cell = _text(_list(_list(entry)[0])[k])
                 counts[cell] = (counts[cell] if cell in counts else 0) + int(_list(entry)[1])
-    elif "apart" in level:
+    if "tuples" not in level and "apart" in level:
         apart = _object(level["apart"])
         if name in apart:
             for pair in _list(apart[name]):
                 cell = _text(_list(pair)[0])
                 counts[cell] = (counts[cell] if cell in counts else 0) + int(_list(pair)[1])
+    return counts
+
+
+def _spellings_at(level: "dict[str, typing.Any]", name: str) -> "list[str]":
+    """A label's spellings at a level, commonest first: its joint table's, or its flag rule's labels."""
+    counts = _label_counts(level, name)
     intervals = _object(level["intervals"]) if "intervals" in level else {}
     if name in intervals:
         groups = _object(_object(intervals[name])["groups"])
@@ -3318,6 +4704,8 @@ class _Want:
     cap: int
     share: float
     filler: "str | None" = None
+    # ...a row of a key the zone does not model, which takes the cells left (`_wants_beside_numbers`, plan P4-D670).
+    free: bool = False
 
 
 def _number_wants(body: "dict[str, typing.Any]", model: "dict[str, typing.Any]", rows_k: "list[int]",
@@ -3383,6 +4771,17 @@ def _cell_place(cell: str) -> "float | None":
     return plain_number(found[0]) if found is not None else None
 
 
+def _same_number(cell: str) -> str:
+    """A cell's text, one for every way a plain number is written (`30`, `30.0`)."""
+    value = plain_number(cell)
+    return _bare(cell) if value is None else f"{value}"
+
+
+def _asks_for_a_word(want: _Want) -> bool:
+    """Whether a row of a number's deal asks for a word or an empty cell, never a number."""
+    return want.state is not None and _cell_place(want.state) is None
+
+
 def _numbers_dealt(wants: "list[_Want]", have: "list[str]", rank: "dict[int, int]") -> "dict[int, str]":
     """One number column's cells on the wanted rows (the description's twin's), dealt anew among them.
 
@@ -3395,18 +4794,28 @@ def _numbers_dealt(wants: "list[_Want]", have: "list[str]", rank: "dict[int, int
     its decimals, its sign, a point with no figure before it; never past a
     top code), so the level's written forms are the description's twin's and
     its values follow the record; an atom, a word, a pair or a cell whose form
-    cannot carry the value stays the twin's. Raises KeyedError on an
-    internal mismatch.
+    cannot carry the value stays the twin's. A row whose key always holds one
+    number (its state is that number, `_wants_beside_numbers`) takes a cell
+    of that number while one is left, else a cell by rank at the number's
+    place; a row left free takes a word or an empty cell left over before
+    any row of a number does. Raises KeyedError on an internal mismatch.
     """
     numbers: "list[tuple[float, str]]" = []
     states: "dict[str, int]" = {}
     by_row: "dict[int, _Want]" = {}
+    # ...the cells of each number a row asks for by itself (none where no row does).
+    asked: "dict[str, list[tuple[float, str]]]" = {}
+    for want in wants:
+        if want.state is not None and _cell_place(want.state) is not None:
+            asked[_same_number(want.state)] = []
     for want in wants:
         by_row[want.row] = want
         cell = have[want.row]
         place = _cell_place(cell)
         if place is None:
             states[cell] = (states[cell] if cell in states else 0) + 1
+        elif asked and _same_number(cell) in asked:
+            asked[_same_number(cell)] += [(place, cell)]
         else:
             numbers += [(place, cell)]
     out: "dict[int, str]" = {}
@@ -3416,14 +4825,19 @@ def _numbers_dealt(wants: "list[_Want]", have: "list[str]", rank: "dict[int, int
         if stated is not None and stated in states and states[stated] > 0:
             out[row] = stated
             states[stated] -= 1
+        elif stated is not None and _same_number(stated) in asked and asked[_same_number(stated)]:
+            out[row] = asked[_same_number(stated)][-1][1]
+            del asked[_same_number(stated)][-1]
         else:
             need += [row]
+    for number in asked:
+        numbers += asked[number]
     extra: "list[str]" = []
     for _count, cell in sorted((-states[cell], cell) for cell in states):
         for _copy in range(states[cell]):
             extra += [cell]
-    first = [row for row in need if by_row[row].state is not None]
-    first += [row for row in need if by_row[row].state is None]
+    first = [row for row in need if _asks_for_a_word(by_row[row])] + [row for row in need if by_row[row].free]
+    first += [row for row in need if not by_row[row].free and not _asks_for_a_word(by_row[row])]
     for at in range(len(extra)):
         out[first[at]] = extra[at]
     ranked = [row for _place, _latent, row in sorted(
@@ -3721,6 +5135,58 @@ def _events_twin(zone: "dict[str, object]", cells: "dict[str, list[str]]", owner
     return raw, marks
 
 
+# A SECOND NUMBER BLANK FOR SOME KEYS (plan P4-D670). A medicines table keyed by the medicine holds its dose, published
+# key by key, and beside it the minutes of an infusion, blank on every row of a tablet. The tablet's level holds the
+# minutes as a label (one empty cell) and the infusion's as a number, so step one dealt the label levels' rows among
+# themselves and step two the number levels' among themselves: a tablet kept the numbers the description's twin had
+# put on its rows, an infusion its empty cells. Measured on an invented table with known answers: the medicine decides
+# blank or filled on every row of the table and on none of the twin's. Such a column is now one deal: every row of a
+# level that holds it as a label asks for the cell its joint table deals it, in the same order as step one.
+def _wants_beside_numbers(zone: "dict[str, object]", by_level: "dict[str, list[int]]",
+                          levels: "dict[str, dict[str, typing.Any]]", wants_of: "dict[str, dict[str, list[_Want]]]",
+                          have: "dict[str, list[str]]", rank: "dict[int, int]", seed: int) -> None:
+    """Add to the deal of each number column published under no key (scope '') the rows of the keys that hold it as a
+    label: always blank, a word, or one or two numbers alone (plan P4-D670).
+
+    A row dealt a blank or a word asks for it as a state; one dealt a number
+    asks for that number, written so where the twin's own column holds it
+    somewhere (`have`), so no number the twin does not already write is
+    written here. The rows of the keys the zone does not model join the deal
+    and take the cells left, as they do in step one. A column some level
+    rules by a number's intervals is left to `_flags_dealt`. A table no key
+    of which holds such a column is dealt as before. Changes ``wants_of`` in
+    place. Linear in the rows. Raises nothing.
+    """
+    flagged = _flagged(zone)
+    mixed = [name for name in sorted(have) if name not in flagged and any(
+        name in [_text(each) for each in _list(levels[level]["labels"])] for level in by_level)]
+    if not mixed:
+        return
+    dealt = _tuple_wants(zone, by_level, levels, seed)
+    leftover = _unmodelled(rank, by_level)
+    for name in mixed:
+        seen: "dict[float, bool]" = {}
+        for cell in have[name]:
+            place = _cell_place(cell)
+            if place is not None:
+                seen[place] = True
+        cap = TOP_CODE if capped_anywhere(zone, name) else 0
+        some = wants_of[name][""][0].drawn
+        for row in sorted(dealt[name]):
+            label = dealt[name][row]
+            number = plain_number(label)
+            if number is None:
+                place = _cell_place(label)
+                wants_of[name][""] += [_Want(row, label, place if place is not None else 0.0, 0.0, some, False, 0, 0.5)]
+                continue
+            alone = _Drawn([], [], 1, [(number, [(label, 1)])], [], [(decimals_of(label), 1)], 0, 1)
+            wants_of[name][""] += [_Want(row, label, number, 0.0, alone, number in seen, cap, 0.5)]
+        for row in leftover:
+            place = _cell_place(have[name][row])
+            wants_of[name][""] += [_Want(row, None, place if place is not None else 0.0, 0.0, some, False, 0, 0.5,
+                                         free=True)]
+
+
 def numbers_and_rules(zone: "dict[str, object]", cells: "dict[str, list[str]]", seed: int) -> "dict[str, list[str]]":
     """Step two: each modelled row's numbers and pairs, dealt from the description's twin's own cells by the latent
     order; then each flag dealt toward its intervals, each later clock moved to its level's gap, each copy written.
@@ -3733,7 +5199,7 @@ def numbers_and_rules(zone: "dict[str, object]", cells: "dict[str, list[str]]", 
     key = _text(zone["key"])
     if person not in cells or key not in cells:
         raise KeyedError("The inside record's keyed zone names a column this twin does not hold.")
-    people = [_bare(cell) for cell in cells[person]]
+    people = [_bare(cell) for cell in parsing.cells_that_name(cells[person])]
     owners, persons = _persons(people)
     times = _time_axis(zone, cells, owners, persons)
     # THE PERSONS' FACTS AND THEIR LEVELS TOGETHER (lane FIXE1), read off the twin's own persons and cells.
@@ -3773,6 +5239,8 @@ def numbers_and_rules(zone: "dict[str, object]", cells: "dict[str, list[str]]", 
                 if scope not in wants_of[name]:
                     wants_of[name][scope] = []
                 wants_of[name][scope] += wants
+    _wants_beside_numbers(zone, by_level, levels, wants_of, {name: _current(out, cells, name) for name in wants_of
+                                                             if "" in wants_of[name]}, rank, seed)
     for name in sorted(wants_of):
         have = _current(out, cells, name)
         written = [cell for cell in have]

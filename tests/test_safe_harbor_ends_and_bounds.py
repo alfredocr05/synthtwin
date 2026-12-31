@@ -226,7 +226,11 @@ def test_a_pool_after_no_starts_wide_enough_and_off_its_openings() -> None:
         "number_from": "8888", "word_from": ""}
     codes = ["201", "202", "203", "204"]
     openings = {4: "9|7|6|5|4|3|2|1"}
-    assert taxonomy.pool_stand_in_starts(codes, codes, (1, 0), settings, frozenset(), False, openings) is None
+    # ...where no start of the plain countdown fits, the first free opening is tried last, so the column is not made up
+    # whole for want of a made-up name (version 0.1.1, plan P4-D652; version 0.1.0 held it).
+    assert taxonomy.pool_stand_in_starts(codes, codes, (1, 0), settings, frozenset(), False, openings) == {
+        "number_from": "9888", "word_from": ""}
+    assert taxonomy.pool_stand_in_starts(codes, codes, (1, 0), settings, frozenset(), False, {4: ""}) is None
     # ...after `no`, a start the openings keep back takes the first free opening, never wider (b61eaa4b held the column).
     assert taxonomy.pool_stand_in_starts(codes, codes, (1, 0), settings, frozenset(), False, openings, 4) == {
         "number_from": "9888", "word_from": ""}
@@ -384,15 +388,21 @@ def test_at_the_owner_floor_a_visit_tables_ages_are_pooled_at_their_ends_in_peop
     document = json.loads((tmp_path / "st2age-profile.json").read_text(encoding="utf-8"))
     block = next(one for one in document["columns"] if one["name"] == "age")
     assert block["role"] == taxonomy.ROLE_COUNT and block["top_coded"] == 90
+    # ...the youngest, 25, are many patients and stand by themselves, the oldest
+    # are a band; between them an age of few is the nearest of many
+    # (`top_coded_common`, plan P4-D779).
     low, high = block["top_coded_ends"]
-    assert 25 < low < high < 90
+    common = tuple(block["top_coded_common"])
+    assert low == 25 < high < 90 and low in common and high not in common
     # ...each band written at the mean age of its rows where the block records
     # it (`top_coded_band_values`, lane RX-1), else at its edge.
     first, second = block.get("top_coded_band_values", [low, high])
     patients_of: "dict[int, set[str]]" = {}
     for row in rows:
         age = int(row[2])
-        patients_of.setdefault(first if age <= low else second if age >= high else age, set()).add(row[0])
+        said = first if age <= low else second if age >= high else taxonomy.the_nearest_common_age(age, common)
+        patients_of.setdefault(said, set()).add(row[0])
+    assert set(patients_of) == {*common, second} and min(len(held) for held in patients_of.values()) >= FLOOR
     for number in profile._published_in(block, True).numbers:
         if number == int(number) and int(number) in patients_of:
             assert len(patients_of[int(number)]) >= FLOOR, (number, block)
@@ -406,8 +416,17 @@ def test_at_the_owner_floor_a_visit_tables_ages_are_pooled_at_their_ends_in_peop
     published = next(one for one in chained.columns if one["name"] == "age")
     assert published.get("top_coded_ends") == [low, high], published
     assert published.get("top_coded_band_values", [low, high]) == [first, second], published
+    assert published.get("top_coded_common") == list(common), published
     points = list(published["percentiles"].values()) + list(published.get("percentiles_between") or []) + [published.get("mode")]
     assert [point for point in points if isinstance(point, (int, float)) and not first <= point <= second] == [], published
+    # ...THE ROUNDS OF THE ENDS still serve ages in months, weeks and days and
+    # tables of few people: without the ages between, this table's ends are
+    # drawn, and drawn again, as before that plan.
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(taxonomy, "ages_the_floor_holds", lambda *given, **named: None)
+        drawn = profile.build_document(table, settings, ["sid"], [], [], subjects=["sid"], top_code=True)
+    before = next(one for one in drawn["columns"] if one["name"] == "age")  # type: ignore[union-attr, index]
+    assert 25 < before["top_coded_ends"][0] < before["top_coded_ends"][1] < 90 and "top_coded_common" not in before
 
 
 def test_at_the_owner_floor_the_ends_take_a_remainder_few_people_hold(tmp_path: pathlib.Path) -> None:

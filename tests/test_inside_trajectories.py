@@ -7,6 +7,7 @@ mutant each case is red on is named in its docstring; the lane's mutant
 runner patches a scratch copy of the module and runs the case.
 """
 
+import hashlib
 import json
 import math
 import os
@@ -511,3 +512,412 @@ def test_a_number_skewed_only_by_its_trends_is_read_on_its_linear_scale() -> Non
     twin = _apply(made, _shuffled_within_column(real, ("sbp", "event"), 13))
     assert abs(_first_two_correlation(twin) - _first_two_correlation(real)) < 0.03, (
         _first_two_correlation(twin), _first_two_correlation(real))
+
+
+def _of_patients(columns: "dict[str, list[str]]", name: str) -> "list[float]":
+    """Each patient's mean of a number, the patients in the order the rows bring them."""
+    sums: "dict[str, list[float]]" = {}
+    for key, cell in zip(columns[PERSON], columns[name]):
+        held = sums.setdefault(key, [0.0, 0.0])
+        held[0] += float(cell)
+        held[1] += 1.0
+    return [total / count for total, count in sums.values()]
+
+
+def test_two_numbers_that_rise_together_take_nothing_from_a_pressure_and_a_weight() -> None:
+    """Plan P4-D732. A study week and the months since enrolment rise together with every visit, each with a slope tied to
+    its own level: with a slope and another number's level taken as unrelated, no draw has that table of correlations, and
+    every one of them was shrunk until one did, the pressure's with the weight too (in 0.1.0 as well: an invented table's
+    age against pressure .575 came out at .35)."""
+    r = random.Random(4)
+    real = _visits(1000, 17, slope_sd=0.2)
+    real["weight"], real["week"], real["months"] = [], [], []
+    start: "dict[str, tuple[int, float, float, int]]" = {}
+    for key, date, visit, pressure in zip(real[PERSON], real["visit_date"], real["visit"], real["sbp"]):
+        moment = I.moment_of(date)
+        assert moment is not None
+        day = int(moment.seconds // 86400)
+        if key not in start:
+            start[key] = (day, 80.0 + 0.55 * (float(pressure) - 138.0) + r.gauss(0.0, 8.0), r.gauss(0.0, 0.05), r.randrange(0, 400))
+        opened, weight, gaining, late = start[key]
+        real["weight"] += [f"{weight + gaining * int(visit) + r.gauss(0.0, 1.0):.1f}"]
+        # ...a patient enrolled later is seen more often: the weeks' levels and their slopes go together.
+        week = (day - opened) / 7.0 * (1.0 + late / 400.0) + late / 10.0
+        real["week"] += [f"{week:.1f}"]
+        real["months"] += [f"{week / 4.345 + r.gauss(0.0, 0.05):.2f}"]
+    made = I.zone_from_columns(real, PERSON, (PERSON,))
+    assert made is not None
+    names = [entry["column"] for entry in made["numbers"]]
+    assert {"sbp", "weight", "week", "months"} <= set(names)
+    twin = _apply(made, _shuffled_within_column(real, ("sbp", "weight", "week", "months", "event"), 13))
+    truth = statistics.correlation(_of_patients(real, "sbp"), _of_patients(real, "weight"))
+    kept = statistics.correlation(_of_patients(twin, "sbp"), _of_patients(twin, "weight"))
+    assert truth > 0.45
+    # Break: `_ties_worked_out` left out of `_numbers_dealt`, and `_slopes_with_levels` with it.
+    assert kept > 0.85 * truth, (kept, truth)
+
+
+def test_a_possible_table_of_levels_and_slopes_stands_as_it_is() -> None:
+    """The table of the levels and the slopes is changed only where no draw has it, and never in its levels (a record
+    without the ties inside a patient, written before plan P4-D914)."""
+    levels = [[1.0, 0.575, 0.02, 0.02], [0.575, 1.0, 0.03, 0.03], [0.02, 0.03, 1.0, 0.99], [0.02, 0.03, 0.99, 1.0]]
+
+    def joint(own: "list[float]") -> "list[list[float]]":
+        size = len(own)
+        out = [[1.0 if a == b else 0.0 for b in range(2 * size)] for a in range(2 * size)]
+        for a in range(size):
+            out[a][size + a] = out[size + a][a] = own[a]
+            for b in range(size):
+                out[a][b] = levels[a][b]
+        return out
+
+    possible, impossible = joint([0.0, -0.3, 0.05, 0.05]), joint([0.0, -0.3, 0.8, 0.8])
+    assert I.cholesky(possible, 1e-9) is not None and I.cholesky(impossible, 1e-9) is None
+    assert I._slopes_with_levels(possible) is possible
+    assert I.positive_correlation(impossible)[0][1] < 0.5
+    mended = I._slopes_with_levels(impossible)
+    kept = I.positive_correlation(mended)
+    assert kept == mended
+    assert [[kept[a][b] for b in range(4)] for a in range(4)] == levels
+    assert [round(kept[a][4 + a], 9) for a in range(4)] == [0.0, -0.3, 0.8, 0.8]
+
+
+def test_lines_that_go_together_are_a_table_a_draw_has() -> None:
+    """Plan P4-D914. The levels go together as asked, each slope with its own level as kept, and what the slopes hold
+    beyond their levels as asked: possible where the table with noughts in those places is not (plan P4-D732's case)."""
+    levels = [[1.0, 0.575, 0.02, 0.02], [0.575, 1.0, 0.03, 0.03], [0.02, 0.03, 1.0, 0.99], [0.02, 0.03, 0.99, 1.0]]
+    own = [0.0, -0.3, 0.8, 0.8]
+    drawn = I._lines_together(levels, levels, own)
+    assert I.positive_correlation(drawn) == drawn
+    assert [line[:4] for line in drawn[:4]] == levels
+    assert [round(drawn[a][4 + a], 9) for a in range(4)] == own
+    assert abs(drawn[6][7] - 0.99) < 1e-9 and abs(drawn[2][7] - 0.99 * 0.8) < 1e-9
+    against = [[1.0 if a == b else -value for b, value in enumerate(line)] for a, line in enumerate(levels)]
+    assert I._lines_together(levels, against, own)[4][5] < -0.5
+
+
+def _measures(patients: int, visits: int, seed: int) -> "dict[str, list[str]]":
+    """An invented clinic: a heart's ejection fraction and its hormone read one illness, which comes and goes from visit
+    to visit; hemoglobin and hematocrit one blood sample; the weight is the patient's own."""
+    r = random.Random(seed)
+    out: "dict[str, list[str]]" = {name: [] for name in (
+        PERSON, "visit_date", "ejection", "hormone", "hemoglobin", "hematocrit", "weight")}
+    for p in range(patients):
+        ill, blood, weight, day = r.gauss(0.0, 1.0), r.gauss(0.0, 1.0), r.gauss(80.0, 14.0), 17900 + r.randrange(900)
+        for visit in range(visits):
+            if visit:
+                ill = 0.8 * ill + r.gauss(0.0, 0.6)
+                blood = 0.8 * blood + r.gauss(0.0, 0.6)
+            day += r.randrange(20, 60)
+            year, month, date = I.civil_from_days(day)
+            sample = 12.6 + 1.7 * blood
+            for name, cell in ((PERSON, f"P{100000 + p}"), ("visit_date", f"{year:04d}-{month:02d}-{date:02d}"),
+                               ("ejection", f"{round(48.0 - 8.0 * ill + r.gauss(0.0, 6.0))}"),
+                               ("hormone", f"{6.0 + 0.7 * ill + r.gauss(0.0, 0.5):.2f}"),
+                               ("hemoglobin", f"{sample + r.gauss(0.0, 0.15):.1f}"),
+                               ("hematocrit", f"{3.0 * sample + r.gauss(0.0, 1.0):.1f}"),
+                               ("weight", f"{weight + r.gauss(0.0, 2.0):.1f}")):
+                out[name] += [cell]
+    return out
+
+
+MEASURES = ("ejection", "hormone", "hemoglobin", "hematocrit", "weight")
+SIGNS = ("pressure", "pulse", "sugar", "insulin", "temperature", "breaths")
+
+
+def _signs(patients: int, visits: "tuple[int, int]", seed: int, blank: float = 0.0) -> "dict[str, list[str]]":
+    """An invented ward: a pressure and a pulse high in the same patients (.8) that move against each other from visit to
+    visit (-.7); a sugar and an insulin that go together between patients alone (.8); a temperature and a breathing rate
+    that do so from visit to visit alone (.8). Some of the cells ``blank``."""
+    r = random.Random(seed)
+    out: "dict[str, list[str]]" = {name: [] for name in (PERSON, "visit_date", *SIGNS)}
+    scale = {"pressure": (134.0, 13.0, 9.0), "pulse": (76.0, 9.0, 7.0), "sugar": (152.0, 26.0, 21.0),
+             "insulin": (32.0, 9.0, 7.0), "temperature": (98.4, 0.5, 0.6), "breaths": (18.0, 2.6, 2.4)}
+    pairs = (("pressure", "pulse", 0.8, -0.7), ("sugar", "insulin", 0.8, 0.0), ("temperature", "breaths", 0.0, 0.8))
+    for p in range(patients):
+        day, level = 17900 + r.randrange(900), {}
+        for first, second, between, _inside in pairs:
+            level[first] = r.gauss(0.0, 1.0)
+            level[second] = between * level[first] + math.sqrt(1.0 - between * between) * r.gauss(0.0, 1.0)
+        for _visit in range(r.randint(*visits)):
+            day += r.randrange(20, 60)
+            year, month, date = I.civil_from_days(day)
+            out[PERSON] += [f"P{100000 + p}"]
+            out["visit_date"] += [f"{year:04d}-{month:02d}-{date:02d}"]
+            for first, second, _between, within in pairs:
+                now = r.gauss(0.0, 1.0)
+                beside = within * now + math.sqrt(1.0 - within * within) * r.gauss(0.0, 1.0)
+                for name, part in ((first, now), (second, beside)):
+                    centre, own, moves = scale[name]
+                    out[name] += ["" if r.random() < blank else f"{centre + own * level[name] + moves * part:.1f}"]
+    return out
+
+
+def _change(columns: "dict[str, list[str]]", first: str, second: str) -> float:
+    """The correlation of what two numbers gained from a patient's first visit to the last."""
+    by_patient: "dict[str, list[tuple[float, float]]]" = {}
+    for key, x, y in zip(columns[PERSON], columns[first], columns[second]):
+        by_patient.setdefault(key, []).append((float(x), float(y)))
+    gained = [(line[-1][0] - line[0][0], line[-1][1] - line[0][1]) for line in by_patient.values()]
+    return statistics.correlation([x for x, _y in gained], [y for _x, y in gained])
+
+
+def _ties(columns: "dict[str, list[str]]", first: str, second: str) -> "tuple[float, float, float]":
+    """Two numbers' correlation over the rows, over the patients' averages and inside a patient, on the rows holding both."""
+    by_patient: "dict[str, list[tuple[float, float]]]" = {}
+    for key, x, y in zip(columns[PERSON], columns[first], columns[second]):
+        if x and y:
+            by_patient.setdefault(key, []).append((float(x), float(y)))
+    lines = [line for line in by_patient.values() if len(line) > 1]
+    means = [(statistics.fmean(x for x, _y in line), statistics.fmean(y for _x, y in line)) for line in lines]
+    off = [(x - mean_x, y - mean_y) for line, (mean_x, mean_y) in zip(lines, means) for x, y in line]
+    rows = [pair for line in by_patient.values() for pair in line]
+    over, between, inside = (statistics.correlation([x for x, _y in pairs], [y for _x, y in pairs]) for pairs in (rows, means, off))
+    return over, between, inside
+
+
+@pytest.fixture(scope="module")
+def measured() -> "tuple[dict[str, list[str]], dict[str, list[str]]]":
+    """Such a clinic of five visits a patient, and its twin."""
+    real = _measures(1200, 5, 3)
+    zone = I.zone_from_columns(real, PERSON, (PERSON,))
+    assert zone is not None and {entry["column"] for entry in zone["numbers"]} == set(MEASURES)
+    return real, _apply(zone, _shuffled_within_column(real, MEASURES, 13), 1)
+
+
+def test_two_measures_of_one_illness_go_together(measured: "tuple[dict[str, list[str]], dict[str, list[str]]]") -> None:
+    """Plan P4-D914. The real ties are about -.65 over the visits, -.87 over the patients' averages and -.39 inside a
+    patient; 0.1.0 wrote about -.67, -.76 and -.55, and since plan P4-D732 -.55, -.53 and -.57. (Break: `_put_right`
+    left out of `_numbers_dealt`; its averages mixed as its visits are.)"""
+    real, twin = measured
+    truth, kept = _ties(real, "ejection", "hormone"), _ties(twin, "ejection", "hormone")
+    assert truth[0] < -0.6 and truth[1] < -0.8 and truth[2] > -0.45
+    assert abs(kept[0] - truth[0]) < 0.03, (kept, truth)
+    assert abs(kept[1] - truth[1]) < 0.04, (kept, truth)
+    assert abs(kept[2] - truth[2]) < 0.04, (kept, truth)
+    assert abs(_change(twin, "ejection", "hormone") - _change(real, "ejection", "hormone")) < 0.08
+
+
+def test_two_readings_of_one_blood_sample_stay_together(
+        measured: "tuple[dict[str, list[str]], dict[str, list[str]]]") -> None:
+    """Plan P4-D914. Hemoglobin and hematocrit go together at .98; one read as patients who differ and the other as visits
+    that do, they came out at .6 to .8 in 0.1.0 too. The weight still goes with neither. (Break: `TIE_MOST` not handed
+    to `_cross_correlation`.)"""
+    real, twin = measured
+    for truth, kept in zip(_ties(real, "hemoglobin", "hematocrit"), _ties(twin, "hemoglobin", "hematocrit")):
+        assert truth > 0.92 and abs(kept - truth) < 0.025, (kept, truth)
+    for name in ("ejection", "hormone", "hemoglobin", "hematocrit"):
+        assert abs(_ties(twin, name, "weight")[0]) < 0.08
+
+
+@pytest.mark.parametrize(("visits", "blank"), [((5, 5), 0.0), ((1, 12), 1.0 / 3.0)])
+def test_numbers_move_together_inside_a_patient_as_they_do_in_the_table(visits: "tuple[int, int]", blank: float) -> None:
+    """Plan P4-D914. A pressure and a pulse high in the same patients that move AGAINST each other from visit to visit
+    moved together in every version before (+.3 for -.7), and a tie between patients alone, or from visit to visit alone,
+    stood at half in both. (Break: the inside tie left out of `_put_right`.)"""
+    real = _signs(1500, visits, 4, blank)
+    zone = I.zone_from_columns(real, PERSON, (PERSON,))
+    assert zone is not None and {entry["column"] for entry in zone["numbers"]} == set(SIGNS)
+    twin = _apply(zone, _shuffled_within_column(real, SIGNS, 13), 1)
+    for first, second, within in (("pressure", "pulse", -0.7), ("sugar", "insulin", 0.0), ("temperature", "breaths", 0.8),
+                                  ("pressure", "sugar", 0.0)):
+        truth, kept = _ties(real, first, second), _ties(twin, first, second)
+        assert abs(truth[2] - within) < 0.05
+        assert abs(kept[2] - truth[2]) < 0.08, (first, second, kept, truth)
+        assert abs(kept[0] - truth[0]) < 0.07, (first, second, kept, truth)
+
+
+def test_ties_that_contradict_each_other_are_all_weakened_and_none_turned() -> None:
+    """Plan P4-D914. Three numbers of which every patient has two alone: the first goes with the second (.9), the second
+    with the third (.9) and the first AGAINST the third (-.9), which no numbers read together can do. The draw has one
+    table for all, so all three ties are made weaker by the same share until they fit; each keeps its sign."""
+    r = random.Random(6)
+    real: "dict[str, list[str]]" = {name: [] for name in (PERSON, "visit_date", "first", "second", "third")}
+    for p in range(1500):
+        day, own, sign = 17900 + r.randrange(900), r.gauss(0.0, 1.0), -1.0 if p % 3 == 2 else 1.0
+        held = (("first", "second"), ("second", "third"), ("first", "third"))[p % 3]
+        for _visit in range(5):
+            day += r.randrange(20, 60)
+            year, month, date = I.civil_from_days(day)
+            now = own + r.gauss(0.0, 0.8)
+            cells = {held[0]: f"{50.0 + 10.0 * now + r.gauss(0.0, 2.0):.1f}", held[1]: f"{50.0 + sign * 10.0 * now + r.gauss(0.0, 2.0):.1f}"}
+            real[PERSON] += [f"P{100000 + p}"]
+            real["visit_date"] += [f"{year:04d}-{month:02d}-{date:02d}"]
+            for name in ("first", "second", "third"):
+                real[name] += [cells[name] if name in cells else ""]
+    zone = I.zone_from_columns(real, PERSON, (PERSON,))
+    assert zone is not None
+    kept_ties = typing.cast("list[list[float]]", zone["inside_corr"])
+    assert I.cholesky(kept_ties, 1e-9) is None and kept_ties[0][1] > 0.85 and kept_ties[0][2] < -0.85
+    twin = _apply(zone, {name: list(cells) for name, cells in real.items()}, 1)
+    for first, second, sign in (("first", "second", 1.0), ("second", "third", 1.0), ("first", "third", -1.0)):
+        for tie in _ties(twin, first, second):
+            assert 0.2 < sign * tie < 0.85, (first, second, _ties(twin, first, second))
+
+
+def test_ties_no_draw_has_are_neared_as_far_as_one_goes() -> None:
+    """Plan P4-D914. Ties that a draw has are taken as they are; of ties that contradict each other the drawing goes half the
+    way (.45 for .9 here) with every sign kept, and does not leave the numbers as they were drawn. (Break: the ties aimed at
+    handed on by `_as_far_as_possible` though no draw has them.)"""
+    drawn = [[1.0 if a == b else 0.0 for b in range(3)] for a in range(3)]
+    possible = [[1.0, 0.9, 0.8], [0.9, 1.0, 0.7], [0.8, 0.7, 1.0]]
+    against = [[1.0, 0.9, 0.9], [0.9, 1.0, -0.9], [0.9, -0.9, 1.0]]
+    for asked, share in ((possible, 1.0), (against, 0.5)):
+        near, made = I._as_far_as_possible(drawn, asked), I._seen_through(I._triangle_to(drawn, asked), drawn)
+        for a in range(3):
+            for b in range(3):
+                assert abs(near[a][b] - (1.0 if a == b else share * asked[a][b])) < 1e-9
+                assert abs(made[a][b] - near[a][b]) < 1e-6
+
+
+def test_the_record_keeps_one_number_a_pair_inside_a_patient_and_only_over_enough_of_them() -> None:
+    """Plan P4-D914. `inside_corr` holds one correlation for each two numbers, over the rows that hold both of patients with
+    two such rows or more; nought where fewer than `PATIENTS_AT_LEAST` patients have them; no patient, no row, no value.
+    A keyed table's record holds none."""
+    few = [{row: float(row % 7) for row in range(4 * I.PATIENTS_AT_LEAST - 4)}, {row: float(row % 7) for row in range(4 * I.PATIENTS_AT_LEAST)}]
+    patients = [[4 * p + k for k in range(4)] for p in range(I.PATIENTS_AT_LEAST)]
+    assert I._inside_correlation(few, patients) == [[1.0, 0.0], [0.0, 1.0]]
+    few[0].update({row: float(row % 7) for row in range(4 * I.PATIENTS_AT_LEAST)})
+    assert I._inside_correlation(few, patients)[0][1] == I.TIE_MOST
+    alone = [{4 * p: float(p) for p in range(200)}, {4 * p: float(p) for p in range(200)}]
+    assert I._inside_correlation(alone, [[4 * p + k for k in range(4)] for p in range(200)])[0][1] == 0.0
+    real = _signs(300, (4, 4), 9)
+    zone = I.zone_from_columns(real, PERSON, (PERSON,))
+    assert zone is not None
+    held = typing.cast("list[list[float]]", zone["inside_corr"])
+    assert len(held) == len(typing.cast("list[object]", zone["numbers"])) and all(len(line) == len(held) for line in held)
+    assert all(held[a][b] == held[b][a] and abs(held[a][b]) <= I.TIE_MOST or a == b for a in range(len(held)) for b in range(len(held)))
+    second = random.Random(2)
+    real["place"] = [second.choice(("clinic", "phone", "home")) for _cell in real["pulse"]]
+    keyed = I.zone_from_columns(real, PERSON, (PERSON,))
+    assert keyed is not None and keyed["keyed"] and "inside_corr" not in keyed
+
+
+def test_a_record_written_before_is_drawn_as_it_was(
+        measured: "tuple[dict[str, list[str]], dict[str, list[str]]]", monkeypatch: pytest.MonkeyPatch) -> None:
+    """Plan P4-D914. A record without the ties inside a patient is still read, and its twin is the one it had, cell for
+    cell."""
+    real, twin = measured
+    zone = I.zone_from_columns(real, PERSON, (PERSON,))
+    assert zone is not None
+    del zone["inside_corr"]
+    ties = typing.cast("list[list[float]]", zone["within_corr"])
+    zone["within_corr"] = [[value if a == b else max(-I.CORR_MOST, min(I.CORR_MOST, value)) for b, value in enumerate(line)]
+                           for a, line in enumerate(ties)]
+
+    def never(*_given: object) -> typing.NoReturn:
+        raise AssertionError("nothing is worked out where the record holds no tie inside a patient")
+
+    monkeypatch.setattr(I, "_ties_worked_out", never)
+    before = _apply(zone, _shuffled_within_column(real, MEASURES, 13), 1)
+    said = "".join(f"{cell}\n" for name in MEASURES for cell in before[name])
+    assert hashlib.sha256(said.encode("utf-8")).hexdigest()[:16] == "0abc9bc934ad3c73"
+    assert before["hormone"] != twin["hormone"]
+
+
+def test_the_averages_of_patients_seen_equally_often_do_not_lean(
+        measured: "tuple[dict[str, list[str]], dict[str, list[str]]]") -> None:
+    """Plan P4-D914. Where every patient holds as many visits, each is read as well as the next, and the shape of the
+    levels was read on the half with the HIGHER ones: the patients' averages leaned (a skew of about .3 for 0) and none
+    stood far below. (Break: `whole` not handed to `_reliable`.)"""
+    alike = [(0.6, float(k)) for k in range(200)]
+    assert I._reliable(alike, True) == [value for _reliability, value in alike]
+    assert I._reliable(alike) == [value for _reliability, value in alike[100:]]
+    better = [(0.5 + k / 1000.0, float(-k)) for k in range(200)]
+    assert I._reliable(better, True) == I._reliable(better) == [value for _reliability, value in better[100:]]
+    real, twin = measured
+    assert abs(_skew_of(_of_patients(real, "ejection"))) < 0.15
+    assert abs(_skew_of(_of_patients(twin, "ejection"))) < 0.17
+
+
+@pytest.mark.parametrize(("first", "second"), [(0.0, 0.0), (0.6, 0.6), (0.9, 0.2), (-0.3, 0.7)])
+def test_what_two_noises_share_is_counted_as_they_are_drawn(first: float, second: float) -> None:
+    """Plan P4-D914. Two noises of one shock a row, each remembering its own: what they share over the rows, and over the
+    rows off their patient's mean, against the draw's own recursion written out as a table a patient. (Break: the shares
+    of a noise that had always run, `now` begun at `step / (1 - first * second)`.)"""
+    visits = [0, 5, 0, 3, 0, 0, 2]
+    over = means = rows = 0.0
+    for count in range(1, len(visits)):
+        weights = [[(1.0 if s == 0 else math.sqrt(1.0 - lag * lag)) * lag ** (t - s) if s <= t else 0.0 for s in range(count)]
+                   for lag in (first, second) for t in range(count)]
+        shared = [[math.fsum([x * y for x, y in zip(weights[t], weights[count + u])]) for u in range(count)] for t in range(count)]
+        rows += visits[count] * count
+        over += visits[count] * math.fsum([shared[t][t] for t in range(count)])
+        means += visits[count] * math.fsum([value for line in shared for value in line]) / count
+    got = I._noises_together(first, second, visits)
+    assert abs(got[0] - over / rows) < 1e-12 and abs(got[1] - (over - means) / rows) < 1e-12
+
+
+def test_averages_and_the_rows_off_them_are_put_right_apart() -> None:
+    """Plan P4-D914. Numbers whose averages go together one way and whose rows off them do another, each brought to the tie
+    asked for with its spread as it was; one that never moves inside a patient is mixed with no other there. And two
+    readings of one blood sample, one read as patients who differ and the other as visits that do: averages that go
+    together wholly leave the rows at .58, and what is missing is put right on both alike. (Break: `SPREAD_LEAST` not
+    asked, which divides by next to nothing; `_put_right` without its last triangle.)"""
+    over = [[1.0, 0.3, 0.2], [0.3, 1.0, 0.1], [0.2, 0.1, 1.0]]
+    inner = [[0.5, 0.25, 0.0], [0.25, 0.4, 0.0], [0.0, 0.0, 1e-18]]
+    rows = [[1.0, 0.1, 0.3], [0.1, 1.0, -0.2], [0.3, -0.2, 1.0]]
+    inside = [[1.0, -0.6, 0.4], [-0.6, 1.0, 0.4], [0.4, 0.4, 1.0]]
+    averages, visits = I._put_right(over, inner, rows, inside)
+    between = [[over[a][b] - inner[a][b] for b in range(3)] for a in range(3)]
+    first, second = I._seen_through(averages, between), I._seen_through(visits, inner)
+    for a in range(3):
+        for b in range(3):
+            assert abs(first[a][b] + second[a][b] - rows[a][b]) < 1e-6
+    assert abs(second[0][1] / math.sqrt(second[0][0] * second[1][1]) + 0.6) < 1e-6
+    assert visits[2] == [0.0, 0.0, 1.0] or max(abs(visits[2][0]), abs(visits[2][1])) < 1e-6
+    for order in ((0, 1, 2), (2, 1, 0)):
+        _over, still = I._put_right(*[[[table[a][b] for b in order] for a in order] for table in (over, inner, rows, inside)])
+        assert max(abs(value) for line in still for value in line) < 5.0
+    alone, moves = [[1.0, 0.0], [0.0, 1.0]], [[0.9, 0.0], [0.0, 0.1]]
+    averages, visits = I._put_right(alone, moves, [[1.0, 0.98], [0.98, 1.0]], [[1.0, 0.94], [0.94, 1.0]])
+    first, second = I._seen_through(averages, [[0.1, 0.0], [0.0, 0.9]]), I._seen_through(visits, moves)
+    assert abs(first[0][1] + second[0][1] - 0.98) < 1e-6
+    assert all(abs(first[a][a] + second[a][a] - 1.0) < 1e-6 for a in range(2))
+
+
+def test_a_swelling_goes_with_what_the_patient_usually_has() -> None:
+    """Plan P4-D914. A hormone read at one visit says less of a patient's illness than its average does, and a sign that
+    comes with the illness goes with the average (about .8): with a term on the visit's number alone the yes/no kept .55 of
+    it. (Break: the `usual` terms left out of the yes/no's fit, or of its draw.)"""
+    r = random.Random(8)
+    real: "dict[str, list[str]]" = {name: [] for name in (PERSON, "visit_date", "hormone", "swelling")}
+    for p in range(700):
+        own, ill, day = r.gauss(0.0, 1.0), r.gauss(0.0, 0.6), 17900 + r.randrange(900)
+        for _visit in range(12):
+            ill = 0.6 * ill + r.gauss(0.0, 0.5)
+            day += r.randrange(20, 60)
+            year, month, date = I.civil_from_days(day)
+            real[PERSON] += [f"P{100000 + p}"]
+            real["visit_date"] += [f"{year:04d}-{month:02d}-{date:02d}"]
+            real["hormone"] += [f"{6.0 + 0.7 * (own + ill) + r.gauss(0.0, 0.8):.2f}"]
+            real["swelling"] += ["yes" if r.random() < 1.0 / (1.0 + math.exp(0.8 - 1.6 * (own + ill))) else "no"]
+    zone = I.zone_from_columns(real, PERSON, (PERSON,))
+    assert zone is not None
+    fitted = typing.cast("list[dict[str, object]]", zone["binaries"])
+    assert "usual:hormone" in typing.cast("list[str]", fitted[0]["terms"])
+    twin = _apply(zone, _shuffled_within_column(real, ("hormone", "swelling"), 5), 3)
+    truth, kept = (_ties({**table, "sign": ["1" if cell == "yes" else "0" for cell in table["swelling"]]}, "hormone", "sign")
+                   for table in (real, twin))
+    assert truth[1] > 0.7
+    for i, most in ((0, 0.05), (1, 0.08), (2, 0.05)):
+        assert abs(kept[i] - truth[i]) < most, (kept, truth)
+
+
+def test_two_courses_of_one_illness_rise_and_fall_together_and_the_visits_take_the_rest() -> None:
+    """Plan P4-D914. Where the levels of two numbers go together more strongly than the visits do, and the same way, so do
+    their slopes, and the rows' noises take what is left, so that inside a patient the two parts make the tie kept; where
+    the signs are opposed slopes and noises go alike. (Break: the slopes' rests left at the tie inside a patient; the
+    noises too.)"""
+    read = [I._ReadEntry(name, (), [], [], 0.7, 0.3, 0.5, 0.2, 0.0) for name in ("first", "second")]
+    members = [[5 * p + k for k in range(5)] for p in range(80)]
+    entries: "list[dict[str, object]]" = [{"axis": I.AXIS_POSITION, "time_spread": 1.4} for _name in read]
+    times = I._times_read(read, entries, {}, members, "")
+    for level, tie, slopes_least, slopes_most in ((-0.9, -0.4, -0.91, -0.89), (-0.9, -0.1, -0.5, -0.4), (0.8, -0.7, -0.71, -0.69)):
+        levels, inside = ([[1.0, value], [value, 1.0]] for value in (level, tie))
+        joint, noises = I._ties_worked_out(read, times, levels, inside)
+        assert joint[0][1] == level and slopes_least < joint[2][3] < slopes_most, (level, tie, joint[2][3])
+        made = I._spread_of(read, times, joint, noises, True)
+        assert abs(made[0][1] / math.sqrt(made[0][0] * made[1][1]) - tie) < 1e-6
+        if level * tie < 0.0:
+            assert abs(noises[0][1] - tie) < 1e-6

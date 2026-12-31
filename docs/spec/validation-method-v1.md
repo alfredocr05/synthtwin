@@ -3989,7 +3989,7 @@ and never reads the key.
 | a row family | counted in ROWS in each (parent cell, band) on the file, compared with the published table cell for cell | EXACT-OBSERVABLE: HELD or MISSED |
 | a derived column | recomputed on the file (each patient's first date, own mean), cut at the published edges, its families counted as above | EXACT-OBSERVABLE: HELD or MISSED |
 | a published `Q_P` | the file's `S_P`, on the published grid code and positions, in the published window | EXACT-OBSERVABLE: HELD or MISSED |
-| a position-like column's list | the file's modal value at each LISTED position equals the listed one; a `null` entry is not judged, and a list of `null` entries alone prints no verdict (contract 4.6c.6 (c)) | EXACT-OBSERVABLE: HELD or MISSED |
+| a position-like column's list | the file's modal value at each LISTED position, among the values no earlier position lists (contract 4.6c.6 (c), as P4-D701 amends it), equals the listed one; a `null` entry is not judged, and a list of `null` entries alone prints no verdict (contract 4.6c.6 (c)) | EXACT-OBSERVABLE: HELD or MISSED |
 | a patient-fixed column's row census, where published | read on the file's PATIENT TABLE: for each value, the sum of `r` over the file's patients whose value at their first position is that value, equal to the published count (contract 4.6c.5 (b)); never the file's own count of rows holding the value, which differs on the up to `T` patients the class lets hold a second value | EXACT-OBSERVABLE: HELD or MISSED |
 | a patient-fixed column constant within each patient; a dealt date in order within each patient | not a line of this report (V12.8) | none here |
 | the classes, the gate and the withheld maps | invariants S29 to S33 | the loader refuses, naming the column |
@@ -4485,6 +4485,12 @@ them, no category pooled, as its generator reads it, never by the reading
 of a description written before lane SH3's repair; and the two values of
 `top_coded_ends` are of the unit of `top_coded`, each cell compared in it
 and written in its own (`taxonomy.age_in_the_columns_unit`).
+PLAN P4-D779 (2026-12-28): a block carrying `top_coded_common` beside them
+(contract TC1) has every whole age strictly between the two ends that is
+none of that list read as the nearest that is, of two as near the lower for
+an even age and the higher for an odd one, in the cell's own form, in the same step
+(`taxonomy.cells_within_the_ends`); a block without the key is read with
+every age between its ends as it is written.
 LANE CZ-E'S REPAIR 2 (2026-11-11; Codex's item 3 of the lane's review, the
 orchestrator's LANE CZ-E RULINGS 6 (3)): a column's bands of ages past 89
 are read as one band only where its block records that reading

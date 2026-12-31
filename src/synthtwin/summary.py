@@ -1170,8 +1170,8 @@ _MADE_UP_SPELLED_EVIDENCE = taxonomy.rendered(
 
 
 # THE PATIENT LAYER'S EMPTIED BLOCKS (lane GRa, plan P4-D449; contract
-# 4.6c.6 (c) and 4.6c.5 (e), S30, NOT IN FORCE): behind the chain's switch
-# alone, a position-like or held column publishes no key but its name,
+# 4.6c.6 (c) and 4.6c.5 (e), S30): where the patient layer stands,
+# a position-like or held column publishes no key but its name,
 # place and role. Its words are lane ST's; here it is named and said to
 # publish nothing of its own.
 _EMPTIED_KEPT = ("name", "position", "role")
@@ -1478,6 +1478,16 @@ def _column_lines(column: dict[str, object], floor: int, in_patients: bool = Fal
             f"{_count_of(ends[0])} and every age above {_count_of(ends[1])} as "
             f"{_count_of(ends[1])}, here and in the twin, so each end is held by "
             f"the smallest group size's people or more"
+        ]
+    # ...and the ages between them that few people hold, each read as the
+    # nearest of those the smallest group's people do (plan P4-D779).
+    common = column["top_coded_common"] if "top_coded_common" in column else None
+    if "top_coded" in column and isinstance(ends, list) and len(ends) == 2 and isinstance(common, list) and common:
+        lines += [
+            f"    ages few people have: between {_count_of(ends[0])} and "
+            f"{_count_of(ends[1])}, an age of fewer people than the smallest group "
+            f"size is read as the nearest age of that many or more (kept as they "
+            f"are: {len(common)}), here and in the twin"
         ]
     # ...AND THE SAFE HARBOR YEARS (plan P4-D434).
     if "top_coded_year" in column:

@@ -330,11 +330,13 @@ def test_the_message_names_the_question_the_column_and_the_two_runs(
 ) -> None:
     """What the refusal owes its reader, asked of the message itself."""
     said = errors.answers_change_the_reading_and_name_columns(
-        "answers.json", [asking.FIRST_ROW_SUBJECT], ["dose"]
+        "answers.json", [asking.FIRST_ROW_SUBJECT], ["dose"], "--first-row names"
     )
     assert asking.FIRST_ROW_SUBJECT in said
     assert "'dose'" in said
     assert "two runs" in said
+    # ...and the shortest way out, as it is typed (plan P4-D746; tests/test_how_the_file_is_read_first.py types it).
+    assert "without that file and with --first-row names --replace, which says the same" in said
     assert said.rstrip().endswith("Nothing was written.")
 
 

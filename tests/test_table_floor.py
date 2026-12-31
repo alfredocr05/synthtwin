@@ -634,6 +634,8 @@ _VALUES: "dict[str, list[str]]" = {
     "--seed": ["7"],
     "--sheet": ["Sheet1"],
     "--smallest-group": ["20"],
+    # -- plan P4-D636: the column said to number a stay of the patient.
+    "--stay": ["age"],
     "--twelve-hour": ["age"],
     "--twin": ["@twin"],
     # THE INSTALLATION'S FOUR (plan P4-D464; contract 4.6b.4).

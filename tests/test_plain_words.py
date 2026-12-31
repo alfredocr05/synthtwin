@@ -811,6 +811,7 @@ _TWIN_VALUES: "dict[str, list[str]]" = {
     "--first-row": ["names"], "--metadata-rows": ["0"], "--delimiter": [","], "--sheet": ["Sheet1"],
     "--answers": ["@answers"], "--smallest-group": ["20"], "--keep-value": ["north"], "--missing-value": ["-999"],
     "--name": ["study-visits"], "--replace-description": [], "--new-key": [], "--private-folder": ["@private"],
+    "--stay": ["site"],
 }
 
 

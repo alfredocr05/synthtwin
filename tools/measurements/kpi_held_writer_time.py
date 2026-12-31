@@ -204,7 +204,9 @@ def kpi() -> None:
         plan += [("blocks_open", rows, "", "") for rows in (20004, 49152)]
         for kind, rows, answer, spread in plan:
             began = _cpu()
-            seen = run(home / f"{kind}-{rows}-{answer}-{spread}", kind, rows, answer, spread=spread)
+            # ...each run a table nobody described before, as `kpi_value_readers.py` reads its own.
+            with kpi_rules.own_data_folder():
+                seen = run(home / f"{kind}-{rows}-{answer}-{spread}", kind, rows, answer, spread=spread)
             results += [seen]
             lines += [f"{kind} {spread} {rows} rows {answer or 'unanswered'} ({_cpu() - began:.0f} CPU s in all): "
                       f"generate {seen['generate']} "

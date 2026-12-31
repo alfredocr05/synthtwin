@@ -75,7 +75,10 @@ def test_the_start_honours_the_published_openings() -> None:
     published, written = ["201", "202", "203", "204", "a"], ["201", "202", "203", "204", "A"]
     assert taxonomy.pool_stand_in_starts(published, written, (1, 0), settings, frozenset()) == {
         "number_from": "8888", "word_from": ""}
-    assert taxonomy.pool_stand_in_starts(published, written, (1, 0), settings, frozenset(), False, OPENINGS) is None
+    # ...`8` kept back at four figures: the first opening no held-back run has (plan P4-D652), and none where all are.
+    assert taxonomy.pool_stand_in_starts(published, written, (1, 0), settings, frozenset(), False, OPENINGS) == {
+        "number_from": "9888", "word_from": ""}
+    assert taxonomy.pool_stand_in_starts(published, written, (1, 0), settings, frozenset(), False, {4: ""}) is None
     assert taxonomy.pool_stand_in_starts(published, written, (1, 0), settings, frozenset(), False, {4: "9|8"}) == {
         "number_from": "8888", "word_from": ""}
 

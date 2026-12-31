@@ -432,6 +432,9 @@ _place(
         # band's people's mean age, a value the twin writes, over the floor's
         # people or more (rule B).
         "columns.[].top_coded_band_values.[]",
+        # ...and the ages between them that the floor's people hold each, any
+        # other written as the nearest of these (plan P4-D779).
+        "columns.[].top_coded_common.[]",
     ),
     VALUE,
 )

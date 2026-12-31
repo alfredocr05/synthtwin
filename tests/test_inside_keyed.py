@@ -298,9 +298,20 @@ def test_the_zone_is_a_model_with_no_person_and_no_held_value(made) -> None:  # 
 
 
 def test_the_zone_size_follows_levels_not_rows() -> None:
-    """Doubling the rows at the table floor moves the zone by under 5 per cent (mutant: every written number kept as a value table)."""
-    small = len(json.dumps(_zone(FLOOR_ROWS)))
-    large = len(json.dumps(_zone(2 * FLOOR_ROWS)))
+    """Doubling the rows at the table floor moves the zone by under 5 per cent, the minutes between two clocks aside, whose steps follow the people up to `GAP_GRID` and never past it (mutant: every written number kept as a value table)."""
+    # The minutes are kept in as many steps as there are elevens of people, so that no step is one patient's own (plan
+    # P4-D783): 20,000 rows give shorter lists of them than 40,000. They end at `GAP_GRID` steps, which they all had
+    # before whatever the rows, and everything else is measured without them.
+    lengths: "list[int]" = []
+    for rows in (FLOOR_ROWS, 2 * FLOOR_ROWS):
+        zone = _zone(rows)
+        steps: "list[int]" = []
+        for level in zone["levels"]:  # type: ignore[attr-defined]
+            for gaps in (level.pop("gaps") if "gaps" in level else {}).values():
+                steps += [len(grid) for grid in (gaps["grid"], *gaps["grids"].values())]
+        assert steps and 2 <= min(steps) and max(steps) <= inside_keyed.GAP_GRID, steps
+        lengths += [len(json.dumps(zone))]
+    small, large = lengths
     assert abs(large - small) / small < 0.05, (small, large)
 
 
@@ -987,7 +998,7 @@ def _review_described(folder: pathlib.Path, keyed: bool) -> "tuple[dict[str, obj
         patch.setattr(inside, "default_places", lambda: _places(folder))
         if not keyed:
             patch.setattr(cli, "_KEYED_ZONE_SHIPPED", False)
-            patch.setattr(cli, "_keyed_zone_stands", lambda read, published: False)
+            patch.setattr(cli, "_keyed_zone_stands", lambda read, published, absent: False)
         with B.installed(folder):
             code, said = B.command(["profile", f"{source}", "--out-dir", f"{out}", "--person", "patient_id",
                                     "--replace"], False)

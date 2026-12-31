@@ -384,6 +384,21 @@ def columns_of(zone: "dict[str, object]") -> "list[str]":
     return [_word(name) for name in _list(found["order"]) if _word(name) in named]
 
 
+def tied_columns(zone: "dict[str, object]") -> "list[list[str]]":
+    """The columns that the zone's orders and totals tie to one another on a row, group by group, a column in one group alone
+    ([] for a zone of another version or none)."""
+    found = _object(zone)
+    if "version" not in found or found["version"] != VERSION or not BOUNDS_HELD:
+        return []
+    groups: "list[list[str]]" = []
+    for rule in [[_word(name) for name in _list(pair)] for pair in _list(found["orders"])] + [
+            [total, *items] for total, items in sum_rules(found)]:
+        joined = [name for group in groups if any(name in rule for name in group) for name in group]
+        groups = [group for group in groups if not any(name in rule for name in group)] + [
+            joined + [name for name in rule if name not in joined]]
+    return groups
+
+
 def cut_columns(zone: "dict[str, object]") -> "list[str]":
     """Every column a cut of the zone reads or exchanges (its count or label and its number), once each, in the zone's
     order ([] for a zone of another version or none)."""

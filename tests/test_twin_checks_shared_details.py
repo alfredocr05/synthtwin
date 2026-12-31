@@ -61,8 +61,9 @@ def tables(tmp_path: pathlib.Path) -> "tuple[str, list[list[str]]]":
 
 
 def _twin_phones_made_up(rows: "list[list[str]]") -> "list[list[str]]":
-    """The twin's own person keys and telephone numbers, its dates with unknown parts drawn as the real ones are."""
-    return [[key.replace("P", "Q"), dated, phone.replace("319-555-", "319-777-")] for key, dated, phone in rows]
+    """The twin's own person keys and telephone numbers, its dates with unknown parts drawn as the real ones are. No number ends as a real one
+    does: the last four figures beside a word all write are one person's too (plan P4-D784)."""
+    return [[key.replace("P", "Q"), dated, f"call 319-777-{9999 - int(phone[-4:]):04d}"] for key, dated, phone in rows]
 
 
 def test_shared_months_are_no_persons_detail(tmp_path: pathlib.Path, tables) -> None:

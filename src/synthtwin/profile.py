@@ -1991,6 +1991,10 @@ _STATED_RULES: "dict[tuple[str, ...], str]" = {
     # mean age (lane RX-1; `taxonomy.ends_band_values`).
     ("columns", _EACH, "top_coded_band_values"): _ARRAY,
     ("columns", _EACH, "top_coded_band_values", _EACH): _NUMBER,
+    # ...and the ages from the one to the other that the floor's people hold,
+    # any other between them written as the nearest of these (plan P4-D779).
+    ("columns", _EACH, "top_coded_common"): _ARRAY,
+    ("columns", _EACH, "top_coded_common", _EACH): _NUMBER,
     # ...and that its bands of ages past 89 were written as one band (plan
     # P4-D472; the orchestrator's LANE CZ-E RULINGS 6 (3)).
     ("columns", _EACH, "top_coded_bands"): _FLAG_TRUE,
@@ -4432,7 +4436,9 @@ def _published_native(
                 for code, _text in column.value_labels:
                     code_value = native.exact_double(code)
                     if code_value is not None and code_value == code_value:
-                        by_value[code_value] = (by_value[code_value] if code_value in by_value else []) + [code]
+                        if code_value not in by_value:
+                            by_value[code_value] = []
+                        by_value[code_value] += [code]
             read_once: "dict[str, float | None]" = {}
             for cell in reading.column_values(table, place):
                 if cell in counted:
@@ -5923,6 +5929,21 @@ def _key_names_an_identifier(name: str) -> bool:
     return False
 
 
+def _named_for_a_person(name: str) -> bool:
+    """Whether a key's name says an identifier element or a number given to a person, so its block, held, is asked nothing and freed by no answer (plan P4-D672).
+
+    The product's readers of column names (`_key_names_an_identifier`), the
+    phones, records, accounts, ZIP codes and dates of
+    `asking.names_a_persons_number`, each read both ways, and the name as the
+    twin checks read it. A fixed function of the name. Raises TypeError for a
+    name that is not text. No I/O.
+    """
+    for written in _both_readings(name):
+        if asking.names_a_persons_number(written):
+            return True
+    return _key_names_an_identifier(name) or twin_checks.reads_as_an_identifier(name, [])
+
+
 def _a_persons_detail(text: str) -> bool:
     """Whether a text, read both ways (`_both_readings`), is read by lane CZ-F's persons' names or lane CZ-E's identifier words."""
     for written in _both_readings(text):
@@ -6061,6 +6082,24 @@ def _answers_alone(block: "dict[str, object]") -> bool:
     return True
 
 
+def _levels_are_numbers(block: "dict[str, object]") -> bool:
+    """Whether a block of labels publishes levels that are all plain numbers, every way each is written: a dose given in one or two sizes (plan P4-D672). A fixed function of the block; raises nothing."""
+    levels = block["levels"] if "levels" in block else []
+    if block["role"] not in _LABEL_ROLES or not isinstance(levels, list) or not levels:
+        return False
+    for entry in levels:
+        if not isinstance(entry, dict) or "label" not in entry:
+            return False
+        spellings = [f"{entry['label']}"]
+        variants = entry["variants"] if "variants" in entry else None
+        if isinstance(variants, dict):
+            spellings += [f"{spelling}" for spelling in variants]
+        for spelling in spellings:
+            if parsing.parse_number(spelling) is None:
+                return False
+    return True
+
+
 def _listed_by_the_answer(block: "dict[str, object]", name: str) -> bool:
     """Whether the value column's Safe Harbor `yes`, and that question while it is open, holds this key block (plan P4-D487, K8 and its condition, as ruled).
 
@@ -6141,6 +6180,12 @@ def _years_named(name: str) -> bool:
 KEY_BLOCK_AGES_BY_VALUES = True
 
 
+# What a key block held for the width of its numbers alone shows, in its own question's words (plan P4-D672).
+_AS_WIDE_AS_A_ZIP = "whole numbers of four or five figures, as ZIP codes are also written"
+# ...and one described but for numbers of five figures, left blank.
+_SOME_COUNTS_OF_DAYS = "some numbers of five figures, as dates counted in days are also written"
+
+
 def _key_block(
     table: Table,
     settings: taxonomy.Settings,
@@ -6152,7 +6197,7 @@ def _key_block(
     owner: str = "",
     pools: "list[str] | None" = None,
     own: str = "",
-    seen: "list[str] | None" = None,
+    seen: "list[tuple[str, bool]] | None" = None,
 ) -> "dict[str, object]":
     """One key block: a key's cells described AS A COLUMN NAMED BY THE KEY (plan P4-D487, rule 0d; K2, K7, K8).
 
@@ -6160,12 +6205,22 @@ def _key_block(
     answer the person gave this block's own question (`measurements_asked`
     of the questions file), or empty: `measurement` or `code` declares the
     block so, as the value column's declaration would (no question
-    offering `identifier` holds it then; the age reach, the ZIP reach and
-    every Safe Harbor hold stand); `identifier` holds it whatever else is
-    answered. The caller hands it an answer only where the twin checks do
-    not read the block's cells as an identifier column. ``seen``: where
-    the block is held by a question offering `identifier` it would be put
-    (and by no age reach), that question's words are added to it.
+    offering `identifier` holds it then; the age reach and
+    every other Safe Harbor hold stand); `identifier` holds it whatever else is
+    answered. ...AND `measurement` FREES A BLOCK HELD FOR THE WIDTH OF ITS
+    NUMBERS ALONE (plan P4-D672), whole numbers of four or five figures as a
+    ZIP code is, as `no` frees a whole column so held: its rare values
+    pooled, banded or held in people as that `no` leaves them; and frees its
+    numbers that would read as dates counted in days, which its question
+    says too, as `no` to the question about them does (never where one of
+    its dates is written as text: `_only_counts_of_days`). The caller
+    hands it an answer only where its name says no number given to a person
+    and the twin checks do not read its cells as an identifier column.
+    ``seen``: where the block is held by a question offering `identifier` it
+    would be put (and by no age reach), that question's words are added to
+    it; where by the width of its numbers, those words, marked True;
+    where not held but for its numbers that would read as counts of days,
+    those words, marked so too (`_only_counts_of_days`).
 
     The cells and each person column's cells on the key's rows make a
     table of their own, described by `build_document` under the command's
@@ -6185,6 +6240,15 @@ def _key_block(
     Guarantees: a fixed function of its arguments; the block as the
     describe wrote it. Raises what `build_document` raises. No I/O.
     """
+    # A KEY NAMED FOR A NUMBER GIVEN TO A PERSON takes no answer about measurements or codes, neither its own (the
+    # caller's) nor the whole column's: held where nothing is said of the column, its block stays held (plan P4-D672).
+    if (asked.code or asked.measurement) and not pooled and _named_for_a_person(name):
+        unsaid = _key_block(
+            table, settings, name, cells, subjects,
+            dataclasses.replace(asked, code=False, measurement=False), False, owner, None, own,
+        )
+        if _held_block(unsaid):
+            return unsaid
     sub, people = _sub_table(table, name, cells, subjects)
     # ...AT THE WHOLE TABLE'S CEILING OF CATEGORIES (`keyed_settings`).
     under = keyed_settings(settings, table.n_rows, tuple(people), owner, name)
@@ -6195,7 +6259,9 @@ def _key_block(
     kept = [name] if asked.kept_identity else []
     # The block's values that read as dates are freed by `no` to the question
     # about them, never beside a `yes` (ANY YES HOLDS, `_KeyedAsked`).
-    dates_freed = asked.dates_no and not asked.safe_yes
+    # ...AND BY THE BLOCK'S OWN `measurement`, whose question says so (plan P4-D672), where all of them are bare numbers.
+    dates_freed = (asked.dates_no and not asked.safe_yes) or (
+        own == asking.ANSWER_MEASUREMENT and _only_counts_of_days(cells))
     # A block of numbers too large or too small to hold, of a value column
     # `made_up_spellings_named` named (batch 4t's fix round, item 1): spelled
     # one letter or figure wider, NF139, as its own block would be.
@@ -6271,10 +6337,17 @@ def _key_block(
     if seen is not None and holding:
         question = _identifier_question(sub, first, under, people, name, declared)
         if question is not None:
-            seen += [question.shape]
+            seen += [(question.shape, False)]
     pool_only = False
+    freed = False
     if name in five:
         reason = reasons[name] if name in reasons else ""
+        # ...held for the width of its numbers alone: freed by its own answer (plan P4-D672), unless they read as ZIP
+        # codes by their own signs too, which no answer about a measurement frees.
+        wide = not reason and not pooled and not _zip_codes_to_band(name, cells)
+        freed = wide and own == asking.ANSWER_MEASUREMENT
+        if seen is not None and name not in ages:
+            seen += [(_AS_WIDE_AS_A_ZIP, wide)]
         pool_only = (
             reason == taxonomy.HELD_LEVELS_OF_FEW_PEOPLE
             and "top_coded" not in block
@@ -6285,7 +6358,7 @@ def _key_block(
         # values that read as dates, whose words are the Safe Harbor rule's),
         # and never while a question offering `identifier` is open on the
         # table (rule U (c)).
-        hold = hold or not _pool_released(asked, pool_only)
+        hold = hold or not (freed or _pool_released(asked, pool_only))
     # A BLOCK THE READERS READ AS A PERSON'S DETAILS is held whatever is
     # answered (`_read_as_identifiers`); THE OTHER BLOCKS THE VALUE COLUMN'S
     # SAFE HARBOR QUESTION LISTS are held until the question put to the
@@ -6302,7 +6375,14 @@ def _key_block(
     # other was given.
     if not hold and _read_as_identifiers(block, name):
         hold = True
-    if not hold and _listed_by_the_answer(block, name):
+    # ...BUT A BLOCK THE PERSON SAID IS A MEASUREMENT, whose every level is a
+    # plain number, waits for no other answer (plan P4-D672): a dose given in
+    # one or two sizes reads as labels, and names no town, surname or date.
+    if (
+        not hold
+        and _listed_by_the_answer(block, name)
+        and not (own == asking.ANSWER_MEASUREMENT and _levels_are_numbers(block))
+    ):
         if block["role"] == taxonomy.ROLE_DATETIME or "time_grain" in block:
             hold = asked.safe_yes or (not asked.dates_no and (asked.dates_held or not asked.safe_no))
         else:
@@ -6310,6 +6390,15 @@ def _key_block(
     if hold:
         held_as = [] if own == asking.ANSWER_IDENTIFIER else [name]
         return _first_block(described(held_as, [], (), None, None, None, None))
+    if freed:
+        block = _first_block(described(
+            [], [name], (name,) if name in dated and not dates_freed else (), None, None, None, None))
+        if "pool_in_people" in block and not asked.released:
+            # ...rule U (c), as for a pool below: none in people while a question offering `identifier` is open.
+            return _first_block(described([name], [], (), None, None, None, None))
+        if "pool_in_people" in block and pools is not None:
+            pools += [name]
+        return block
     if _pool_released(asked, pool_only):
         pooled_block = _first_block(described([], [name], (), None, None, None, None))
         if pools is not None:
@@ -6318,6 +6407,8 @@ def _key_block(
     # ...a described block's values that read as dates are read as blank
     # cells while the question about them holds them, and after any `yes`.
     if name in dated and not dates_freed:
+        if seen is not None and _only_counts_of_days(cells):
+            seen += [(_SOME_COUNTS_OF_DAYS, True)]
         return _first_block(described([], [], (name,), None, None, None, None))
     return block
 
@@ -6674,6 +6765,105 @@ def _block_answer(answered: "tuple[tuple[str, str, str], ...]", value: str, labe
     return ""
 
 
+def _given_out(cells: "list[str]", persons: "list[str] | None", different: bool) -> str:
+    """Why a held key block's numbers look like numbers given out, as record numbers, badges and ZIP codes are, in words, or '' (plan P4-D672).
+
+    ONE NUMBER A PERSON, WHENEVER IT IS WRITTEN AGAIN: of the persons with
+    two rows of it or more (ten at least), at most one in ten has two
+    different numbers -- what a result measured again does not do, and a
+    dose, a round number, may (`_mostly_tens`, which rules it out). OR
+    NEARLY EVERY NUMBER A DIFFERENT ONE (``different``, the twin checks'
+    reading), but where they run over three widths, a tenth of them in each:
+    a viral load does, and numbers given out in order never do. Such a block
+    is freed by its own answer, never by the `yes` about all of them.
+    ``persons`` None: no column says who each row is about. Linear in the
+    rows. A fixed function of the three; raises nothing.
+    """
+    first: "dict[str, str]" = {}
+    again: "dict[str, bool]" = {}
+    several: "dict[str, bool]" = {}
+    widths: "dict[int, int]" = {}
+    present = 0
+    for place in range(len(cells)):
+        number = parsing.trimmed(cells[place])
+        if parsing.is_missing_text(number):
+            continue
+        present += 1
+        widths[len(number)] = (widths[len(number)] if len(number) in widths else 0) + 1
+        person = persons[place] if persons is not None else ""
+        if not person:
+            continue
+        if person not in first:
+            first[person] = number
+            continue
+        again[person] = True
+        if first[person] != number:
+            several[person] = True
+    if len(again) >= 10 and 10 * len(several) <= len(again) and not _mostly_tens(cells):
+        return asking.ALONE_EACH_PERSONS
+    if different and len([width for width in widths if 10 * widths[width] >= present]) < 3:
+        return asking.ALONE_ALL_DIFFERENT
+    return ""
+
+
+def _mostly_tens(cells: "list[str]") -> bool:
+    """Whether half of a key block's numbers or more are multiples of ten, as the amounts given are and dates counted in days are not (plan P4-D672). Linear in the rows. A fixed function of the cells; raises nothing."""
+    rows: "dict[str, int]" = {}
+    for cell in cells:
+        if not parsing.is_missing_text(cell):
+            rows[cell] = (rows[cell] if cell in rows else 0) + 1
+    tens = 0
+    numbers = 0
+    for cell in rows:
+        value = parsing.parse_number(cell)
+        if value is not None:
+            numbers += rows[cell]
+            tens += rows[cell] if value % 10 == 0 else 0
+    return numbers > 0 and 2 * tens >= numbers
+
+
+def _only_counts_of_days(cells: "list[str]") -> bool:
+    """Whether every value of a key block that reads as a date is a bare number of five figures (plan P4-D672): a date as text, a stamp or a count of seconds is no number of a measurement, and no question about one frees it. A fixed function of the cells; raises nothing."""
+    for cell in sorted(set(cells)):
+        if date_counts.date_in_disguise(cell) and (
+            parsing.parse_number(cell) is None or date_counts.counted_figures(cell) != date_counts.DAY_FIGURES
+        ):
+            return False
+    return True
+
+
+# The numbers either side of the five-figure counts of days (10,000 to 76,700, `date_counts`), as far out again.
+_BELOW_THE_DAYS = 5_000
+_ABOVE_THE_DAYS = 153_400
+
+
+def _days_stand_apart(cells: "list[str]") -> bool:
+    """Whether a key block's numbers that would read as counts of days stand apart from its others (plan P4-D672).
+
+    A result that passes ten thousand has numbers on both sides of it, and a
+    dose is a round number: days counted beside a few codes or small numbers
+    are neither. True where fewer than half of the numbers that would read as
+    days are multiples of ten, and the numbers next to them -- from half of
+    ten thousand, or up to twice the last such day -- are fewer than a tenth
+    as many. Linear in the rows. A fixed function of the cells; raises nothing.
+    """
+    rows: "dict[str, int]" = {}
+    for cell in cells:
+        if not parsing.is_missing_text(cell):
+            rows[cell] = (rows[cell] if cell in rows else 0) + 1
+    days = 0
+    tens = 0
+    beside = 0
+    for cell in rows:
+        value = parsing.parse_number(cell)
+        if date_counts.counted_figures(cell) == date_counts.DAY_FIGURES:
+            days += rows[cell]
+            tens += rows[cell] if value is not None and value % 10 == 0 else 0
+        elif value is not None and _BELOW_THE_DAYS <= value < _ABOVE_THE_DAYS:
+            beside += rows[cell]
+    return days > 0 and 2 * tens < days and 10 * beside < days
+
+
 def _reads_as_identifiers_to_the_checks(name: str, cells: "list[str]") -> bool:
     """Whether a key block's cells look like identifiers to the twin checks (lane IN-4c, plan P4-D514): C4's own reading of a column of that name and those cells (`twin_checks.reads_as_an_identifier`), or -- whatever they are read as, numbers included -- different values covering the checks' `KEY_LIKE_SHARE` of the present cells (a run of record numbers is read as numbers there and would pass that reading)."""
     if twin_checks.reads_as_an_identifier(name, cells):
@@ -6688,6 +6878,27 @@ def _held_block(block: "dict[str, object]") -> bool:
         ("role" in block and block["role"] == taxonomy.ROLE_IDENTIFIER)
         or ("structural_role" in block and block["structural_role"] == taxonomy.ROLE_IDENTIFIER)
     )
+
+
+def measurements_held_for_their_name(document: "dict[str, object]") -> "tuple[str, ...]":
+    """The key blocks of a description held as record numbers whose name says a number given to a person (`_named_for_a_person`), which no answer frees: named beside the question about the others (plan P4-D672).
+
+    Each name once, in the description's order. A fixed function of the
+    description; raises nothing; no value of the table is read.
+    """
+    found: "list[str]" = []
+    columns = document["columns"] if "columns" in document else None
+    for column in columns if isinstance(columns, list) else []:
+        typed = column["by_key"] if isinstance(column, dict) and "by_key" in column else None
+        listed = typed["key_blocks"] if isinstance(typed, dict) and "key_blocks" in typed else None
+        for entry in listed if isinstance(listed, list) else []:
+            block = entry["block"] if isinstance(entry, dict) and "block" in entry else None
+            if not isinstance(block, dict) or "name" not in block or not _held_block(block):
+                continue
+            name = f"{block['name']}"
+            if name not in found and _named_for_a_person(name):
+                found += [name]
+    return tuple(found)
 
 
 def _key_cells_as_described(
@@ -6759,6 +6970,7 @@ def _values_typed_by_key(
     harbor_put: "frozenset[str] | None" = None,
     answered_blocks: "tuple[tuple[str, str, str], ...]" = (),
     blocks_asked: "list[asking.MeasurementAsked] | None" = None,
+    subjects_joined: "tuple[str, ...]" = (),
 ) -> "list[tuple[str, str]]":
     """VALUES TYPED BY A KEY (lane KV, plan P4-D487): each keyed value column described key by key, in place; returns each such value column with the role of its own block.
 
@@ -6768,11 +6980,13 @@ def _values_typed_by_key(
     measurement matched folded) -- `identifier` always, `measurement` and
     `code` only where the twin checks do not read the block's cells as an
     identifier column (`twin_checks.reads_as_an_identifier`); and a block
-    held by a question offering `identifier` that `measurement` or `code`
+    held by a question offering `identifier`, or for the width of its
+    numbers (plan P4-D672), that `measurement` or `code`
     would describe, unanswered and not so read, is added to
     ``blocks_asked`` with the answers that would describe it, for the
-    questions file (`asking.measurement_section`). A pooled block puts no
-    question (K6).
+    questions file (`asking.measurement_section`); never one whose name says
+    a number given to a person (`measurements_held_for_their_name`). A pooled
+    block puts no question (K6).
 
     A VALUE COLUMN `made_up_spellings_named` NAMED (``made_up_held``; batch
     4t's fix round, item 1, plan P4-D489): its key blocks of numbers too
@@ -6834,8 +7048,12 @@ def _values_typed_by_key(
     if not pairs:
         return []
     subjects_raw: "list[tuple[str, list[str]]]" = []
-    for subject in subject_names:
-        subjects_raw += [(subject, reading.column_values(table, positions[subject]))]
+    for place, subject in enumerate(subject_names):
+        # ...A PATIENT'S NUMBERS JOINED ON THE WHOLE TABLE (``subjects_joined``, plan P4-D772), then cut to a key's rows below. Joined
+        # on those rows alone, a patient whose numbers only another key's rows make one was as many people as numbers, and their
+        # value was published.
+        subjects_raw += [(subject, subject_cells[place] if subject in subjects_joined
+                          else reading.column_values(table, positions[subject]))]
     count_people = 0
     if people is not None:
         count_people = len({person for person in people if person})
@@ -6945,27 +7163,52 @@ def _values_typed_by_key(
             block_cells = [value_cells[place] for place in rows]
             block_subjects = [(subject, [cells[place] for place in rows]) for subject, cells in subjects_raw]
             answer = _block_answer(answered_blocks, value, label)
-            # ...ITS OWN ANSWER, never where the twin checks read its cells
-            # as an identifier column: there the block stays held and is
-            # asked nothing (lane IN-4c, HIPAA first).
+            # ...ITS OWN ANSWER, never where its name says a number given to
+            # a person (`_named_for_a_person`), nor where the twin checks
+            # read its cells as an identifier column: there the block stays
+            # held and is asked nothing (lane IN-4c, HIPAA first).
+            named_so = _named_for_a_person(written[label])
             looks = _reads_as_identifiers_to_the_checks(written[label], block_cells)
-            own = answer if answer == asking.ANSWER_IDENTIFIER or not looks else ""
-            seen: "list[str]" = []
+            own = answer if answer == asking.ANSWER_IDENTIFIER or not (named_so or looks) else ""
+            seen: "list[tuple[str, bool]]" = []
             block = _key_block(
                 table, settings, written[label], block_cells, block_subjects,
                 asked, False, value, pooled_blocks, own, seen,
             )
-            if blocks_asked is not None and not answer and not looks and seen and _held_block(block):
+            # ...BUT A BLOCK HELD FOR THE WIDTH OF ITS NUMBERS, or for those
+            # that would read as days, is asked about, and freed by
+            # `measurement`, though nearly every number differs, as a viral
+            # load's do (plan P4-D672) -- by its own answer alone where that
+            # is what the question of record numbers saw too.
+            wide = [shape for shape, by_width in seen if by_width] != []
+            if wide and looks and not named_so and answer == asking.ANSWER_MEASUREMENT:
+                block = _key_block(
+                    table, settings, written[label], block_cells, block_subjects,
+                    asked, False, value, pooled_blocks, answer,
+                )
+            if blocks_asked is not None and not answer and not named_so and seen and (wide or _held_block(block)):
                 releases: "list[tuple[str, str]]" = []
+                apart = ""
                 for word in (asking.ANSWER_MEASUREMENT, asking.ANSWER_CODE):
+                    if looks and not (wide and word == asking.ANSWER_MEASUREMENT):
+                        continue
                     tried = _key_block(
                         table, settings, written[label], block_cells, block_subjects,
                         asked, False, value, None, word,
                     )
                     if not _held_block(tried):
                         releases += [(word, f"{tried['role']}")]
+                        if word == asking.ANSWER_MEASUREMENT and not _mostly_tens(block_cells):
+                            apart = asking.may_be_dates(tried)
                 if releases:
-                    blocks_asked += [asking.MeasurementAsked(value, key, written[label], seen[0], tuple(releases))]
+                    held_whole = _held_block(block)
+                    if held_whole:
+                        own_rows = [people[place] for place in rows] if people is not None else None
+                        apart = _given_out(block_cells, own_rows, looks and not apart) or apart
+                    if not apart and _days_stand_apart(block_cells):
+                        apart = asking.ALONE_SOME_DATES
+                    blocks_asked += [asking.MeasurementAsked(
+                        value, key, written[label], seen[0][0], tuple(releases), apart, held_whole)]
             blocks += [{"key": label, "block": block}]
         by_key: "dict[str, object]" = {"key": key, "key_blocks": blocks}
         if rare_rows:
@@ -7392,11 +7635,16 @@ def build_document(
       people hold joined into one band the floor's people hold, the low
       band written as its highest value and the top band as its lowest,
       never past the top code: `taxonomy.ends_pooled_in_people`), recorded
-      as `top_coded_ends`; ``top_ends_only``, the validator's, gives each
-      column's recorded ends back. ``ages_established``, filled for
+      as `top_coded_ends`; where the bands would have to reach an age
+      inside the range that few people hold, that age is written as the
+      nearest that the floor's people do instead, recorded as
+      `top_coded_common` (plan P4-D779, `taxonomy.ages_the_floor_holds`);
+      ``top_ends_only``, the validator's, gives each
+      column's recorded ends and ages back. ``ages_established``, filled for
       the command: each column top-coded here, and what establishes it
       as ages beside its values (`taxonomy.AGE_UNIT_IN_CELLS` and the
-      rest; "" for its values alone).
+      rest; "" for its values alone); and each named as an age whose
+      cells are all whole ages below the top code, where none needs it.
     - THE SAFE HARBOR YEARS, PLACES AND DEVICES (plan P4-D434), the
       command's rule too: with ``harbor_year``, the reference year (the
       command passes `taxonomy.SAFE_HARBOR_REFERENCE_YEAR`), a column lane SH's reach did not take and whose cells,
@@ -7489,6 +7737,9 @@ def build_document(
     # values (`_reaches_the_floor`): one of fewer is counted in too, but
     # only for the columns attached to it (`_counted_in_subjects`).
     subject_cells: "list[list[str]]" = []
+    # ...and the keys as its own cells say them, where those of one person were made one: a top category's pool is read so
+    # again by every reader of its block.
+    own_subjects: "dict[str, list[str]]" = {}
     subject_names: "list[str]" = []
     subject_enough: "list[bool]" = []
     # ...the places of the subject columns only offered as the person that
@@ -7518,6 +7769,12 @@ def build_document(
             held_cells, settings.declared_missing_values
         )
         shaped_here = _written_as_keys(held_cells, keyed_subjects)
+        # ...THE KEYS OF ONE PERSON, WHERE ANOTHER OF THE PATIENT'S COLUMNS SAYS SO, ARE ONE (plan P4-D768): never on a table read
+        # against a description, whose second column is made up apart.
+        one_person = None if declarations_are_reconstructed else keys_of_one_person(table, subject, settings)
+        if one_person is not None:
+            own_subjects[subject] = keyed_subjects
+            keyed_subjects = one_person
         # ...A COLUMN ONLY OFFERED AS THE PERSON THAT CANNOT NAME A PERSON
         # COUNTS NOBODY (lane FIXB1; round 2 of the public-data trials,
         # problem Q1, the owner's two aims and HIPAA first). Free text written
@@ -7722,6 +7979,8 @@ def build_document(
                     read_keys = subject_keys(
                         reading.column_values(table, place), settings.declared_missing_values
                     )
+                    one_key = None if declarations_are_reconstructed else keys_of_one_person(table, person, settings)
+                    read_keys = read_keys if one_key is None else one_key
                     if _repeats(read_keys):
                         keyed = read_keys
             if keyed is None:
@@ -8252,6 +8511,9 @@ def build_document(
         # (lane RX-1, `taxonomy.ends_band_values`), where they keep every
         # count in people the edges kept; None writes each band at its edge.
         band_values_here: "tuple[int, int] | None" = None
+        # ...and the ages the floor's people hold, where any other between the
+        # ends is written as the nearest of them (plan P4-D779).
+        common_here: "tuple[int, ...]" = ()
         cells_before_ends: "list[str]" = []
         top_coded_here = False
         top_pool_floor = -1
@@ -8462,6 +8724,19 @@ def build_document(
                 ):
                     reach = taxonomy.SAFE_HARBOR_AGES
                     widened_whole = True
+                elif ages_established is not None:
+                    # ...AND AGES ALL THE SAME WHERE THAT COUNT NEEDS NO TOP CODE (plan P4-D772): the question whether they
+                    # are ages may have been put, and answered, in a round that did not know the patient yet, or by a version
+                    # that never joined the numbers. Said, too, whether one number of the patient alone would have put it.
+                    alone = [own_subjects[own] for own in own_subjects if own != name and _repeats(own_subjects[own])]
+                    asked_by_one = bool(alone) and _counted_in_subjects(
+                        described, cells, alone, settings.small_cell_floor,
+                        [_reaches_the_floor(keys, settings.small_cell_floor) for keys in alone],
+                        _plain_reading(described, name in declared_commas),
+                    )
+                    ages_established[name] = (
+                        taxonomy.AGE_NAMED_ASKED_BY_ONE_NUMBER if asked_by_one else taxonomy.AGE_NAMED
+                    )
                 below_people = []
             # (The fallback of lane SH3's build -- a column named `age`
             # whose values are no years read in the coarsest unit they fit
@@ -8590,7 +8865,7 @@ def build_document(
                     found_subject = False
                     for place_held, held_name in enumerate(subject_names):
                         if held_name == subject and not found_subject:
-                            pool_holders += [subject_cells[place_held]]
+                            pool_holders += [own_subjects[subject] if subject in own_subjects else subject_cells[place_held]]
                             found_subject = True
                     for place_named, column_name in enumerate(table.column_names):
                         if column_name == subject and not found_subject:
@@ -8632,8 +8907,11 @@ def build_document(
                     recorded = top_ends_only[name] if top_ends_only is not None and name in top_ends_only else None
                     ends_here = (recorded[0], recorded[1]) if recorded is not None else None
                     band_values_here = (
-                        (recorded[2], recorded[3]) if recorded is not None and len(recorded) == 4 else None
+                        (recorded[2], recorded[3])
+                        if recorded is not None and len(recorded) >= 4 and recorded[2] >= 0
+                        else None
                     )
+                    common_here = recorded[4:] if recorded is not None else ()
                 elif pool_floor > 0 and not reached_by_name:
                     # ...DESCRIBED AGAIN AND COUNTED IN PEOPLE AGAIN, at most
                     # `_END_ROUNDS` times: a value the pooled block still
@@ -8651,6 +8929,71 @@ def build_document(
                     )
                     ends_low_need = -1
                     ends_high_need = -1
+
+                    def ages_joined(
+                        wide: "tuple[int, int]", wide_values: "tuple[int, int] | None"
+                    ) -> "tuple[tuple[int, int], tuple[int, int] | None, tuple[int, ...]] | None":
+                        """The ends, the ages their bands are written as and the ages the floor's people hold, where the column so written publishes nothing few people hold and its ages lie nearer to the table's, all rows together, than with the bands ``wide`` that the rounds drew, written as ``wide_values``; None elsewhere (plan P4-D779).
+
+                        Every age between the ends is then the floor's people's, so only at an end can the block still
+                        publish what few hold: a bin group beside a tail's edge, some of that age's rows counted in the
+                        tail. The end takes the next age into its band then, and the column is described again.
+                        """
+                        absent = frozenset(described.absent_spellings)
+                        comma = name in declared_commas
+                        real = taxonomy.ages_as_read(coded, comma, absent, mark_here, words_here)
+                        most = _ages_moved(real, taxonomy.ages_as_read(
+                            taxonomy.cells_within_the_ends(
+                                coded, comma, absent, wide[0], wide[1], mark_here, words_here, values=wide_values,
+                            ),
+                            comma, absent, mark_here, words_here,
+                        ))
+                        low_need = -1
+                        high_need = -1
+                        for _drawn in range(_END_ROUNDS):
+                            found = taxonomy.ages_the_floor_holds(
+                                coded, comma, absent, settings.small_cell_floor, mark_here,
+                                ends_people, words_here, low_need, high_need,
+                            )
+                            if found is None:
+                                return None
+                            means: "tuple[int, int] | None" = taxonomy.ends_band_values(
+                                coded, comma, absent, found[0], found[1], mark_here, words_here,
+                            )
+                            if means == found[:2]:
+                                means = None
+                            joined = taxonomy.cells_within_the_ends(
+                                coded, comma, absent, found[0], found[1], mark_here, words_here,
+                                values=means, common=found[2],
+                            )
+                            ages = taxonomy.ages_as_read(joined, comma, absent, mark_here, words_here)
+                            if _ages_moved(real, ages) >= most:
+                                return None
+                            written = taxonomy.with_top_ends(
+                                taxonomy.with_top_code(
+                                    described_from(joined, None, read_as_labels_here=held_as_labels),
+                                    mark_here, top_pool_floor, top_pool_people, words_recorded,
+                                ),
+                                found[0], found[1], means, found[2],
+                            )
+                            if _band_values_keep_the_floor(
+                                written, joined, comma, absent, mark_here, words_here,
+                                ends_people, ends_enough, settings.small_cell_floor,
+                            ):
+                                return (found[0], found[1]), means, found[2]
+                            moved, low_need, high_need = _ends_asked(
+                                (found[0], found[1]),
+                                [
+                                    min(max(age, found[0] + 1), found[1] - 1)
+                                    for age in _published_few(written, ages, ends_people, settings.small_cell_floor)
+                                    + _groups_few(written, ages, ends_people, settings.small_cell_floor)
+                                ],
+                                low_need, high_need,
+                            )
+                            if not moved:
+                                return None
+                        return None
+
                     for _round in range(_END_ROUNDS if ends_held else 0):
                         ends_drawn = taxonomy.ends_pooled_in_people(
                             coded, name in declared_commas, frozenset(described.absent_spellings),
@@ -8741,10 +9084,26 @@ def build_document(
                         )
                         if not ends_moved:
                             break
+                    # THE ENDS ARE FOR THE ENDS (plan P4-D779). Where an age few
+                    # people hold lies INSIDE the range, the rounds took it into
+                    # the band of the nearer end, and every age between with it:
+                    # measured on tables of 1,000 to 1,900 people of several
+                    # rows, one age of ten people at 45 wrote 23 for everybody
+                    # younger, and 21 of 25 tables of adults came out with a
+                    # third or more of their people on one single age. In place
+                    # of bands so widened such an age is written as the nearest
+                    # one the floor's people hold, where that moves the ages
+                    # less. Bands the first draw made, and a column no round
+                    # frees, whose values are banded with their neighbours
+                    # (contract NF141), stand as they did.
+                    if ends_here is not None and (ends_low_need >= 0 or ends_high_need >= 0):
+                        joined_here = ages_joined(ends_here, band_values_here)
+                        if joined_here is not None:
+                            ends_here, band_values_here, common_here = joined_here
                 if ends_here is not None:
                     coded = taxonomy.cells_within_the_ends(
                         coded, name in declared_commas, frozenset(described.absent_spellings),
-                        ends_here[0], ends_here[1], mark_here, words_here, values=band_values_here,
+                        ends_here[0], ends_here[1], mark_here, words_here, values=band_values_here, common=common_here,
                     )
                     recoded = described_from(coded, None, read_as_labels_here=held_as_labels)
                 cells = coded
@@ -8754,7 +9113,9 @@ def build_document(
                     words_recorded, top_banded,
                 )
                 if ends_here is not None:
-                    described = taxonomy.with_top_ends(described, ends_here[0], ends_here[1], band_values_here)
+                    described = taxonomy.with_top_ends(
+                        described, ends_here[0], ends_here[1], band_values_here, common_here
+                    )
                 if dated_here:
                     described = taxonomy.with_dated_values_held(described)
                 top_coded_here = True
@@ -9259,7 +9620,7 @@ def build_document(
                 )
                 if ends_here is not None:
                     candidate = taxonomy.with_top_ends(
-                        candidate, ends_here[0], ends_here[1], band_values_here
+                        candidate, ends_here[0], ends_here[1], band_values_here, common_here
                     )
             return taxonomy.as_banded_in_people(candidate)
 
@@ -9893,6 +10254,7 @@ def build_document(
             # that question is put to (lane IN-4c, plan P4-D514).
             answered_blocks=keyed_answered,
             blocks_asked=keyed_asked,
+            subjects_joined=tuple(own_subjects),
         )
         # ...each value column so described recorded as held exactly where
         # its own block is (S8d, A1): its old block's hold goes with it.
@@ -10106,6 +10468,7 @@ class _GroupStep:
     dates_seen: asking.DateColumnsSeen
     month: bool
     with_dates: bool
+    harbor_no: "tuple[str, ...]" = ()
 
 
 def _group_asked(
@@ -10189,6 +10552,7 @@ def _questions_group(
     units, reached = asking.unit_questions(
         part, cells, step.settings, step.already,
         kept + coded_or_answered + person + lists, split, step.decimal_commas,
+        step.harbor_no,
     )
     # ...and question Q-COMMA and its mirror (plan P4-D443), to a column no
     # question above reaches.
@@ -10593,6 +10957,7 @@ def questions_of(
     month: bool,
     day_or_month: "tuple[asking.DayOrMonth, ...]",
     with_dates: bool,
+    harbor_no: "tuple[str, ...]" = (),
 ) -> Asked:
     """The questions `synthtwin profile` puts, worked out in one walk of the table.
 
@@ -10615,7 +10980,9 @@ def questions_of(
 
     The columns whose comma is read as the decimal point are those
     ``decimal_commas`` names and those the description inferred
-    (`commas_read`, plan P4-D443).
+    (`commas_read`, plan P4-D443). ``harbor_no``: the columns answered `no`
+    to their Safe Harbor question, put question Q-UNIT from then on
+    (`asking.unit_questions`, plan P4-D634).
     """
     decimal_commas = commas_read(document, decimal_commas)
     if table.source is None:
@@ -10656,7 +11023,7 @@ def questions_of(
         # answers (`asking.with_unit_answers`).
         units, reached = asking.unit_questions(
             document, columns, settings, already, asked + coded_or_answered,
-            split, decimal_commas,
+            split, decimal_commas, harbor_no,
         )
         # ...and question Q-COMMA and its mirror (plan P4-D443), to a
         # column no question above reaches.
@@ -10683,7 +11050,7 @@ def questions_of(
     # (`_by_groups`).
     step = _GroupStep(
         False, settings, already, decimal_commas, stored_as, codes_seen,
-        dates_already, dates_seen, month, with_dates,
+        dates_already, dates_seen, month, with_dates, harbor_no,
     )
     kept_all: "list[asking.Question]" = []
     person_all: "list[asking.Question]" = []
@@ -11056,6 +11423,32 @@ def subject_keys(
     return keys
 
 
+def keys_of_one_person(table: Table, name: str, settings: taxonomy.Settings) -> "list[str] | None":
+    """A person column's keys where the patient's OTHER columns say that several of them are one person's (plan P4-D768); None where they say nothing, and the column is read as `subject_keys` reads it.
+
+    WHY. A name on eleven rows of one patient, written under eleven numbers in each of two columns that together make them one, was
+    counted in eleven people under each column alone, and published. The private record joined them (plan P4-D764). And a
+    patient whom only another of the columns names was the one unknown person of this one (plan P4-D772, part 8).
+    Reads the person columns of ``settings`` once each; two or more, or nothing is read. Raises what `reading.column_values` raises."""
+    names: "list[str]" = []
+    keyed: "list[list[str]]" = []
+    if len(settings.person_columns) < 2 or name not in settings.person_columns:
+        return None
+    for place in range(len(table.column_names)):
+        column = f"{table.column_names[place]}"
+        if column in settings.person_columns and column not in names:
+            names += [column]
+            keyed += [subject_keys(reading.column_values(table, place), settings.declared_missing_values)]
+    joined = asking.patients_columns(names, keyed)
+    if len(joined) < 2 or name not in [names[at] for at in joined]:
+        return None
+    own = [names[at] for at in joined]
+    for at in range(len(own)):
+        if own[at] == name:
+            return asking.one_key_a_person([keyed[each] for each in joined], at, asking.all_number_a_patient(list(own)))
+    return None
+
+
 def _subject_key(cell: str) -> str:
     """One subject cell's merged form (`subject_keys`): `parsing.merged_key`, the one rule.
 
@@ -11212,7 +11605,7 @@ def made_up_spellings_named(
             holders += [
                 (
                     place,
-                    subject_keys(
+                    keys_of_one_person(table, f"{table.column_names[place]}", settings) or subject_keys(
                         reading.column_values(table, place),
                         settings.declared_missing_values,
                     ),
@@ -12202,6 +12595,11 @@ class _Published:
     # instant it names there, never its local text (plan P4-D433, repair
     # round 2, the combined verify's item 2).
     at_utc: bool = False
+    # A column of joined numbers (`120/80`) publishes each place of its cell
+    # on its own: the numbers of each place, and what stands between them
+    # (plan P4-D750).
+    separator: str = ""
+    places: "tuple[frozenset[float], ...]" = ()
 
 
 @dataclasses.dataclass(frozen=True)
@@ -12293,6 +12691,9 @@ def _plainly(key: str, plain: _Published) -> bool:
         return key[1:] in plain.prefixes
     if key[:1] == "n":
         return _number_of(key[1:]) in plain.numbers
+    if key[:1] == "j":
+        place = int(key[1:3])
+        return place < len(plain.places) and _number_of(key[4:]) in plain.places[place]
     return True
 
 
@@ -12324,12 +12725,24 @@ def _published_in(block: "dict[str, object]", rungs: bool, whole_labels: bool = 
     along the range and the tails' boundaries (`_RUNG_KEYS`).
     ``whole_labels`` (a pool counted in people, lane FIXB1) reads each
     level's label whole, as the pool counts it, and not word by word.
+
+    EACH PLACE OF A JOINED NUMBER IS READ ON ITS OWN (plan P4-D750): the
+    commonest second number of a column of blood pressures, 75, was counted
+    among the first numbers, where 14 rows of 10 patients held it, and the
+    whole column was made up (mean 144/46 for a real 128/74).
     """
     words: "dict[str, bool]" = {}
     numbers: "dict[float, bool]" = {}
     prefixes: "dict[str, bool]" = {}
     clocks: "dict[int, bool]" = {}
     clock_form = ""
+    separator, parts = _joined_places(block)
+    places: "list[frozenset[float]]" = []
+    for part in parts:
+        own_place = _published_in(part, rungs, whole_labels)
+        places += [own_place.numbers]
+        for word in own_place.words:
+            words[word] = True
     if (
         "role" in block
         and block["role"] == taxonomy.ROLE_CLOCK
@@ -12340,7 +12753,7 @@ def _published_in(block: "dict[str, object]", rungs: bool, whole_labels: bool = 
         clock_form = block["clock_form"]
     waiting: "list[tuple[str, object]]" = []
     for key in block:
-        if key != "name":
+        if key != "name" and not (places and key == "parts"):
             waiting += [(key, block[key])]
     cursor = 0
     while cursor < len(waiting):
@@ -12410,7 +12823,23 @@ def _published_in(block: "dict[str, object]", rungs: bool, whole_labels: bool = 
         clock_form,
         frozenset(clocks),
         _on_the_shared_clock(block),
+        separator,
+        tuple(places),
     )
+
+
+def _joined_places(block: "dict[str, object]") -> "tuple[str, list[dict[str, object]]]":
+    """What stands between a joined column's numbers, and the block of each place; nothing for any other column (plan P4-D750). No I/O."""
+    separator = block["separator"] if "separator" in block else None
+    listed = block["parts"] if "parts" in block else None
+    if "role" not in block or block["role"] != taxonomy.ROLE_JOINED or not isinstance(separator, str) or not isinstance(listed, list):
+        return "", []
+    parts: "list[dict[str, object]]" = []
+    for part in listed:
+        if not isinstance(part, dict):
+            return "", []
+        parts += [part]
+    return (separator, parts) if separator and len(parts) < 100 else ("", [])
 
 
 def _on_the_shared_clock(block: "dict[str, object]") -> bool:
@@ -12457,7 +12886,8 @@ def _keys_of(
     read as the point, a declared count of days read as the date it
     counts, and a clock time as its count of minutes or seconds, so
     `10,07`, `19000` and `8:30` are counted under the `10.07`,
-    `2022-01-08` and `08:30` the block prints.
+    `2022-01-08` and `08:30` the block prints. Each number of a joined
+    cell is counted at its own place (plan P4-D750).
     """
     if cell in memo:
         return memo[cell]
@@ -12467,7 +12897,13 @@ def _keys_of(
     if folded:
         if folded in published.words:
             found += [f"w{folded}"]
-        if published.numbers:
+        joined = taxonomy.splits_into_numbers(parsing.trimmed(cell), published.separator) if published.places else None
+        if joined is not None and len(joined) == len(published.places):
+            for place in range(len(joined)):
+                number = _number_of(parsing.written_with_a_decimal_comma(joined[place]) if how.comma else joined[place])
+                if number is not None and number in published.places[place]:
+                    found += [f"j{place:02d} {number!r}"]
+        elif published.numbers:
             number = _number_of(
                 parsing.written_with_a_decimal_comma(cell) if how.comma else cell
             )
@@ -12732,6 +13168,19 @@ def _ends_asked(
 
 # How many times an age column's ends are drawn again (plan P4-D477).
 _END_ROUNDS = 8
+
+
+def _ages_moved(
+    before: "list[tuple[float, int] | None]", after: "list[tuple[float, int] | None]"
+) -> int:
+    """How far a column's whole ages lie from the ages they are written as, all its rows together, each cell as `taxonomy.ages_as_read` reads it (plan P4-D779). A fixed function of the two, linear in the rows. No I/O."""
+    moved = 0
+    for place in range(len(before)):
+        was = before[place]
+        now = after[place]
+        if was is not None and now is not None and was[1] >= 0 and now[1] >= 0:
+            moved = moved + abs(was[1] - now[1])
+    return moved
 
 
 def _ends_seeded(
@@ -13257,7 +13706,7 @@ def _groups_in_people(
 # as a measurement or a count, or a number beside its unit (banded as the same
 # number written bare is, P4-D443), never labels, dates, clock times or record
 # numbers.
-_BANDED_ROLES = (taxonomy.ROLE_CONTINUOUS, taxonomy.ROLE_COUNT, taxonomy.ROLE_AFFIXED)
+_BANDED_ROLES = (taxonomy.ROLE_CONTINUOUS, taxonomy.ROLE_COUNT, taxonomy.ROLE_AFFIXED, taxonomy.ROLE_JOINED)
 # ...the most decimals and the most figures a cell may write and still be read
 # into a band; a column holding a longer one keeps that cell as it is.
 _BAND_DECIMALS_AT_MOST = 12
@@ -13687,10 +14136,62 @@ def _bands_of(
             people += [person_cells[place]]
             enough += [person_enough[place]]
     comma = name in commas
+    if described.role == taxonomy.ROLE_JOINED:
+        return _joined_cells_banded(cells, described, comma, people, enough, floor, settings)
     return _values_banded_in_people(
         cells, frozenset(described.absent_spellings), comma, people, enough, floor, mark,
         described.role == taxonomy.ROLE_AFFIXED, settings,
     )
+
+
+def _joined_cells_banded(
+    cells: "list[str]",
+    described: taxonomy.ColumnProfile,
+    comma: bool,
+    people: "list[list[str]]",
+    enough: "list[bool]",
+    floor: int,
+    settings: "taxonomy.Settings | None",
+) -> "list[str] | None":
+    """A joined column's cells (`120/80`) with the numbers too few people hold banded at each place on its own (plan P4-D750).
+
+    The numbers of one place are a number column (`_values_banded_in_people`),
+    blank where the cell does not hold the numbers; a cell one of whose
+    numbers is banded is written again with what stands between them, its
+    outer spaces kept, and every other cell stays as written. None where no
+    place holds a number that needs a band. A fixed function of its
+    arguments, linear but for the bands' own sorts. Raises nothing. No I/O.
+    """
+    separator, parts = _joined_places({**described.details, "role": described.role})
+    if not parts:
+        return None
+    absent = frozenset(described.absent_spellings)
+    trimmed = [parsing.trimmed(cell) for cell in cells]
+    split: "list[list[str]]" = []
+    for row in range(len(cells)):
+        found = None if cells[row] in absent else taxonomy.splits_into_numbers(trimmed[row], separator)
+        split += [found if found is not None and len(found) == len(parts) else []]
+    changed: "dict[int, bool]" = {}
+    for place in range(len(parts)):
+        banded = _values_banded_in_people(
+            [found[place] if found else "" for found in split], frozenset(), comma, people, enough, floor, None, False, settings,
+        )
+        for row in range(len(cells)) if banded is not None else ():
+            if split[row] and banded is not None and banded[row] != split[row][place]:
+                split[row][place] = banded[row]
+                changed[row] = True
+    if not changed:
+        return None
+    out = list(cells)
+    for row in changed:
+        text = split[row][0]
+        for number in split[row][1:]:
+            text = text + separator + number
+        lead = 0
+        while cells[row][lead : lead + len(trimmed[row])] != trimmed[row]:
+            lead = lead + 1
+        out[row] = cells[row][:lead] + text + cells[row][lead + len(trimmed[row]) :]
+    return out
 
 
 def _zip_codes_to_band(name: str, cells: "list[str]") -> bool:
@@ -14958,7 +15459,9 @@ def _grain_walk(
     THIN where a bucket strictly inside its span holds one to `floor` - 1
     people under some subject column (the description there would name a
     bucket whose count one to ten people hold, by subtraction where it is
-    not printed: the skeptic's item 1), and the cells that read as no
+    not printed: the skeptic's item 1) -- a year among dates only where no
+    unbroken run of years holds nearly every date (`_unbroken_run`, plan
+    P4-D653), whose ends are the span then -- and the cells that read as no
     moment (present, not an absent spelling) are counted as one value,
     each written shape apart, beside every written shape and offset of
     the cells that read (the skeptic's items 1 and 2: `n_unparsed`,
@@ -15070,10 +15573,20 @@ def _grain_walk(
     walk.rows = {}
     ends: "dict[str, tuple[int, int] | None]" = {}
     thin: "dict[str, bool]" = {}
-    for rung in grains.ladder(kind_reading.kind, finest):
+    rungs = grains.ladder(kind_reading.kind, finest)
+    for rung in rungs:
         ends[rung], thin[rung] = _rung_counted(
             ordered, shift, rung, counted, rows, floor, walk
         )
+        if rung == rungs[0] and thin[rung] and ends[rung] is not None and kind_reading.kind != grains.CLOCK:
+            # A THIN YEAR AMONG THE EARLY ONES COSTS THOSE YEARS, NOT THE COLUMN
+            # (plan P4-D653): the unbroken years that hold nearly every date are
+            # its span, the dates outside them its tails, as where every thin
+            # year stands before the first one the floor's people hold.
+            run = _unbroken_run(ordered, shift, rung, counted, rows, floor, walk)
+            if run is not None:
+                ends[rung], thin[rung] = (run[0], run[1]), False
+                ordered = ordered[run[2]: run[3]]
     ordered = []
     rung, spans = grains.ladder_walk(
         grains.estimate(present, people), floor, finest, kind_reading.kind, ends
@@ -15231,11 +15744,35 @@ def _rung_counted(
     """
     if not counted and not rows:
         return None, True
-    mask = (1 << shift) - 1
     first: "int | None" = None
     last = 0
     pending = False
     inside = False
+    for start, _at, _stop, held, missed in _buckets_counted(
+        ordered, shift, rung, counted, rows, floor, walk
+    ):
+        if held:
+            if pending:
+                inside = True
+            if first is None:
+                first = start
+            last = start
+        if missed and first is not None and start > first:
+            pending = True
+    return (None if first is None else (first, last)), first is None or inside
+
+
+def _buckets_counted(
+    ordered: "list[int]",
+    shift: int,
+    rung: str,
+    counted: "list[list[str]]",
+    rows: bool,
+    floor: int,
+    walk: _WalkPass,
+) -> "typing.Iterator[tuple[int, int, int, bool, bool]]":
+    """Each bucket of a rung in order: its start, where its moments begin and end in ``ordered``, whether some key of it is held and whether some key is not (`_rung_counted`)."""
+    mask = (1 << shift) - 1
     at = 0
     total = len(ordered)
     while at < total:
@@ -15248,16 +15785,56 @@ def _rung_counted(
         missed = True
         if stop - at >= floor:
             held, missed = _bucket_counted(ordered, at, stop, mask, counted, rows, floor, walk)
-        if held:
-            if pending:
-                inside = True
-            if first is None:
-                first = start
-            last = start
-        if missed and first is not None and start > first:
-            pending = True
+        yield start, at, stop, held, missed
         at = stop
-    return (None if first is None else (first, last)), first is None or inside
+
+
+# THE SHARE OF ITS DATES AN UNBROKEN RUN OF YEARS HOLDS (plan P4-D653): nine
+# in ten. The dates outside the run are written in the year at its nearer end,
+# so a run holding less would make a year of the twin hold what the table's
+# never did, and the column stays held.
+_RUN_HOLDS_TENTHS = 9
+
+
+def _unbroken_run(
+    ordered: "list[int]",
+    shift: int,
+    rung: str,
+    counted: "list[list[str]]",
+    rows: bool,
+    floor: int,
+    walk: _WalkPass,
+) -> "tuple[int, int, int, int] | None":
+    """The run of buckets with no thin one among them that holds the most dates, or None where it holds too few (plan P4-D653).
+
+    ONE YEAR OF FEW PEOPLE MADE UP A WHOLE COLUMN. A span reaches from the
+    first bucket the floor's people hold to the last, and a thin one between
+    them holds the column: a year of 9 people after one of 12, with twelve
+    full years behind them, made up all 8,012 dates of a public table. A run
+    starts and ends at a held bucket and holds no thin one; the run with the
+    most rows is the span (the later of two alike) where it holds
+    `_RUN_HOLDS_TENTHS` tenths of the dates, and the dates before and after
+    it are its tails, pooled into its ends as every tail is. Returns its
+    first and last bucket's starts and where its moments begin and end in
+    ``ordered``. What the description so publishes is counted again as every
+    candidate is (`_counted_in_subjects`). One pass; raises nothing; no I/O.
+    """
+    best: "tuple[int, int, int, int] | None" = None
+    run: "tuple[int, int, int, int] | None" = None
+    pending = False
+    for start, at, stop, held, missed in _buckets_counted(
+        ordered, shift, rung, counted, rows, floor, walk
+    ):
+        if held:
+            run = (start, start, at, stop) if run is None or pending else (run[0], start, run[2], stop)
+            pending = False
+            if best is None or run[3] - run[2] >= best[3] - best[2]:
+                best = run
+        if missed and run is not None and start > run[0]:
+            pending = True
+    if best is None or (best[3] - best[2]) * 10 < len(ordered) * _RUN_HOLDS_TENTHS:
+        return None
+    return best
 
 
 def _bucket_counted(
@@ -16217,3 +16794,80 @@ def questions_output_path(
 values_banded_in_people = _values_banded_in_people
 repeats_as_keys = _repeats
 reaches_the_floor = _reaches_the_floor
+
+
+# THE COLUMNS SO BANDED, READ AS THE DESCRIPTION WROTE THEM (landing 40m, plan P4-D611), by the command's record writer and
+# by the last check (`twin_checks`, plan P4-D780).
+_BANDED_READ_ROLES = (taxonomy.ROLE_CONTINUOUS, taxonomy.ROLE_COUNT, taxonomy.ROLE_AFFIXED)
+
+
+def banding_of(block: object, settings_block: object) -> "tuple[bool, bool, int] | None":
+    """How a column the description bands in people is read (contract NF141): its decimal comma as declared, whether its
+    numbers stand beside a unit, and a top code's mark (an age's 90; 0 for none); None for any other column -- one of
+    another role or evidence, or one a year's top code, ages in words or banded ends describe, whose own rules write
+    it. A fixed function of the block and the settings. Raises nothing; no I/O."""
+    if not isinstance(block, dict) or "role" not in block or block["role"] not in _BANDED_READ_ROLES:
+        return None
+    evidence = block["detection_evidence"] if "detection_evidence" in block else None
+    if evidence != taxonomy.rendered(taxonomy.EVIDENCE_BANDED_IN_PEOPLE, ()):
+        return None
+    for key in ("top_coded_year", "top_coded_words", "top_coded_ends", "top_coded_band_values"):
+        if key in block and block[key] not in (None, False, 0):
+            return None
+    mark = block["top_coded"] if "top_coded" in block else 0
+    if isinstance(mark, bool) or not isinstance(mark, int) or mark < 0:
+        return None
+    commas = settings_block["forced_decimal_commas"] if isinstance(settings_block, dict) and \
+        "forced_decimal_commas" in settings_block else None
+    comma = isinstance(commas, list) and block["name"] in commas if "name" in block else False
+    return comma, block["role"] == taxonomy.ROLE_AFFIXED, mark
+
+
+def person_subjects(
+    table: Table, settings: "taxonomy.Settings | None"
+) -> "tuple[list[str], list[list[str]], list[bool]] | None":
+    """Each person column named or answered (`settings.person_columns`) that repeats, read as the description reads it
+    before it counts a value in people (`subject_keys`, `_reaches_the_floor`; lane MULTIROW-1), as (names, keys,
+    enough); None where no such person column is found or there are no settings. Reads the table's person columns once;
+    raises what `reading.column_values` raises."""
+    if settings is None or not isinstance(settings.person_columns, tuple) or not isinstance(settings.small_cell_floor, int):
+        return None
+    names: "list[str]" = []
+    keys: "list[list[str]]" = []
+    enough: "list[bool]" = []
+    for person in settings.person_columns:
+        if person in names:
+            continue
+        for place in range(len(table.column_names)):
+            if table.column_names[place] != person:
+                continue
+            one_key = keys_of_one_person(table, person, settings)
+            read = subject_keys(reading.column_values(table, place), settings.declared_missing_values) \
+                if one_key is None else one_key
+            if _repeats(read):
+                names += [person]
+                keys += [read]
+                enough += [_reaches_the_floor(read, settings.small_cell_floor)]
+            break
+    return (names, keys, enough) if names else None
+
+
+def banded_as_described(
+    cells: "list[str]", block: object, name: str, banding: "tuple[bool, bool, int]",
+    subjects: "tuple[list[str], list[list[str]], list[bool]]", absent: "tuple[str, ...]", floor: int,
+    settings: "taxonomy.Settings | None",
+) -> "list[str] | None":
+    """A column's cells banded by the description's own rule (`_values_banded_in_people`, lane MULTIROW-1) in its person
+    columns (``subjects``, `person_subjects`) but itself, its spellings of nothing (its own missing spellings and those
+    `--missing-value` declared, ``absent``) never read and never a band's value, its decimal comma, its unit beside the
+    number, a top code's mark (``banding``, `banding_of`) and the settings' readings of no value: the same bands the
+    description drew. None where the rule draws none. A fixed function of its arguments; no I/O."""
+    missing = block["missing_by_source"] if isinstance(block, dict) and "missing_by_source" in block else None
+    spellings = [f"{each}" for each in missing] if isinstance(missing, dict) else []
+    others = [at for at in range(len(subjects[0])) if subjects[0][at] != name]
+    if not others:
+        return None
+    return _values_banded_in_people(
+        cells, frozenset(spellings + list(absent)), banding[0], [subjects[1][at] for at in others],
+        [subjects[2][at] for at in others], floor, banding[2] or None, banding[1], settings,
+    )

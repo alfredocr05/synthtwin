@@ -329,7 +329,9 @@ def neutral_identifiers(n: int, folder: pathlib.Path) -> "dict[str, int]":
         lines += [",".join([person] + [NEUTRAL_RARE[name] if person in rare[name] else chosen[name][person] for name in NEUTRAL])]
     table = folder / "neutral.csv"
     table.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
-    _code, screen = _command(["profile", f"{table}", "--replace", "--identifier", "patient_key"], n >= health_zoo.KPI_ROWS)
+    code, screen = _command(["profile", f"{table}", "--replace", "--identifier", "patient_key"], n >= health_zoo.KPI_ROWS)
+    if code != 0:
+        raise AssertionError(f"the neutral table at {n} rows got no description (exit {code}): nothing to look through")
     text = _words_of(folder, screen)
     shown = sum(1 for name in NEUTRAL for value in [*NEUTRAL[name], NEUTRAL_RARE[name]] if value in text)
     asked: "set[str]" = set()
